@@ -7,6 +7,10 @@
 namespace mlir { class Operation; }
 namespace sec {
 unsigned staticDecimalBits(mlir::Type type);
+/// Checks one {decimal = {coefficient, scale}} pair against a signed width.
+mlir::LogicalResult verifyStaticDecimalPair(mlir::Operation *op,
+                                            mlir::Attribute value,
+                                            unsigned width);
 mlir::LogicalResult verifyStaticDecimalInitializer(mlir::Operation *op,
                                                   mlir::Type type,
                                                   mlir::Attribute value);

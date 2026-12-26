@@ -101,7 +101,7 @@ func (a *Analyzer) validateNamedOwnershipSource(mode ast.OwnershipMode, value as
 			return false
 		}
 		if _, isIndex := value.(*ast.IndexExpression); isIndex {
-			a.reportInvalidExplicitMove(token, moveIndexedExtractedHelp, "explicit indexed extraction is not implemented; move the containing value")
+			a.reportInvalidExplicitMove(token, moveIndexedExtractedHelp, "an element cannot be moved out by indexing")
 			return false
 		}
 		if a.rejectCustomFreePartialMove(place, expressionToken(value)) {
@@ -226,6 +226,7 @@ func (a *Analyzer) checkBorrowCreation(expr ast.Expression, mutable bool, token 
 			return false
 		default:
 			a.addErrorAtTokenWithMetadata(token, diagnostics.BorrowNonAddressable, "This expression computes a value but has no independently addressable storage to borrow; only stored Places may be borrowed, subject to their authority and lifetime rules. If a copy is appropriate, store the result in a local variable and borrow that local: the reference then points to the local copy, not to the original property's underlying storage. Otherwise borrow an accessible stored field, or use a property that explicitly returns a reference with a valid lifetime contract.", "cannot borrow temporary expression; a reusable place is required")
+			a.explainError(diagnostics.BorrowNonAddressable, token, diagnosticStep{expressionToken(expr), "this value is a temporary"})
 			return true
 		}
 	}
@@ -264,12 +265,15 @@ func (a *Analyzer) checkBorrowCreationPlace(place Place, mutable bool, token lex
 			// MD-061: `ref mut r` over a shared reference holder would
 			// elevate authority, which a reborrow never does.
 			a.addErrorAtTokenWithMetadata(token, diagnostics.BorrowMutableAuthority, "A reborrow keeps or narrows the holder's authority: reborrow a shared reference with `ref "+place.Root+"`, or obtain a mutable reference from the owner.", "cannot reborrow shared reference %s as ref mut: a shared reference never grants mutation authority", place.Root)
+			a.explainAuthority(diagnostics.BorrowMutableAuthority, token, &ast.Identifier{Token: place.RootToken, Value: place.Root})
 			return true
 		}
 		if len(place.Projections) == 0 {
 			a.addErrorAtTokenWithMetadata(token, diagnostics.BorrowMutableAuthority, "A mutable borrow requires mutable authority over its referent. Use a shared borrow for read-only access, or make the owning binding mutable when mutation is intended.", "cannot create mutable reference to immutable variable %s", place.Root)
+			a.explainAuthority(diagnostics.BorrowMutableAuthority, token, &ast.Identifier{Token: place.RootToken, Value: place.Root})
 		} else {
 			a.addErrorAtTokenWithMetadata(token, diagnostics.BorrowMutableAuthority, "A mutable borrow requires mutable authority over the complete access path. Use a shared borrow or obtain a mutable reference from the owner; an immutable reference does not grant mutation authority.", "cannot create mutable reference to immutable place %s", place.String())
+			a.explainAuthority(diagnostics.BorrowMutableAuthority, token, &ast.Identifier{Token: place.RootToken, Value: place.Root})
 		}
 		return true
 	}

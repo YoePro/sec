@@ -449,13 +449,8 @@ fn Calculate() Result[int, Failure] { return Ok(1) }
 		// Named integer arithmetic left this boundary on 2026-11-04: it keeps
 		// the named identity and applies the carrier's checked operations
 		// (named_scalars.sec, TestNamedIntegerConversionAndOperatorPlans).
-		{
-			name:   "unit-bearing arithmetic",
-			source: "module main\nunit ticks uint physical\nfn Add(a: uint32<ticks>, b: uint32<ticks>) uint32<ticks> { return a + b }\n",
-			// Quantities are represented (semantic_ir.md § 20); integer unit
-			// arithmetic has no Sema operator plan yet.
-			feature: "unresolved or unsupported operator",
-		},
+		// Integer unit arithmetic left this boundary on 2026-12-26: Sema plans
+		// it on the carrier (TestQuantityArithmeticComputesOnItsCarrier).
 		{
 			name: "compound assignment",
 			source: `module main
@@ -479,6 +474,22 @@ fn Add(value: int) int {
 				t.Fatalf("feature = %q, want %q", unsupported.Feature, test.feature)
 			}
 		})
+	}
+}
+
+// A quantity operator reads both carriers, computes the checked carrier
+// operation and publishes the unit of the result.
+// Rules: rules/compiler/semantic_ir.md — § 20(1), (4); rules/types/units.md — § 27.
+func TestQuantityArithmeticComputesOnItsCarrier(t *testing.T) {
+	module, err := analyzedModule(t, "module main\nunit ticks uint physical\nfn Area(a: uint32<ticks>, b: uint32<ticks>) uint32<ticks^2> { return a * b }\n", 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := Format(module)
+	for _, want := range []string{"named.convert", "int.binary-checked multiply", "uint32<ticks^2>"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
 	}
 }
 

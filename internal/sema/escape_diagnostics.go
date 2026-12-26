@@ -178,9 +178,9 @@ func (a *Analyzer) checkAssignmentEscapesLocalReference(target ast.Expression, v
 	if !ok {
 		return a.checkReferenceStoreLifetime(target, value)
 	}
-	targetRoot, ok := borrowRootName(target)
+	targetRoot, ok := storeRootName(target)
 	if !ok {
-		return false
+		return a.checkReferenceStoreLifetime(target, value)
 	}
 	targetSymbol, ok := a.symbols.lookup(targetRoot)
 	if !ok {
@@ -198,6 +198,26 @@ func (a *Analyzer) checkAssignmentEscapesLocalReference(target ast.Expression, v
 	a.recordOuterPlaceEscapeFact(value, originName, originToken)
 	a.reportEscapeAssignmentDiagnostic(target, value, originToken, diagnostics.EscapeOuterPlace, "cannot store reference to local variable %s into %s", originName, targetRoot)
 	return true
+}
+
+// storeRootName is the binding a store goes through. `*r = value` writes the
+// storage behind r, as a write to one of its fields does.
+// Rules: rules/memory/references.md — §§ 7(1)-(8), 10(1)-(6); rules/memory/lifetime_analysis.md — §§ 12.1, 15.1.
+func storeRootName(target ast.Expression) (string, bool) {
+	switch target := target.(type) {
+	case *ast.PrefixExpression:
+		if dereference, ok := dereferenceExpression(target); ok {
+			return storeRootName(dereference.Right)
+		}
+		return "", false
+	case *ast.MemberExpression:
+		return storeRootName(target.Object)
+	case *ast.IndexExpression:
+		return storeRootName(target.Left)
+	case *ast.SliceExpression:
+		return storeRootName(target.Left)
+	}
+	return borrowRootName(target)
 }
 
 // checkAssignmentEscapesMatchPayload rejects payload reference writes beyond the active match arm.

@@ -5,6 +5,7 @@ import (
 	"math/big"
 
 	"sec/internal/ast"
+	"sec/internal/lexer"
 	"sec/internal/sema/constant"
 )
 
@@ -92,6 +93,17 @@ func numericCarrierName(typ Type) string {
 		return typ.Underlying
 	}
 	return typ.Name
+}
+
+// UnnamedQuantity is the quantity type a named unit-bearing numeric type is
+// declared over: the same carrier and unit without nominal identity or
+// contracts (`float64<m>` for `type Length float64<m>`).
+// Rules: rules/types/units.md — §§ 14, 27; rules/compiler/semantic_ir.md — § 20(3).
+func UnnamedQuantity(typ Type) Type {
+	carrier := typ
+	carrier.Name, carrier.Contracts, carrier.NamedBase = numericCarrierName(typ), nil, nil
+	carrier.Module, carrier.TypeArgs, carrier.DeclarationToken = "", nil, lexer.Token{}
+	return unitResultType(carrier, effectiveUnitSemantics(typ), typ.Dimension)
 }
 
 // unitConversionCoordinates returns the exact affine relation from source to

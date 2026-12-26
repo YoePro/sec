@@ -10,6 +10,8 @@ func TestRawPointerMentorDefinitions(t *testing.T) {
 		RawPointerUnsafeRequired:   "unsafe.raw-pointer-context",
 		RawPointerInvalidOperation: "unsafe.raw-pointer-operation",
 		RawPointerDanglingOrigin:   "unsafe.raw-pointer-dangling",
+		RawPointerMisaligned:       "unsafe.raw-pointer-misaligned",
+		RawPointerOutOfRange:       "unsafe.raw-pointer-range",
 		RawPointerNullDereference:  "unsafe.raw-pointer-null",
 	} {
 		d, ok := Lookup(id)

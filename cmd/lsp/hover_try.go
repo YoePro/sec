@@ -111,6 +111,13 @@ func tryExpressionHoverContents(analyzer *sema.Analyzer, expression *ast.TryExpr
 	)
 
 	switch resolved.Kind {
+	case sema.ResolvedTryInfallibleLiteral:
+		// Rules: rules/errors/errorhandling.md — §9 Amendment MD-137;
+		// rules/foundations/grammar.md — §3(2), version attribution.
+		lines = append(lines,
+			"Failure state: `none`; the literal has only its success path",
+			"`try` on a collection literal: since Sec 0.1.1",
+		)
 	case sema.ResolvedTryOptionPropagation:
 		lines = append(lines,
 			"Success state: `Some("+lspTypeName(resolved.SuccessType)+")`",

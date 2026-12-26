@@ -177,7 +177,6 @@ internal/ir/semantic:(*functionBuilder).ownedCleanupMatchBindingOf
 internal/ir/semantic:(*functionBuilder).ownedCleanupOptionBindingOf
 internal/ir/semantic:(*functionBuilder).ownedCleanupParameterOf
 internal/ir/semantic:(*functionBuilder).ownedStorageOf
-internal/ir/semantic:(*functionBuilder).ownedStoragePlace
 internal/ir/semantic:(*functionBuilder).ownedTryError
 internal/ir/semantic:(*functionBuilder).p15Reference
 internal/ir/semantic:(*functionBuilder).p15ReferenceBoundary
@@ -1065,7 +1064,6 @@ internal/sema:(*Analyzer).movedFieldPaths
 internal/sema:(*Analyzer).namedScalarCarrier
 internal/sema:(*Analyzer).nonDiscardableSubject
 internal/sema:(*Analyzer).noteArenaCreation
-internal/sema:(*Analyzer).noteArenaInvalidation
 internal/sema:(*Analyzer).noteArenaUse
 internal/sema:(*Analyzer).noteBorrowHolder
 internal/sema:(*Analyzer).noteDeferredUse
@@ -1171,7 +1169,6 @@ internal/sema:(*Analyzer).rejectSwitchPayloadPattern
 internal/sema:(*Analyzer).rejectUnitNameCollision
 internal/sema:(*Analyzer).relabelTransferSite
 internal/sema:(*Analyzer).relationalPlace
-internal/sema:(*Analyzer).releaseDeadReferenceHolders
 internal/sema:(*Analyzer).reportAmbiguousContextualArguments
 internal/sema:(*Analyzer).reportCheckedConversions
 internal/sema:(*Analyzer).reportConsumingEventHandler
@@ -1524,7 +1521,6 @@ internal/sema:(StorageIdentityID).String
 internal/sema:(UnitMetadataEnum).Identity
 internal/sema:(checkedConversion).checkedFailures
 internal/sema:(errorSelection).variantKey
-internal/sema:(loopBreakFrame).breakArenaGenerations
 internal/sema:(loopBreakFrame).breakAssigned
 internal/sema:(loopBreakFrame).edges
 internal/sema:(loopEdgeState).clearBinding
@@ -1659,7 +1655,6 @@ internal/sema:combineUnitCategories
 internal/sema:combineUnitFactors
 internal/sema:compactCallChain
 internal/sema:comparisonOrderings
-internal/sema:compatiblePlainNumericAlias
 internal/sema:compilerKnownCollectionElement
 internal/sema:compilerKnownCollectionName
 internal/sema:compilerKnownDecimalMembers
@@ -1936,7 +1931,6 @@ internal/sema:mergeContinuingBorrows
 internal/sema:mergeContinuingLocalRefContainers
 internal/sema:mergeLocalReferenceOrigins
 internal/sema:mergeLoopBorrowState
-internal/sema:mergeLoopReferenceState
 internal/sema:mergeReferenceOriginStates
 internal/sema:messageTicketType
 internal/sema:mirroredComparison

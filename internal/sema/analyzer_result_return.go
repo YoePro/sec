@@ -53,6 +53,9 @@ func (a *Analyzer) analyzeResultReturnStatement(functionName string, returnType 
 		if a.validateTerminalReturnConstruction(expr.Value) {
 			return
 		}
+		if a.rejectImplicitBorrow(expected, valueType, expr.Value) {
+			return
+		}
 		if !a.canInitialize(expected, valueType, expr.Value) {
 			a.addTypeMismatchError(expressionToken(expr.Value), expected, valueType, expr.Value, "function %s must return Ok(%s), got Ok(%s)", functionName, typeDisplayName(expected), typeDisplayName(valueType))
 			return
@@ -82,6 +85,9 @@ func (a *Analyzer) analyzeResultReturnStatement(functionName string, returnType 
 			return
 		}
 		expected := returnType.TypeArgs[1]
+		if a.rejectImplicitBorrow(expected, valueType, expr.Value) {
+			return
+		}
 		if !a.canInitialize(expected, valueType, expr.Value) {
 			a.addTypeMismatchError(expressionToken(expr.Value), expected, valueType, expr.Value, "function %s must return Err(%s), got Err(%s)", functionName, typeDisplayName(expected), typeDisplayName(valueType))
 			return

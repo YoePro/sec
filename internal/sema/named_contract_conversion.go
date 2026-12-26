@@ -222,11 +222,11 @@ func (a *Analyzer) completeScalarContractPlan(plan *ResolvedNamedContractConvers
 }
 
 // recordFixedScaleDecimalConversion completes the plan of a runtime
-// conversion into a constrained decimal (MD-049 § 15(3)): an integer or
-// unit-free decimal source is placed exactly at the target's fixed scale
+// conversion into a constrained decimal (MD-049 § 15(3)): an integer, binary
+// float or unit-free decimal source is placed exactly at the target's fixed scale
 // (PrecisionLoss when it cannot be without rounding, OutOfRange when the
 // coefficient at that scale is too wide), then the value contracts run in
-// source order. A binary-float source, a unit-bearing operand and a type
+// source order. A named float source, a unit-bearing operand and a type
 // without a fixed scale or with a contract this form cannot express stay
 // explicitly unavailable.
 // Rules: rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md — § 15(3);
@@ -242,7 +242,7 @@ func recordFixedScaleDecimalConversion(plan *ResolvedNamedContractConversion) {
 		plan.Unavailable = "constrained " + typeDisplayName(plan.CarrierType) + " carrier: " + unavailable
 	case hasUnitSemantics(plan.SourceType) || hasUnitSemantics(plan.CarrierType) || !plan.SourceType.Dimension.IsZero():
 		plan.Unavailable = "unit-bearing conversion into a fixed-scale decimal"
-	case source.Kind != DecimalType && !isBuiltinConversionInteger(source):
+	case source.Kind != DecimalType && !isBuiltinConversionInteger(source) && (source.Kind != FloatType || plan.SourceType.Named):
 		plan.Unavailable = "intrinsic conversion from " + typeDisplayName(plan.SourceType) + " to a fixed-scale decimal"
 	default:
 		scale, _ := fixedDecimalScaleContract(plan.TargetType)

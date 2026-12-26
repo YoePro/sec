@@ -16,7 +16,7 @@ func (a *Analyzer) analyzeFunctionBodyInScope(fn *ast.FunctionDeclaration, name 
 	if !ok || function.ReturnType.Kind == InvalidType {
 		return
 	}
-	if a.summaryPass && !mayHoldBorrow(producedType(function)) && !hasArenaReferenceParameter(function) && len(a.arenaHolderRoots(function)) == 0 && !retainsClosures(function) && !a.summarizesInitializerDefaults(function) {
+	if a.summaryPass && !mayHoldBorrow(producedType(function)) && function.ReturnType.Kind != RawPtrType && !hasArenaReferenceParameter(function) && len(a.arenaHolderRoots(function)) == 0 && !retainsClosures(function) && !a.summarizesInitializerDefaults(function) {
 		return
 	}
 	if function.Extern {
@@ -71,12 +71,22 @@ func (a *Analyzer) analyzeFunctionBodyInScope(fn *ast.FunctionDeclaration, name 
 	previousLoopWritten := a.loopWrittenNames
 	defer func() { a.loopWrittenNames = previousLoopWritten }()
 	a.loopWrittenNames = loopAssignedNames(fn)
+	previousWrites, previousReceivers, previousReturned, firstCall := a.callableWrites, a.callableReceivers, a.currentReturnedCallables, len(a.pendingFunctionValueCalls)
+	a.callableReceivers = a.methodReceivers(fn)
+	a.callableWrites, a.currentReturnedCallables = a.newCallableWriteLog(fn), nil
+	defer func() {
+		a.resolvePendingLocalCalls(firstCall)
+		a.callableWrites, a.callableReceivers, a.currentReturnedCallables = previousWrites, previousReceivers, previousReturned
+	}()
 	a.currentCallable = a.callGraph.addCallable(function)
 	a.currentFunctionReturn = function.ReturnType
 	a.currentFunctionToken = function.Token
 	a.currentFunctionMetadata = function
 	a.currentFunctionSummary = localReferenceOrigin{}
 	a.hasCurrentFunctionSummary = false
+	previousRawAddress := a.currentRawAddress
+	a.currentRawAddress = nil
+	defer func() { a.currentRawAddress = previousRawAddress }()
 	previousArenaParameterResets := a.currentArenaParameterResets
 	a.currentArenaParameterResets = map[int]bool{}
 	defer func() { a.currentArenaParameterResets = previousArenaParameterResets }()

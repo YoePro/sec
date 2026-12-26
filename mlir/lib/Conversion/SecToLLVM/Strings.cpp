@@ -820,6 +820,13 @@ llvm.func private @__sec_string_decode_next(%a: !llvm.ptr, %n: IN, %o: IN) -> !l
   // count runes of runtime length, measured first and encoded in place, so
   // the materialization still allocates exactly once (P23 § 19; § 73);
   // __sec_string_concat_mixed is its panic policy.
+  // __sec_utf8_valid_prefix is the length of the longest prefix of whole
+  // well-formed UTF-8 sequences (RFC 3629 § 4: no overlong form, surrogate,
+  // value above U+10FFFF or truncated end), so it is n for valid text and
+  // otherwise the start of the first malformed sequence.
+  // __sec_string_from_utf8_try copies the one part {data, count} when it is
+  // valid; status 3 reports that start in the count field, before anything
+  // is allocated (compiler_known_members.md §§ 71-72; core-library.md § 5.2).
   // __sec_dynamic_array_grow(slot, state, count, stride > 0, align) gives
   // the {data, len, capacity, allocator} descriptor at slot room for count
   // more elements (P18 §§ 63-67; layout.md § 21(7)): the new capacity is the
@@ -1331,6 +1338,99 @@ llvm.func private @__sec_string_concat(%s: !llvm.ptr, %parts: !llvm.ptr, %count:
 ^trap:
   "llvm.intr.trap"() : () -> ()
   llvm.unreachable
+}
+llvm.func private @__sec_utf8_valid_prefix(%src: !llvm.ptr, %n: IN) -> IN {
+  %zero = llvm.mlir.constant(0 : IN) : IN
+  %one = llvm.mlir.constant(1 : IN) : IN
+  %two = llvm.mlir.constant(2 : IN) : IN
+  %three = llvm.mlir.constant(3 : IN) : IN
+  %four = llvm.mlir.constant(4 : IN) : IN
+  %b80 = llvm.mlir.constant(128 : i32) : i32
+  %b8f = llvm.mlir.constant(143 : i32) : i32
+  %b90 = llvm.mlir.constant(144 : i32) : i32
+  %b9f = llvm.mlir.constant(159 : i32) : i32
+  %ba0 = llvm.mlir.constant(160 : i32) : i32
+  %bbf = llvm.mlir.constant(191 : i32) : i32
+  %bc2 = llvm.mlir.constant(194 : i32) : i32
+  %be0 = llvm.mlir.constant(224 : i32) : i32
+  %bed = llvm.mlir.constant(237 : i32) : i32
+  %bf0 = llvm.mlir.constant(240 : i32) : i32
+  %bf4 = llvm.mlir.constant(244 : i32) : i32
+  llvm.br ^loop(%zero : IN)
+^loop(%i: IN):
+  %more = llvm.icmp "ult" %i, %n : IN
+  llvm.cond_br %more, ^lead, ^exit(%i : IN)
+^lead:
+  %p0 = llvm.getelementptr %src[%i] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %r0 = llvm.load %p0 : !llvm.ptr -> i8
+  %b0 = llvm.zext %r0 : i8 to i32
+  %ascii = llvm.icmp "ult" %b0, %b80 : i32
+  %in = llvm.add %i, %one : IN
+  llvm.cond_br %ascii, ^loop(%in : IN), ^multi
+^multi:
+  %low = llvm.icmp "ult" %b0, %bc2 : i32
+  %high = llvm.icmp "ugt" %b0, %bf4 : i32
+  %never = llvm.or %low, %high : i1
+  %ge3 = llvm.icmp "uge" %b0, %be0 : i32
+  %ge4 = llvm.icmp "uge" %b0, %bf0 : i32
+  %w23 = llvm.select %ge3, %three, %two : i1, IN
+  %width = llvm.select %ge4, %four, %w23 : i1, IN
+  %rest = llvm.sub %n, %i : IN
+  %short = llvm.icmp "ult" %rest, %width : IN
+  %stop = llvm.or %never, %short : i1
+  llvm.cond_br %stop, ^exit(%i : IN), ^second
+^second:
+  %ise0 = llvm.icmp "eq" %b0, %be0 : i32
+  %ised = llvm.icmp "eq" %b0, %bed : i32
+  %isf0 = llvm.icmp "eq" %b0, %bf0 : i32
+  %isf4 = llvm.icmp "eq" %b0, %bf4 : i32
+  %lo1 = llvm.select %ise0, %ba0, %b80 : i1, i32
+  %lo = llvm.select %isf0, %b90, %lo1 : i1, i32
+  %hi1 = llvm.select %ised, %b9f, %bbf : i1, i32
+  %hi = llvm.select %isf4, %b8f, %hi1 : i1, i32
+  %p1 = llvm.getelementptr %src[%in] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %r1 = llvm.load %p1 : !llvm.ptr -> i8
+  %b1 = llvm.zext %r1 : i8 to i32
+  %ok1 = llvm.icmp "uge" %b1, %lo : i32
+  %ok2 = llvm.icmp "ule" %b1, %hi : i32
+  %ok = llvm.and %ok1, %ok2 : i1
+  llvm.cond_br %ok, ^tail(%two : IN), ^exit(%i : IN)
+^tail(%k: IN):
+  %left = llvm.icmp "ult" %k, %width : IN
+  llvm.cond_br %left, ^trail, ^next
+^trail:
+  %at = llvm.add %i, %k : IN
+  %pk = llvm.getelementptr %src[%at] : (!llvm.ptr, IN) -> !llvm.ptr, i8
+  %rk = llvm.load %pk : !llvm.ptr -> i8
+  %bk = llvm.zext %rk : i8 to i32
+  %t1 = llvm.icmp "uge" %bk, %b80 : i32
+  %t2 = llvm.icmp "ule" %bk, %bbf : i32
+  %t = llvm.and %t1, %t2 : i1
+  %kn = llvm.add %k, %one : IN
+  llvm.cond_br %t, ^tail(%kn : IN), ^exit(%i : IN)
+^next:
+  %ni = llvm.add %i, %width : IN
+  llvm.br ^loop(%ni : IN)
+^exit(%valid: IN):
+  llvm.return %valid : IN
+}
+llvm.func private @__sec_string_from_utf8_try(%s: !llvm.ptr, %parts: !llvm.ptr, %count: IN) -> !llvm.struct<(ptr, IN, i8)> {
+  %sp = llvm.getelementptr %parts[0, 0] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, IN)>
+  %np = llvm.getelementptr %parts[0, 1] : (!llvm.ptr) -> !llvm.ptr, !llvm.struct<(ptr, IN)>
+  %src = llvm.load %sp : !llvm.ptr -> !llvm.ptr
+  %n = llvm.load %np : !llvm.ptr -> IN
+  %valid = llvm.call @__sec_utf8_valid_prefix(%src, %n) : (!llvm.ptr, IN) -> IN
+  %whole = llvm.icmp "eq" %valid, %n : IN
+  llvm.cond_br %whole, ^copy, ^malformed
+^copy:
+  %r = llvm.call @__sec_string_concat_try(%s, %parts, %count) : (!llvm.ptr, !llvm.ptr, IN) -> !llvm.struct<(ptr, IN, i8)>
+  llvm.return %r : !llvm.struct<(ptr, IN, i8)>
+^malformed:
+  %status = llvm.mlir.constant(3 : i8) : i8
+  %f = llvm.mlir.zero : !llvm.struct<(ptr, IN, i8)>
+  %f1 = llvm.insertvalue %valid, %f[1] : !llvm.struct<(ptr, IN, i8)>
+  %f2 = llvm.insertvalue %status, %f1[2] : !llvm.struct<(ptr, IN, i8)>
+  llvm.return %f2 : !llvm.struct<(ptr, IN, i8)>
 }
 llvm.func private @__sec_string_concat_mixed_try(%s: !llvm.ptr, %parts: !llvm.ptr, %count: IN) -> !llvm.struct<(ptr, IN, i8)> {
   %zero = llvm.mlir.constant(0 : IN) : IN
@@ -2821,6 +2921,14 @@ public:
       std::optional<Formatted> format = formatted(op, index);
       return format && format->kind == Formatted::Owner;
     });
+    // Strict UTF-8 decoding copies one borrowed byte sequence unchanged.
+    std::optional<Formatted> first = formatted(op, 0);
+    bool decoded = first && first->bytes;
+    if (decoded) {
+      if (!tryPolicy || op.getSegments().size() != 1)
+        return failure();
+      mixed = false;
+    }
     bool repeated = cast<StringAttr>(op.getSegmentKinds()[op.getSegments().size() - 1]).getValue() == "repeat-count";
     if (repeated) {
       auto counted = dyn_cast<IntegerType>(op.getSegments()[1].getType());
@@ -2828,6 +2936,7 @@ public:
         return failure();
     }
     LLVM::LLVMFuncOp concat = shared.helpers.arena(
+        decoded ? "__sec_string_from_utf8_try" :
         repeated ? "__sec_string_repeat_try" :
         mixed ? (tryPolicy ? "__sec_string_concat_mixed_try" : "__sec_string_concat_mixed")
               : (tryPolicy ? "__sec_string_concat_try" : "__sec_string_concat"));
@@ -2904,6 +3013,11 @@ public:
           auto elements = LLVM::LLVMArrayType::get(IntegerType::get(context, format.width), format.length);
           Value source = entrySlot(rewriter, op, elements, plan);
           rewriter.create<LLVM::StoreOp>(loc, bridge(rewriter, loc, segment, elements), source);
+          if (format.bytes) {
+            bytes = source;
+            length = constantCount(rewriter, loc, plan.count, format.length);
+            break;
+          }
           uint64_t room = std::max<uint64_t>(1, format.length * (format.width == 8 ? 2 : 4));
           bytes = entrySlot(rewriter, op, LLVM::LLVMArrayType::get(i8, room), plan);
           Value count = constantCount(rewriter, loc, plan.count, format.length);
@@ -2982,6 +3096,8 @@ private:
     enum Kind { Bool, Signed, Unsigned, Float, Decimal, Sequence, Owner } kind;
     unsigned width;
     uint64_t length = 0;
+    // The operand is UTF-8 text to decode, not chars to encode.
+    bool bytes = false;
   };
   static std::optional<Formatted> formatted(sec::StringMaterializeOp op, size_t index) {
     std::optional<ArrayAttr> formatters = op.getFormatters();
@@ -2993,6 +3109,16 @@ private:
       if (auto real = dyn_cast<mlir::FloatType>(type); real && (real.getWidth() == 32 || real.getWidth() == 64))
         return Formatted{Formatted::Float, real.getWidth()};
       return std::nullopt;
+    }
+    if (formatter == "CKM-STRING-FROMBYTEARRAY") {
+      if (auto view = dyn_cast<LLVM::LLVMStructType>(type);
+          view && (view.getBody().size() == 4 || view.getBody().size() == 2) && isa<LLVM::LLVMPointerType>(view.getBody()[0]))
+        return Formatted{Formatted::Owner, 8, 0, true};
+      auto array = dyn_cast<sec::ArrayType>(type);
+      uint64_t length = 0;
+      if (!array || array.getLength().getValue().getAsInteger(10, length) || !array.getElementType().isUnsignedInteger(8))
+        return std::nullopt;
+      return Formatted{Formatted::Sequence, 8, length, true};
     }
     if (formatter == "CKM-TOSTRING-CHAR-SEQUENCE" || formatter == "CKM-TOSTRING-RUNE-SEQUENCE") {
       // A fixed char or rune array, an owning array's {data, len, capacity,
@@ -3046,9 +3172,15 @@ private:
     if (!errorType)
       return failure();
     int32_t variant = -1;
+    int32_t malformed = -1;
     Type payload;
+    Type offsetPayload;
     for (auto [index, attribute] : llvm::enumerate(errorType.getVariants())) {
       auto candidate = cast<sec::UnionVariantAttr>(attribute);
+      if (candidate.getName() == "InvalidUtf8") {
+        malformed = static_cast<int32_t>(index);
+        offsetPayload = candidate.getPayload();
+      }
       if (candidate.getName() == "Allocation") {
         variant = static_cast<int32_t>(index);
         payload = candidate.getPayload();
@@ -3075,6 +3207,29 @@ private:
     Value error = rewriter.create<sec::UnionConstructOp>(
         loc, errorType, rewriter.getI32IntegerAttr(variant), rewriter.getStrArrayAttr({"copy-trivial"}),
         rewriter.getStrArrayAttr({}), ValueRange{reason});
+    std::optional<Formatted> decoded = formatted(op, 0);
+    Value isMalformed;
+    Value position;
+    if (decoded && decoded->bytes) {
+      // Err(StringError.InvalidUtf8(offset)): status 3 carries the start of
+      // the first malformed sequence in the count field.
+      auto offsetInteger = dyn_cast_or_null<IntegerType>(offsetPayload);
+      auto countInteger = cast<IntegerType>(plan.count);
+      if (malformed < 0 || !offsetInteger)
+        return failure();
+      Type offsetCarrier = IntegerType::get(op->getContext(), offsetInteger.getWidth());
+      Value offset = bytes;
+      if (offsetInteger.getWidth() > countInteger.getWidth())
+        offset = rewriter.create<LLVM::ZExtOp>(loc, offsetCarrier, bytes);
+      else if (offsetInteger.getWidth() < countInteger.getWidth())
+        offset = rewriter.create<LLVM::TruncOp>(loc, offsetCarrier, bytes);
+      position = rewriter.create<sec::UnionConstructOp>(
+          loc, errorType, rewriter.getI32IntegerAttr(malformed), rewriter.getStrArrayAttr({"copy-trivial"}),
+          rewriter.getStrArrayAttr({}), ValueRange{bridge(rewriter, loc, offset, offsetPayload)});
+      isMalformed = rewriter.create<LLVM::ICmpOp>(
+          loc, LLVM::ICmpPredicate::eq, status, rewriter.create<LLVM::ConstantOp>(loc, i8, rewriter.getI8IntegerAttr(3)));
+      position = rewriter.create<sec::ResultErrOp>(loc, resultType, ValueRange{position});
+    }
     Value err = rewriter.create<sec::ResultErrOp>(loc, resultType, ValueRange{error});
     Value good = rewriter.create<LLVM::ICmpOp>(
         loc, LLVM::ICmpPredicate::eq, status, rewriter.create<LLVM::ConstantOp>(loc, i8, rewriter.getI8IntegerAttr(0)));
@@ -3083,7 +3238,14 @@ private:
     Block *join = rewriter.createBlock(rest, TypeRange{resultType}, {loc});
     rewriter.create<cf::BranchOp>(loc, rest);
     rewriter.setInsertionPointToEnd(before);
-    rewriter.create<cf::CondBranchOp>(loc, good, join, ValueRange{ok}, join, ValueRange{err});
+    if (isMalformed) {
+      Block *failed = rewriter.createBlock(join);
+      rewriter.create<cf::CondBranchOp>(loc, isMalformed, join, ValueRange{position}, join, ValueRange{err});
+      rewriter.setInsertionPointToEnd(before);
+      rewriter.create<cf::CondBranchOp>(loc, good, join, ValueRange{ok}, failed, ValueRange{});
+    } else {
+      rewriter.create<cf::CondBranchOp>(loc, good, join, ValueRange{ok}, join, ValueRange{err});
+    }
     rewriter.replaceOp(op, join->getArgument(0));
     return success();
   }
@@ -3293,6 +3455,20 @@ public:
     if (isa<LLVM::LLVMStructType>(reference.getType()))
       reference = rewriter.create<LLVM::ExtractValueOp>(op.getLoc(), reference, ArrayRef<int64_t>{0});
     rewriter.replaceOp(op, reference);
+    return success();
+  }
+};
+
+// The end of an Arena borrow leaves no runtime work.
+// Rules: rules/memory/borrowing.md — § 12; rules/memory/arena.md — § 4.2(3).
+class ArenaBorrowEndLowering : public StringPattern<sec::RefEndBorrowOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::RefEndBorrowOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    if (!sec::isLoweredOwnedArenaOperation(op))
+      return failure();
+    rewriter.eraseOp(op);
     return success();
   }
 };
@@ -3929,9 +4105,9 @@ bool sec::isLoweredOwnedArenaOperation(Operation *op) {
   if (auto destroy = dyn_cast<sec::OwnDestroyValueOp>(op))
     return isa<sec::ArenaType>(destroy.getValue().getType()) && isArenaDestructionPlan(op, destroy.getDestructionPlan());
   if (auto initialize = dyn_cast<sec::OwnInitializePlaceOp>(op))
-    return isArenaSlotPlace(initialize.getPlace());
+    return isArenaReferentPlace(initialize.getPlace());
   if (auto move = dyn_cast<sec::OwnMoveFromPlaceOp>(op))
-    return isArenaSlotPlace(move.getPlace()) || (isa<sec::ArenaType>(move.getType()) && isTakeablePlace(move.getPlace()));
+    return isArenaReferentPlace(move.getPlace()) || (isa<sec::ArenaType>(move.getType()) && isTakeablePlace(move.getPlace()));
   // A value move transfers the Arena value unchanged (arena.md § 7(3)).
   if (auto move = dyn_cast<sec::OwnMoveOp>(op))
     return isa<sec::ArenaType>(move->getOperand(0).getType());
@@ -3952,8 +4128,11 @@ bool sec::isLoweredOwnedArenaOperation(Operation *op) {
     return policy && policy.getValue() == "proven" &&
            (isArenaReferenceType(source.getType()) || isArenaReferentPlace(source));
   }
+  // Moving a proven Arena reference keeps its address; its end runs no code.
+  if (isa<sec::RefMoveOp, sec::RefEndBorrowOp>(op) && isArenaReferenceType(op->getOperand(0).getType()))
+    return true;
   if (auto copy = dyn_cast<sec::RefCopySharedOp>(op))
-    return sec::detail::referenceFacts(copy.getResult()).dynamic && isEpochReferenceType(copy.getResult().getType());
+    return isArenaReferenceType(copy.getResult().getType()) || sec::detail::referenceFacts(copy.getResult()).dynamic && isEpochReferenceType(copy.getResult().getType());
   if (auto deref = dyn_cast<sec::PlaceDerefOp>(op))
     return isArenaReferentPlace(deref.getPlace()) || isEpochReferenceType(deref.getReference().getType());
   // P26-08/P26-16 slice: Arena.New[T] of a scalar T on a fixed or growable
@@ -3966,8 +4145,8 @@ bool sec::isLoweredOwnedArenaOperation(Operation *op) {
     StringRef backing = text("backing_kind");
     bool admitted =
         (backing == "owned" && (text("growth_kind") == "fixed" || text("growth_kind") == "growable-nonrelocating") &&
-         provider == kInterimHostedProvider && isArenaSlotPlace(allocate.getArena())) ||
-        (backing == "none" && arenaDefaultGrows(op) && isArenaSlotPlace(allocate.getArena())) ||
+         provider == kInterimHostedProvider && isArenaReferentPlace(allocate.getArena())) ||
+        (backing == "none" && arenaDefaultGrows(op) && isArenaReferentPlace(allocate.getArena())) ||
         (backing == "received" && provider == kInterimHostedProvider && isArenaReferentPlace(allocate.getArena())) ||
         (backing == "caller-supplied" && isArenaReferentPlace(allocate.getArena()));
     return admitted && isEpochReferenceType(allocate.getReference().getType()) && policy &&
@@ -4138,7 +4317,8 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
                  ArenaReleaseLowering<sec::OwnDestroyValueOp>, ArenaReleaseLowering<sec::OwnDestroyPlaceOp>,
                  ArenaAddressLowering<sec::RefBorrowMutOp>, ArenaAddressLowering<sec::RefBorrowSharedOp>,
                  ArenaAddressLowering<sec::RefReborrowMutOp>, ArenaAddressLowering<sec::RefReborrowSharedOp>,
-                 ArenaAddressLowering<sec::PlaceDerefOp>, ArenaNewLowering, EpochValidLowering,
+                 ArenaAddressLowering<sec::PlaceDerefOp>, ArenaAddressLowering<sec::RefMoveOp>, ArenaAddressLowering<sec::RefCopySharedOp>,
+                 ArenaBorrowEndLowering, ArenaNewLowering, EpochValidLowering,
                  EpochPlaceReadLowering<sec::PlaceReadOp>, EpochPlaceReadLowering<sec::ReprLoadValidatedOp>,
                  EpochPlaceWriteLowering<sec::PlaceWriteOp>, EpochPlaceWriteLowering<sec::ReprStoreValidatedOp>,
                  EpochPlaceFieldLowering<sec::PlaceFieldOp>, EpochPlaceFieldLowering<sec::ReprProjectFieldOp>,

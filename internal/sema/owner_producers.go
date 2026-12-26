@@ -68,6 +68,7 @@ func (a *Analyzer) inferArenaPrepareOwner(expr *ast.CallExpression, receiver *as
 		a.addErrorAtTokenWithMetadata(receiver.Token, diagnostics.BorrowMutableAuthority,
 			"Arena mutation requires a mutable owned binding or ref mut Arena. A shared reference does not grant mutable authority.",
 			"Arena.PrepareOwner requires mutable arena %s", receiver.Value)
+		a.explainAuthority(diagnostics.BorrowMutableAuthority, receiver.Token, receiver)
 		return invalid()
 	}
 	payload, resolved := a.resolveType(expr.GenericArguments[0])
@@ -232,6 +233,7 @@ func (a *Analyzer) inferArenaAbandonPrepared(expr *ast.CallExpression, receiver 
 		a.addErrorAtTokenWithMetadata(receiver.Token, diagnostics.BorrowMutableAuthority,
 			"Arena mutation requires a mutable owned binding or ref mut Arena. A shared reference does not grant mutable authority.",
 			"Arena.AbandonPrepared requires mutable arena %s", receiver.Value)
+		a.explainAuthority(diagnostics.BorrowMutableAuthority, receiver.Token, receiver)
 		return invalid()
 	}
 	argument := expr.Arguments[0]
@@ -394,6 +396,7 @@ func (a *Analyzer) inferArenaNewOwner(expr *ast.CallExpression, receiver *ast.Id
 		a.addErrorAtTokenWithMetadata(receiver.Token, diagnostics.BorrowMutableAuthority,
 			"Arena mutation requires a mutable owned binding or ref mut Arena. A shared reference does not grant mutable authority.",
 			"Arena.NewOwner requires mutable arena %s", receiver.Value)
+		a.explainAuthority(diagnostics.BorrowMutableAuthority, receiver.Token, receiver)
 		return invalid()
 	}
 	payload, resolved := a.resolveType(expr.GenericArguments[0])

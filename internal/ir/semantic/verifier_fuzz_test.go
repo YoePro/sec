@@ -66,7 +66,7 @@ func FuzzSemanticVerifierInvariant(f *testing.F) {
 			invariant = "unknown operation"
 		case 6:
 			m.Functions[0].Specialization = &SpecializationFacts{Template: "Main", Arguments: []SpecializationArgument{{Name: "T", Type: 2}}, Identity: "wrong"}
-			invariant = "inconsistent method specialization identity"
+			invariant = "specialization facts and origin that disagree"
 		case 7:
 			m.Types = nil
 			invariant = "type table is nil"

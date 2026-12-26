@@ -1,0 +1,200 @@
+// Compound assignment of numbers with a unit, and of constrained numbers: the
+// operand is an ordinary number and only the result must meet the contract.
+// Rules: rules/foundations/operators.md §§ 84, 86; rules/types/contracts.md § 12(3); rules/types/units.md § 27.
+module main
+
+type Depth float64<m> range 0.0..10.0
+type Steps int<m>     range 0..100
+
+fn sum(a: Depth, b: Depth) Result[Depth, ConversionError] {
+    return Ok(try a + b)
+}
+
+type Length float64<m>
+type Weight decimal<kg>
+
+type Draught float64<m> range 1.0..10.0
+
+type Box struct {
+    Wide:  float64<m>,
+    High:  Length,
+    Deep:  Draught,
+    Big:   decimal128<kg>,
+    Small: int8<s>,
+}
+
+fn grow(value: ref mut float64<m>) void {
+    *value *= 2.0
+    *value += 1.0<m>
+}
+
+type Ratio float64 range 1.0..10.0
+type Level int     range 5..100
+
+fn constrained() int {
+    let a: Depth := 4.5<m>
+    let b: Depth := 2.0<m>
+    if a + b != 6.5<m> {
+        return 1
+    }
+    if a - b != 2.5<m> {
+        return 2
+    }
+    let mut c: Depth := 1.0<m>
+    c += b
+    c += 0.5<m>
+    c *= 2.0
+    if c != 7.0<m> {
+        return 3
+    }
+    let s: Steps := 40<m>
+    if s + s != 80<m> {
+        return 4
+    }
+    let mut n: Steps := 3<m>
+    n += 4<m>
+    n *= 2
+    if n != 14<m> {
+        return 5
+    }
+    match sum(a, a) {
+        Ok(v) => {
+            if v != 9.0<m> {
+                return 6
+            }
+        }
+        Err(_) => {
+            return 7
+        }
+    }
+    return 0
+}
+
+fn plain() int {
+    let mut a: float64<m> := 6.0<m>
+    a *= 2.0
+    a /= 4.0
+    a -= 0.5<m>
+    a += a
+    if a != 5.0<m> {
+        return 1
+    }
+    let mut b: Length := 6.0<m>
+    b *= 2.0
+    b += b
+    b %= 5.0<m>
+    if b != 4.0<m> {
+        return 2
+    }
+    let mut c: decimal<kg> := 1.5<kg>
+    c *= 2.0
+    c += 0.25<kg>
+    let n: int32 := 3
+    c *= n
+    if c != 9.75<kg> {
+        return 3
+    }
+    let mut d: Weight := 1.5<kg>
+    d *= 2
+    d -= 0.5<kg>
+    if d != 2.5<kg> {
+        return 4
+    }
+    let mut e: int<m> := 7<m>
+    e *= 3
+    e -= 1<m>
+    e /= 2
+    e %= 6<m>
+    if e != 4<m> {
+        return 5
+    }
+    let k: float64 := 1.5
+    a *= k
+    if a != 7.5<m> {
+        return 6
+    }
+    let mut f: float32<m> := 1.0<m>
+    f *= 0.5
+    if f != 0.5<m> {
+        return 7
+    }
+    return 0
+}
+
+fn places() int {
+    let mut b := Box { Wide: 1.5<m>, High: 2.0<m>, Deep: 4.0<m>, Big: 2.5<kg>, Small: 10<s> }
+    b.Wide *= 2.0
+    b.High /= 4.0
+    b.Deep *= 0.5
+    b.Deep += 0.25<m>
+    b.Big *= 3
+    b.Small *= 5
+    b.Small -= 1<s>
+    if b.Wide != 3.0<m> {
+        return 1
+    }
+    if b.High != 0.5<m> {
+        return 2
+    }
+    if b.Deep != 2.25<m> {
+        return 3
+    }
+    if b.Big != 7.5<kg> {
+        return 4
+    }
+    if b.Small != 49<s> {
+        return 5
+    }
+    let mut items: float64<m>[3] := [1.0<m>, 2.0<m>, 3.0<m>]
+    for i in 0..<3 {
+        items[i] *= 2.0
+        items[i] += 0.5<m>
+    }
+    if items[2] != 6.5<m> {
+        return 6
+    }
+    let mut v: float64<m> := 1.5<m>
+    grow(ref mut v)
+    if v != 4.0<m> {
+        return 7
+    }
+    let mut u: uint16<m> := 9<m>
+    u /= 2
+    u += 1
+    if u != 5<m> {
+        return 8
+    }
+    return 0
+}
+
+fn operands() int {
+    let mut r: Ratio := 4.0
+    r *= 0.5
+    r += 0.25
+    if r != 2.25 {
+        return 1
+    }
+    let mut n: Level := 50
+    n -= 2
+    n += 1
+    if n != 49 {
+        return 2
+    }
+    return 0
+}
+
+fn main() int {
+    if constrained() != 0 {
+        return 1
+    }
+    if plain() != 0 {
+        return 2
+    }
+    if places() != 0 {
+        return 3
+    }
+    if operands() != 0 {
+        return 4
+    }
+    return 0
+}

@@ -79,6 +79,11 @@ func (a *Analyzer) inferFunctionValueCall(expr *ast.CallExpression, calleeType T
 	if !a.applyCallableInvocationAuthority(expr, calleeType) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
+	if name, named := expr.Callee.(*ast.Identifier); named {
+		if symbol, known := a.symbols.lookup(name.Value); known {
+			a.recordDeferCapture(name.Value, symbol, name.Token)
+		}
+	}
 	a.recordFunctionValueCall(expr, calleeType)
 	a.recordFunctionValueCallEscapeFacts(expr, calleeType, sourceArgs, prepared)
 	a.recordCallReferencePlans(function, sourceArgs, prepared)
@@ -90,7 +95,7 @@ func (a *Analyzer) inferFunctionValueCall(expr *ast.CallExpression, calleeType T
 	if a.applyEnvironmentStores(expr, retaining, nil, sourceArgs) || a.keepInCalledEnvironment(expr.Callee, function, sourceArgs) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
-	if !a.applyCalleeArenaParameterResets(a.functionValueArenaResets(expr, function), nil, sourceArgs, prepared) {
+	if !a.applyClosureArenaResets(expr.Callee.String(), expr.Callee) || !a.applyCalleeArenaParameterResets(a.functionValueArenaResets(expr, function), nil, sourceArgs, prepared) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	a.markMovedCallArguments(function, sourceArgs, prepared, false)

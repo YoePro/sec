@@ -227,9 +227,9 @@ func (a *Analyzer) actualOriginForSummaryRoot(root string, args []ast.Expression
 		if len(contained) > 0 {
 			return localReferenceOrigin{Contained: contained}, true
 		}
-		if a.freshTemporaryBorrowSource(args[index]) {
+		if root, temporary := a.temporaryPathRoot(args[index]); temporary {
 			// MD-076: the borrow of a fresh temporary argument.
-			return a.temporaryArgumentOrigin(args[index]), true
+			return a.temporaryArgumentOrigin(root), true
 		}
 		if argumentType, typed := a.expressionTypes[args[index]]; typed && !typeCarriesReferenceOrigin(argumentType) {
 			// An owned Place implicitly borrowed for a ref/ref mut parameter
@@ -253,9 +253,9 @@ func (a *Analyzer) actualOriginForSummaryRoot(root string, args []ast.Expression
 		}
 		place, ok := a.resolvePlace(receiver)
 		if !ok {
-			if a.freshTemporaryBorrowSource(receiver) {
+			if root, temporary := a.temporaryPathRoot(receiver); temporary {
 				// MD-076: the borrow of a fresh temporary receiver.
-				return a.temporaryArgumentOrigin(receiver), true
+				return a.temporaryArgumentOrigin(root), true
 			}
 			return localReferenceOrigin{Unknown: true, Ambiguous: true}, false
 		}

@@ -35,7 +35,8 @@ func TestRawPointerToolingFacts(t *testing.T) {
 		{"let known := copied", true, "", false},
 		{"let branch := input", true, "", false},
 		{"let outside := input", false, "", false},
-		{"let unknown := mutable", false, "", false},
+		// A mutable pointer that never changes keeps its address.
+		{"let unknown := mutable", true, "", false},
 		{"let before := alias", false, "session", false},
 		{"let invalidated := alias", false, "session", true},
 	} {
@@ -50,7 +51,11 @@ func TestRawPointerToolingFacts(t *testing.T) {
 			if fact.ProvenNull != tc.null || fact.Origin != tc.origin || (fact.InvalidatedAt.Line > 0) != tc.invalid {
 				t.Fatalf("%s: %+v", tc.use, fact)
 			}
-			if !strings.Contains(fact.Display(), "Address space, range, alignment and lifetime: not established") {
+			unknown := "Address space, range, alignment and lifetime: not established"
+			if tc.origin != "" {
+				unknown = "Address space, alignment and lifetime: not established"
+			}
+			if !strings.Contains(fact.Display(), unknown) {
 				t.Fatal(fact.Display())
 			}
 			queried, ok := a.RawPointerFactAt(fact.Source.File, fact.Source.Line, fact.Source.Column)

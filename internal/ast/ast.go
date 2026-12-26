@@ -186,10 +186,11 @@ type InvalidExpression struct {
 	Token    lexer.Token
 	Message  string
 	Recovery *RecoveryInfo
-	// Left and Operator retain a valid prefix of a malformed postfix or infix
-	// expression without treating the incomplete construct as semantic input.
+	// Left, Operator and Right retain the known parts of a malformed postfix
+	// or infix expression without treating it as semantic input.
 	Left     Expression
 	Operator lexer.Token
+	Right    Expression
 }
 
 // InvalidPattern is an expression-shaped placeholder used only in grammar
@@ -1364,7 +1365,9 @@ func (is *IfStatement) TokenLiteral() string {
 //   - rules/control-flow/flowcontrol_if.md — §12 "State tests" and §13 "No pattern binding in if"
 //   - rules/corrections/applied/if-errorhandling-correction-20260824.md — "Positive Some binding"
 type OptionIfBinding struct {
-	Token   lexer.Token
+	Token lexer.Token
+	// IsToken is the contextual `is` before Some.
+	IsToken lexer.Token
 	Subject Expression
 	Binding *Identifier
 }

@@ -510,6 +510,12 @@ func (a *Analyzer) resetLentArenas(callee string, place Place, path string, toke
 			contents = map[string]localReferenceOrigin{"": part}
 		}
 	}
+	return a.resetArenasIn(callee, contents, token)
+}
+
+// resetArenasIn applies a Reset to every Arena that contents borrow mutably.
+// Rules: rules/memory/arena.md — §§ 36, 44, 68(3)-(4); rules/memory/borrowing.md — §§ 12-14.
+func (a *Analyzer) resetArenasIn(callee string, contents map[string]localReferenceOrigin, token lexer.Token) bool {
 	for _, origin := range contents {
 		for _, lent := range localOriginPlaces(origin) {
 			if lent.Type.Name != "Arena" || !origin.Mutable {

@@ -787,7 +787,7 @@ fn __private() int {
 
 fn UsePrivate() int {
 	let value: __PrivateInt := 1
-	return __private() + value
+	return __private() + int(value)
 }
 `
 
@@ -2030,12 +2030,7 @@ func TestLambdaEscapingSpecFixture(t *testing.T) {
 	}
 
 	errors := analyzeSourceRaw(t, string(input))
-	expected := []string{
-		"escaping captured lambda is not supported yet at 11:28",
-		"escaping captured lambda is not supported yet at 17:38",
-		"escaping captured lambda is not supported yet at 24:38",
-	}
-	assertSemaErrors(t, errors, expected)
+	assertSemaErrors(t, errors, nil)
 }
 
 func TestUnitsInvalidSemanticFixture(t *testing.T) {
@@ -12622,8 +12617,10 @@ func TestOrderedComparisonsRequireOrderableCompatibleOperands(t *testing.T) {
 module main
 
 fn Test(number: int, fraction: float64, character: char, codepoint: rune, text: string) void {
-	let numeric := number < fraction
+	let numeric := number < 2
 	discard numeric
+	let fractional := fraction < 2.5
+	discard fractional
 	let characters := character <= 'z'
 	discard characters
 	let codepoints := codepoint > 'a'

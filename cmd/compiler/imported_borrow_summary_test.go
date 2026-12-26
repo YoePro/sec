@@ -26,6 +26,26 @@ fn Wrap(f: fn() int) fn() int {
     let wrapped := capture(f) fn() int { return f() + 1 }
     return wrapped
 }
+type Pair struct {
+    A: ref int,
+    B: ref int,
+}
+interface Chooser {
+    fn Choose(a: ref int, b: ref int) ref int
+}
+type Left struct { n: int }
+impl Left implements Chooser {
+    fn Choose(a: ref int, b: ref int) ref int {
+        discard b
+        return a
+    }
+}
+fn Any[T](r: ref T) ref T { return r }
+fn MakePair(a: ref int, b: ref int) Pair { return Pair { A: a, B: b } }
+fn Tail(s: ref int[], n: int) ref int[] {
+    if n < 1 || s.Len < 2u { return s }
+    return Tail(ref s[1..], n - 1)
+}
 `
 	for name, test := range map[string]struct{ body, want string }{
 		"returned reference": {`    let first := held.First(ref n, ref m)
@@ -34,6 +54,30 @@ fn Wrap(f: fn() int) fn() int {
 		"other argument": {`    let first := held.First(ref n, ref m)
     m = 2
     return *first + m`, ""},
+		"generic": {`    let same := held.Any(ref n)
+    n = 2
+    return *same + m`, "n"},
+		"function value": {`    let pick := held.First
+    let first := pick(ref n, ref m)
+    n = 2
+    return *first`, "n"},
+		"interface": {`    let left := held.Left { n: 1 }
+    let chooser: ref held.Chooser := ref left
+    let first := chooser.Choose(ref n, ref m)
+    n = 2
+    return *first`, "n"},
+		"aggregate part": {`    let part := held.MakePair(ref n, ref m).B
+    m = 2
+    return *part`, "m"},
+		"other aggregate part": {`    let part := held.MakePair(ref n, ref m).B
+    n = 2
+    return *part + n`, ""},
+		"narrowing recursion": {`    let mut a: int[4] := [1, 2, 3, 4]
+    let tail := held.Tail(ref a[..], n)
+    a[0] = 2
+    n = 2
+    m = 2
+    return tail[0]`, "a[0]"},
 		"kept closure": {`    let mut button := held.Button { cb: held.Zero }
     held.Put(ref mut button, capture(ref n) fn() int { return *n })
     n = 2

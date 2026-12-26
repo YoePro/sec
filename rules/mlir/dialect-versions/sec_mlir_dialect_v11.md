@@ -713,7 +713,9 @@ The schema-11 integer admission of `sec.numeric.convert_exact` and
 ```
 
 The closed basis set is `constant`, `source-domain`,
-`closed-enum-domain`, `open-enum-domain` and `compiler-widening`.
+`closed-enum-domain`, `open-enum-domain`, `compiler-widening`, `identity` and
+`value-interval`. The last is the proven value interval of the operand at this
+conversion (`rules/types/types.md` § 25(7)).
 The dictionary contains exactly these two fields. A zero plan width denotes
 a plan-independent proof. A nonzero width is 32 or 64 and must equal the
 selected module's explicit index data-layout width. Missing, malformed,

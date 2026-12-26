@@ -161,3 +161,16 @@ module attributes {sec.dialect_version = 15 : i32, sec.semantic_ir_version = 1 :
     return
   }
 }
+
+// -----
+
+// Strict UTF-8 decoding is a materialization of its own: a second segment has
+// no offset to report.
+!serr = !sec.union<identity = "core::StringError", typeArguments = [], variants = [#sec.union_variant<index = 0, name = "OutOfBounds", kind = "empty", fields = []>]>
+module attributes {sec.dialect_version = 15 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "strings", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
+  func.func @decode_beside_text(%ctx: !sec.alloc_context, %b: !sec.array<ui8, "2">, %s: !sec.string) -> !sec.result<!sec.string, !serr> {
+    // expected-error @+1 {{requires the UTF-8 decoding formatter to be the only segment}}
+    %m = "sec.string.materialize"(%ctx, %b, %s) <{segment_kinds = ["builtin-formatted", "string"], formatters = ["CKM-STRING-FROMBYTEARRAY", ""], failure = "try"}> : (!sec.alloc_context, !sec.array<ui8, "2">, !sec.string) -> !sec.result<!sec.string, !serr>
+    return %m : !sec.result<!sec.string, !serr>
+  }
+}

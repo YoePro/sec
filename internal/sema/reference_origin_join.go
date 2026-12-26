@@ -223,40 +223,23 @@ func sameReferenceOriginType(left, right Type) bool {
 		left.ReferenceOriginGeneration == right.ReferenceOriginGeneration && left.ReferenceOriginToken == right.ReferenceOriginToken
 }
 
-// mergeLoopExitReferenceOrigins joins outer reference-holder origins at a
-// loop exit: the zero-iteration entry (the restored pre-loop symbols), the end
-// of the body (bodySymbols), and every break edge of the loop.
-// Rules: rules/memory/lifetime_analysis.md — §11.3(1–4).
-func (a *Analyzer) mergeLoopExitReferenceOrigins(bodySymbols *symbolTable, frame loopBreakFrame) {
-	branches := []branchAnalysis{{continues: true}, {continues: true, referenceOrigins: captureReferenceOrigins(bodySymbols)}}
-	for _, edge := range frame.breaks {
-		branches = append(branches, branchAnalysis{continues: true, referenceOrigins: edge.referenceOrigins})
-	}
-	a.mergeContinuingReferenceOrigins(branches...)
-}
-
 // loopHeaderReferenceOrigins joins outer reference-holder origins at a loop
-// header over the entry, the end of a body that falls through, and every
-// continue edge. Only bindings whose joined origin differs from the entry are
-// returned; an empty result means the header origins are already a fixed
-// point.
+// header over the entry and every edge that reaches the next test. Only
+// bindings whose joined origin differs from the entry are returned; an empty
+// result means the header origins are already a fixed point.
 // Rules: rules/memory/lifetime_analysis.md — §11.3(1–4).
-func loopHeaderReferenceOrigins(entry *symbolTable, body *symbolTable, bodyFallsThrough bool, frame loopBreakFrame) map[string]Type {
-	snapshots := []map[string]Type{}
-	if bodyFallsThrough {
-		snapshots = append(snapshots, captureReferenceOrigins(body))
-	}
-	for _, edge := range frame.continues {
-		snapshots = append(snapshots, edge.referenceOrigins)
-	}
+func loopHeaderReferenceOrigins(symbols *symbolTable, entry map[string]Type, frame loopBreakFrame) map[string]Type {
 	changed := map[string]Type{}
-	for name, symbol := range entry.all() {
+	for name, symbol := range symbols.all() {
 		if !typeCarriesReferenceOrigin(symbol.Type) {
 			continue
 		}
 		chosen := symbol.Type
-		for _, snapshot := range snapshots {
-			if origin, ok := snapshot[name]; ok {
+		if origin, ok := entry[name]; ok {
+			chosen = origin
+		}
+		for _, edge := range frame.continues {
+			if origin, ok := edge.referenceOrigins[name]; ok {
 				chosen = joinedReferenceOrigin(chosen, origin)
 			}
 		}

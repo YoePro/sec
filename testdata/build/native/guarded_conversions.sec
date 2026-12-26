@@ -1,0 +1,70 @@
+module main
+
+// A conversion whose argument is proven to fit needs no try and no run-time
+// check (types.md § 25(7)); everywhere else it stays checked.
+
+type Level int range 0..100
+
+fn Lower(value: char) char {
+    if value in 65t..90t {
+        return char(int(value) | 0x20)
+    }
+    return value
+}
+
+fn Narrow(value: int) int8 {
+    if value >= -128 && value <= 127 {
+        return int8(value)
+    }
+    return 0
+}
+
+fn Letter(value: uint) rune {
+    if value < 0xD800 {
+        return rune(value)
+    }
+    return '?'
+}
+
+fn Small(level: Level) uint8 {
+    return uint8(level)
+}
+
+fn Masked(value: uint) byte {
+    return byte(value & 0xFF)
+}
+
+fn Digit(value: uint) byte {
+    return byte(48 + value % 10)
+}
+
+fn Checked(value: int) int {
+    let narrow := try int8(value) {
+        Err(_) => {
+            return -1
+        }
+    }
+    return int(narrow)
+}
+
+fn main() int {
+    if Lower(char(65)) != char(97) || Lower(char(97)) != char(97) || Lower(char(200)) != char(200) {
+        return 1
+    }
+    if Narrow(-128) != -128 || Narrow(127) != 127 || Narrow(128) != 0 {
+        return 2
+    }
+    if Letter(0xD7FF) != rune(0xD7FF) || Letter(0xD800) != '?' {
+        return 3
+    }
+    if Small(100) != 100 {
+        return 4
+    }
+    if Masked(0x1FE) != 0xFE || Digit(1239) != 57 {
+        return 5
+    }
+    if Checked(127) != 127 || Checked(128) != -1 {
+        return 6
+    }
+    return 0
+}

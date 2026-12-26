@@ -393,6 +393,9 @@ type Function struct {
 	// BlockExpressions are the local result continuations of the
 	// function's block expressions (grammar.md § 67A).
 	BlockExpressions []BlockExpressionRecord
+	// UnsafeScopes are the lexical unsafe regions of the body: unsafe
+	// statements and unsafe block expressions.
+	UnsafeScopes []UnsafeScope `json:",omitempty"`
 	// NoPanic records Sema's verified @noPanic guarantee (written or implied)
 	// so later stages need not re-derive it; NoPanicSource names its origin.
 	NoPanic       bool
@@ -583,7 +586,20 @@ type BlockExpressionRecord struct {
 	MergeBlock BlockID
 	ResultType TypeID
 	Unsafe     bool
-	Location   Location
+	// UnsafeMarker names the UnsafeScope of the unsafe form.
+	UnsafeMarker *Location `json:",omitempty"`
+	Location     Location
+}
+
+// UnsafeScope is one lexical unsafe region: its `unsafe` marker, which the
+// operations it authorizes name, and the closing brace that ends it.
+//
+// Rules:
+//   - rules/memory/unsafe.md — § 4
+//   - rules/compiler/semantic_ir.md — § 47(3)
+type UnsafeScope struct {
+	Marker Location
+	End    Location
 }
 
 // LoopKind distinguishes loop forms only as far as their semantics differ.

@@ -199,6 +199,7 @@ func (a *Analyzer) analyzeSwitchStatement(stmt *ast.SwitchStatement) {
 		joinVariants = append(joinVariants, a.currentKnownVariants())
 		branches = append(branches, branchAnalysis{assigned: before, moved: beforeMoved, availabilityStates: beforeMoveReasons, closedResources: beforeClosedResources, borrows: beforeBorrows, localRefContainers: beforeLocalRefContainers, arenaGenerations: beforeArenaGenerations, continues: true})
 	}
+	branches = a.relateBranchEpochs(beforeArenaGenerations, branches...)
 	a.assigned = mergeContinuingAssigned(before, branches...)
 	a.moved, a.availabilityStates = mergeContinuingMoveState(beforeMoved, beforeMoveReasons, branches...)
 	a.closedResources = mergeContinuingClosedResources(beforeClosedResources, branches...)
@@ -224,6 +225,7 @@ func (a *Analyzer) applySwitchEntryMerge(direct branchAnalysis, others ...branch
 	for i := range branches {
 		branches[i].continues = true
 	}
+	branches = a.relateBranchEpochs(direct.arenaGenerations, branches...)
 	a.assigned = mergeContinuingAssigned(direct.assigned, branches...)
 	a.moved, a.availabilityStates = mergeContinuingMoveState(direct.moved, direct.availabilityStates, branches...)
 	a.closedResources = mergeContinuingClosedResources(direct.closedResources, branches...)
@@ -283,6 +285,7 @@ func (a *Analyzer) analyzeSwitchCaseItem(item ast.SwitchCaseItem, hasSubject boo
 			return
 		}
 		if hasSubject {
+			valueType = a.shapedCaseValueType(item.Value, valueType, subjectType)
 			if !canCompareEquality(subjectType, valueType) {
 				a.addErrorAtToken(expressionToken(item.Value), "switch case must be compatible with subject type %s, got %s", typeDisplayName(subjectType), typeDisplayName(valueType))
 			}
@@ -307,6 +310,7 @@ func (a *Analyzer) analyzeSwitchCaseItem(item ast.SwitchCaseItem, hasSubject boo
 			return
 		}
 		valueType, _ := a.inferExpressionWithExpected(item.Value, subjectType)
+		valueType = a.shapedCaseValueType(item.Value, valueType, subjectType)
 		if valueType.Kind != InvalidType && !canCompareEquality(subjectType, valueType) {
 			a.addErrorAtToken(expressionToken(item.Value), "switch case must be compatible with subject type %s, got %s", typeDisplayName(subjectType), typeDisplayName(valueType))
 		}
@@ -695,4 +699,15 @@ func (a *Analyzer) recordSwitchUnmatchedFacts(subject ast.Expression, clause *as
 	recorded := append([]activeConditionFact(nil), a.activeConditionFacts[before:]...)
 	a.activeConditionFacts = a.activeConditionFacts[:before]
 	return recorded
+}
+
+// shapedCaseValueType gives an untyped numeric case value the subject's type
+// when the value fits it, as in a comparison with the subject.
+// Rules: rules/control-flow/flowcontrol_switch.md — value cases;
+// rules/foundations/operators.md — §§ 17(2)–(4), 97.
+func (a *Analyzer) shapedCaseValueType(value ast.Expression, typ, subject Type) Type {
+	if isUntypedNumericExpression(value) && isNumericType(typ) && isNumericType(subject) && a.canInitializeUnrecorded(subject, typ, value) {
+		return subject
+	}
+	return typ
 }

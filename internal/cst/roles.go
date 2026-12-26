@@ -116,6 +116,9 @@ const (
 	// EmptyCollectionLiteralClose marks the closing brace of an empty
 	// compiler-known collection literal, written directly after its opener.
 	EmptyCollectionLiteralClose Role = "empty-collection-literal-close"
+	// PostfixDelimiterOpen marks the `(` of a call or the `[` of an index or
+	// slice, which attaches to the expression before it.
+	PostfixDelimiterOpen Role = "postfix-delimiter-open"
 	// SpacedBefore marks a parser-confirmed token preceded by exactly one space
 	// when it continues the same line, such as a named-type contract start or
 	// default clause.
@@ -826,6 +829,16 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 		d.applyAttributeRoles(node, indexes)
 		d.applyImportRoles(node, mark)
 		d.applyHardwareMemberRoles(node, mark)
+		if open, ok := postfixDelimiter(node); ok {
+			mark(open, PostfixDelimiterOpen)
+		}
+		if word, negated, ok := stateTestWord(node); ok {
+			mark(word, SpacedBefore)
+			mark(word, SpacedKeyword)
+			if negated {
+				markIndex(nextTokenAtDepth(word, func(lexer.TokenType) bool { return true }), SpacedKeyword)
+			}
+		}
 		switch node := node.(type) {
 		case *ast.ExecutionRequirementClause:
 			// Preserve written order and attachment; only complete valid clauses
@@ -1294,4 +1307,49 @@ func (d *Document) markUnitAnnotation(unit *ast.UnitExpression) {
 	}
 	d.Elements[open].Roles = appendUniqueRole(d.Elements[open].Roles, UnitAnnotationOpen)
 	d.Elements[close].Roles = appendUniqueRole(d.Elements[close].Roles, UnitAnnotationClose)
+}
+
+// postfixDelimiter returns the delimiter that a call, an index or a slice
+// attaches to the expression before it.
+// Rules: rules/foundations/operators.md — § 105(4); rules/tooling/formatter.md — § 6.
+func postfixDelimiter(node any) (lexer.Token, bool) {
+	var open lexer.Token
+	switch node := node.(type) {
+	case *ast.CallExpression:
+		open = node.ArgumentsOpen
+	case *ast.OkExpression:
+		open = node.ArgumentsOpen
+	case *ast.ErrExpression:
+		open = node.ArgumentsOpen
+	case *ast.IndexExpression:
+		open = node.Token
+	case *ast.SliceExpression:
+		open = node.Token
+	}
+	return open, open.Type == lexer.LPAREN || open.Type == lexer.LBRACKET
+}
+
+// stateTestWord returns the contextual `is` of a state test and whether `not`
+// follows it.
+// Rules: rules/foundations/operators.md — §§ 10.4, 105, 106(4).
+func stateTestWord(node any) (lexer.Token, bool, bool) {
+	var word lexer.Token
+	negated := false
+	switch node := node.(type) {
+	case *ast.StateTestExpression:
+		word, negated = node.Token, node.Negated
+	case *ast.NullTestExpression:
+		word, negated = node.Token, node.Negated
+	case *ast.OptionBindingTestExpression:
+		word, negated = node.Token, node.Negated
+	case *ast.IfStatement:
+		if node.OptionBinding != nil {
+			word = node.OptionBinding.IsToken
+		}
+	case *ast.MatchExpression:
+		if node.OptionAbsenceTest {
+			word, negated = node.Token, node.OptionAbsenceNegated
+		}
+	}
+	return word, negated, word.Lexeme == "is"
 }

@@ -111,13 +111,15 @@ func (fb *functionBuilder) buildCompoundValue(stmt *ast.AssignmentStatement, res
 		// operators.md § 17(9a): `d op= n` widens the typed integer n exactly
 		// to d's plain decimal type at scale 0 before the operation.
 		types := fb.owner.module.Types
-		if !isPlainDecimalType(types, leftType) || integerCarrierOf(types, leftType) != leftType {
-			return builtValue{}, fb.unsupported("decimal compound assignment with an integer operand and a named or unit-bearing decimal", stmt.Token)
+		carrier := integerCarrierOf(types, leftType)
+		if !isPlainDecimalType(types, carrier) || carrier != leftType && quantityIdentity(types, leftType) == "" {
+			return builtValue{}, fb.unsupported("decimal compound assignment with an integer operand and a named decimal", stmt.Token)
 		}
 		// An integer whose values are not all exact stays raw; the
 		// operation widens it and fails with PrecisionExhausted.
 		widenInteger = true
-	} else if resolved.Decimal != nil && ((rightType != leftType && resolved.OperandType == nil) || !isPlainDecimalType(fb.owner.module.Types, leftType)) {
+	} else if types := fb.owner.module.Types; resolved.Decimal != nil && quantityIdentity(types, leftType) == "" &&
+		((rightType != leftType && resolved.OperandType == nil) || !isPlainDecimalType(types, leftType)) {
 		return builtValue{}, fb.unsupported("decimal compound assignment with a mixed-width or named-decimal operand", stmt.Token)
 	}
 	value, err := fb.buildExpr(stmt.Value, rightType)
@@ -125,6 +127,16 @@ func (fb *functionBuilder) buildCompoundValue(stmt *ast.AssignmentStatement, res
 		return builtValue{}, err
 	}
 	value = fb.shiftCount(resolved, value, location(stmt.Token))
+	// A quantity computes on its carrier, as in a binary operator, and the
+	// result takes the destination's unit (semantic_ir.md § 20(1), (4)).
+	destination := resultType
+	if types := fb.owner.module.Types; quantityIdentity(types, leftType) != "" {
+		current, value = fb.readCarrier(current, location(stmt.Token)), fb.readCarrier(value, location(stmt.Token))
+		leftType, resultType = current.typ, integerCarrierOf(types, resultType)
+		if current.typ != value.typ && resolved.OperandType == nil && !widenInteger {
+			return builtValue{}, fb.unsupported("compound assignment on quantities of different numeric carriers", stmt.Token)
+		}
+	}
 	rawIntegerOperand := 0
 	if widenInteger && resolved.Decimal.IntegerOperandExact {
 		value = fb.result(Operation{Kind: OpDecimalConvert, Operands: []ValueID{value.id}, Location: location(stmt.Token)}, leftType)
@@ -136,6 +148,9 @@ func (fb *functionBuilder) buildCompoundValue(stmt *ast.AssignmentStatement, res
 		if err != nil {
 			return builtValue{}, err
 		}
+		if destination != resultType {
+			operandType = integerCarrierOf(fb.owner.module.Types, operandType)
+		}
 		if operandType != resultType {
 			return builtValue{}, fmt.Errorf("compound common type cannot be stored in its destination")
 		}
@@ -145,10 +160,15 @@ func (fb *functionBuilder) buildCompoundValue(stmt *ast.AssignmentStatement, res
 	if !semanticOperatorKind(resolved, &op) {
 		return builtValue{}, fb.unsupported("compound assignment "+stmt.Operator, stmt.Token)
 	}
+	var updated builtValue
 	if resolved.RuntimeCheck || resolved.ShiftCountProven {
-		return fb.emitCheckedOperator(op, resultType, nil, nil, nil)
+		if updated, err = fb.emitCheckedOperator(op, resultType, nil, nil, nil); err != nil {
+			return builtValue{}, err
+		}
+	} else {
+		updated = fb.result(op, resultType)
 	}
-	return fb.result(op, resultType), nil
+	return fb.publishCarrier(updated, destination, location(stmt.Token)), nil
 }
 
 // buildConstrainedUpdate computes `p op= value` for a constrained named integer

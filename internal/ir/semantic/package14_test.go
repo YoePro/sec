@@ -838,7 +838,7 @@ func TestPackage14RejectsDeferredArraySourcePathsWithoutPartialIR(t *testing.T) 
 		},
 		{
 			name: "element move-out", file: "element_move_out_invalid.sec",
-			stage: semaStage, wantDetail: "explicit indexed extraction is not implemented",
+			stage: semaStage, wantDetail: "an element cannot be moved out by indexing",
 		},
 		{
 			name: "non-trivial replacement", file: "nontrivial_replacement_invalid.sec",

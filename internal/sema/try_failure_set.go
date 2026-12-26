@@ -219,6 +219,9 @@ func (a *Analyzer) runtimeCheckedIndex(index *ast.IndexExpression) bool {
 //   - rules/types/contracts.md — "Runtime conversion into a constrained named type is fallible"
 //   - rules/errors/runtime_checks.md — "Type contracts": failure produces ContractError
 func (a *Analyzer) runtimeContractConversion(call *ast.CallExpression) bool {
+	if plan, rounded := a.roundedConversions[call]; rounded {
+		return plan.Constant == nil && plan.Decimal == nil && plan.Value == nil && hasContracts(plan.Target)
+	}
 	if len(call.Arguments) != 1 {
 		return false
 	}

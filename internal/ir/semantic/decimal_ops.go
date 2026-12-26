@@ -148,8 +148,11 @@ func (fb *functionBuilder) decimalOperatorBoundary(expr ast.Expression, resolved
 		if err != nil {
 			return builtValue{}, true, err
 		}
-		if !isPlainDecimalType(types, decimalType) || integerCarrierOf(types, decimalType) != decimalType {
-			return builtValue{}, true, fb.unsupported("decimal operator with an integer operand and a named, unit-bearing or fixed-scale decimal", expressionToken(expr))
+		// A decimal quantity computes on its carrier, like the other
+		// quantity operators.
+		carrier := integerCarrierOf(types, decimalType)
+		if !isPlainDecimalType(types, carrier) || carrier != decimalType && quantityIdentity(types, decimalType) == "" {
+			return builtValue{}, true, fb.unsupported("decimal operator with an integer operand and a named or fixed-scale decimal", expressionToken(expr))
 		}
 	} else {
 		operandsPlain := isPlainDecimalType(types, leftType)

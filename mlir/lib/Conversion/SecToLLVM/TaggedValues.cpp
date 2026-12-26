@@ -1261,12 +1261,15 @@ Value buildStaticInitializer(OpBuilder &builder, Location location, Type semanti
     return Value();
   if (Attribute constant = scalarInitializer(physical, tree))
     return builder.create<LLVM::ConstantOp>(location, physical, constant);
+  if (Value decimal = sec::buildDecimalConstant(builder, location, physical, tree))
+    return decimal;
   if (auto leaf = dyn_cast<DictionaryAttr>(tree)) {
     // A string is its {data, bytes} descriptor over a literal global
     // (layout.md § 20(6)); an empty one keeps the null address.
     auto bytes = leaf.getAs<IntegerAttr>("bytes");
     auto descriptor = dyn_cast<LLVM::LLVMStructType>(physical);
-    if (!bytes || !descriptor || descriptor.getBody().size() != 2 || !isa<IntegerType>(descriptor.getBody()[1]))
+    auto axes = leaf.getAs<IntegerAttr>("axis_count");
+    if (!bytes || !descriptor || descriptor.getBody().size() != (axes ? 3u : 2u) || !isa<IntegerType>(descriptor.getBody()[1]))
       return Value();
     Value text = builder.create<LLVM::ZeroOp>(location, physical);
     if (auto literal = leaf.getAs<FlatSymbolRefAttr>("literal"))
@@ -1275,7 +1278,13 @@ Value buildStaticInitializer(OpBuilder &builder, Location location, Type semanti
           ArrayRef<int64_t>{0});
     Value count = builder.create<LLVM::ConstantOp>(
         location, descriptor.getBody()[1], IntegerAttr::get(descriptor.getBody()[1], bytes.getInt()));
-    return builder.create<LLVM::InsertValueOp>(location, text, count, ArrayRef<int64_t>{1});
+    text = builder.create<LLVM::InsertValueOp>(location, text, count, ArrayRef<int64_t>{1});
+    if (!axes)
+      return text;
+    // A dimension adds its axis count (layout.md § 20(10)).
+    count = builder.create<LLVM::ConstantOp>(
+        location, descriptor.getBody()[2], IntegerAttr::get(descriptor.getBody()[2], axes.getInt()));
+    return builder.create<LLVM::InsertValueOp>(location, text, count, ArrayRef<int64_t>{2});
   }
   auto items = dyn_cast<ArrayAttr>(tree);
   if (!items)

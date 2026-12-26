@@ -62,6 +62,11 @@ func (a *Analyzer) inferRefExpression(expr *ast.RefExpression) (Type, expression
 			}
 		}
 		a.recordReferencePlan(expr, place, expr.Mutable, false, expr.Token)
+	} else if root, temporary := a.temporaryPathRoot(expr.Value); temporary && valueType.Kind != ReferenceType {
+		a.addErrorAtTokenWithMetadataAndPrevious(expr.Token, expressionToken(root), diagnostics.BorrowNonAddressable,
+			"A temporary ends with its statement, so nothing inside it can be borrowed explicitly. Store "+root.String()+" in a local binding and borrow from that local.",
+			"cannot borrow %s: %s is a temporary without a place of its own", expr.Value.String(), root.String())
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	// MD-061: `ref r`/`ref mut r` over a reference holder is an explicit
 	// reborrow of the holder's referent: ref T (or ref mut T), never a

@@ -97,6 +97,7 @@ func (fb *functionBuilder) buildPackFor(stmt *ast.ForStatement) (bool, error) {
 	outer := fb.owner.substitution
 	defer func() { fb.owner.substitution = outer }()
 	for k := 0; k < count; k++ {
+		firstBlock := len(fb.fn.Blocks)
 		positionBody := fb.newBlock()
 		if k < count-1 {
 			constant := fb.result(Operation{Kind: OpConstInt, Integer: big.NewInt(int64(k)), Location: loc}, cursorType)
@@ -107,6 +108,7 @@ func (fb *functionBuilder) buildPackFor(stmt *ast.ForStatement) (bool, error) {
 			if err := fb.buildPackPosition(stmt, k, offset, element, pack.TypeArgs[k], outer, loop, loc); err != nil {
 				return true, err
 			}
+			fb.separatePackCleanup(fb.fn.Blocks[firstBlock:])
 			fb.current = nextTest
 			continue
 		}
@@ -224,7 +226,8 @@ func (fb *functionBuilder) packIndexValue(expr *ast.IndexExpression) (builtValue
 // being built. Sema resolves the callee for these concrete elements; each
 // expanded argument is an ordinary operand, with its pack position recorded. A
 // copy needs no storage, and a move of a trivial element is one too: the source
-// pack ends in Sema, whose facts the operation keeps (§ 27A(7)).
+// pack ends in Sema, whose facts the operation keeps (§ 27A(7)). An element that
+// needs destruction moves out of its registration when the call commits.
 func (fb *functionBuilder) buildPackForward(call *ast.CallExpression) (builtValue, error) {
 	spec := fb.specialization
 	if spec == nil || spec.facts == nil {
@@ -264,6 +267,10 @@ func (fb *functionBuilder) buildPackForward(call *ast.CallExpression) (builtValu
 	facts := &PackForwardFacts{Parameter: spec.facts.Parameter, Consuming: resolved.Consuming}
 	operands := make([]ValueID, 0, len(parameters)+1)
 	actions := make([]ArgumentAction, 0, len(parameters)+1)
+	// The source pack ends when the call commits, after every argument was
+	// prepared (functions.md § 38A(6)(2), (7)(3)).
+	pendingCancels, preparedDepth := len(fb.pendingArgumentCancels), len(fb.prepared)
+	defer fb.takePrepared(preparedDepth)
 	if !resolved.Function.Static && resolved.Function.ImplTarget != "" {
 		if !fb.owner.instanceMethodLowerable(resolved.Function) {
 			return builtValue{}, fb.unsupported("instance method call", call.Token)
@@ -315,6 +322,9 @@ func (fb *functionBuilder) buildPackForward(call *ast.CallExpression) (builtValu
 		}
 		if !isReference {
 			action = ArgumentCopyTrivial
+			if !trivialDestruction(fb.owner.module, value.typ) {
+				action = ArgumentMove
+			}
 		}
 		operands = append(operands, value.id)
 		actions = append(actions, action)
@@ -333,6 +343,8 @@ func (fb *functionBuilder) buildPackForward(call *ast.CallExpression) (builtValu
 	if err != nil {
 		return builtValue{}, err
 	}
+	fb.emitAll(append([]Operation(nil), fb.pendingArgumentCancels[pendingCancels:]...))
+	fb.pendingArgumentCancels = fb.pendingArgumentCancels[:pendingCancels]
 	op := Operation{Kind: OpDirectCall, Callee: callee, Operands: operands, ArgumentActions: actions, PackForward: facts, Location: location(call.Token)}
 	if err := fb.forwardAllocationContext(&op, resolved.Function, call.Token); err != nil {
 		return builtValue{}, err
@@ -347,7 +359,7 @@ func (fb *functionBuilder) buildPackForward(call *ast.CallExpression) (builtValu
 	}
 	if returnType.Kind == sema.VoidType {
 		fb.emit(op)
-		return builtValue{typ: ret}, nil
+		return builtValue{typ: ret}, fb.endPack(pack, call.Token)
 	}
 	if returnType.Kind == sema.ReferenceType {
 		// The caller-side facts Sema instantiated over the pack's origins.
@@ -364,9 +376,10 @@ func (fb *functionBuilder) buildPackForward(call *ast.CallExpression) (builtValu
 		op.Results, op.Reference = []Value{value}, metadata
 		fb.emit(op)
 		fb.recordReference(value.ID, metadata)
-		return builtValue{id: value.ID, typ: ret}, nil
+		return builtValue{id: value.ID, typ: ret}, fb.endPack(pack, call.Token)
 	}
-	return fb.result(op, ret), nil
+	value := fb.result(op, ret)
+	return value, fb.endPack(pack, call.Token)
 }
 
 // supportedPreparedPackOperation keeps the resolved source operation distinct
@@ -408,8 +421,11 @@ func (fb *functionBuilder) packForwardOperand(call *ast.CallExpression, resolved
 	loc := location(call.Token)
 	borrow, lifetime := fb.owner.analyzer.TypePackForwardBorrowIdentity(call, index)
 	if !toReference {
-		if !fb.storageAllowed(source.typ) {
-			return builtValue{}, fb.unsupported("ownership-sensitive owned pack forwarding", call.Token)
+		if moved, owned := fb.movePackPosition(k, source, loc); owned {
+			if !resolved.Consuming {
+				return builtValue{}, fb.unsupported("copying an owned pack element", call.Token)
+			}
+			return moved, nil
 		}
 		return source, nil
 	}
@@ -474,7 +490,7 @@ func verifyPackForwardFacts(fn *Function, op *Operation) error {
 			return fmt.Errorf("function %s forwards pack position %d outside its pack", fn.ID, position)
 		}
 		if facts.Consuming {
-			if fn.TypePack.Positions[position].Mode != TypePackOwned || op.Operands[index] != fn.Parameters[hiddenParameterCount(fn)+fn.TypePack.FixedCount+position].Value.ID {
+			if fn.TypePack.Positions[position].Mode != TypePackOwned || movedValue(fn, op.Operands[index]) != fn.Parameters[hiddenParameterCount(fn)+fn.TypePack.FixedCount+position].Value.ID {
 				return fmt.Errorf("function %s moves pack position %d, which it does not own", fn.ID, position)
 			}
 		}

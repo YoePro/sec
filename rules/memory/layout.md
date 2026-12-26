@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-02
-- Last updated: 2026-12-15 (§§ 20(9), 21(6)–(7), 22(6), 23(5), 25(7) descriptor representations, owner decisions); 2026-12-01 (§ 25(6) `Owner[T]` indirection boundary, Sec 0.1.1); 2026-11-24 (§§ 8(8), 28(7), 47.6 atomic storage layout, MD-095); 2026-11-20
+- Last updated: 2026-12-26 (§ 20(10) `UnitDimension` value); 2026-12-15 (§§ 20(9), 21(6)–(7), 22(6), 23(5), 25(7) descriptor representations, owner decisions); 2026-12-01 (§ 25(6) `Owner[T]` indirection boundary, Sec 0.1.1); 2026-11-24 (§§ 8(8), 28(7), 47.6 atomic storage layout, MD-095); 2026-11-20
 - Document revision: 2.1
 - Sec language version: 0.1
 - Canonical path: `rules/memory/layout.md`
@@ -402,6 +402,8 @@ decimal128:
 § 20(8) The payload is not NUL-terminated and the data pointer is not a C string (`rules/platform/ffi.md`). An empty string has byte count zero; its data pointer is never read. Static literal payload is immutable, read-only static data with no runtime allocation. The descriptor of § 20(6)–(7) is also the descriptor of the `freestanding` and `rtos` plans (owner decision 2026-12-13), with the byte count at that plan's index width (for example 32 bits on Cortex-M, RISC-V32 and wasm32, 64 bits on wasm64); on those plans static literal payload is read-only static data (for example flash or rodata). A target profile not named here keeps § 20(2) plan selection until its plan records a descriptor.
 
 § 20(9) **StringView descriptor (owner decision 2026-12-15; `types.md` § 9.5(14)).** On the plans of § 20(6)–(8) a `StringView` is the same two-field shape as the string descriptor: `data`, the address of the view's first UTF-8 byte, then `byte_len`, the view's UTF-8 byte count at the plan's index width. Its rune count (`Len`) is computed, never stored. The shape is not an FFI/ABI-visible layout.
+
+§ 20(10) **`UnitDimension` value.** A stored `UnitDimension` (`rules/types/units.md` § 18(8)–(11)) is three fields in this order: `axes`, the address of the canonical axis mapping in immutable static data, null for the dimensionless value; `byte_len`, that mapping's length as `uint64`; and `axis_count` as `uint64`. The mapping is spelled so that equal bytes mean equal dimensions, so equality never uses the address. The value owns nothing and needs no cleanup. The shape is not an FFI/ABI-visible layout.
 
 ---
 

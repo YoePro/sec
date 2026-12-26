@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"sec/internal/sema"
+	"sec/internal/sema/constant"
 )
 
 // ContractFact is one effective contract of a constrained named type,
@@ -194,7 +195,7 @@ func verifyNamedConstantContracts(module *Module, op Operation) error {
 		if op.Decimal == nil || op.Decimal.Coefficient == nil {
 			return nil
 		}
-		value = constantValue{exact: decimalConstantRat(*op.Decimal)}
+		value = decimalContractValue(*op.Decimal)
 	case OpConstFloat:
 		if op.Float == nil {
 			return fmt.Errorf("const.float of constrained %s without canonical bits", typ.Identity)
@@ -226,6 +227,7 @@ func verifyNamedConstantContracts(module *Module, op Operation) error {
 // Rules: rules/types/contracts.md — §§ 6–10, 12(1).
 type constantValue struct {
 	exact   *big.Rat
+	scale   int64 // exact counts units of 10^-scale (compact decimals only)
 	float   bool
 	format  uint16
 	number  float64
@@ -233,6 +235,32 @@ type constantValue struct {
 	str     string
 	boolean bool
 	flag    bool
+}
+
+// compactDecimalScale bounds the scales whose power of ten is materialized to
+// check a constant; beyond it the bounds are moved onto the coefficient grid.
+const compactDecimalScale = 1000
+
+// decimalContractValue is the comparable form of a decimal constant. At an
+// extreme scale it keeps the coefficient and the scale apart, so verifying
+// (-1, -2147483648) needs no huge power.
+// Rules: rules/types/default_values.md — § 65A(2); rules/types/contracts.md — § 16(4).
+func decimalContractValue(decimal DecimalConstant) constantValue {
+	if scale := int64(decimal.Scale); absInt64(scale) > compactDecimalScale {
+		return constantValue{exact: new(big.Rat).SetInt(decimal.Coefficient), scale: scale}
+	}
+	return constantValue{exact: decimalConstantRat(decimal)}
+}
+
+// bound parses an exact contract operand in the unit of v.exact.
+// Rules: rules/types/contracts.md — §§ 6, 7, 16(4).
+func (v constantValue) bound(text string) (*big.Rat, bool) {
+	bound, ok := new(big.Rat).SetString(text)
+	if !ok || v.scale == 0 {
+		return bound, ok
+	}
+	// 39 digits hold every decimal128 coefficient.
+	return constant.ScaleClamped(bound, v.scale, 39), true
 }
 
 // decimalConstantRat is the exact value coefficient × 10^-scale.
@@ -300,13 +328,13 @@ func (v constantValue) exactSatisfies(fact ContractFact) bool {
 	switch fact.Kind {
 	case "Range":
 		if fact.Min != "" {
-			low, ok := new(big.Rat).SetString(fact.Min)
+			low, ok := v.bound(fact.Min)
 			if !ok || v.exact.Cmp(low) < 0 {
 				return false
 			}
 		}
 		if fact.Max != "" {
-			high, ok := new(big.Rat).SetString(fact.Max)
+			high, ok := v.bound(fact.Max)
 			if !ok || v.exact.Cmp(high) > 0 || fact.Exclusive && v.exact.Cmp(high) == 0 {
 				return false
 			}
@@ -314,20 +342,20 @@ func (v constantValue) exactSatisfies(fact ContractFact) bool {
 		return true
 	case "In":
 		for _, member := range fact.Values {
-			if candidate, ok := new(big.Rat).SetString(member); ok && candidate.Cmp(v.exact) == 0 {
+			if candidate, ok := v.bound(member); ok && candidate.Cmp(v.exact) == 0 {
 				return true
 			}
 		}
 		return false
 	case "MultipleOf":
 		divisor, ok := new(big.Rat).SetString(fact.Divisor)
-		if !ok || divisor.Sign() == 0 {
+		if !ok || v.scale != 0 || divisor.Sign() == 0 {
 			return false
 		}
 		quotient := new(big.Rat).Quo(v.exact, divisor)
 		return quotient.IsInt()
 	case "odd", "even":
-		if !v.exact.IsInt() {
+		if v.scale != 0 || !v.exact.IsInt() {
 			return false
 		}
 		odd := new(big.Int).Abs(v.exact.Num()).Bit(0) == 1

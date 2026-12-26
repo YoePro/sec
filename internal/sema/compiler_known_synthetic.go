@@ -61,7 +61,7 @@ var compilerKnownSyntheticCatalog = map[string]compilerKnownSyntheticInfo{
 	"CKM-LIST-INDEXOF":      {Signature: "fn IndexOf(value: T) Option[uint]", Documentation: "Index of the first element equal to value, or None.", Rule: ruleCollections + " — 13.9 `IndexOf`", Receiver: "list[T], T equatable", Target: noTargetRestriction},
 	"CKM-LIST-REVERSE":      {Signature: "fn Reverse() void", Documentation: "Reverses the elements in place.", Rule: ruleCollections + " — 13.5 Core list methods", Receiver: "list[T] (mutable)", Target: noTargetRestriction},
 	"CKM-LIST-SORT":         {Signature: "fn Sort() void", Documentation: "Sorts the elements in place by their natural ordering.", Rule: ruleCollections + " — 13.11 Sorting", Receiver: "list[T] (mutable), T ordered", Target: noTargetRestriction},
-	"CKM-LIST-SORTBY":       {Signature: "fn SortBy(compare: fn(left: ref T, right: ref T) int) void", Documentation: "Sorts the elements in place with the comparison function.", Rule: ruleCollections + " — 13.11 Sorting", Receiver: "list[T] (mutable)", Target: noTargetRestriction},
+	"CKM-LIST-SORTBY":       {Signature: "fn SortBy(compare: fn(ref T, ref T) int) void", Documentation: "Sorts the elements in place with the comparison function.", Rule: ruleCollections + " — 13.11 Sorting", Receiver: "list[T] (mutable)", Target: noTargetRestriction},
 
 	"CKM-MAP-REMOVE":      {Signature: "fn Remove(key: K) Option[V]", Documentation: "Removes the entry for key and returns its value, or None.", Rule: ruleCollections + " — 14.7 Core map operations", Receiver: "map[K, V] (mutable)", Target: noTargetRestriction},
 	"CKM-MAP-CONTAINSKEY": {Signature: "fn ContainsKey(key: K) bool", Documentation: "Reports whether an entry for key exists.", Rule: ruleCollections + " — 14.7 Core map operations", Receiver: "map[K, V]", Target: noTargetRestriction},
@@ -161,6 +161,12 @@ var compilerKnownSyntheticFamilies = []struct {
 	{"CKM-LEN-", compilerKnownSyntheticInfo{Signature: "property Len: uint", Documentation: "Number of live elements; for string the encoded byte length.", Rule: ruleCompilerKnownMembers + " — `Len`", Receiver: "string, T[N], T[], slice, list, map, or set", Target: noTargetRestriction}},
 	{"CKM-ISEMPTY-", compilerKnownSyntheticInfo{Signature: "property IsEmpty: bool", Documentation: "True when Len is 0.", Rule: ruleCompilerKnownMembers + " — `IsEmpty`", Receiver: "T[N], T[], slice, list, map, or set", Target: noTargetRestriction}},
 	{"CKM-TOSTRING-", compilerKnownSyntheticInfo{Signature: "fn ToString() Result[string, StringError]", Documentation: "Text form of the receiver; fails with StringError on allocation or format failure.", Rule: ruleCompilerKnownMembers + " — `ToString()`", Receiver: "any value with a ToString surface", Target: noTargetRestriction}},
+	{"CKM-UNITDIMENSION-", compilerKnownSyntheticInfo{Rule: "rules/types/units.md — § 18", Receiver: "UnitDimension", Target: noTargetRestriction}},
+	{"CKM-FLOAT-", compilerKnownSyntheticInfo{Rule: "rules/library/core-library.md — § 9", Receiver: "float, float32 or float64", Target: noTargetRestriction}},
+	{"CKM-NUMERIC-UNIT", compilerKnownSyntheticInfo{Rule: "rules/library/core-library.md — § 9.4(7)", Receiver: "any numeric type, written Type.Unit", Target: noTargetRestriction}},
+	{"CKM-ARENA-HASRESETHEADROOM", compilerKnownSyntheticInfo{Rule: ruleArena + " — § 132", Receiver: "Arena", Target: noTargetRestriction}},
+	{"CKM-TASKCONTEXT-", compilerKnownSyntheticInfo{Rule: "rules/concurrency/cancellation.md — § 8(2)", Receiver: "TaskContext", Target: noTargetRestriction}},
+	{"CKM-THREADCONTEXT-", compilerKnownSyntheticInfo{Rule: "rules/concurrency/cancellation.md — § 9(2)", Receiver: "ThreadContext", Target: noTargetRestriction}},
 	{"CKM-RESULT-", compilerKnownSyntheticInfo{Rule: "rules/errors/errorhandling.md — Result projections", Receiver: "Result[T, E]", Target: noTargetRestriction}},
 }
 
@@ -267,10 +273,43 @@ func CompilerKnownSyntheticDefinition(member CompilerKnownMember) string {
 			fmt.Fprintf(&text, "// %s\n", line)
 		}
 	}
+	if compilerOnlySpelling(signature) {
+		text.WriteString("// Spelling: compiler-only registry notation; Sec source cannot declare it\n")
+	}
 	text.WriteString("\n")
-	text.WriteString(signature)
+	text.WriteString(strings.Join(compilerKnownOverloads(signature), "\n"))
 	text.WriteString("\n")
 	return CompilerKnownDisplayProse(text.String())
+}
+
+// compilerOnlySpelling reports a signature that only the registry writes:
+// `unsafe property` and `type property` state a member's unsafe or type-level
+// character, but an ordinary impl has no such declaration form.
+//
+// Rules:
+//   - rules/compiler/compiler_known_members.md — "Synthetic definitions"
+func compilerOnlySpelling(signature string) bool {
+	return strings.HasPrefix(signature, "unsafe property ") || strings.HasPrefix(signature, "type property ")
+}
+
+// compilerKnownOverloads spells the overloads that a signature with a
+// bracketed optional trailing parameter abbreviates, shortest first; any other
+// signature is its own single overload.
+//
+// Rules:
+//   - rules/compiler/compiler_known_members.md — "Synthetic definitions"
+func compilerKnownOverloads(signature string) []string {
+	start := strings.Index(signature, "([")
+	if start < 0 {
+		start = strings.Index(signature, "[, ")
+	} else {
+		start++
+	}
+	end := strings.Index(signature, "])")
+	if start < 0 || end < start {
+		return []string{signature}
+	}
+	return []string{signature[:start] + signature[end+1:], signature[:start] + signature[start+1:end] + signature[end+1:]}
 }
 
 // CompilerKnownSyntheticSignatureLine is the zero-based line of the signature

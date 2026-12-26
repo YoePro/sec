@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-01
-- **Last updated:** 2026-12-23 (§§ 86(1), 87(4) compound assignment to a constrained type); 2026-12-13 (P20 strict binary float policy); 2026-11-30 (§ 17(7)–(11) MD-156 plan-resolved widening of target-sized operands); 2026-11-09 (§ 18.1(3) first-loop-iteration overflow warning); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-26 (§§ 2.2–2.3 implementation status); 2026-12-23 (§§ 86(1), 87(4) compound assignment to a constrained type); 2026-12-13 (P20 strict binary float policy); 2026-11-30 (§ 17(7)–(11) MD-156 plan-resolved widening of target-sized operands); 2026-11-09 (§ 18.1(3) first-loop-iteration overflow warning); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1 and 0.1.1
 - **Canonical path:** `rules/foundations/operators.md`
@@ -221,32 +221,11 @@ compound assignments
 
 **§ 2.2(1)** The following are only partially implemented:
 
-- contextual `x` parsing and fixed matrix/matrix and matrix/vector shape
-  validation are implemented, while Semantic IR, lowering and tooling context
-  remain;
-- overflow checking is incomplete;
-- runtime division-by-zero checking is incomplete;
-- compile-time shift-count checking is implemented, while deterministic checks
-  for dynamically known counts still require runtime-check lowering;
-- compile-time signed-left-shift overflow checking is implemented, while
-  dynamically known signed overflow still requires runtime-check lowering;
-- float comparison predicates do not yet fully match the required NaN rules;
-- `%` is accepted broadly by Sema, but float and decimal lowering is incomplete;
-- array and slice membership is type-checked, but its exact-once,
-  left-to-right short-circuit lowering is not implemented;
-- runtime concatenation is type-checked, interpolation formatting contracts are
-  selected, and mixed concat/interpolation expressions produce one immutable
-  maximal frontend `StringConcatPlan`; allocation-context resolution,
-  `try`-selected failure flow, `@noPanic` enforcement, Semantic IR consumption,
-  and lowering are not implemented;
-- `string +=` accepts the direct text operand matrix, but transactional
-  fallible commit semantics and in-place proof optimization are not implemented;
-- compound assignment does not yet implement every required check and
-  evaluation-order guarantee;
-- ordinary formatter support exists for many operators but does not yet cover
-  every canonical normalization and move token;
-- parser recovery for malformed operator expressions is incomplete;
-- operator diagnostics are not all registered with stable IDs.
+- contextual `x`: parsing, Sema, shape validation, diagnostics, formatting and
+  hover are implemented, while runtime shapes, Semantic IR and lowering remain
+  (`governance/collections.yaml`);
+- derived struct and fixed-array equality runs natively, while its rule for a
+  type with a custom `free` is not decided.
 
 **§ 2.2(2)** The implemented structured operator checks emit:
 
@@ -265,39 +244,10 @@ reserved. It must not be emitted or reused.
 
 ### § 2.3 Not implemented
 
-**§ 2.3(1)** The following are not yet implemented completely:
+**§ 2.3(1)** The following are not yet implemented:
 
-- one generated or shared canonical precedence definition;
-- lowering and tooling context for matrix operator `x`;
-- complete checked integer arithmetic;
-- complete deterministic arithmetic-failure lowering;
-- float `%`;
-- decimal `%`;
-- decimal result-scale selection, rounded division, provably-zero-divisor
-  rejection and the `ScaleOverflow`/`PrecisionExhausted` classification
-  (MD-066/MD-067, 2026-10-28);
-- fixed-array and slice membership Semantic IR and lowering;
-- materialization of accepted compile-time string concatenation as one folded
-  constant before Semantic IR/lowering;
-- active allocation-context resolution for runtime concatenation;
-- rejection of runtime interpolation without `try`, and of an unhandled
-  `Result[string, StringError]` concatenation operand; runtime `+` and `+=`
-  select `try` or panic from source (MD-039);
-- Semantic IR and lowering consumption of the canonical frontend
-  `StringConcatPlan`;
-- transactional fallible `string +=` semantics;
-- canonical `string.Concat` integration and structural `StringBuilder`
-  information;
-- complete aggregate equality lowering;
-- complete detection of user-defined opaque-resource semantics for derived
-  struct equality;
-- explicit identity or non-comparable type metadata;
-- complete operator metadata in Semantic IR;
-- complete operator effect metadata;
-- complete LSP operator explanations;
-- complete operator quick fixes;
-- complete operator test matrices;
-- a focused diagnostic for reserved `?`.
+- `string.Concat`, whose overload set is not defined (§ 29.10);
+- the optional information about repeated string construction (§ 29.11(2)).
 
 ---
 

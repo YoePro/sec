@@ -1,0 +1,21 @@
+module packs
+
+let mut Seen: uint := 0
+
+fn Take[...T](values: ...T) uint { return values.Len }
+
+fn Pass[...T](values: ...T) uint {
+    Seen += 1
+    return Take(<-values...)
+}
+
+fn Texts[...T](values: ...ref T) uint {
+    let mut n: uint := 0
+    for v in values {
+        let s := try v.ToString() { Err(_) => "" }
+        n += s.Len
+    }
+    return n
+}
+
+fn Calls() uint { return Seen }

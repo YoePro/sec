@@ -80,12 +80,15 @@ func (a *Analyzer) analyzeForStatement(stmt *ast.ForStatement) {
 	loopClosedResources := a.closedResources
 	loopBorrows := a.borrows
 	loopLocalRefContainers := a.localRefContainers
-	loopArenaGenerations := a.arenaGenerations
+	loopEnd := a.captureLoopEdgeState()
 	frameState := a.loopBreakFrames[frame]
+	var bindings []string
 	for _, binding := range stmt.Bindings {
 		if binding.Discard {
 			continue
 		}
+		bindings = append(bindings, binding.Name)
+		loopEnd.clearBinding(binding.Name, true)
 		clearRootPlaceStateMaps(loopMoved, loopMoveReasons, binding.Name)
 		delete(loopClosedResources, binding.Name)
 		clearLoopBindingReferenceState(loopBorrows, loopLocalRefContainers, binding.Name)
@@ -98,23 +101,21 @@ func (a *Analyzer) analyzeForStatement(stmt *ast.ForStatement) {
 	headerMoved, headerReasons := loopBackedgeMoveState(iterationEntry.moved, iterationEntry.availabilityStates, loopMoved, loopMoveReasons, frameState, bodyFallsThrough)
 	headerClosedResources := loopBackedgeClosedResourceState(iterationEntry.closedResources, loopClosedResources, frameState, bodyFallsThrough)
 	headerBorrows := loopBackedgeBorrowState(iterationEntry.borrows, loopBorrows, frameState, bodyFallsThrough)
-	headerLocalRefContainers := loopBackedgeReferenceState(iterationEntry.localRefContainers, loopLocalRefContainers, frameState, bodyFallsThrough)
-	headerArenaGenerations := loopBackedgeArenaGenerationState(iterationEntry.arenaGenerations, loopArenaGenerations, frameState, bodyFallsThrough)
 	if dependencyBoundary {
 		a.recordIterationBorrowState("backedge", headerBorrows)
 	}
-	a.checkLoopBackedgeFixedPoint(nil, stmt.Body, iterationEntry, headerMoved, headerReasons, headerClosedResources, headerBorrows, headerLocalRefContainers, headerArenaGenerations, loopHeaderReferenceOrigins(iterationEntry.symbols, a.symbols, bodyFallsThrough, frameState))
+	exits := a.settleLoop(loopFlow{
+		body: stmt.Body, entry: iterationEntry, moved: headerMoved, reasons: headerReasons, closed: headerClosedResources,
+		end: loopEnd, frame: frameState, fallsThrough: bodyFallsThrough, bindings: bindings,
+	})
 	breakFrame := a.popLoopBreakFrame(frame)
-	loopSymbols := a.symbols
 	a.symbols = previousSymbols
-	a.mergeLoopExitReferenceOrigins(loopSymbols, breakFrame)
 	a.restoreConstInts(previousConstInts)
 	a.assigned = previousAssigned
 	a.moved, a.availabilityStates = mergeLoopMoveState(previousMoved, previousMoveReasons, loopMoved, loopMoveReasons, breakFrame, true, true, bodyFallsThrough)
 	a.closedResources = mergeLoopClosedResourceState(previousClosedResources, loopClosedResources, breakFrame, bodyFallsThrough, false)
-	a.borrows = mergeLoopBorrowState(previousBorrows, loopBorrows, breakFrame)
-	a.localRefContainers = mergeLoopReferenceState(previousLocalRefContainers, loopLocalRefContainers, breakFrame)
-	a.arenaGenerations = mergeLoopArenaGenerations(previousArenaGenerations, loopArenaGenerations, breakFrame.breakArenaGenerations())
+	a.localRefContainers, a.arenaGenerations = previousLocalRefContainers, previousArenaGenerations
+	a.leaveLoop(previousBorrows, loopEnd, exits)
 	a.loopDepth = previousLoopDepth
 }
 

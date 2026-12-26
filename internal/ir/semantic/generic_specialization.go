@@ -201,9 +201,9 @@ func (b *builder) demandSpecialization(call *ast.CallExpression, target sema.Fun
 			if index >= fact.FixedCount {
 				mode, prefix := TypePackShared, "ref "
 				if parameter.Type.Kind != sema.ReferenceType {
-					// Concrete no-op destruction is established before omitting
-					// cleanup (rules/compiler/monomorphization.md §11.2,11.4).
-					if !sema.TriviallyCopyable(parameter.Type) || !sema.TriviallyDestructible(parameter.Type) {
+					// A position whose destruction is no concrete no-op is
+					// registered for cleanup on entry (pack_ownership.go).
+					if !b.lowersOwnership() && (!sema.TriviallyCopyable(parameter.Type) || !sema.TriviallyDestructible(parameter.Type)) {
 						return nil, unsupported("ownership-sensitive owned type-pack position")
 					}
 					mode, prefix = TypePackOwned, ""
@@ -525,8 +525,8 @@ func verifyTypePackFacts(module *Module, fn *Function) error {
 		received, ok := module.Types.Lookup(value.Type)
 		mode := facts.Positions[index].Mode
 		if mode == TypePackOwned {
-			if !ok || value.Type != element || (value.Ownership != OwnershipImmediate && value.Ownership != OwnershipRawPointer) || !package14TrivialValue(module, element) || !trivialDestruction(module, element) || fn.Parameters[hidden+facts.FixedCount+index].Reference != nil {
-				return fmt.Errorf("function %s type-pack position %d does not receive a trivial owned value", fn.ID, index)
+			if !ok || value.Type != element || value.Ownership == OwnershipSharedReference || value.Ownership == OwnershipMutableReference || isBorrowValueType(module, element) || fn.Parameters[hidden+facts.FixedCount+index].Reference != nil {
+				return fmt.Errorf("function %s type-pack position %d does not receive an owned value", fn.ID, index)
 			}
 			continue
 		}

@@ -169,7 +169,7 @@ func (fb *functionBuilder) elementPathPlace(expr ast.Expression, fallible *falli
 		fact, _ := fb.owner.analyzer.ResolvedBindingOf(step)
 		return fb.ownedStoragePlace(owned, step.Token), fact.Type, nil
 	case *ast.MemberExpression:
-		base, _, err := fb.elementPathPlace(step.Object, fallible)
+		base, _, err := fb.pathBasePlace(step.Object, fallible)
 		if err != nil {
 			return builtValue{}, sema.Type{}, err
 		}
@@ -185,7 +185,7 @@ func (fb *functionBuilder) elementPathPlace(expr ast.Expression, fallible *falli
 		placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: fieldType, Mutable: baseType.Mutable})
 		return fb.placeResult(Operation{Kind: OpPlaceField, Operands: []ValueID{base.id}, StructField: StructFieldID(field.FieldID), Location: location(step.Token)}, placeType), field.MemberType, nil
 	case *ast.IndexExpression:
-		array, _, err := fb.elementPathPlace(step.Left, fallible)
+		array, _, err := fb.pathBasePlace(step.Left, fallible)
 		if err != nil {
 			return builtValue{}, sema.Type{}, err
 		}
@@ -200,6 +200,17 @@ func (fb *functionBuilder) elementPathPlace(expr ast.Expression, fallible *falli
 		return place, plan.ElementType, err
 	}
 	return builtValue{}, sema.Type{}, fb.unsupported("element path step", expressionToken(expr))
+}
+
+// pathBasePlace is the Place a path step selects from: the referent when the
+// base is a reference, else the Place of the base itself.
+// Rules: rules/memory/reference_model.md — reference-mediated Place access; rules/collections/collections.md — § 8.3.
+func (fb *functionBuilder) pathBasePlace(base ast.Expression, fallible *fallibleElementWrite) (builtValue, sema.Type, error) {
+	if typ, typed := fb.owner.analyzer.ResolvedTypeOf(base); typed && typ.Kind == sema.ReferenceType && typ.Element != nil {
+		place, err := fb.referentPlace(base)
+		return place, *typ.Element, err
+	}
+	return fb.elementPathPlace(base, fallible)
 }
 
 // guardedArrayElement evaluates the original index and forms the element

@@ -70,7 +70,7 @@ func (a *Analyzer) typeFromDeclarationWithName(name string, stmt *ast.TypeDeclSt
 	if stmt.Name != nil {
 		scaleToken = stmt.Name.Token
 	}
-	typ = a.resolveFixedDecimalScale(typ, scaleToken)
+	typ = a.placeMembershipOnFixedScale(a.resolveFixedDecimalScale(typ, scaleToken))
 	if stmt.Default != nil {
 		typ.ExplicitDefaultToken = expressionToken(stmt.Default)
 		start := len(a.errors)

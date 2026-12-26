@@ -25,11 +25,12 @@ import (
 //   - a binary-float source rounds once in its own format with float.round of
 //     the mode's kind, which is exact, and the integral result converts
 //     checked under try with NonFinite before OutOfRange;
-//   - a decimal source rounds exactly with decimal.to-integer.
+//   - a decimal source rounds exactly with decimal.to-integer;
+//   - every other pair (a decimal or binary-float target, or a binary-float
+//     source with a unit) is one unit.round of the exact rational value.
 //
-// A binary-float source under a non-identity transform stays a named
-// boundary: its exact rational transform is the MD-048 exactness work, and
-// it is never approximated by rounding an intermediate value.
+// The contracts of a constrained target are checked on the rounded carrier
+// value, after its range check.
 //
 // Rules:
 //   - rules/types/units.md — § 30 "Explicit rounding"
@@ -43,11 +44,11 @@ func (fb *functionBuilder) buildRoundedConversion(expr, argument ast.Expression,
 		return builtValue{}, err
 	}
 	targetCarrier := integerCarrierOf(fb.owner.module.Types, targetType)
-	if !checkedConversionInteger(fb.owner.module, targetCarrier) {
-		return builtValue{}, fb.unsupported("rounded conversion to "+plan.Target.Name, token)
-	}
 	point, protected := fb.failurePoint(expr)
 	loc := location(token)
+	if !checkedConversionInteger(fb.owner.module, targetCarrier) {
+		return fb.buildRoundedCarrier(expr, argument, plan, targetType, point, protected)
+	}
 	if plan.Constant != nil {
 		// The constant rounds into the target domain (Sema rejects one
 		// outside it): no runtime check and no failure edge.
@@ -68,15 +69,9 @@ func (fb *functionBuilder) buildRoundedConversion(expr, argument ast.Expression,
 	call, isCall := expr.(*ast.CallExpression)
 	if !identityRoundingTransform(plan) || !isCall || targetCarrier != targetType {
 		if typeHasKind(fb.owner.module.Types, sourceCarrier, TypeFloat) {
-			if !identityRoundingTransform(plan) {
-				return builtValue{}, fb.unsupported("rounded conversion of a binary float with a unit scale or offset (exact rational transform)", token)
-			}
-			if !isCall || targetCarrier != targetType || sourceCarrier != sourceType {
-				return builtValue{}, fb.unsupported("rounded conversion of a unit-bearing binary float", token)
-			}
-		} else {
-			return fb.buildUnitRoundedConversion(expr, argument, plan, sourceType, targetType, point, protected)
+			return fb.buildRoundedCarrier(expr, argument, plan, targetType, point, protected)
 		}
+		return fb.buildUnitRoundedConversion(expr, argument, plan, sourceType, targetType, point, protected)
 	}
 	if typeHasKind(fb.owner.module.Types, sourceType, TypeFloat) {
 		return fb.buildFloatRoundedConversion(call, plan, sourceType, targetType, point, protected)
@@ -113,7 +108,7 @@ func (fb *functionBuilder) buildRoundedConversion(expr, argument ast.Expression,
 // Rules: rules/types/units.md — § 30(4).
 func identityRoundingTransform(plan sema.RoundedConversionPlan) bool {
 	one := big.NewRat(1, 1)
-	return (plan.Factor == nil || plan.Factor.Cmp(one) == 0) && (plan.Offset == nil || plan.Offset.Sign() == 0)
+	return plan.Logarithmic == nil && (plan.Factor == nil || plan.Factor.Cmp(one) == 0) && (plan.Offset == nil || plan.Offset.Sign() == 0)
 }
 
 // floatRoundKindOf maps a core RoundingMode case to its float.round kind.

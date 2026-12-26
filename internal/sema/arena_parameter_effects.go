@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 
 	"sec/internal/ast"
@@ -161,7 +162,7 @@ func (a *Analyzer) recordUnresolvedArenaReset() {
 //   - rules/compiler/compiler_analysis.md — §14 summaries; rules/memory/lifetime_analysis.md — §28 "Separate compilation and summaries"
 //   - rules/memory/reference_model.md — § 45(6)
 func (a *Analyzer) applyCalleeArenaParameterResets(callee Function, receiver ast.Expression, args []ast.Expression, preparedSpreadValues []bool) bool {
-	if !a.applyArenaPlaceResets(callee, receiver, args) {
+	if !a.applyArenaPlaceResets(callee, receiver, args) || !a.applyClosureArenaResets(callee.Name, append(slices.Clone(args), receiver)...) {
 		return false
 	}
 	for _, index := range callee.ArenaParameterResets {

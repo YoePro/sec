@@ -32,10 +32,17 @@ func (p *Parser) parseUnit() (string, *ast.UnitExpression) {
 	// speculative unit conversion then falls back to a comparison. A unit
 	// expression admits ordinary whitespace; only expression suffixes have a
 	// same-line restriction (handled by parseAdjacentUnitAnnotation).
+	depth := 0
 	for p.curToken.Type != lexer.GT && p.curToken.Type != lexer.EOF && !isUnitScanBoundary(p.curToken.Type) {
+		if p.curToken.Type == lexer.LPAREN {
+			depth++
+		} else if p.curToken.Type == lexer.RPAREN {
+			depth--
+		}
 		spelling.WriteString(p.curToken.Lexeme)
 		tokens = append(tokens, p.curToken)
-		if isUnitScanBoundary(p.peekToken.Type) {
+		// A `)` without its `(` closes the list around the type.
+		if isUnitScanBoundary(p.peekToken.Type) || p.peekToken.Type == lexer.RPAREN && depth == 0 {
 			p.addError("unterminated unit type")
 			return "", nil
 		}

@@ -4,6 +4,7 @@ import (
 	"math/big"
 
 	"sec/internal/ast"
+	"sec/internal/diagnostics"
 	"sec/internal/lexer"
 )
 
@@ -16,7 +17,7 @@ func (a *Analyzer) inferMatrixMultiplyExpression(expr *ast.InfixExpression, left
 		delete(a.resolvedShapedMultiplies, expr)
 	}
 	invalid := func(format string, args ...any) (Type, expressionValue) {
-		a.addErrorAtToken(expr.Token, format, args...)
+		a.addErrorAtTokenWithMetadata(expr.Token, diagnostics.OperatorIncompatibleOperands, "`x` multiplies a matrix[T, M, K] by a matrix[T, K, N] or a vector[T, K]: the inner sizes must be equal. Use `*` for scalar and elementwise multiplication.", format, args...)
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 

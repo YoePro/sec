@@ -162,6 +162,7 @@ func (a *Analyzer) applyCallableInvocationAuthority(expr *ast.CallExpression, ca
 			a.addErrorAtTokenWithMetadata(token, diagnostics.BorrowMutableAuthority,
 				fmt.Sprintf("A `mut fn` call may change the callable's environment, so it needs mutable access. Declare the binding with `let mut %s` or call it through `ref mut`.", place.Root),
 				"calling `mut fn` value %s requires mutable access to it", place.String())
+			a.explainAuthority(diagnostics.BorrowMutableAuthority, token, &ast.Identifier{Token: place.RootToken, Value: place.Root})
 			return false
 		}
 		a.noteLambdaEnvironmentWrite(place, token)
@@ -206,6 +207,7 @@ func (a *Analyzer) validateLambdaBorrowCapture(capture ast.LambdaCapture, symbol
 		a.addErrorAtTokenWithMetadata(capture.Name.Token, diagnostics.BorrowMutableAuthority,
 			fmt.Sprintf("%s is already a reference; capture the reference value with `capture(%s)` instead of borrowing the holder.", capture.Name.Value, capture.Name.Value),
 			"cannot borrow-capture reference holder %s", capture.Name.Value)
+		a.explainAuthority(diagnostics.BorrowMutableAuthority, capture.Name.Token, capture.Name)
 		return Place{}, false
 	}
 	place, ok := a.resolvePlace(capture.Name)

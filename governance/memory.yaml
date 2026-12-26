@@ -146,8 +146,8 @@ integrations:
     implemented:
       - "establish one canonical Place/root/subplace identity service across all source forms (2026-12-22: Place roots carry a root kind and storage identity from one allocator for locals, parameters, statics, summaries and generic instances; internal/sema/place_identities.go, TestPlaceRootIdentityFollowsDeclarations, TestPlaceRootIdentityCoversSummariesAndGenericInstantiation)"
       - "complete availability/reason and partial/conditional state tracking (2026-12-22: placeAvailabilityState joins available, unavailable and conditional state per Place and keeps the reason apart; TestPartialStateRejections, TestDiscardAvailabilityLattice, loop_availability_test.go)"
+      - "Initialization masks and reinitialization (2026-12-26; ownership.md §§ 5, 24; impl.md § 15): a field without a default value is uninitialized until init sets it on every completing path, and reading, borrowing, copying or calling through self before that is rejected; a local without a default value needs an initializer. TestInitializationMaskConformance, TestPlaceAvailabilityConformance."
     remaining:
-      - complete initialization masks and replacement/reinitialization state
       - replace root-symbol reference/storage approximations with canonical identities
 
   - id: frontend.storage
@@ -282,14 +282,14 @@ integrations:
       - "MD-063 known hole (verified 2026-10-21): whole-referent `*r` reaches Semantic IR only through package-15 builds (the native track stops at P14), non-trivial replacement or non-copy-trivial reads through `*r` stay an explicit P15 lowering boundary, and the holder and operand rejections have no diagnostic ID yet (2026-12-22: reads, trivial and owning replacement through *r build and run (referent_replacement.sec, reference_places.sec), and a bad operand is S1310; TestOwnedAggregatesRunAndReleaseOnce, reference_dereference_test.go)"
       - "2026-12-25: returned references keep their origin for every kind of call. Generic and recursive functions use the inferred summary, while calls through an interface view, a constraint or a function value join all arguments and the receiver the result may borrow from, since no body is known. try, handled try and Option results pass the origin on, so the borrowed owner stays protected while the reference lives. references.md; borrowing.md; interface_requirements.go, callable_invocation.go, result_try_reference_origins.go; opaque_return_origins_test.go"
       - "2026-12-25: a reference to a conditionally available Place forms only on paths that prove it available. The proof follows the tested value through !, && and ||, into the right operand, loop bodies, assertions and subjectless switch cases, for whole values and fields, and a value the right operand consumed is not available again. is available never lifts an active borrow or a reset Arena generation. ownership.md §§ 5.6, 20-21; place_availability_state.go refineConditionAvailability"
+      - "Mentor diagnostics and editor parity for reference failures (2026-12-26; reference_model.md § 79(1), (3); diagnostics.md § 9): the editor reports the same errors as the compiler, with the same ID, line, repair and causes, for 67 reference and lifetime failures. TestLifetimeDiagnosticMatrix, TestLifetimeMatrixParityLSP."
+      - "Closure and reference escape for every callable and capture form (2026-12-26; references.md §§ 7, 10; lambda-functions.md § 24): returning, storing through a parameter, or placing in a longer-lived collection is rejected when the environment holds local storage. An owned capture, a caller reference, and a captured reference returned by the lambda that holds it are accepted, also when the lambda is returned directly. TestClosureCarrierEscapeConformance, TestLambdaEscapingSpecFixture."
     remaining:
       - complete canonical references-v2 integration with lifetime-analysis-v2 and borrowing-v2 facts instead of legacy parallel checks
       - complete provenance for dynamic containers, nested opaque aggregates, imported/foreign aggregates and symbolic range relationships
-      - complete closure/reference escape validation for every callable/capture form
       - complete fixed-address, runtime mapping, register-view, remap and platform-lifetime integration
       - complete ISR/local/deferred-work reference escape checks using interrupts.md execution contexts
       - complete FFI retain/no-retain and raw-to-safe reference proof integration
-      - complete mentor diagnostics and LSP parity for all reference failures
     required_tests:
       - shared ref creation does not consume owner
       - ref mut establishes exclusive authority without ownership transfer
@@ -322,9 +322,9 @@ integrations:
     implemented:
       - "map every source-level ref/ref mut/slice creation and derivation to canonical storage/provenance/reference facts (2026-12-22: ResolvedReferencePlan and the slice creation plan give each creation, reborrow, projection and subslice its storage, provenance and validity; reference_plans_test.go, slice_creation_plans_test.go, TestReferenceInspectionRoutesCoverThePackage15Matrix)"
       - "2026-12-25: == and != on two references of one type compare the place they refer to, for holders, fresh borrows and references returned from calls, and an operand with a tested Arena generation records the possible failure whichever side it stands on. References.md § 20, reference_model.md § 47; comparedReferencePlace; reference_identity.sec runs natively"
+      - "Raw-to-safe conversion validation (2026-12-26; raw_pointers.md §§ 18, 18A, 23(5)-(7), 34(2); reference_model.md § 51): a reference formed by AsRef or AsRefMut from a pointer whose Place is known (an immutable binding, its copies or a direct place.Ptr) borrows that Place, so it cannot escape a local, conflicts with other borrows, writes and moves, and ends at its last use; AsRefMut requires a writable origin; a constant address that is zero is null, and one that the target alignment of T does not divide is S1316 unsafe.raw-pointer-misaligned for reads, writes, volatile access and references. Everything the compiler cannot disprove stays the unsafe caller's obligation. Borrows inside an unsafe block now also end at their last use. Tests: TestRawToSafeReferenceConformance, TestMisalignedRawAddressIsRejected, TestLifetimeMatrixParityLSP."
     remaining:
       - complete address-space and representation-validity checks
-      - complete raw-to-safe conversion validation using raw/unsafe proof obligations
     required_tests:
       - ref non-nullness
       - subreference provenance/bounds narrowing
@@ -334,7 +334,7 @@ integrations:
 
   - id: frontend.arena
     area: arena-builtin-members-ownership-lifecycle
-    status: partial
+    status: implemented
     revised: "2026-11-28"
     repository_baseline: 814a584
     rules:
@@ -349,6 +349,8 @@ integrations:
       - internal/sema/arena_invalidation_diagnostics.go
       - internal/sema/cleanup_cancellations.go
     tests:
+      - internal/sema/arena_constructor_policy_test.go
+      - TestArenaPlaceReceiverConformance (internal/sema/arena_place_receivers_test.go)
       - internal/sema/arena_terminal_conformance_test.go
       - internal/sema/arena_nested_source_conformance_test.go
       - internal/sema/arena_nested_test.go
@@ -376,9 +378,9 @@ integrations:
       - "complete borrowed backing exclusive-lifetime validation (2026-12-22: TestArenaFromBufferBorrowsBackingForArenaLifetime and arena_backing_paths_test.go: the buffer stays exclusively borrowed until Release on every path)"
       - "complete New/Alloc layout/default/trivial-destruction validation (2026-12-22: TestArenaTypeRestrictionMatrix checks destruction and escape restrictions, arena_compact_defaults_test.go the canonical defaults; the element layout comes from the shared resolver)"
       - "complete Reset/Release dependency validation through canonical memory identities (2026-12-22: dependencies are matched by ArenaDomain identity, also through aliases, calls and references held in aggregates; arena_domain_identity_test.go, arena_parameter_argument_test.go, arena_return_origins_test.go. Closures, nested Arenas and FFI stay in analysis.arena)"
-    remaining:
-      - "complete move-only Arena ownership and composition across every source form (known gap 2026-12-22: Arena members and New on a field or element Place, h.memory.Reset() and h.memory.New[int](), are not resolved by Sema although the value itself composes)"
-      - complete constructor/provider policy validation
+      - "Arena ownership and composition across every source form in Sema (2026-12-25; arena.md §§ 4.2, 8, 11-13, 35-38, 43-44, 68): an Arena as a binding, field, nested field, array element, payload or behind a stored ref mut Arena resolves New, Alloc, Reset, Release and the Owner operations; each part has its own domain that follows a move of the part or its owner, and discard, replacement and a consuming call end it; a function or method that resets an Arena inside an argument or receiver, or returns storage of it, is summarized for its callers"
+      - "Constructor and provider policy (2026-12-26; arena.md §§ 10-14): Arena.WithCapacity and Arena.Growable are errors under embedded-arena without a selected provider, noalloc rejects them along the call path from a root, FromBuffer needs none, and every constructor checks its argument, buffer mutability, element type and control of the buffer. TestArenaConstructorPolicyMatrix."
+    remaining: []
     verification:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./internal/ir/semantic ./internal/traceability -count=1; go test -p 4 ./cmd/compiler ./cmd/lsp -run "Arena|Owner|Construct|Init" -count=1; go vet ./internal/sema
         result: "Passed 2026-12-02: complete Sema 37.979s, Semantic IR 10.816s, traceability 0.283s, compiler subset 128.716s, LSP subset 163.151s; vet passed (Arena.NewOwner)."
@@ -1307,8 +1309,8 @@ integrations:
       - "2026-11-11: cause-chain mentor diagnostic for stale references. S1222 arena.use-after-invalidation carries the chain reference creation (allocation origin, labelled with its epoch) -> invalidating event (the Reset/Release on the analyzed path, as a related location, or help naming an invalidation through a callee) -> invalid use (primary span), with remedies; CLI JSON and LSP relatedInformation preserve the order (TestArenaUseAfterInvalidationMentor, TestDeferredArenaContinuationCLI)."
       - "Selected representation shown apart from the source guarantee (2026-12-22; reference_model.md § 79(2), (4)): the Lifetime hover and sec analyse --verbose share ResolvedLifetimeFact.DisplayLines, which states whether each use is proven or tested at run time and, separately, the layout the plan selects. TestLifetimeHover."
       - "Default epoch policy shown (2026-12-22; reference_model.md §§ 33-34): the representation line of an Arena reference names the epoch width the plan selects. The Borrow hover no longer prints internal domain numbers. TestLifetimeHover."
-    remaining:
-      - show reference kind/origin/bounds/storage identity/epoch dependency and invalidation source in LSP
+      - "Reference facts in the editor and sec analyse (2026-12-26; reference_model.md § 79(1)-(4)): the Lifetime view names the reference kind, bounds (exact, fixed by the type, or known only at run time), origin, storage, Arena epoch and what may invalidate the referent, from Sema facts only. TestReferenceKindAndBoundsHover, TestLifetimeHover."
+    remaining: []
     required_tests:
       - stale-reference diagnostic traces invalidating event
       - handle diagnostic distinguishes fallible stale resolution
@@ -1348,6 +1350,8 @@ integrations:
       - mlir/lib/Conversion/SecToLLVM/Strings.cpp
       - internal/ir/semantic/native_owned_arena.go
     tests:
+      - testdata/build/native/arena_places.sec
+      - testdata/build/native/payload_borrows.sec
       - cmd/compiler/owned_arena_native_test.go
       - mlir/test/Conversion/SecToLLVM/arena-owned.mlir
     implemented:
@@ -1358,6 +1362,7 @@ integrations:
       - "preserve Result/failure atomicity and provider effects (2026-12-22: a failed New or creation leaves epoch, cursor and earlier values unchanged and returns OutOfMemory; TestArenaNewRuns, owned-arena/main.sec)"
       - "lower/erase epoch metadata only after proof (2026-12-22: see lowering.storage; TestReferenceProfileMatrix)"
       - "prevent CSE/LICM/DCE transformations that change allocation or lifecycle semantics (2026-12-22: schema15-arena-effects.mlir runs CSE and canonicalization: allocations, Reset and Release keep their number and order)"
+      - "native New, Reset, Release and HasResetHeadroom on an Arena that is a field, nested field, array element or local alias (2026-12-26; arena.md §§ 4.2, 8, 11-13, 35-38, 43-44, 68): the operation addresses the stored value through its Place, Release ends only that part of its owner, and an alias of an Arena this function did not create reads the policy from the value. Replacing such an Arena releases the old one first, and a borrow of an owning payload (Option, Result, union) addresses the payload in place, so writes through it stay. Alloc and a stored ref mut Arena field wait for the reference representation (MD-167) like every other Alloc and direct reference field. Tests: TestNativeTrackBuildsAndRuns/arena_places, payload_borrows"
     remaining:
       - "Owner construction lowering (Sec 0.1.1; rules/memory/owner.md §§ 5, 11(1)): lower NewOwner direct placement with partial-construction cleanup, PrepareOwner reservation, infallible Commit/Take movement from resolved facts; unsupported provider/target combinations fail closed"
       - "Owner reservation cleanup lowering (Sec 0.1.1; rules/memory/owner.md §§ 6(8)-(13), 10(2)): exact-once token termination, mandatory eligible-tail capacity restoration including padding when § 6(10) holds, mutation-free termination otherwise without hidden controller authority; zero-sized and segmented cases; normal/error/defer/panic exits per policy"
@@ -1440,10 +1445,10 @@ integrations:
       - "Write authority through reference values (2026-12-22; borrowing.md §§ 7, 14.4-14.5, raw_pointers.md § 18A): a field or element reached through a returned or raw-formed ref T is rejected with S1165, which field writes escaped before, and an element reached through a returned ref mut T is assignable (internal/sema/reference_dereference.go, index_assignment.go; TestWritesThroughReferenceValuesFollowItsAuthority)"
       - "implement canonical null source syntax and rules end to end (2026-12-22: null needs a RawPtr context, `is null` tests it, and == null is refused; null_sentinel_test.go, raw_pointer_null_proof_test.go. Both lower natively)"
       - "lock and implement exact source spelling for ref/ref mut to and from RawPtr in a dedicated conversion decision (2026-12-22: MD-070: .Ptr, AsRef and AsRefMut; raw_pointer_references_test.go, raw_references.sec)"
+      - "Raw-pointer arithmetic uses target layout and range (2026-12-26; raw_pointers.md §§ 14, 15, 34(2)): Offset scales a constant address by the target size of the pointee and AddBytes by one; arithmetic that leaves the target address range is an error; an element offset into a fixed array or whole variable is tracked, one past the end may be computed and compared, and access outside the storage is S1317 unsafe.raw-pointer-range. Dynamic offsets and neighbours of a field stay the caller's obligation. Tests: TestRawAddressArithmeticRange, TestRawAddressKnowledgeConformance."
+      - "MD-070 origins beyond a direct immutable .Ptr binding (2026-12-26; raw_pointers.md §§ 18(5), 18A(6)): origins follow arithmetic, conversions between pointee types and mutable bindings that never change; constant null and misaligned addresses (S1316) and storage of an ended Arena epoch are rejected for every access and for AsRef/AsRefMut. A reassigned binding has no proven origin (§ 24(4)); pointers returned by calls or stored in aggregates are tracked in analysis.raw-pointers. Tests: TestRawAddressKnowledgeConformance, TestMisalignedRawAddressIsRejected."
     remaining:
       - implement complete target-pointer-width and address-space validation for integer/raw conversions
-      - implement complete RawPtr arithmetic target layout and range validation
-      - "MD-070 known hole (verified 2026-10-22): AsRef/AsRefMut check conflicting authority and availability only for immutable bindings initialized directly from `.Ptr`; origins through arithmetic, mutable pointer bindings or calls, misalignment and dead Arena epochs are not yet proven (raw_pointers.md § 18(5), § 18A(6))"
     required_tests:
       - RawPtr[T] and RawPtr[void] type construction
       - copy, move, store and return RawPtr without pointee ownership transfer
@@ -1513,12 +1518,12 @@ integrations:
       - "Ordinary raw-memory effects (2026-11-09; raw_pointers.md section 31): validated Read/Write publish stable memory-read/memory-write identities from the shared compiler-known registry, with ordered call-graph source sites. VolatileRead/VolatileWrite retain separate canonical volatile identities; possession/copy/return of a raw pointer produces no access effect. An ordinary read alone implies neither volatile access, I/O nor nondeterministic input; a raw write without local-storage proof conservatively contributes MayMutateExternalState with a transitive call-site cause. No MMIO/device domain is invented from a bare pointer; mapping/foreign-domain facts remain separately tracked. Invalid accesses publish no successful access event. CLI analysis and LSP hover consume the same facts."
       - "Immutable raw-pointer null aliases (2026-11-09; raw_pointers.md §§5.1,7(3,6-9a),32,34): nullability proven for an immutable pointer initializer now survives immutable copy bindings and copy chains, including copies from a stable binding on a dominating null path. Shared provenNullRawPointerBinding supplies the same conservative proof to binding propagation and access rejection. Unknown pointers, mutable/reassigned destinations, reassigned path sources and volatile bindings receive no invented proof; copying/returning a null pointer remains legal inside the required unsafe syntax context. Read, Write, VolatileRead, VolatileWrite, AsRef and AsRefMut through a proven-null alias reject with canonical S1142 and the alias declaration as related source, without successful access effects or emitted IR. Source-backed Sema/CLI/LSP tests share the same valid/invalid fixtures; no parallel editor classifier or new language decision."
       - "Immutable raw-pointer origin aliases (2026-11-09; raw_pointers.md §§4(4),5.1,23(5-7),24(3-7),32(3),34, MD-070 §4(2),§5(3)): a copied/chained immutable RawPtr now retains a detached clone of its known .Ptr origin Place. Existing AsRef/AsRefMut validation therefore rejects the same known dangling owner and overlapping live-borrow contradictions through aliases as through the original pointer. Canonical S1206/S1161/S1162 diagnostics and move/borrow source locations are shared by Sema, CLI and LSP; rejected source produces no IR. Live and unknown origins remain accepted under their existing unsafe obligations; mutable/reassigned pointer sources or destinations receive no stale origin proof, and merely storing/returning a dangling raw address remains permitted without granting safe-reference authority or retaining its owner. Shared valid/invalid source fixtures cover direct copies, chains, moved owners and mutable/shared conflicts. No new syntax, ownership guarantee or parallel editor provenance model."
-    partial:
-      - "Known-origin raw access (2026-11-17; raw_pointers.md §§11–13,23(4),24(7),34): Read, Write, VolatileRead and VolatileWrite consume the existing immutable .Ptr-origin Place and copy-chain provenance. Canonical unavailable-value state rejects access after discard or owner move, including field pointers; live shared/mutable borrow conflicts use the same authority checks as safe-reference conversion. Rejected operations publish no successful access effects and emit no IR. Live and reinitialized storage, disjoint fields, shared reads, unknown origins and storing an unavailable owner's raw address without dereferencing remain accepted. Sema, CLI and LSP share registered categories, help and earlier invalidation/borrow source locations. Mutable pointer-origin tracking, range/alignment, mapping and foreign contracts remain open."
+      - "Known raw-pointer facts have one owner (2026-12-26; raw_pointers.md §§ 24(3)-(4), 32, 35(4)): rawPointerKnowledge (internal/sema/raw_reference_origins.go) keeps the origin Place, element and extent, constant address and Arena epoch of an address; the mandatory checks and the editor and sec analyse facts read the same value, and an absent fact is shown as not established. Tests: TestRawPointerToolingFacts, TestRawAddressKnowledgeConformance."
+      - "Known-origin raw access (2026-11-17, completed 2026-12-26; raw_pointers.md §§ 11-13, 23(4), 24(7), 34): Read, Write, VolatileRead and VolatileWrite use the known origin of the pointer; access after discard, owner move or Arena end, a live conflicting borrow, a misaligned address and an address outside the storage are rejected, publish no effects and emit no IR. Sema, CLI and LSP share categories, help and cause locations. Mapping and foreign contracts are separate remaining points."
+      - "Raw-pointer effects reach noPanic, noAlloc, noBlock and the call graph (2026-12-26; raw_pointers.md § 31): raw operations publish only memory and volatile effects, directly and through helpers, and calls that compute a pointer or an offset keep their own effects. The interrupt side is tracked in platform.raw-pointers. Tests: TestRawMemoryEffects, TestRawPointerEffectRequirements."
+      - "Raw-pointer facts follow the value (2026-12-26; raw_pointers.md §§ 18(5), 22(6), 24(3)-(7)): functions and methods that return RawPtr have a summary of the returned address (an argument, caller storage, null, a constant or ended local storage) independent of declaration order, and pointers in struct fields and array elements of unchanged bindings keep their facts. Conflicting returns, reassigned bindings, recursion and pointers taken from unions, matches and blocks prove nothing and stay the unsafe caller's obligation (§ 24(4)). Representation validity is tracked in frontend.layout. Tests: TestRawAddressFlowConformance."
+    partial: []
     remaining:
-      - retain optional known raw origin, range, alignment, nullability and lifetime facts without pretending the bare RawPtr type guarantees them
-      - complete compile-time rejection of other known raw-pointer contradictions even inside unsafe, including range, alignment, initialization, lifetime, other origins and mapping/FFI facts; represented null proofs reject all four accesses and AsRef/AsRefMut, while immutable .Ptr origins and copy chains now share canonical availability and live-borrow checks across Read/Write/VolatileRead/VolatileWrite and AsRef/AsRefMut
-      - integrate raw-pointer effects into noPanic, noAlloc, noBlock, ISR and call-graph analyses
       - connect FFI retention, ownership and extent contracts to raw-pointer facts
       - connect runtime mapping lifetime and address-space contracts to raw-pointer facts
     required_tests:

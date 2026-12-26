@@ -1,0 +1,199 @@
+schema_version: 2
+area: core
+purpose: Complete synthetic local-model fixture
+target_version: "0.2.0"
+integrations:
+  - id: core.example
+    area: core-explicit
+    name: Example integration
+    feature: Closed records
+    summary: Synthetic input, not a production obligation.
+    target_version: "0.2.0-rc.1+fixture"
+    rules: [rules/example.md]
+    code: [internal/example.go]
+    tests: [internal/example_test.go]
+    bugs: [BUG-000001]
+    verifications:
+      - result: Synthetic historical integration result.
+    notes:
+      - kind: general
+        text: Preserve this context without inventing an author.
+    comments:
+      - date: "2026-12-25"
+        author: Fixture author
+        text: A deliberate synthetic annotation.
+    documents:
+      primary:
+        path: rules/example.md
+        revision: "2.0"
+        created: "2025-01-01"
+        last_updated: "2026-12-25"
+        last_updated_source: Historical source text
+        revision_note: Example revision note
+        revision_declared: false
+        generation: Example generation
+        normative_status: Historical document status
+        later_sync:
+          date: "2026-12-25"
+          commit: example-ref
+        baseline:
+          review_date: "2026-01-01"
+          note: Earlier review context
+      related: [related.md]
+      canonical: [canonical.md]
+      destinations: [destination.md]
+      replaces: [retired.md]
+      inputs: [input.md]
+    audit:
+      date: "2026-01-01"
+      reviewed: "2026-12-25"
+      state: Historical audit state
+      report: report.md
+      targets:
+        - source: correction.md
+          functions: [Example]
+      performed: true
+      findings:
+        - id: historical-finding-1
+          severity: medium
+          description: A historical finding, not a bug ID or work point.
+          owner: Example owner
+          evidence: [Earlier source evidence]
+    lifecycle:
+      created: "2025-01-01"
+      prepared: "2025-01-02"
+      integrated: "2025-01-03"
+      integration_confirmed: false
+      revised: "2026-01-01"
+      synchronized: "2026-01-02"
+      updated: "2026-01-03"
+    repository:
+      baseline:
+        reference: earlier-baseline
+        state: historical state
+        tree: earlier-tree
+        worktree: historical worktree description
+        repository_head: nested-earlier-head
+      head: distinct-outer-head
+      semantic_source_parent: semantic-parent
+    toolchain:
+      tools:
+        - name: example-tool
+          description: Historical tool description
+          path: bin/example
+      directories:
+        - name: example-bin
+          path: tools/bin
+    specification:
+      rule_requirements:
+        - id: RULE-1
+          paragraphs: [section 1]
+          requirement: A normative obligation, not a work point.
+      required_tests:
+        - id: old-test-id
+          description: Original text preserved.
+          expectation: Expected behavior preserved separately.
+      required_fixtures: [fixture.sec]
+      required_test_families: [negative]
+      normative: [Normative context]
+      normative_changes: [A historical rule change]
+      required_policy: [An existing policy]
+      obligations:
+        - id: historical-obligation
+          requirement: Preserve the distinct original obligation.
+          rules: [rules/example.md]
+          acceptance_criteria: [Acceptance context]
+          evidence: [Historical evidence]
+          split: Historical split explanation
+      excluded: [An excluded feature]
+      version_exclusions:
+        - id: not-a-point-id
+          release_series: "0.1"
+          description: A release-series label is not a SemVer target.
+      removed_content: [Removed historical text]
+      post_implementation_acceptance: [Acceptance context]
+    relationships:
+      integrations:
+        - id: other.integration
+          kind: dependency
+          description: Context, not a hard point dependency.
+      references: [Historical package label]
+      predecessors: [Earlier integration context]
+      dependencies: [Original dependency prose]
+    design_decisions:
+      references:
+        - id: MD-010
+          subject: Historical decision subject
+          recorded_status: Previously recorded status
+      notes: [Historical decision note]
+    corrections:
+      introduced_by: correction.md
+      applied: [applied.md]
+      dependency:
+        required: false
+        reason: Historical dependency explanation
+      instructions: [Original correction instruction]
+      references: [another-correction.md]
+    evidence:
+      references: [Existing reference]
+      code: [earlier.go]
+      tests: [earlier_test.go]
+      sections:
+        - name: implementation
+          descriptions: [A historical evidence description]
+      foundations:
+        - id: foundation-example
+          description: A preserved foundation.
+          confirmed: false
+    implementation_surface:
+      - area: frontend
+        description: An implementation surface description.
+    reconciliations:
+      - kind: governance_sync
+        description: A preserved reconciliation.
+    traceability:
+      groups:
+        - topic: examples
+          rules: [rules/example.md]
+      policy_source: rules/README.md
+      required_rules: [Owning rule references]
+      functions: [Example]
+    implementation_plan:
+      package: V2-01
+      phase: local models
+    implemented:
+      - id: CORE-000001
+        legacy_id: legacy.first
+        description: |
+          Historical multiline description.
+          Preserve Unicode: räksmörgås.
+    partial:
+      - id: CORE-000002
+        legacy_id: legacy.second
+        description: A partially implemented synthetic point.
+        target_version: "0.2.0"
+        implemented_in: "0.1.1"
+        created: "2025-01-01"
+        completed: "2025-06-01"
+        priority: high
+        depends_on: [CORE-000001]
+        blocked_by_decisions: [MD-999]
+        rules: [rules/point.md]
+        code: [point.go]
+        tests: [point_test.go]
+        bugs: [BUG-000002]
+        expectation: An explicitly supplied acceptance expectation.
+        notes:
+          - kind: status
+            text: Context retained after reopening.
+        comments:
+          - date: "2026-12-25"
+            author: Fixture author
+            text: A point-specific annotation.
+        verifications:
+          - command: example-test-command
+            result: Synthetic failure result; this is not completion proof.
+            date: "2026-12-25"
+    remaining:
+      - id: CORE-000003
+        description: A future synthetic obligation.

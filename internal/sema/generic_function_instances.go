@@ -23,6 +23,7 @@ func (a *Analyzer) instantiateGenericFunction(function Function, substitution ma
 		// Reference/reset summaries are solved after signatures are registered.
 		// Stable type identity must not freeze an earlier round's lifetime facts.
 		existing.HasReturnOrigin = function.HasReturnOrigin
+		existing.returnedCallables = function.returnedCallables
 		existing.ReturnOrigin = cloneLocalReferenceOrigin(function.ReturnOrigin)
 		existing.ArenaParameterResets = append([]int(nil), function.ArenaParameterResets...)
 		existing.ArenaPlaceResets = slices.Clone(function.ArenaPlaceResets)

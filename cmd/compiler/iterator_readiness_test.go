@@ -24,7 +24,8 @@ func TestLegacyBackendIteratorPrerequisiteUsesRetainedAnalyzer(t *testing.T) {
 	analyzer := sema.NewAnalyzer()
 	analyzed := analyzedProgram{Program: program, Analyzer: analyzer}
 	var readiness *sema.IteratorLoweringReadinessError
-	if err := validateIteratorReadiness(analyzed, "iterator.sec"); !errors.As(err, &readiness) {
+	var incomplete *sema.AnalysisIncompleteError
+	if err := validateIteratorReadiness(analyzed, "iterator.sec"); !errors.As(err, &incomplete) {
 		t.Fatal("fresh analyzer reached legacy backend", err)
 	}
 	if errs := analyzer.Analyze(program); len(errs) != 0 {
@@ -37,10 +38,10 @@ func TestLegacyBackendIteratorPrerequisiteUsesRetainedAnalyzer(t *testing.T) {
 		t.Fatal("absent module skipped prerequisite", err)
 	}
 	other := parser.New(lexer.NewWithFile(string(data), "iterator.sec")).ParseProgram()
-	if err := validateIteratorReadiness(analyzedProgram{Program: other, Analyzer: analyzer}, "iterator.sec"); !errors.As(err, &readiness) {
+	if err := validateIteratorReadiness(analyzedProgram{Program: other, Analyzer: analyzer}, "iterator.sec"); !errors.As(err, &incomplete) {
 		t.Fatal("stale facts reached legacy backend", err)
 	}
-	if err := validateIteratorReadiness(analyzedProgram{}, "iterator.sec"); !errors.As(err, &readiness) {
+	if err := validateIteratorReadiness(analyzedProgram{}, "iterator.sec"); !errors.As(err, &incomplete) {
 		t.Fatal("nil analysis accepted", err)
 	}
 }

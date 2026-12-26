@@ -633,6 +633,9 @@ func (b *parameterUsageBuilder) walkExpressionChildren(expression ast.Expression
 		b.walkExpression(expression.End)
 	case *ast.RefExpression:
 		b.markExpression(expression.Value, ParameterUseReference, expression.Mutable, ParameterBorrowSufficient, ParameterAddressRequired)
+		if slice, sliced := expression.Value.(*ast.SliceExpression); sliced {
+			b.addShapeForAccess(slice)
+		}
 	case *ast.ArrayLiteral:
 		for _, item := range expression.Elements {
 			b.walkExpression(item)

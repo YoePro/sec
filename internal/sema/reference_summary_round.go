@@ -78,6 +78,10 @@ func (a *Analyzer) finishPendingReferenceSummaries() {
 	for name, overloads := range a.functions {
 		for index := range overloads {
 			function := &overloads[index]
+			if _, local := a.referenceSummaryRound[sourceTokenLocation(function.Token)]; local && function.returnedCallables == nil {
+				// No return of the function is ever reached.
+				function.returnedCallables = &callableContents{Pending: true}
+			}
 			if _, local := a.referenceSummaryRound[sourceTokenLocation(function.Token)]; local && !function.HasReturnOrigin && typeContainsReference(producedType(*function), map[string]bool{}) {
 				function.HasReturnOrigin = true
 				function.ReturnOrigin = localReferenceOrigin{Unknown: true, Ambiguous: true}
@@ -101,6 +105,8 @@ func (a *Analyzer) recordFunctionReturnOrigin(returnType Type, expr ast.Expressi
 	if expr == nil {
 		return
 	}
+	a.recordReturnedRawAddress(returnType, expr)
+	a.recordReturnedCallables(expr, channel)
 	if !typeContainsReference(returnType, map[string]bool{}) {
 		raw, symbolic := a.ownedReturnEscapeOrigins(expr)
 		a.recordReturnEscapeFact(returnType, expr, raw, symbolic)
@@ -162,6 +168,8 @@ func (a *Analyzer) joinFunctionReturnOrigin(candidate localReferenceOrigin) {
 // Rules: rules/memory/lifetime_analysis.md — §28.2–28.3;
 // rules/memory/references.md — §9(10).
 func (a *Analyzer) setCallReferenceOrigin(expr *ast.CallExpression, function Function, args []ast.Expression, isMethodCall bool) {
+	a.recordRawAddressCall(expr, function, args, isMethodCall)
+	a.recordCalledCallables(expr, function, args)
 	if a.prepareReferenceSummaryCall(expr, &function) {
 		return
 	}

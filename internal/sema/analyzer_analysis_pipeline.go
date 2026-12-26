@@ -53,6 +53,7 @@ func (a *Analyzer) semanticAnalysisPasses(program *ast.Program) []analysisPass {
 				a.reportCalleeStaticWriteConflicts()
 				a.linkGeneratedFieldCleanup()
 				a.analyzeTestBodies(program)
+				a.linkFunctionValueCalls()
 				a.linkOwnedCleanupEffects()
 				a.validateLengthIndexBounds(program)
 			})},
@@ -92,6 +93,8 @@ func (a *Analyzer) semanticAnalysisPasses(program *ast.Program) []analysisPass {
 			})},
 		{id: "atomic-capability", dependencies: []string{"callable-bodies"}, priority: 72,
 			run: once(func() { a.resolveAtomicCapabilities(program) })},
+		{id: "wall-clock-capability", dependencies: []string{"callable-bodies"}, priority: 72,
+			run: once(a.validateWallClockCapability)},
 		{id: "arena-demand-report", dependencies: []string{"callable-bodies"}, priority: 73,
 			run: once(func() { a.collectArenaDemandReports(program) })},
 		{id: "parameter-demand", dependencies: []string{"callable-bodies", "no-panic", "no-alloc", "no-block"}, priority: 80,

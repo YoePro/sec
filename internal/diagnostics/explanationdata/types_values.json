@@ -987,7 +987,7 @@
       "S1277",
       "S1147"
     ],
-    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+    "since": "Sec 0.1.1"
   },
   "S1277": {
     "description": "A set literal element is incompatible with its resolved element type.",
@@ -1003,6 +1003,6 @@
       "S1276",
       "S1155"
     ],
-    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+    "since": "Sec 0.1.1"
   }
 }

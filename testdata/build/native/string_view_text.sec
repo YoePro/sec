@@ -1,36 +1,73 @@
-// StringView.ToString copies the view's own text into an independent string
-// (core-library.md § 5.8): the result survives a new value of the source, and
-// an empty view gives the empty string. Each failed check returns its status.
 module main
 
-fn copied(view: StringView) Result[string, StringError] {
-    return view.ToString()
+// ToString of a borrowed range gives a text of its own; GetRune and GetByte
+// report their bounds as values (types.md § 9.5(14)).
+
+fn Middle(text: string) Result[string, StringError] {
+    return text[1..<4].ToString()
 }
 
 fn main() int {
-    let mut source := "aΩb😀c"
-    source += "!"
-    let mut content := ""
-    if source.Len == 6 {
-        let view := source[1..<4]
-        content = try copied(view) {
-            Err(_) => {
+    match Middle("aΩb😀c") {
+        Ok(text) => {
+            if text != "Ωb😀" || text.Len != 3 {
                 return 1
             }
         }
-    }
-    source = "other"
-    if content != "Ωb😀" || content.Len != 3 || source != "other" {
-        return 2
-    }
-    let empty := source[5..]
-    let nothing := try empty.ToString() {
         Err(_) => {
-            return 3
+            return 2
         }
     }
-    if nothing != "" {
-        return 4
+
+    let source := "xΩy"
+    let view := source[1..]
+    match view.GetRune(0) {
+        Ok(value) => {
+            if value != 'Ω' {
+                return 3
+            }
+        }
+        Err(_) => {
+            return 4
+        }
+    }
+    match view.GetRune(2) {
+        Ok(_) => {
+            return 5
+        }
+        Err(_) => {
+        }
+    }
+    match view.GetByte(2) {
+        Ok(value) => {
+            if value != 121 {
+                return 6
+            }
+        }
+        Err(_) => {
+            return 7
+        }
+    }
+    match view.GetByte(3) {
+        Ok(_) => {
+            return 8
+        }
+        Err(_) => {
+        }
+    }
+    let empty := source[3..]
+    if !empty.IsEmpty() || empty.Len != 0 || empty.SizeOf != 0 {
+        return 9
+    }
+    match empty.ToString() {
+        Ok(text) => {
+            if text != "" {
+                return 10
+            }
+        }
+        Err(_) => {
+            return 11
+        }
     }
     return 0
 }

@@ -84,6 +84,7 @@ func (a *Analyzer) analyzeSelectStatement(stmt *ast.SelectStatement) {
 	// default continues only through a committed branch; cancellation that
 	// wins first terminates the current execution and reaches no statement
 	// after the select. Every branch already models its own path.
+	branches = a.relateBranchEpochs(beforeArenaGenerations, branches...)
 	a.assigned = mergeContinuingAssigned(beforeAssigned, branches...)
 	a.moved, a.availabilityStates = mergeContinuingMoveState(beforeMoved, beforeMoveReasons, branches...)
 	a.closedResources = mergeContinuingClosedResources(beforeClosedResources, branches...)

@@ -1140,7 +1140,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot borrow temporary expression; a reusable place is required at 9:18",
+		"cannot borrow temporary expression; a reusable place is required at 9:18, this value is a temporary at 9:22",
 	})
 }
 
@@ -2557,7 +2557,7 @@ fn Test() void {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot create mutable reference to immutable place choice.<Some> at 16:8",
+		"cannot create mutable reference to immutable place choice.<Some> at 16:8, choice is declared here without mut at 14:6",
 	})
 }
 

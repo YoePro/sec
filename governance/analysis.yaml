@@ -1203,6 +1203,11 @@ integrations:
       - internal/sema/place_identities.go
       - internal/sema/semantic_snapshot.go
     tests:
+      - internal/sema/arena_destruction_dependencies_test.go::TestArenaDestructionDependencyConformance
+      - internal/sema/arena_destruction_dependencies_test.go::TestReturnedArenaAggregateConformance
+      - internal/sema/arena_destruction_dependencies_test.go::TestArenaDestructionDependencyConformance
+      - internal/sema/loop_arena_generation_test.go::TestLoopArenaGenerationEdges
+      - internal/sema/arena_epoch_join_conformance_test.go::TestArenaEpochJoinConformance
       - internal/sema/arena_invalidation_diagnostics_test.go
       - cmd/compiler/arena_invalidation_diagnostics_test.go
       - cmd/lsp/arena_invalidation_diagnostics_test.go
@@ -1241,12 +1246,12 @@ integrations:
       - corrected defer, switch, match, and loop generation-state propagation in the represented frontend subset
       - "corrected flow state for reference-holder origins (2026-10-11, arena.md §§36, 44; correction25/correction28 branch/switch/loop propagation): branch analysis restored the outer symbol table, so an origin a branch gave an outer reference holder (for example a holder rebound to an Arena allocation) was dropped at the join and later Reset/Release stale-use and dependency checks missed it; branches, match arms, switch cases and logical right-hand sides now snapshot reference-holder origins and every join merges them conservatively (Arena storage first, oldest generation per domain, then invocation-local storage); loopEdgeState carries the origins on break and continue edges, loop exits join zero-iteration, end-of-body and break origins, and the loop header joins entry, fall-through and continue origins so a Reset in one iteration makes a holder stale in the next; defer bodies keep their existing deferred-use dependency records"
       - flow joins preserve the full deterministic set of reference-holder origins and expected epochs across continuing branches, switch/match arms and loop edges; Reset/Release dependency queries and stale-use checks inspect every possible Arena domain, derived references/views preserve alternatives, and scalar storage/epoch consumers retain Unknown rather than claiming one origin
-    partial:
-      - dependency liveness is conservative and does not yet model every nested Arena, container, capture, task/thread, foreign-retained, weak-handle, or implicit-destruction path
+      - "a dependency on an Arena ends at its last use, and a join relates every reference to the epoch of its own path, so a path that resets and rebinds is accepted; loops are analysed until their entry state is stable and every way out, continue edges included, counts (2026-12-26; arena.md §§ 38, 44; lifetime_analysis.md § 11.3)"
+      - "nested Arenas, containers, payloads, closures, registered defers and the custom free that runs at destruction keep Arena storage in use, also when the holder is destroyed after the Arena; task and thread propagation is tracked in analysis.arena, foreign retention contracts in sema.escape-analysis (2026-12-26; arena.md §§ 36, 44; destruction.md §§ 5-6, 15)"
+      - "dependency liveness covers nested Arenas, containers, captures, deferred uses and implicit destruction; the weak-handle distinction is the remaining item below (2026-12-26)"
+    partial: []
     remaining:
-      - "broaden the ArenaDomain dependency query to full NLL/last-use semantics; also relate a holder to the epoch of its own path at a join: a join keeps the greatest epoch, so a loop that resets the Arena on one path and rebinds the holder there is still S1222 although every path is valid (found 2026-12-22)"
       - distinguish weak/stale-capable handles from strong validity-preserving dependencies
-      - integrate nested Arena, container, capture, task/thread, foreign-retained, and deferred-use dependencies
     verification:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./internal/ir/semantic ./internal/traceability -count=1; go test -p 4 ./cmd/compiler ./cmd/lsp -run "Arena|Owner|Escape|Return" -count=1; go vet ./internal/sema
         result: "Passed 2026-12-02: complete Sema 38.921s, Semantic IR 11.010s, traceability 0.225s, compiler subset 134.578s, LSP subset 195.928s; vet passed (Owner escape past its local Arena)."
@@ -1456,11 +1461,11 @@ integrations:
       - "unsafe fn bodies obey unsafe.md §7(1–5) and §4(6–7) as written: caller obligations do not grant lexical unsafe permission, each body starts outside unsafe context and explicit operation/block markers remain required. MD-060 is resolved without an asm exception or output escaping: Linux syscall/process/io sources use explicit blocks, with named asm outputs returned inside their defining block. Sema and LSP reject unmarked raw-pointer operations, unsafe calls and asm; every CLI frontend/emission gate rejects them before output, while explicit named-output asm still emits LLVM. The obsolete LLVM test relying on implicit body permission is migrated to a source fixture and a focused backend regression."
       - "Trust-provenance graph (2026-11-17, unsafe.md §§3.4,13–14): Analyzer.TrustProvenance consumes the canonical call graph and unsafe operation sites across represented execution edges, retaining caller-facing safety, introducing operations and obligations, direct foreign dependencies and deterministic shortest transitive witnesses. Open-target implementation uncertainty has a separate direct/transitive witness, including recursive and deferred paths, and cannot erase known trust or become a trust-freedom claim. Extern declarations themselves remain trusted foreign implementations. Queries detach obligation slices and path/foreign lists. CLI verbose reports and LSP hover consume the shared facts; no parallel graph or callable-type guarantee is introduced."
       - "Canonical unsafe effect integration (2026-11-17, unsafe.md §§13(3–6),15(1–5)): TrustProvenance.Effects consumes the existing CallableDomainSummary for all nine canonical may-effect domains, independently of caller-facing safety and implementation trust. Safe wrappers and recursive same-stack paths retain known effects; foreign/open-target uncertainty remains separate and never becomes effect freedom. Unsafe status alone invents no effects. Canonical domain causes, source sites, paths and unknown domains remain detached snapshots. Optional CLI trust reports and LSP provenance hover show known and unknown effects separately. Source-backed volatile/wrapper/recursive/open/foreign tests plus canonical producer facts cover all nine domains; no parallel graph, new effect contract, producer inference or safety guarantee was introduced."
-    partial:
-      - "Known-invalid pointer obligations: pure negated and compound null tests now retain false-edge facts in else branches and after early exits. Read, Write, VolatileRead, VolatileWrite, AsRef and AsRefMut reject a proven-null continuation, including immutable copies. Ambiguous logical alternatives, reassigned pointers and effectful conditions do not acquire a new null proof. General field/call propagation and other pointer obligations remain incomplete."
+      - "Compiler-known false caller obligations are errors inside unsafe (2026-12-26; unsafe.md §§ 21(3)-(5), 22(4); raw_pointers.md § 18(5)): null, misaligned, ended, moved, out-of-range and conflicting addresses, also through copies, conversions, arithmetic, calls, fields and elements. Tests: TestRawToSafeReferenceConformance, TestRawAddressKnowledgeConformance, TestRawAddressFlowConformance, TestMisalignedRawAddressIsRejected."
+      - "Proven null on a path (completed 2026-12-26): negated and compound null tests keep their facts in else branches and after early exits; every raw access, AsRef and AsRefMut reject a proven-null pointer, including one returned by a call or stored in a field. Ambiguous alternatives, reassigned pointers and effectful conditions prove nothing."
+    partial: []
     remaining:
       - propagate unsafe callable compatibility through interfaces/generics/dynamic dispatch (MD-059 decided 2026-10-16 that Sec 0.1 has no unsafe function type, so no unsafe function values exists (MD-059); named function values are covered, and interface requirements and impl methods have no unsafe form yet
-      - "reject compiler-known false caller obligations even inside unsafe beyond represented null and known-origin proofs: alignment, lifetime/dangling, range, alias and representation obligations, null facts carried through fields and calls, and remaining raw-to-safe validity obligations (raw_pointers.md § 18(5), unsafe.md § 21(3)-(5), § 22(4)); immutable null copies and pure compound/negated null-test continuations are covered"
     verification:
       - command: go vet ./internal/sema ./cmd/compiler ./cmd/lsp
         result: passed on 2026-11-17
@@ -1533,6 +1538,8 @@ integrations:
       - internal/sema/reference_summary_round.go
       - internal/sema/analyzer.go
     tests:
+      - cmd/compiler/imported_borrow_summary_test.go::TestImportedFunctionsKeepBorrowFacts
+      - internal/sema/reference_composition_conformance_test.go::TestReferenceCompositionConformance
       - internal/sema/reference_recursive_summaries_test.go
       - cmd/compiler/reference_recursive_summaries_test.go
       - cmd/lsp/reference_recursive_summaries_test.go
@@ -1543,9 +1550,9 @@ integrations:
       - deterministic direct function/method returned-reference summaries for supported parameter, receiver, projection, multi-source and aggregate paths
       - supported direct-call instantiation of returned-reference summaries
       - recursive and mutually recursive returned-reference summaries use synchronous detached callee inputs, so local baseless equations can refine from parameter/receiver/field and finite multi-source base cases without declaration-order dependence. Pending local return calls contribute bottom only during inference; bodyless/foreign callees remain opaque, unseeded cycles become explicit Unknown before consuming bodies, and finite iteration/budget exhaustion conservatively widens unresolved facts. Function/method recursion, swapped parameter alternatives, projected fields, analyzer reuse and mandatory local/unknown lifetime failures are verified through parser/Sema, CLI and LSP; summary inference and call-origin handling live in focused files rather than the analyzer monolith.
+      - "returned-reference summaries compose through imported modules, function values and joined targets, interface dispatch, generic instantiations and opaque function parameters; a field or element read directly from a produced aggregate, and a reference copied out of a stored field, keep the borrow (2026-12-26)"
     remaining:
       - persist and validate versioned returned-reference/retention metadata for separate compilation
-      - support imported modules, function values, indirect target sets, interfaces and generic specializations
       - represent bodyless/opaque callable retention and returned-borrow relationships without source lifetime parameters
       - integrate closure callback, foreign retention, task/thread/deferred-work and ISR execution relationships
     required_tests:
@@ -1574,6 +1581,10 @@ integrations:
       - internal/sema/arena_parameter_effects.go
       - internal/sema/analyzer_reference_summaries.go
     tests:
+      - internal/sema/arena_destruction_dependencies_test.go::TestArenaDestructionDependencyConformance
+      - internal/sema/arena_owner_flow_conformance_test.go::TestArenaOwnerFlowConformance
+      - internal/sema/arena_epoch_join_conformance_test.go::TestArenaEpochJoinConformance
+      - internal/sema/arena_owner_flow_conformance_test.go::TestArenaOwnerFlowConformance
       - internal/sema/arena_parameter_effects_test.go
     implemented:
       - initial generation metadata and stale-generation rejection
@@ -1585,10 +1596,10 @@ integrations:
       - source-ordered direct Arena effect sites
       - synchronous MayAllocate propagation with shortest cause path
       - "Reset through Arena reference parameters (2026-10-11, arena.md §§36, 44, 68(3)-(4); compiler_analysis.md § 14): each function summary records the ref/ref mut Arena parameters it may Reset, directly or by forwarding them, solved in the existing bounded reference-summary fixed point (unresolved summaries widen to every Arena parameter); a validated direct or expected-type call applies the summary to each bound argument (an owned Arena, or a local alias resolved to its owner's domain): the Reset dependency check runs at the argument (S1126 \"cannot pass arena mem to Fill, which may Reset it\") and the Arena epoch advances, so earlier allocations are stale after Fill(mem), Forward(mem), mutually recursive helpers and Fill(alias); allocation-only helpers keep earlier allocations valid"
+      - "Arena owners, their ended states and epochs merge over if, match, switch, logical conditions, loops and returning paths, with conditional replacement and release (2026-12-26; arena.md §§ 4.2, 38, 44)"
+      - "Reset and Release see dependencies through closures, results, defer and nested Arenas; a callee summary applies through function values, joined and unknown targets, interface dispatch, fields and aliases, and a closure that borrows the Arena mutably ends its epoch when a possible body does; foreign retention contracts are tracked in sema.escape-analysis (2026-12-26; arena.md §§ 36, 44, 68)"
     remaining:
       - replace legacy storage-origin/root approximations with canonical ArenaDomain/storage identities
-      - complete path-aware Arena owner/state/epoch merging
-      - complete Reset/Release blockers through closures, results, defer, nested Arenas and FFI retention, and apply callee Arena parameter summaries through function values, interface dispatch and arguments that are not visible Arena bindings (for example a field such as self.arena)
       - complete task/thread/cancellation/structured-concurrency dependency propagation
       - complete allocation-context propagation
       - complete ordered Arena effects beyond summary MayAllocate
@@ -1753,15 +1764,22 @@ integrations:
       - internal/sema/analyzer.go
       - internal/sema/escape_analysis.go
       - internal/sema/types.go
+    tests:
+      - internal/sema/reference_recursive_summaries_test.go::TestRecursiveReferenceSummaryBudget
+      - internal/sema/reference_recursive_summaries_test.go::TestRecursiveReferenceSummaries
+      - internal/sema/reference_composition_conformance_test.go::TestNarrowingRecursionConformance
+      - internal/sema/closure_environment_origins_test.go::TestClosureAndReturnedReferenceOrigins
+      - cmd/compiler/imported_borrow_summary_test.go::TestImportedFunctionsKeepBorrowFacts
+      - internal/sema/reference_composition_conformance_test.go::TestReferenceCompositionConformance
     implemented:
       - direct function/method returned-reference summaries independent of declaration order
       - symbolic parameter, receiver, projection, finite multi-source, aggregate return paths
       - supported transitive direct-call return-origin instantiation
       - selected immutable escape/capture facts
+      - "lifetime summaries compose through function values, callable targets, interfaces, imported modules, generic instantiations and opaque callable contracts, where an opaque target may return any argument it is given (2026-12-26)"
+      - "recursive and mutually recursive return-origin summaries reach a deterministic fixed point independent of declaration order; a recursion that narrows a range on every level widens to one range with unknown bounds of the same place, and exhausted refinement publishes Unknown (2026-12-26)"
     remaining:
       - persist versioned validated lifetime/return-origin summaries in module metadata for separate compilation
-      - compose summaries through function values, callable target sets, interfaces, imported modules, generic instantiations, and opaque contracts
-      - implement recursive and mutually recursive SCC fixed points with deterministic widening/termination
       - encode explicit retention/no-retention and returned-borrow relations needed by bodyless declarations without inventing general source lifetime parameters
       - integrate mapping/view, storage-domain, generation/epoch, closure-environment, FFI retention, task/thread, and future ISR callback dependencies
     required_tests:
@@ -1809,6 +1827,7 @@ integrations:
       - cmd/compiler/iterator_readiness.go
       - cmd/compiler/main.go
     tests:
+      - internal/sema/analysis_completion_test.go
       - cmd/compiler/pipeline_diagnostics_test.go
       - internal/sema/proof_diagnostics_test.go
       - internal/sema/stack_budget_diagnostics_test.go
@@ -1830,9 +1849,9 @@ integrations:
       - missing or inconsistent positive evidence returns detached deterministic source-specific Unproven issues; failed local source/binding/body validation or explicit conformance returns Invalid; dead protocol loops and built-in iteration do not acquire a protocol-plan requirement, and advisory parameter warnings do not block this prerequisite
       - Semantic IR Build applies the prerequisite before allocating any module representation; legacy LLVM/MLIR output commands and both build pipelines retain final analysis and apply the same gate before backend generation, preserving valid-source unsupported-lowering errors as a separate implementation boundary
       - this completed iterator-plan prerequisite does not claim the remaining global CompilationPlan-qualified completion gate, every mandatory analysis proof, target closure, or iterator CFG/reference/destruction lowering
+      - "One completion gate (2026-12-26; compiler_pipeline.md §§ 26, 33): Analyzer.ValidateLoweringReadiness holds for exactly the program and plan last analyzed to the end. Another snapshot, an analyzer that never finished, a cancelled analysis or a plan changed afterwards keeps it closed. Semantic IR Build and every backend request pass through it. TestLoweringReadinessGate, TestBuildIteratorReadinessBeforeRepresentation, TestSelectLoweringBoundary."
+      - "Every required proof precedes Semantic IR (2026-12-26; compiler_pipeline.md § 33(2)-(3)): any Invalid or Unproven result of a required analysis stops Build with the errors of the owning analyses at their sources, and warnings never do. TestLoweringReadinessGate, TestPipelineProofDiagnosticTransport."
     remaining:
-      - establish a single per-snapshot/per-CompilationPlan analysis completion gate
-      - require every mandatory proof before Semantic IR while permitting advisory analysis to remain non-blocking
       - integrate target/platform validation progressively instead of a single late conceptual stage
       - make test roots, task/thread/ISR roots and reachability plan-aware
     verification:
@@ -1901,6 +1920,20 @@ integrations:
       - internal/sema/call_graph_callables.go
       - cmd/compiler/analyse_closures.go
     tests:
+      - internal/sema/callable_target_facts_test.go::TestCallableTargetFacts
+      - internal/sema/call_graph_callables_test.go::TestCallGraphOpenAndJoinedTargets
+      - internal/sema/callable_flow_conformance_test.go::TestCallableFlowConformance
+      - internal/sema/callable_flow_conformance_test.go::TestCallableFlowConformance
+      - internal/sema/callable_flow_conformance_test.go::TestCallableFlowIgnoresDeclarationOrder
+      - internal/sema/callable_flow_conformance_test.go::TestCallableFlowConformance
+      - internal/sema/callable_flow_conformance_test.go::TestCallableFlowConformance
+      - internal/sema/callable_join_test.go::TestFunctionValueTargetsJoinAcrossControlFlow
+      - internal/sema/callable_flow_conformance_test.go::TestCallableFlowConformance
+      - internal/sema/closure_borrow_liveness_test.go::TestClosureBorrowLivenessConformance
+      - internal/sema/closure_environment_origins_test.go::TestClosureAndReturnedReferenceOrigins
+      - internal/sema/closure_carrier_escape_test.go::TestClosureCarrierEscapeConformance
+      - internal/sema/closure_retention_test.go::TestClosureKeptByCalleeConformance
+      - internal/sema/closure_carrier_escape_test.go::TestClosureCarrierEscapeConformance
       - internal/sema/analyzer_closure_snapshot_test.go
       - testdata/sema/closure_snapshot_types_valid.sec
       - internal/sema/callable_join_test.go
@@ -1966,19 +1999,19 @@ integrations:
       - "control-flow joins of function-value targets (2026-10-04): an assignment to a mutable function-value binding in a scope nested below its declaration is logged per declaration, and every later read joins the binding's flow-sensitive identity with the logged identities into a closed TargetSet; a branch-local reassignment was previously lost when the branch's symbol copy was restored, so a call after the join saw only the pre-branch target and @noPanic/@noAlloc could be proven unsoundly. Unknown writes, open sets, and differing closure environments make the read unknown; a binding assigned inside a loop is unknown at every read; straight-line rebinding stays exact (internal/sema/analyzer_callable_join.go; TestFunctionValueTargetsJoinAcrossControlFlow)"
       - "Canonical closed/open target facts completed 2026-12-01 (closure_analysis.md sections 18-20,24; call_graph.md open callable contracts): ResolvedCallableTargetsOf publishes detached occurrence facts using the existing CallableTargetSet, independently of exact body/environment identity. Validated function types provide covering open contracts without optional effect promises. Local binding transport and conservative nested-write joins retain known alternatives through repeated copies and captured carriers, fixing the reproduced loss of both known targets when a known-plus-open value was copied. The same canonical known subset and open contract reach invocation graph/effect consumers; unknown panic/allocation/blocking remains unknown. Ordinary rebinding can regain an exact target; loop flow remains conservatively open. Capture dependencies retain the target set without inventing an environment/lifetime proof. Query snapshots detach contracts/target slices, analyzer reuse clears occurrences and differing specialization contracts fail closed instead of selecting the last instance. Source tests cover Exact, ClosedSet, OpenContract, KnownSetPlusOpenContract, nested joins, two-hop copies, captured invocation, rebound values, consuming parameters and require(task), repeated analysis and reset. An isolated Go overlay disabling binding target transport reproduces the lost-known-target regression without editing the shared workspace. General aggregate/interprocedural flow, path-sensitive loop fixed points and environment lowering retain their separate remaining items."
       - "Finite closure creation-site abstraction verified and tooling completed 2026-12-01 (closure_analysis.md sections 22,41,79): the existing Sema producer retains distinct callable-body, source creation-site and abstract-environment identities and marks captured environments as abstractions of runtime instances. Source-backed conformance covers while/for, direct and mutual recursion, two calls creating closures from different argument values, and a repeated capture-free lambda: seven source sites remain finite, six have abstract captured environments, and captured source/type facts are not runtime captured-value equality proofs. All identities and snapshots are stable across Interactive/Standard/Deep and repeated analyzer use; inserting blank lines refreshes locations without changing semantic body/site/environment identities. sec analyse closures --verbose now explicitly explains that an abstract creation site may represent many runtime instances with distinct captured values; ordinary clean output remains silent and reports are deterministic. This closes the whole finite abstraction requirement by verifying the existing producer and repairing its ambiguous presentation; callable-flow fixed points, generic/CompilationPlan-qualified identity, escaping environment support and physical representation retain their separate owners."
+      - "closure environments reach every represented return, aggregate, static, out-parameter and callee-retention destination as escape origins; a non-retaining call leaves nothing borrowed (2026-12-26)"
+      - "captured references, slices, views, nested closures and Arena allocations keep their storage, owner and epoch dependencies valid while the closure or any carrier of it is needed (2026-12-26)"
+      - "exact and closed target sets follow function values through aggregates, calls and return summaries; a loop-assigned binding is the union of everything the function stores in it, a branch join holds what the continuing branches leave, and a later whole assignment replaces older targets (2026-12-26)"
+      - "function values keep their may-targets through branches, loops, struct fields, constant and dynamic array indices, Option, Result and union payloads, match values and try handlers; dynamic containers, setters, mutable borrows and methods that may store keep the open contract (2026-12-26)"
+      - "monovariant may-target analysis with a fixed limit per position, widening to the open contract, never to an empty or closed set (2026-12-26)"
+      - "recursive and mutually recursive callable-return summaries reach a fixed point in the synchronous summary rounds; the result does not depend on declaration order, and an exhausted budget gives an open result (2026-12-26)"
+      - "calls through joined targets, returned callables, aggregate fields and payloads link every possible body in the call graph; a callable parameter and every incomplete set keep their validated open contract (2026-12-26)"
     remaining:
       - extend callable-body and creation-site identity with concrete CompilationPlan and generic-specialization identity when those services are available
       - preserve the implemented abstract-environment versus runtime-instance distinction through later Semantic IR and lowering representation
-      - propagate the implemented exact TargetSet facts through aggregates, calls, and interprocedural summaries, and replace the conservative loop rule (a binding assigned inside a loop is unknown) and the flow-insensitive nested-write join with a path-sensitive fixed point
-      - callable-value flow through branches, loops, projected Places, aggregates, arrays, collections, options, and unions
-      - monovariant 0-CFA-equivalent baseline with deterministic bounded precision and conservative widening
-      - callable-parameter symbolic identities and interprocedural invocation, forwarding, and return summaries
-      - recursive and mutually recursive callable-summary fixed points using call-graph SCCs or an equivalent declaration-order-independent algorithm
+      - callable-parameter invocation at the call site, where Apply(Safe, v) still inherits the unknown-callee effect of Apply, because what a callee invokes through its parameter, directly, by forwarding or from a returned closure that captured it, is not instantiated with the argument (closure_analysis.md §§ 29, 33-34). Symbolic parameter identity, forwarding and return summaries are done (2026-12-26)
       - complete slice/view backing-storage and generation dependency propagation beyond the implemented direct and aggregate-contained reference provenance
       - propagate handle-specific and aggregate-contained callable target, contract, and environment dependencies beyond implemented direct local function-value captures
-      - integration with escape analysis for environment escape and retention destinations
-      - integration with lifetime/storage validation for environment and captured dependency validity
-      - extend implemented call-graph integration from exact local callable values to joined targets, callable parameters, returns, aggregates, and open contracts
       - integration with effect, stack, ISR, concurrency, and parameter-usage analyses through callable target/contract and environment facts
       - persisted versioned closure/callable summaries for separate compilation and conservative stale/missing-summary fallback
       - summary invalidation keyed by body, capture list, resolved targets, contracts, Place/provenance facts, specialization, CompilationPlan dependencies, and schema version
@@ -2078,6 +2111,14 @@ integrations:
       - internal/sema/escape_call_boundary.go
       - internal/sema/escape_storage_domain.go
     tests:
+      - internal/sema/escape_flow_conformance_test.go::TestEscapeFlowConformance
+      - internal/sema/escape_flow_conformance_test.go::TestEscapeFlowConformance
+      - internal/sema/closure_retention_test.go::TestClosureKeptByCalleeConformance
+      - internal/sema/closure_carrier_escape_test.go::TestClosureCarrierEscapeConformance
+      - internal/sema/reference_recursive_summaries_test.go::TestRecursiveReferenceSummaryBudget
+      - internal/sema/closure_retention_test.go::TestClosureKeptByCalleeConformance
+      - internal/sema/reference_composition_conformance_test.go::TestReferenceCompositionConformance
+      - internal/sema/reference_composition_conformance_test.go::TestNarrowingRecursionConformance
       - internal/diagnostics/escape_test.go
       - internal/sema/escape_diagnostics_test.go
       - internal/sema/escape_cause_paths_test.go
@@ -2133,15 +2174,15 @@ integrations:
       - "function-value call composition (2026-10-10, escape_analysis.md \"Call retention contracts\", \"Unknown\", \"Calls\"): a validated call through a function value records per-argument relations from the function type the arguments were checked against (reference parameter borrow or mutable borrow, move-only value or explicit <- ownership transfer, otherwise copy) and the proven target set; a closed set of known Sec bodies (named functions and lambdas) keeps the NoRetention contract, while an open set, unresolved callee or foreign target is UnknownRetention: borrowed, reference-like, address-like and callable arguments record a Retention fact to the Unknown destination marked Unknown and give caller parameters and receivers the UnknownRetention disposition that parameter-usage analysis already treats as unknown lifetime demand; ownership transfers still record ValueTransfer; calls on paths Sema proves unreachable record no call-boundary facts"
       - "FFI retention contracts (2026-10-10, ffi.md § 10, § 12, § 14; escape_analysis.md \"ForeignRetention\", \"UnknownRetention\"): extern call arguments are marked foreign; ref T and ref mut T extern parameters are call-bounded borrows foreign code must not retain and record no retention, while raw pointers, callables, views and values carrying one (typeContainsAddress) establish no retention behavior and record a ForeignRetention fact to the ForeignCode destination marked Unknown, giving caller parameters and receivers the PassedToForeign and UnknownRetention dispositions; address-free scalars and aggregates retain nothing; a function value whose target set contains a foreign body stays conservative UnknownRetention"
       - "static storage destination (2026-10-10, escape_analysis.md \"Static and thread-local destinations\", \"Diagnostic categories\"; lifetime_analysis.md § 19): an assignment whose target is rooted in Static storage (whole binding, field or element) and whose type carries a reference records a BorrowEscape fact to StaticStorage for every borrowed dependency of the stored value (ref and slice borrows, reference values followed to their canonical origin, owned Places initializing a reference target, struct-literal fields and tracked call-result origins); lifetime validation accepts the store only when every referent is static and otherwise reports mandatory S1143 escape.static-store-of-short-lived-reference (S1144 is registered for the thread-local form) with a StaticStorage cause path; a stored borrowed parameter is rejected with a call-bounded origin explanation and summarized as Retained; owned values without references are not checked"
+      - "return, retention and environment-store escape summaries of recursive and mutually recursive callables reach a bounded fixed point with range widening and an Unknown result when the budget ends (2026-12-26)"
+      - "the storage a closure environment borrows escapes with the closure through returns, containers, payloads, out parameters, statics, getters and callees that keep it (2026-12-26)"
+      - "references keep their canonical Place through constant and dynamic indices, slices of slices, aliases, nested aggregates, dynamic arrays, payloads and chained calls (2026-12-26; escape_analysis.md §§ 5, 9-10)"
+      - "rebinding, field, element and whole replacement, moves, copies and joins update what may escape, and a loop is followed until its state is stable, so a reference that reaches a holder in a later iteration counts (2026-12-26; escape_analysis.md §§ 5, 9; lifetime_analysis.md § 11.3)"
     remaining:
       - migrate remaining legacy lifetime-analysis bookkeeping to consume the dedicated escape-analysis result where practical
       - prove NoEscape and classify Retained, StoredInEscapingCarrier, OwnershipTransferred, task/thread transfer, foreign transfer, and UnknownRetention parameter and receiver facts
       - produce facts for the represented retention, aggregate, task, thread, static, thread-local, foreign, handle, and unknown destinations
-      - complete indexed, sliced, aliased, aggregate, and dynamic-container dependency propagation without losing canonical Place precision
-      - complete mutation, rebinding, move, copy, replacement, destruction, and carrier-state integration for escape facts
-      - add recursive and mutually recursive escape-summary SCC fixed points with projection widening and guaranteed termination
       - add persisted, versioned, validated escape-summary metadata for separate compilation
-      - integrate closure-environment dependency escape and later closure-analysis refinement
       - implement explicit call retention contracts and retained-borrow propagation
       - implement task and thread transfer escape classification
       - "FFI retention: consume explicit foreign retention contracts once ffi.md defines a retain/no-retain parameter or callback contract beyond ref T and RawPtr[T], and extend address detection to extern \"C\" struct values once foreign data declarations parse (ffi.md § 14)"

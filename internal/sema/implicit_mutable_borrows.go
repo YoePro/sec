@@ -65,6 +65,11 @@ func (a *Analyzer) calleeMayBorrowMutably(path string) bool {
 		// A compiler-known member never takes `ref mut` arguments.
 		return false
 	}
+	switch name {
+	case "Some", "Ok", "Err":
+		// A constructor stores its argument; it borrows nothing.
+		return false
+	}
 	_, isType := a.types[name]
 	return !isType
 }

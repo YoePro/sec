@@ -14,15 +14,21 @@ const explicitRefRequiredHelp = "Only call arguments may borrow implicitly.\nWri
 // explicit `ref` / `ref mut` (references.md § 5). Accepting the owned value
 // would create a reference without a recorded origin, so a borrow of local
 // storage stored through a `ref mut` parameter or returned from the function
-// would escape unchecked and dangle. Slice views keep their own conversion
-// rules and are not handled here.
+// would escape unchecked and dangle. A bare range `values[..]` is such a value
+// for `ref T[]`; every other slice conversion has its own rules.
 //
 // Rules:
 //   - rules/memory/borrowing.md — §§ 5.1, 15.2
 //   - rules/memory/references.md — § 5
+//   - rules/collections/collections.md — § 7.3
 //   - rules/tooling/diagnostics.md — S1169 borrowing.explicit-ref-required (MD-080)
 func (a *Analyzer) rejectImplicitBorrow(target, value Type, expr ast.Expression) bool {
-	if expr == nil || target.Kind != ReferenceType || target.Element == nil || target.Element.Kind == SliceType {
+	if expr == nil || target.Kind != ReferenceType || target.Element == nil {
+		return false
+	}
+	// A range of an array or slice names a borrow it does not create: only an
+	// explicit ref records the origin that keeps the source in place.
+	if target.Element.Kind == SliceType && value.Kind != SliceType {
 		return false
 	}
 	switch value.Kind {
@@ -38,8 +44,18 @@ func (a *Analyzer) rejectImplicitBorrow(target, value Type, expr ast.Expression)
 	}
 	// The help is the canonical S1169 text (MD-080); the message names the
 	// required reference type, the source Place and ref versus ref mut.
+	given := "owned " + typeDisplayName(value)
+	if value.Kind == SliceType {
+		given = "a range without a borrow"
+	}
+	remedy := "write `" + marker + " " + expr.String() + "`"
+	switch expr.(type) {
+	case *ast.Identifier, *ast.MemberExpression, *ast.IndexExpression, *ast.SliceExpression:
+	default:
+		remedy = "borrow the value where it is named with `" + marker + "`"
+	}
 	a.addErrorAtTokenWithMetadata(expressionToken(expr), diagnostics.BorrowExplicitRefRequired,
 		explicitRefRequiredHelp,
-		"%s is required here, got owned %s; write `%s %s`", typeDisplayName(target), typeDisplayName(value), marker, expr.String())
+		"%s is required here, got %s; %s", typeDisplayName(target), given, remedy)
 	return true
 }

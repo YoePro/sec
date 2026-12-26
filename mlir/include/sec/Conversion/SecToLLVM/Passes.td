@@ -54,6 +54,23 @@ def SecLowerIntegerEnums : Pass<"sec-lower-integer-enums", "mlir::ModuleOp"> {
   ];
 }
 
+def SecLowerClock : Pass<"sec-lower-clock", "mlir::ModuleOp"> {
+  let summary = "Read the UTC wall clock through the target's system clock";
+  let description = [{
+    Each sec.clock.read_utc becomes one call of a module-private helper that
+    calls clock_gettime(CLOCK_REALTIME) and splits the result into whole days
+    since 1970-01-01 (rounded toward negative infinity) and the nanoseconds
+    since that midnight. A refused read traps: the operation has no failure
+    value. Implemented for hosted 64-bit Linux, macOS, FreeBSD and OpenBSD; on any other plan the
+    operation is rejected at the support check, never answered by the
+    compiler host's clock (temporal.md § 3; platform_model.md § 14.1).
+  }];
+  let dependentDialects = [
+    "mlir::LLVM::LLVMDialect",
+    "mlir::func::FuncDialect"
+  ];
+}
+
 def SecLowerUnitDimensions : Pass<"sec-lower-unit-dimensions", "mlir::ModuleOp"> {
   let summary = "Select the native representation of UnitDimension values";
   let description = [{
@@ -146,6 +163,8 @@ def SecLowerStrings : Pass<"sec-lower-strings", "mlir::ModuleOp"> {
   }];
   let dependentDialects = [
     "mlir::LLVM::LLVMDialect",
+    "mlir::arith::ArithDialect",
+    "mlir::cf::ControlFlowDialect",
     "mlir::func::FuncDialect"
   ];
 }

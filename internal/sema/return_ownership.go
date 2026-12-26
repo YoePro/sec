@@ -90,11 +90,6 @@ func (a *Analyzer) analyzeReturnStatement(functionName string, returnType Type, 
 		}
 	}
 
-	if returnType.Kind == FunctionType && containsCapturedLambdaExpression(stmt.Value) {
-		a.reportCapabilityUnavailable(expressionToken(stmt.Value), "Return a lambda without captures until escaping capture environments are implemented.", "escaping captured lambda is not supported yet")
-		return
-	}
-
 	valueType, _ := a.inferExpressionWithExpected(stmt.Value, returnType)
 	if valueType.Kind == InvalidType {
 		return
@@ -136,13 +131,14 @@ func (a *Analyzer) analyzeReturnStatement(functionName string, returnType Type, 
 		return
 	}
 	a.recordFunctionReturnOrigin(returnType, stmt.Value, "")
-	if a.checkReturningReferenceToLocal(functionName, returnType, valueType, stmt.Value) {
+	captured := functionName == "lambda" && a.returnsCapturedReference(stmt.Value)
+	if !captured && a.checkReturningReferenceToLocal(functionName, returnType, valueType, stmt.Value) {
 		return
 	}
 	if a.checkExpressionEscapesMatchPayload(functionName, stmt.Value) {
 		return
 	}
-	if a.checkExpressionEscapesLocalReference(functionName, stmt.Value) {
+	if !captured && a.checkExpressionEscapesLocalReference(functionName, stmt.Value) {
 		return
 	}
 	a.markResourceTransfer(stmt.Value)

@@ -233,6 +233,7 @@ func (a *Analyzer) recordBoundCallableIdentity(name string, expression ast.Expre
 		completion.hasCallableTargets = symbol.hasCallableTargets
 		a.completionSymbols.set(name, completion)
 	}
+	a.bindCallables(name, expression)
 }
 
 // callableIdentityForExpression reads only identities established by normal
@@ -351,6 +352,11 @@ func (a *Analyzer) defineLambdaCaptures(expr *ast.LambdaExpression, outerSymbols
 				}
 			}
 		}
+		if capture.IsBorrow() || outer.Mutable && !a.currentStableBindings[name] {
+			// The captured value is the one the binding holds at creation.
+			symbol.callables = nil
+		}
+		symbol.keepsCallables = !a.changesCapture(expr.Body, name)
 		a.symbols.set(name, symbol)
 		a.assigned[name] = true
 		delete(a.constInts, name)

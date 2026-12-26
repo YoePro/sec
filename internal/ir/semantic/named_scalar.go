@@ -12,13 +12,14 @@ func (b *builder) internNamedScalar(t sema.Type) (TypeID, error) {
 	// A constrained named type is represented by its nominal identity; its
 	// values are created only by checked conversions (named_contract_conversion.go)
 	// or compile-time proven constants, and operators producing it stay a
-	// boundary (contracts.md §§ 12, 13.1). Units still have no representation.
-	if t.Unit != "" || !t.Dimension.IsZero() {
-		return 0, &UnsupportedFeatureError{Feature: "named type contracts or units", Package: b.maxPackage}
-	}
+	// boundary (contracts.md §§ 12, 13.1). A named quantity such as
+	// `type Length float64<m>` is a nominal type over its unnamed quantity, so
+	// the unit facts stay with that base (semantic_ir.md § 20(1)-(3)).
 	underlying, found := b.analyzer.Types()[t.Underlying]
 	if t.NamedBase != nil {
 		underlying, found = *t.NamedBase, true
+	} else if isQuantitySemaType(t) {
+		underlying, found = sema.UnnamedQuantity(t), true
 	}
 	if !found || t.Underlying == t.Name {
 		return 0, &UnsupportedFeatureError{Feature: "unresolved scalar base for " + t.Name, Package: b.maxPackage}

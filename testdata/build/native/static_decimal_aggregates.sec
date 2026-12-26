@@ -1,0 +1,153 @@
+// Static decimals: the least and greatest coefficient, struct fields, array
+// elements and union payloads.
+// Rules: rules/declarations/static.md §§ 15-16; rules/memory/layout.md § 19.
+module main
+
+let mut Low:  decimal := -922337203685477580.8
+let mut High: decimal := 922337203685477580.7
+
+type Price decimal scale 2
+type Row struct {
+    Net:  decimal,
+    Rate: Price,
+    Wide: decimal128,
+}
+
+let Rows:    decimal[3] := [1.5, 2.25, -3.0]
+let mut One: Row        := Row { Net: 1.20, Rate: 2.50, Wide: 7.125 }
+
+type Figure union {
+    Empty,
+    Side(decimal),
+    Wide(float64<m>),
+}
+
+let Some1: Option[decimal] := Some(2.5)
+let None1: Option[decimal] := None
+let Fig:   Figure          := Figure.Side(1.25)
+let Dist:  Figure          := Figure.Wide(3.5<m>)
+
+type Rate2 decimal scale 2
+type Line struct {
+    Net:  decimal,
+    Rate: Rate2,
+    Wide: decimal128,
+    Tag:  string,
+}
+type Sheet struct {
+    Lines: Line[2],
+    Extra: Option[decimal128],
+    Total: decimal<kg>,
+}
+
+let mut Page: Sheet := Sheet {
+    Lines: [Line { Net: 1.20, Rate: 2.50, Wide: 7.125, Tag: "a" }, Line { Net: -0.5, Rate: 0.75, Wide: -1.0, Tag: "bc" }],
+    Extra: Some(12345678901234567890.5),
+    Total: 4.5<kg>,
+}
+
+fn limits() int {
+    if Low != -922337203685477580.8 {
+        return 1
+    }
+    if High + Low != -0.1 {
+        return 2
+    }
+    return 0
+}
+
+fn fields() int {
+    if Rows[0] + Rows[1] + Rows[2] != 0.75 {
+        return 1
+    }
+    if One.Net != 1.2 || One.Rate != 2.50 || One.Wide != 7.125 {
+        return 2
+    }
+    One.Net += 1.0
+    if One.Net != 2.2 {
+        return 3
+    }
+    return 0
+}
+
+fn payloads() int {
+    match Some1 {
+        Some(v) => {
+            if v != 2.5 {
+                return 1
+            }
+        }
+        None => {
+            return 2
+        }
+    }
+    match None1 {
+        Some(_) => {
+            return 3
+        }
+        None => {
+        }
+    }
+    match Fig {
+        Side(v) => {
+            if v != 1.25 {
+                return 4
+            }
+        }
+        _ => {
+            return 5
+        }
+    }
+    match Dist {
+        Wide(v) => {
+            if v != 3.5<m> {
+                return 6
+            }
+        }
+        _ => {
+            return 7
+        }
+    }
+    return 0
+}
+
+fn nested() int {
+    if Page.Lines[1].Net != -0.5 || Page.Lines[1].Rate != 0.75 || Page.Lines[1].Tag != "bc" {
+        return 1
+    }
+    if Page.Lines[0].Wide + Page.Lines[1].Wide != 6.125 {
+        return 2
+    }
+    match Page.Extra {
+        Some(v) => {
+            if v != 12345678901234567890.5 {
+                return 3
+            }
+        }
+        None => {
+            return 4
+        }
+    }
+    Page.Total *= 2
+    if Page.Total != 9<kg> {
+        return 5
+    }
+    Page = Page
+    return 0
+}
+
+fn main() int {
+    if limits() != 0 {
+        return 1
+    }
+    if fields() != 0 {
+        return 2
+    }
+    if payloads() != 0 {
+        return 3
+    }
+    if nested() != 0 {
+        return 4
+    }
+    return 0
+}

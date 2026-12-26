@@ -107,6 +107,14 @@ func (a *Analyzer) compileTimeBinary(op string, left, right DefaultConstant) (De
 		}
 		return DefaultConstant{Kind: BoolType, Bool: equal, Lexeme: strconv.FormatBool(equal)}, compileTimeEvaluated
 	}
+	if left.Dimension != nil || right.Dimension != nil {
+		// units.md § 18(9): equal maps from axis to exponent.
+		if left.Dimension == nil || right.Dimension == nil || op != "==" && op != "!=" {
+			return DefaultConstant{}, compileTimeNotConstant
+		}
+		equal := left.Dimension.Equal(*right.Dimension) == (op == "==")
+		return DefaultConstant{Kind: BoolType, Bool: equal, Lexeme: strconv.FormatBool(equal)}, compileTimeEvaluated
+	}
 	if left.Integer != nil && right.Integer != nil {
 		if integer, ok := constant.IntegerBinary(op, left.Integer, right.Integer); ok {
 			return DefaultConstant{Kind: IntType, Lexeme: integer.String(), Integer: integer}, compileTimeEvaluated

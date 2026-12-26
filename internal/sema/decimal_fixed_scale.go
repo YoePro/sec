@@ -10,13 +10,17 @@ import (
 	"sec/internal/ast"
 	"sec/internal/diagnostics"
 	"sec/internal/lexer"
+	"sec/internal/sema/constant"
 )
 
-// maxFixedScaleMagnitude bounds the scales whose grid is validated and whose
-// default is materialized with exact arithmetic here. Larger fixed scales are
-// valid declarations but their grid check and compact default are not
-// implemented yet; they are left unchecked rather than approximated.
+// maxFixedScaleMagnitude bounds the scales whose values are written out in
+// full. A constant beyond it is carried by its (coefficient, scale) pair alone,
+// with an exponent spelling and without a materialized rational.
 const maxFixedScaleMagnitude = 1000
+
+// decimalCoefficientDigits is the digit count of the widest coefficient
+// (decimal128), the domain in which scaled bounds must stay distinguishable.
+const decimalCoefficientDigits = 39
 
 // decimalCoefficientLimits returns Cmax = 2^(W-1)-1 and |Cmin| = 2^(W-1).
 // Rules: rules/types/contracts.md — § 16; rules/types/default_values.md — § 65A.
@@ -30,16 +34,12 @@ func pow10(exponent int64) *big.Int {
 	return new(big.Int).Exp(big.NewInt(10), big.NewInt(exponent), nil)
 }
 
-// scaledRat returns value × 10^scale exactly.
-// Rules: rules/types/contracts.md — § 16; rules/types/default_values.md — § 65A.
+// scaledRat returns value × 10^scale as seen from the coefficient domain:
+// exact where a coefficient can reach it, otherwise a representative that
+// compares with every coefficient the same way (constant.ScaleClamped).
+// Rules: rules/types/contracts.md — § 16; rules/types/default_values.md — § 65A(2).
 func scaledRat(value *big.Rat, scale int32) *big.Rat {
-	result := new(big.Rat).Set(value)
-	if scale > 0 {
-		result.Mul(result, new(big.Rat).SetInt(pow10(int64(scale))))
-	} else if scale < 0 {
-		result.Quo(result, new(big.Rat).SetInt(pow10(-int64(scale))))
-	}
-	return result
+	return constant.ScaleClamped(value, int64(scale), decimalCoefficientDigits)
 }
 
 // Rules: rules/types/contracts.md — § 16; rules/types/default_values.md — § 65A.
@@ -167,7 +167,7 @@ func (a *Analyzer) resolveFixedDecimalScale(typ Type, token lexer.Token) Type {
 			return typ
 		}
 	}
-	if lo, hi, ok := fixedScaleCoefficientInterval(typ, scale, width); ok && lo.Cmp(hi) > 0 {
+	if lo, hi := fixedScaleCoefficientInterval(typ, scale, width); lo.Cmp(hi) > 0 {
 		a.addErrorAtTokenWithMetadata(token, diagnostics.UnsatisfiableContractSet, "widen the range or use a finer scale",
 			"no value of %s at scale %d satisfies every range contract", typeDisplayName(typ), scale)
 	}
@@ -205,13 +205,9 @@ func (a *Analyzer) reportInferredDecimalScale(typ Type, inferred ScaleContract) 
 
 // fixedScaleCoefficientInterval returns the coefficients c whose value
 // c × 10^(-scale) lies in the carrier domain and every range contract: the
-// type's grid as one contiguous integer interval. ok is false for scales
-// beyond maxFixedScaleMagnitude, which are not evaluated here.
+// type's grid as one contiguous integer interval.
 // Rules: rules/types/default_values.md — § 65A(2); rules/types/contracts.md — § 16(4).
-func fixedScaleCoefficientInterval(typ Type, scale int32, width int) (*big.Int, *big.Int, bool) {
-	if scale > maxFixedScaleMagnitude || scale < -maxFixedScaleMagnitude {
-		return nil, nil, false
-	}
+func fixedScaleCoefficientInterval(typ Type, scale int32, width int) (*big.Int, *big.Int) {
 	limitMax, limitMin := decimalCoefficientLimits(width)
 	lo, hi := new(big.Int).Neg(limitMin), new(big.Int).Set(limitMax)
 	for _, contract := range typ.Contracts {
@@ -235,24 +231,21 @@ func fixedScaleCoefficientInterval(typ Type, scale int32, width int) (*big.Int, 
 			}
 		}
 	}
-	return lo, hi, true
+	return lo, hi
 }
 
 // fixedScaleDecimalDefault selects the implicit default on the fixed grid:
 // zero when admitted, otherwise the unique member nearest to zero, carried as
 // the pair (c, scale).
 // Rules: rules/types/default_values.md — § 65A(2)-(3).
-func fixedScaleDecimalDefault(typ Type, scale ScaleContract) (DefaultResolution, bool) {
+func fixedScaleDecimalDefault(typ Type, scale ScaleContract) DefaultResolution {
 	width := scale.Width
 	if width == 0 {
 		width = 64
 	}
-	lo, hi, ok := fixedScaleCoefficientInterval(typ, scale.Value, width)
-	if !ok {
-		return DefaultResolution{}, false
-	}
+	lo, hi := fixedScaleCoefficientInterval(typ, scale.Value, width)
 	if lo.Cmp(hi) > 0 {
-		return DefaultResolution{Kind: NoDefault}, true
+		return DefaultResolution{Kind: NoDefault}
 	}
 	coefficient := big.NewInt(0)
 	kind := kindForNamed(typ, PrimitiveDefault)
@@ -263,25 +256,49 @@ func fixedScaleDecimalDefault(typ Type, scale ScaleContract) (DefaultResolution,
 		coefficient, kind = hi, RangeDefault
 	}
 	value := fixedScaleConstant(coefficient, scale.Value)
-	if !defaultConstantSatisfies(typ, value) {
-		return DefaultResolution{Kind: NoDefault}, true
+	// A compact value has no materialized rational; its coefficient lies in
+	// the interval of every range contract, the only bounds of the type.
+	if value.Exact != nil && !defaultConstantSatisfies(typ, value) {
+		return DefaultResolution{Kind: NoDefault}
 	}
-	return DefaultResolution{Kind: kind, Value: value}, true
+	return DefaultResolution{Kind: kind, Value: value}
 }
 
 // fixedScaleConstant builds the decimal constant (c, scale) with its exact
-// value and canonical text at exactly that scale.
+// value and canonical text at exactly that scale. A nonzero value beyond
+// maxFixedScaleMagnitude has only its pair: Exact stays nil.
 // Rules: rules/types/contracts.md — § 16; rules/types/default_values.md — § 65A.
 func fixedScaleConstant(coefficient *big.Int, scale int32) DefaultConstant {
 	decimal := DecimalValue{Coefficient: new(big.Int).Set(coefficient), Scale: scale}
-	exact := scaledRat(new(big.Rat).SetInt(coefficient), -scale)
+	var exact *big.Rat
+	switch {
+	case coefficient.Sign() == 0:
+		exact = new(big.Rat)
+	case !compactFixedScale(scale):
+		exact = new(big.Rat).SetInt(coefficient)
+		if scale >= 0 {
+			exact.Quo(exact, new(big.Rat).SetInt(pow10(int64(scale))))
+		} else {
+			exact.Mul(exact, new(big.Rat).SetInt(pow10(-int64(scale))))
+		}
+	}
 	return DefaultConstant{Kind: DecimalType, Exact: exact, Decimal: &decimal, Lexeme: decimalTextAtScale(coefficient, scale)}
 }
 
+// compactFixedScale reports a scale whose values are never written out.
+// Rules: rules/types/default_values.md — § 65A(2).
+func compactFixedScale(scale int32) bool {
+	return scale > maxFixedScaleMagnitude || scale < -maxFixedScaleMagnitude
+}
+
 // decimalTextAtScale spells c × 10^(-scale) with exactly scale fractional
-// digits, or with -scale trailing zeros for a negative scale.
+// digits, or with -scale trailing zeros for a negative scale. Scales beyond
+// maxFixedScaleMagnitude use an exponent instead of the digits.
 // Rules: rules/types/contracts.md — § 16; rules/types/default_values.md — § 65A.
 func decimalTextAtScale(coefficient *big.Int, scale int32) string {
+	if compactFixedScale(scale) {
+		return fmt.Sprintf("%se%d", coefficient, -int64(scale))
+	}
 	digits := new(big.Int).Abs(coefficient).String()
 	sign := ""
 	if coefficient.Sign() < 0 {
@@ -304,8 +321,8 @@ func decimalTextAtScale(coefficient *big.Int, scale int32) string {
 // coefficient width (S1060).
 // Rules: rules/types/default_values.md — § 65A(3).
 func rescaleToFixedScale(value DefaultConstant, scale ScaleContract) (DefaultConstant, bool) {
-	if value.Exact == nil || scale.Value > maxFixedScaleMagnitude || scale.Value < -maxFixedScaleMagnitude {
-		return value, value.Exact == nil
+	if value.Exact == nil {
+		return value, true
 	}
 	scaled := scaledRat(value.Exact, scale.Value)
 	if !scaled.IsInt() {
@@ -322,7 +339,45 @@ func rescaleToFixedScale(value DefaultConstant, scale ScaleContract) (DefaultCon
 	}
 	rescaled := fixedScaleConstant(coefficient, scale.Value)
 	rescaled.Token = value.Token
+	rescaled.Exact = new(big.Rat).Set(value.Exact)
 	return rescaled, true
+}
+
+// placeMembershipOnFixedScale rewrites every membership value of a
+// fixed-scale decimal type as its pair on the grid, so a membership default
+// carries scale S. A value off the grid, or outside the coefficient width,
+// can never belong to the type and is a declaration error at that value.
+// Rules: rules/types/contracts.md — §§ 7(2), 7(4), 16(4); rules/types/default_values.md — § 65A(3).
+func (a *Analyzer) placeMembershipOnFixedScale(typ Type) Type {
+	scale, fixed := fixedDecimalScaleContract(typ)
+	if !fixed || typ.Kind != DecimalType {
+		return typ
+	}
+	contracts := append([]Contract(nil), typ.Contracts...)
+	for index, contract := range contracts {
+		membership, ok := contract.(MembershipContract)
+		if !ok {
+			continue
+		}
+		placed := make([]DefaultConstant, 0, len(membership.Values))
+		for _, value := range membership.Values {
+			if value.Exact == nil && value.Integer != nil {
+				value.Exact = new(big.Rat).SetInt(value.Integer)
+			}
+			if rescaleConstant(&value, scale) {
+				placed = append(placed, value)
+				continue
+			}
+			start := len(a.errors)
+			a.addErrorAtTokenWithMetadata(value.Token, diagnostics.InvalidMembershipValue, "remove the value, use one the scale can represent, or change the scale",
+				"membership value %s has no exact representation in %s at scale %d", value.Lexeme, typeDisplayName(typ), scale.Value)
+			a.relateErrorsSince(start, scale.Token, "contract declaration")
+		}
+		membership.Values = placed
+		contracts[index] = membership
+	}
+	typ.Contracts = contracts
+	return typ
 }
 
 // fixedDecimalScaleContract returns the type's ScaleContract, if any.

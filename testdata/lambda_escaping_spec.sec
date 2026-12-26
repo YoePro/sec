@@ -2,10 +2,7 @@ module lambdas
 
 // Specification tests for escaping captured lambdas.
 //
-// These examples express the final language semantics described by the lambda
-// rules. They are intentionally not named *_valid.sec because the initial
-// implementation is allowed to reject escaping captured environments until
-// closure ownership and allocation are implemented.
+// An owned capture escapes together with the closure that owns it.
 
 fn CreateAdder(offset: int) fn(int) int {
     return capture(offset) fn(value: int) int {

@@ -335,6 +335,25 @@ def Sec_UnitToIntegerOp : Sec_Op<"unit.to_integer", [Pure]> {
   let hasVerifier = 1;
 }
 
+// units.md §§ 22.5, 30: the exact value * factor + offset of a numeric
+// carrier, rounded at most once into a decimal or binary-float candidate, or
+// from a binary float into an integer one. `mode` is a rounding kind, or
+// "exact": then an unrepresentable result is PrecisionLoss. The failures are
+// NonFinite (a float source, unless the candidate is a float), OutOfRange
+// (not for an exact decimal candidate) and PrecisionLoss (exact only), in
+// that order, each with its flag after `failed`. A conversion proven to
+// succeed has neither failures nor flags. A decimal candidate keeps an exact
+// value at the nearest exact scale to the source scale, and otherwise takes
+// the finest scale of operators.md § 27.2(2)-(3).
+def Sec_UnitRoundOp : Sec_Op<"unit.round", [Pure]> {
+  let summary = "Exact unit transform rounded once into another numeric carrier";
+  let arguments = (ins StrAttr:$factor, StrAttr:$offset, StrAttr:$mode,
+                       StrArrayAttr:$failures, OptionalAttr<StrAttr>:$source,
+                       OptionalAttr<StrAttr>:$target, AnyType:$value);
+  let results = (outs AnyType:$candidate, Variadic<I1>:$flags);
+  let hasVerifier = 1;
+}
+
 def Sec_DecimalCmpOp : Sec_Op<"decimal.cmp", [Pure]> {
   let summary = "Exact Sec decimal comparison of mathematical values";
   // operators.md section 17(9a): integer_operand names a typed builtin
@@ -549,6 +568,18 @@ def Sec_CoreErrorIsVariantOp : Sec_Op<"core_error.is_variant", [Pure]> {
   let summary = "Test a compiler-known core error variant";
   let arguments = (ins StrAttr:$variant, AnyType:$value);
   let results = (outs I1:$result);
+  let hasVerifier = 1;
+}
+
+// temporal.md § 3, compiler_known_members.md § 17: one read of the target's
+// UTC wall clock for the core-only _now value: the days since 1970-01-01 and
+// the nanoseconds since that UTC midnight, in 0 ..< 86400000000000. The read
+// and write effects keep every evaluation: it is never folded, removed or
+// merged with another read.
+def Sec_ClockReadUTCOp : Sec_Op<"clock.read_utc", [MemoryEffects<[MemRead, MemWrite]>]> {
+  let summary = "Read the target's UTC wall clock once";
+  let arguments = (ins);
+  let results = (outs AnyType:$epoch_days, AnyType:$nanoseconds);
   let hasVerifier = 1;
 }
 

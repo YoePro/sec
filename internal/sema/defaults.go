@@ -318,9 +318,7 @@ func integerDefault(typ Type) (*big.Int, DefaultKind, bool) {
 func decimalDefault(typ Type) DefaultResolution {
 	// MD-049 default_values.md § 65A: a fixed-scale type defaults on its grid.
 	if scale, fixed := fixedDecimalScaleContract(typ); fixed {
-		if resolution, ok := fixedScaleDecimalDefault(typ, scale); ok {
-			return resolution
-		}
+		return fixedScaleDecimalDefault(typ, scale)
 	}
 	zero := DefaultConstant{Kind: DecimalType, Lexeme: "0.0", Exact: new(big.Rat)}
 	if defaultConstantSatisfies(typ, zero) {

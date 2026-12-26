@@ -377,6 +377,7 @@ fn ReadFile(path: string) Result[string, IOErrorLegacy] {
     // Full-file reads require owned dynamic byte storage and a reviewed
     // byte-array-to-string materialization path. The API is present now so
     // bootstrap code can type-check against the intended shape.
+    discard path
     return Err(IOErrorLegacy.Unsupported)
 }
 

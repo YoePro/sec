@@ -84,6 +84,23 @@ func TestPackage19Profiles(t *testing.T) {
 							}
 							return
 						}
+						if fixture == "owned" && mode == "embedded-arena" {
+							// No provider is selected, so the constructor does not
+							// exist (arena.md § 12(7)).
+							missing, proof := 0, 0
+							for _, diagnostic := range errors {
+								switch {
+								case strings.Contains(diagnostic.Message, "needs backing from an allocation provider"):
+									missing++
+								case diagnostic.ID == diagnostics.ArenaDemandProofUnavailable:
+									proof++
+								}
+							}
+							if missing != 1 || len(errors) != missing+proof || (proof == 1) != (policy == layout.BoundedMemoryStrict) {
+								t.Fatalf("provider policy: %v", errors)
+							}
+							return
+						}
 						if fixture == "owned" && policy == layout.BoundedMemoryStrict {
 							if len(errors) != 1 || errors[0].ID != diagnostics.ArenaDemandProofUnavailable {
 								t.Fatalf("owned capacity proof: %v", errors)

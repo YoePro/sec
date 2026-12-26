@@ -16,8 +16,12 @@ import (
 // rules/memory/lifetime_analysis.md §11; rules/memory/arena.md §§18,38,44;
 // rules/mlir/packages/sec-mlir-dialect_package15.md §§101–103.
 func (a *Analyzer) joinResultTryReferenceOrigins(expr *ast.TryExpression, success Type, plan ResolvedTryPlan) Type {
-	if !typeCarriesReferenceOrigin(success) || success.Kind != ReferenceType && success.Kind != StringViewType || a.statementTries[expr] {
+	if !typeCarriesReferenceOrigin(success) || a.statementTries[expr] {
 		return success
+	}
+	stored, kept := a.storedSuccessOrigin(expr)
+	if kept && len(stored.Arena) != 0 {
+		success = withArenaOrigins(success, stored)
 	}
 	types := []Type{success}
 	origin := localReferenceOrigin{Name: success.ReferenceOriginName, Token: success.ReferenceOriginToken,
@@ -25,6 +29,9 @@ func (a *Analyzer) joinResultTryReferenceOrigins(expr *ast.TryExpression, succes
 	known := success.ReferenceOriginName != ""
 	if saved, ok := a.knownReturnedReferenceOrigin(expr.Expression); ok {
 		origin, known = successChannelOrigin(saved), true
+	}
+	if kept {
+		origin, known = stored, true
 	}
 	origins := []localReferenceOrigin{origin}
 	missing := !known
@@ -78,6 +85,20 @@ func uniformArenaOriginJoin(origins []ReferenceOriginAlternative) (string, int, 
 	return first.Name, first.Generation, true
 }
 
+// storedSuccessOrigin selects what the success value of a protected value that
+// is kept in a binding, a field or an element refers to.
+// Rules: rules/memory/lifetime_analysis.md — §§ 11.2, 14.7(2); rules/memory/arena.md — §§ 38, 44.
+func (a *Analyzer) storedSuccessOrigin(expr *ast.TryExpression) (localReferenceOrigin, bool) {
+	if _, call := expr.Expression.(*ast.CallExpression); call {
+		return localReferenceOrigin{}, false
+	}
+	path := ".Ok"
+	if protected := a.expressionTypes[expr.Expression]; protected.Kind == UnionType {
+		path = ".Some"
+	}
+	return a.payloadOrigin(expr.Expression, path)
+}
+
 // trySuccessWithOrigin gives the value a try unwraps the origins the protected
 // call's result carries, so that the value borrows exactly what a direct
 // reference result of the same call would. A reference into an Arena already
@@ -85,13 +106,16 @@ func uniformArenaOriginJoin(origins []ReferenceOriginAlternative) (string, int, 
 // Rules: rules/memory/lifetime_analysis.md — §§ 14.7, 28; rules/memory/borrowing.md — § 15.3;
 // rules/errors/errorhandling.md — §§ 9, 21.1.
 func (a *Analyzer) trySuccessWithOrigin(expr *ast.TryExpression, success Type) Type {
-	if success.Kind != ReferenceType && success.Kind != StringViewType && success.Kind != SliceType {
+	if !typeCarriesReferenceOrigin(success) {
 		return success
 	}
-	if _, call := expr.Expression.(*ast.CallExpression); !call {
-		return success
+	saved, known := a.storedSuccessOrigin(expr)
+	if known && len(saved.Arena) != 0 {
+		success = withArenaOrigins(success, saved)
 	}
-	saved, known := a.expressionReferenceOrigins[expr.Expression]
+	if !known {
+		saved, known = a.expressionReferenceOrigins[expr.Expression]
+	}
 	if !known || len(saved.Arena) != 0 || saved.ArenaMixed {
 		return success
 	}

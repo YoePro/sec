@@ -390,6 +390,12 @@ func (a *Analyzer) inferTypePackForward(call *ast.CallExpression, functions []Fu
 			a.addErrorAtToken(packIdentifier.Token, "%s", problem)
 			return invalid, value
 		}
+		if missing := a.typePackForwardMissingConstraint(target, forward.pack); missing != nil {
+			a.addErrorAtTokenWithMetadata(packIdentifier.Token, diagnostics.GenericTypeConstraintUnsatisfied,
+				fmt.Sprintf("Declare the requirement on the forwarding pack: `[...%s: %s]`.", forward.pack, typeDisplayName(missing.Interface)),
+				"type pack %s does not satisfy constraint %s for %s", forward.pack, typeDisplayName(missing.Interface), missing.Parameter)
+			return invalid, value
+		}
 	}
 	for _, candidate := range candidates {
 		if candidate.Unsafe && !a.authorizeUnsafe(UnsafeCallableCall, candidate.Name, token, call, nil) {
@@ -764,58 +770,72 @@ type typePackInstance struct {
 	function Function
 }
 
-// typePackInstances walks forwarding calls from each direct call of a pack
-// template, proving every forward for its concrete sequence. A sequence still
-// holding generic elements is proved by Semantic IR once they are concrete.
-// Each error is reported at the source call and names the forwarding call.
+// typePackInstances walks forwarding calls from each concrete call of a pack
+// template, proving every forward for its concrete sequence. The calls are the
+// direct ones and those a demanded generic template makes, also once per
+// position of a pack loop. Each error is reported at the source call and names
+// the forwarding call.
 func (a *Analyzer) typePackInstances() []typePackInstance {
 	calls := a.callsInSourceOrder(func(function Function) bool {
 		_, known := inferredTypePack(function)
 		return known
 	})
-	forwards := a.typePackForwardsByTemplate()
-	instances := make([]typePackInstance, 0, len(calls))
-	limitReported := false
+	walk := typePackWalk{forwards: a.typePackForwardsByTemplate()}
 	for _, call := range calls {
 		// One specialization demanded by two source calls is reported at both.
-		seen := map[string]bool{}
-		pending := []Function{a.resolvedCalls[call].Function}
-		for len(pending) > 0 {
-			function := pending[0]
-			pending = pending[1:]
-			key := typePackInstanceKey(function)
-			if seen[key] {
+		a.exploreTypePackInstance(&walk, call, a.resolvedCalls[call].Function, map[string]bool{})
+	}
+	if len(walk.forwards) != 0 {
+		a.exploreDemandedTypePacks(&walk)
+	}
+	return walk.instances
+}
+
+// typePackWalk is the state of one walk over the pack specializations.
+type typePackWalk struct {
+	forwards      map[sourceTokenKey][]*typePackForward
+	instances     []typePackInstance
+	limitReported bool
+}
+
+// exploreTypePackInstance proves the forwards one specialization reaches.
+// Rules: rules/declarations/functions.md — § 38A(4)(6), (7), (10)(2).
+func (a *Analyzer) exploreTypePackInstance(walk *typePackWalk, call *ast.CallExpression, first Function, seen map[string]bool) {
+	pending := []Function{first}
+	for len(pending) > 0 {
+		function := pending[0]
+		pending = pending[1:]
+		key := typePackInstanceKey(function)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		walk.instances = append(walk.instances, typePackInstance{origin: call, function: function})
+		sequence, _ := inferredTypePack(function)
+		if typePackPatternNeedsInference(Type{TypeArgs: sequence}) {
+			continue
+		}
+		if len(seen) > maxTypePackForwardInstances {
+			if !walk.limitReported {
+				a.reportTypePackForwardProblem(call, call, fmt.Sprintf("pack forwarding from %s exceeds the limit of %d specializations", function.Name, maxTypePackForwardInstances))
+			}
+			walk.limitReported = true
+			return
+		}
+		for _, forward := range walk.forwards[sourceTokenLocation(function.Token)] {
+			resolved, known, problem := a.typePackForwardInstance(forward, typePackIndexedSubstitution(forward.pack, function.GenericSubstitution))
+			if problem != "" {
+				a.reportTypePackForwardProblem(call, forward.call, problem)
 				continue
 			}
-			seen[key] = true
-			instances = append(instances, typePackInstance{origin: call, function: function})
-			sequence, _ := inferredTypePack(function)
-			if typePackPatternNeedsInference(Type{TypeArgs: sequence}) {
+			if !known {
 				continue
 			}
-			if len(seen) > maxTypePackForwardInstances {
-				if !limitReported {
-					a.reportTypePackForwardProblem(call, call, fmt.Sprintf("pack forwarding from %s exceeds the limit of %d specializations", function.Name, maxTypePackForwardInstances))
-				}
-				limitReported = true
-				break
-			}
-			for _, forward := range forwards[sourceTokenLocation(function.Token)] {
-				resolved, known, problem := a.typePackForwardInstance(forward, typePackIndexedSubstitution(forward.pack, function.GenericSubstitution))
-				if problem != "" {
-					a.reportTypePackForwardProblem(call, forward.call, problem)
-					continue
-				}
-				if !known {
-					continue
-				}
-				if _, pack := inferredTypePack(resolved.Function); pack {
-					pending = append(pending, resolved.Function)
-				}
+			if _, pack := inferredTypePack(resolved.Function); pack {
+				pending = append(pending, resolved.Function)
 			}
 		}
 	}
-	return instances
 }
 
 // typePackIndexedSubstitution binds the `Types[k]` of constant indexes, which
@@ -904,4 +924,19 @@ func (a *Analyzer) ResolvedTypePackForwardOf(call *ast.CallExpression, outer map
 func (a *Analyzer) TypePackForwardBorrowIdentity(call *ast.CallExpression, index int) (BorrowID, LifetimeID) {
 	key := fmt.Sprintf("type-pack-forward:%s:%d:%d:%d", call.Token.File, call.Token.Line, call.Token.Column, index)
 	return a.placeIdentities.borrow(key), a.placeIdentities.lifetime(key)
+}
+
+// typePackForwardMissingConstraint is a constraint the target puts on its own
+// pack that the forwarding template's pack does not declare. The template is
+// checked with opaque elements, so no specialization can supply it.
+// Rules: rules/declarations/generics.md — §§ 14, 16A(4);
+// rules/compiler/monomorphization.md — § 5.4.
+func (a *Analyzer) typePackForwardMissingConstraint(target Function, pack string) *GenericConstraintFailure {
+	source := a.genericTypes[pack]
+	for _, constraint := range target.GenericConstraints {
+		if constraint.Parameter == target.GenericTypePack && !typePackPatternNeedsInference(constraint.Interface) && !genericArgumentGuaranteesConstraint(source, constraint.Interface) {
+			return &GenericConstraintFailure{Parameter: constraint.Parameter, Argument: source, Interface: constraint.Interface}
+		}
+	}
+	return nil
 }

@@ -70,3 +70,21 @@ func TestRejectedRawMemoryEffects(t *testing.T) {
 		}
 	}
 }
+
+// Raw operations carry memory and volatile effects only: they satisfy noPanic,
+// noAlloc and noBlock, while a call that computes the pointer keeps its own
+// effects.
+// Rules: rules/memory/raw_pointers.md §31(1–6); rules/analysis/effect_analysis.md §§35–37.
+func TestRawPointerEffectRequirements(t *testing.T) {
+	const attributes = "@noPanic\n@noAlloc\n@noBlock\n"
+	checkConformance(t, "", []conformanceCase{
+		{"read", attributes + "fn F(p: RawPtr[int]) int {\n    return unsafe p.Read()\n}", ""},
+		{"write", attributes + "fn F(p: RawPtr[int]) void {\n    unsafe p.Write(1)\n}", ""},
+		{"volatile", attributes + "fn F(p: RawPtr[uint32]) uint32 {\n    return unsafe p.VolatileRead()\n}", ""},
+		{"arithmetic", attributes + "fn F(p: RawPtr[int], q: RawPtr[int], n: int) int {\n    unsafe {\n        return p.Offset(n).Difference(q)\n    }\n}", ""},
+		{"reference", attributes + "fn F(p: RawPtr[int]) int {\n    unsafe {\n        let r := p.AsRef\n        return *r\n    }\n}", ""},
+		{"through a helper", "fn Get(p: RawPtr[int]) int {\n    return unsafe p.Read()\n}\n" + attributes + "fn F(p: RawPtr[int]) int {\n    return Get(p)\n}", ""},
+		{"panic in the offset", "@noPanic\nfn F(p: RawPtr[int], a: int, b: int) int {\n    unsafe {\n        return p.Offset(a / b).Read()\n    }\n}", "noPanic"},
+		{"panic in the pointer source", "fn At(p: RawPtr[int], n: int) RawPtr[int] {\n    if n < 0 { panic \"n\" }\n    return unsafe p.Offset(n)\n}\n@noPanic\nfn F(p: RawPtr[int], n: int) int {\n    let q := At(p, n)\n    return unsafe q.Read()\n}", "noPanic"},
+	})
+}

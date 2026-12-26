@@ -156,6 +156,12 @@ func (a *Analyzer) recordDecimalConversionPlan(expr ast.Expression, target Type)
 		if failures, known := a.primitiveNumericConstantFailures(target, source, operand); known && len(failures) == 0 {
 			plan.Failures = nil
 		}
+		unit, planned := a.explicitUnitConversions[expr]
+		planned = planned && !unit.Literal
+		if planned {
+			// The unit plan judges the converted coordinate.
+			plan.Failures = append([]ConversionFailureKind(nil), unit.Failures...)
+		}
 		plan.RuntimeCheck = len(plan.Failures) != 0
 		if !plan.RuntimeCheck {
 			plan.Proof = "source-domain"
@@ -173,6 +179,9 @@ func (a *Analyzer) recordDecimalConversionPlan(expr ast.Expression, target Type)
 		// proves a different coordinate or materializes a missing unit conversion.
 		if hasUnitSemantics(source) && hasUnitSemantics(target) {
 			factor, offset, fixed := unitConversionCoordinates(effectiveUnitSemantics(source), effectiveUnitSemantics(target))
+			if planned && unit.Factor != nil {
+				factor, offset, fixed = unit.Factor, unit.Offset, true
+			}
 			if !fixed {
 				plan.Unavailable = "decimal unit conversion has no fixed affine plan"
 			} else {

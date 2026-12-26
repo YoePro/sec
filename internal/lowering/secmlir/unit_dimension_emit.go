@@ -20,14 +20,10 @@ func (e *emitter) emitUnitDimensionOperation(operation semantic.Operation, value
 		if operation.UnitDimension == nil {
 			return fmt.Errorf("unit-dimension.constant without its dimension")
 		}
-		axes := make([]string, len(operation.UnitDimension.Axes))
-		for index, axis := range operation.UnitDimension.Axes {
-			axes[index] = fmt.Sprintf("{axis = %s, exponent = %d : i64}", mlirString(axis.Axis), axis.Exponent)
-		}
 		if err := e.emitResult(operation); err != nil {
 			return err
 		}
-		fmt.Fprintf(&e.out, "\"sec.unit_dimension.constant\"() <{axes = [%s]}> : () -> ", strings.Join(axes, ", "))
+		fmt.Fprintf(&e.out, "\"sec.unit_dimension.constant\"() <{axes = %s}> : () -> ", unitDimensionAxesText(operation.UnitDimension))
 		return e.finishResultOperation(operation)
 	case semantic.OpUnitDimensionCompare:
 		if len(operation.Operands) != 2 || len(operation.Results) != 1 {
@@ -49,4 +45,14 @@ func (e *emitter) emitUnitDimensionOperation(operation semantic.Operation, value
 	default:
 		return e.emitUnarySemanticOperation(operation, "sec.unit_dimension.is_dimensionless", values)
 	}
+}
+
+// unitDimensionAxesText prints the canonical axis mapping of a dimension.
+// Rules: rules/types/units.md — § 18(9); rules/mlir/sec_mlir_dialect.md — § 44(3).
+func unitDimensionAxesText(dimension *semantic.UnitDimensionFacts) string {
+	axes := make([]string, len(dimension.Axes))
+	for index, axis := range dimension.Axes {
+		axes[index] = fmt.Sprintf("{axis = %s, exponent = %d : i64}", mlirString(axis.Axis), axis.Exponent)
+	}
+	return "[" + strings.Join(axes, ", ") + "]"
 }

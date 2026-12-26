@@ -27,23 +27,14 @@ struct DecimalStaticGlobal : OpConversionPattern<sec::StaticGlobalOp> {
     if (!bits)
       return failure();
     Type carrier = getTypeConverter()->convertType(op.getType());
-    auto pair = op->getAttrOfType<DictionaryAttr>("sec.static_initializer")
-                    .getAs<DictionaryAttr>("decimal");
-    auto coefficient = pair.getAs<StringAttr>("coefficient");
-    auto scale = pair.getAs<IntegerAttr>("scale");
-    // The operation verifier already proved the signed width without truncation.
-    APInt integer(bits, coefficient.getValue(), 10);
     auto global = rewriter.create<LLVM::GlobalOp>(op.getLoc(), carrier,
         !op.getIsMutable(), staticLinkage(op), op.getSymName(), Attribute{});
     {
       OpBuilder::InsertionGuard guard(rewriter);
       rewriter.createBlock(&global.getInitializerRegion());
-      Value value = rewriter.create<LLVM::UndefOp>(op.getLoc(), carrier);
-      Value c = rewriter.create<LLVM::ConstantOp>(op.getLoc(), rewriter.getIntegerType(bits),
-          rewriter.getIntegerAttr(rewriter.getIntegerType(bits), integer));
-      Value s = rewriter.create<LLVM::ConstantOp>(op.getLoc(), rewriter.getI32Type(), scale);
-      value = rewriter.create<LLVM::InsertValueOp>(op.getLoc(), value, c, ArrayRef<int64_t>{0});
-      value = rewriter.create<LLVM::InsertValueOp>(op.getLoc(), value, s, ArrayRef<int64_t>{1});
+      // The operation verifier already proved the signed width.
+      Value value = sec::buildDecimalConstant(rewriter, op.getLoc(), carrier,
+                                              op->getAttr("sec.static_initializer"));
       rewriter.create<LLVM::ReturnOp>(op.getLoc(), value);
     }
     rewriter.eraseOp(op);
@@ -83,9 +74,29 @@ struct DecimalStaticStore : OpConversionPattern<sec::StaticStoreOp> {
 };
 }
 
+// The {coefficient, scale} carrier constant of an exact decimal pair, or null
+// when the tree is another leaf or the type is no decimal carrier.
+// Rules: static.md §§15-16; layout.md §19; sec_mlir_dialect.md §44(3).
+Value sec::buildDecimalConstant(OpBuilder &builder, Location location, Type carrier, Attribute tree) {
+  auto leaf = dyn_cast_or_null<DictionaryAttr>(tree);
+  auto pair = leaf ? leaf.getAs<DictionaryAttr>("decimal") : DictionaryAttr();
+  auto body = dyn_cast<LLVM::LLVMStructType>(carrier);
+  if (!pair || !isDecimalCarrier(body))
+    return Value();
+  auto width = cast<IntegerType>(body.getBody()[0]);
+  APInt coefficient(width.getWidth(), pair.getAs<StringAttr>("coefficient").getValue(), 10);
+  Value value = builder.create<LLVM::UndefOp>(location, carrier);
+  Value digits = builder.create<LLVM::ConstantOp>(location, width, builder.getIntegerAttr(width, coefficient));
+  Value scale = builder.create<LLVM::ConstantOp>(location, builder.getI32Type(), pair.getAs<IntegerAttr>("scale"));
+  value = builder.create<LLVM::InsertValueOp>(location, value, digits, ArrayRef<int64_t>{0});
+  return builder.create<LLVM::InsertValueOp>(location, value, scale, ArrayRef<int64_t>{1});
+}
+
 // Validate symbol/type/mutability before conversion can erase globals, then
-// register scalar-only transport. Reference-dependent and aggregate statics
-// keep their existing explicit boundaries; they never become raw pointers here.
+// register scalar transport. An aggregate static with decimal fields, elements
+// or payloads only takes the carrier type here, like every aggregate value;
+// sec-lower-tagged-values selects its storage. Reference-dependent scalars keep
+// their explicit boundary; they never become raw pointers here.
 // Rules: static.md §§15-16; MD-116 §7(6); sec_mlir_dialect.md §44(3).
 LogicalResult sec::prepareDecimalStaticLowering(ModuleOp module,
     TypeConverter &converter, ConversionTarget &target, RewritePatternSet &patterns) {
@@ -121,10 +132,12 @@ LogicalResult sec::prepareDecimalStaticLowering(ModuleOp module,
     return failure();
   target.addDynamicallyLegalOp<sec::StaticGlobalOp>(
       [](sec::StaticGlobalOp op) { return !decimalBits(op.getType()); });
-  target.addDynamicallyLegalOp<sec::StaticLoadOp>(
-      [](sec::StaticLoadOp op) { return !decimalBits(op.getResult().getType()); });
-  target.addDynamicallyLegalOp<sec::StaticStoreOp>(
-      [](sec::StaticStoreOp op) { return !decimalBits(op.getValue().getType()); });
-  patterns.add<DecimalStaticGlobal, DecimalStaticLoad, DecimalStaticStore>(converter, module.getContext());
+  module.walk([&](sec::StaticGlobalOp global) {
+    if (Type type = converter.convertType(global.getType()); type && !decimalBits(global.getType()))
+      global.setType(type);
+  });
+  target.addDynamicallyLegalOp<sec::StaticLoadOp, sec::StaticStoreOp>(
+      [&](Operation *op) { return converter.isLegal(op); });
+  patterns.add<DecimalStaticGlobal, DecimalStaticLoad, DecimalStaticStore>(converter, module.getContext(), /*benefit=*/2);
   return success();
 }

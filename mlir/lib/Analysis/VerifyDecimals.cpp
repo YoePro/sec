@@ -281,7 +281,7 @@ LogicalResult verifyValues(ModuleOp module) {
     // § 39: every decimal semantic operation keeps its source provenance;
     // failures and diagnostics point back at the source expression.
     if (isa<sec::DecimalBinaryCheckedOp, sec::DecimalUnaryOp, sec::DecimalRescaleOp, sec::DecimalRoundToOp,
-            sec::DecimalAbsOp, sec::DecimalConvertOp, sec::DecimalToIntegerOp, sec::DecimalToFloatOp>(operation) &&
+            sec::DecimalAbsOp, sec::DecimalConvertOp, sec::DecimalToIntegerOp, sec::DecimalToFloatOp, sec::UnitRoundOp>(operation) &&
         isa<UnknownLoc>(operation->getLoc())) {
       operation->emitOpError("decimal operation has no source provenance");
       return WalkResult::interrupt();
@@ -296,19 +296,19 @@ LogicalResult verifyValues(ModuleOp module) {
       resultKind = std::max(resultKind, decimalKind(value.getType()));
       floatResult |= isBinaryFloat(value.getType());
     }
-    // The explicit conversions decimal.to_float and decimal.convert from a
-    // float are the one sanctioned boundary (types.md § 25): they convert
+    // The explicit conversions decimal.to_float, unit.round and
+    // decimal.convert from a float are the one sanctioned boundary (types.md § 25): they convert
     // the exact value, never pass it through an intermediate float.
     bool explicitFloatConversion =
-        isa<sec::DecimalToFloatOp>(operation) ||
+        isa<sec::DecimalToFloatOp, sec::UnitRoundOp>(operation) ||
         (isa<sec::DecimalConvertOp>(operation) && floatOperand);
     if (!explicitFloatConversion && ((operandKind && floatResult) || (floatOperand && resultKind))) {
       operation->emitOpError("decimal values never pass through a binary float");
       return WalkResult::interrupt();
     }
     if (operandKind && resultKind && operandKind != resultKind &&
-        !isa<sec::DecimalWidenOp, sec::DecimalConvertOp>(operation)) {
-      operation->emitOpError("changes the decimal kind; only decimal.widen or decimal.convert may");
+        !isa<sec::DecimalWidenOp, sec::DecimalConvertOp, sec::UnitRoundOp>(operation)) {
+      operation->emitOpError("changes the decimal kind; only decimal.widen, decimal.convert or unit.round may");
       return WalkResult::interrupt();
     }
     return WalkResult::advance();
@@ -324,7 +324,7 @@ struct CheckedTuple {
 
 std::optional<CheckedTuple> checkedTuple(Operation *operation) {
   if (!isa<sec::DecimalBinaryCheckedOp, sec::DecimalUnaryOp, sec::DecimalRescaleOp, sec::DecimalRoundToOp,
-           sec::DecimalAbsOp, sec::DecimalConvertOp, sec::DecimalToIntegerOp, sec::DecimalToFloatOp>(operation) ||
+           sec::DecimalAbsOp, sec::DecimalConvertOp, sec::DecimalToIntegerOp, sec::DecimalToFloatOp, sec::UnitRoundOp>(operation) ||
       operation->getNumResults() < 2)
     return std::nullopt;
   CheckedTuple tuple{operation->getResult(0), operation->getResult(1), {}};
@@ -479,7 +479,19 @@ LogicalResult verifyConversions(ModuleOp module) {
       }
       return WalkResult::advance();
     }
-    if (!isa<sec::DecimalConvertOp, sec::DecimalToIntegerOp, sec::DecimalToFloatOp>(operation))
+    if (auto round = dyn_cast<sec::UnitRoundOp>(operation); round && round.getFlags().empty()) {
+      // Sema proves an integer interval or the range of a float format; a
+      // decimal only keeps its value in a type that is at least as wide.
+      Type source = round.getValue().getType(), candidate = round.getCandidate().getType();
+      unsigned kind = decimalKind(source);
+      bool widened = kind && decimalKind(candidate) >= kind && round.getFactor() == "1" && round.getOffset() == "0";
+      if ((kind && !widened) || (isBinaryFloat(source) && !isBinaryFloat(candidate))) {
+        round.emitOpError("a runtime decimal or binary-float source needs its failure checks");
+        return WalkResult::interrupt();
+      }
+      return WalkResult::advance();
+    }
+    if (!isa<sec::DecimalConvertOp, sec::DecimalToIntegerOp, sec::DecimalToFloatOp, sec::UnitRoundOp>(operation))
       return WalkResult::advance();
     std::optional<CheckedTuple> tuple = checkedTuple(operation);
     auto failures = operation->getAttrOfType<ArrayAttr>("failures");

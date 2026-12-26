@@ -30,6 +30,9 @@ func (a *Analyzer) inferCompilerKnownFill(expr *ast.CallExpression, expected Typ
 				return Type{Kind: InvalidType}, result, true
 			}
 			valueType, _ := a.inferExpressionWithExpected(expr.Arguments[0], *expected.Element)
+			if a.rejectImplicitBorrow(*expected.Element, valueType, expr.Arguments[0]) {
+				return Type{Kind: InvalidType}, result, true
+			}
 			if !a.canInitialize(*expected.Element, valueType, expr.Arguments[0]) {
 				a.addErrorAtToken(expressionToken(expr.Arguments[0]), "fill value must be %s, got %s", typeDisplayName(*expected.Element), typeDisplayName(valueType))
 				return Type{Kind: InvalidType}, result, true
@@ -49,6 +52,9 @@ func (a *Analyzer) inferCompilerKnownFill(expr *ast.CallExpression, expected Typ
 			return Type{Kind: InvalidType}, result, true
 		}
 		valueType, _ := a.inferExpressionWithExpected(expr.Arguments[0], *expected.Element)
+		if a.rejectImplicitBorrow(*expected.Element, valueType, expr.Arguments[0]) {
+			return Type{Kind: InvalidType}, result, true
+		}
 		if !a.canInitialize(*expected.Element, valueType, expr.Arguments[0]) {
 			a.addErrorAtToken(expressionToken(expr.Arguments[0]), "fill value must be %s, got %s", typeDisplayName(*expected.Element), typeDisplayName(valueType))
 			return Type{Kind: InvalidType}, result, true

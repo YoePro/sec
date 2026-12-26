@@ -33,6 +33,14 @@ func TestDecimalScaleInferenceAndDefaults(t *testing.T) {
 		{"T18", "type Root decimal\ntype Child Root range -1.00..<0.000", "Child", "3", "(-1,3)", true},
 		{"T19", "type Base decimal range -1.00..<0.00\ntype Child Base range -1.000..<0.000", "Child", "2", "(-1,2)", false},
 		{"T27", "type Pos decimal scale (1 + 2) range 0..1", "Pos", "3", "(0,3)", false},
+		{"T48", "type CTE decimal range (1.20m * 2.0m)..10m", "CTE", "3", "(2400,3)", true},
+		{"T49 local binding", "let least: decimal := 1.20m * 2.0m\ntype Bound decimal range least..10m", "Bound", "3", "(2400,3)", true},
+		{"T51", "type Amount decimal scale -2147483648 range ..<0", "Amount", "-2147483648", "(-1,-2147483648)", false},
+		{"T51 zero", "type Amount decimal128 scale -2147483648", "Amount", "-2147483648", "(0,-2147483648)", false},
+		{"T52", "type Amount decimal scale 2147483647 range ..<0", "Amount", "2147483647", "(-1,2147483647)", false},
+		{"T53", "let scale := 3\ntype Bound decimal range 0..scale", "Bound", "0", "(0,0)", true},
+		{"membership in source order", "type Pick decimal scale 2 in [1, -1.0]", "Pick", "2", "(100,2)", false},
+		{"inherited membership", "type Pick decimal scale 2 in [2, 1.50]\ntype Late Pick range 1..3", "Late", "2", "(200,2)", false},
 		{"T54", "type Steps decimal scale (0 - 3) range ..<0", "Steps", "-3", "(-1,-3)", false},
 		{"T55", "type Open decimal scale 2 range 0..", "Open", "2", "(0,2)", false},
 		{"T56", "type Edge decimal scale 2 range 0.001..0.019", "Edge", "2", "(1,2)", false},
@@ -87,6 +95,11 @@ func TestDecimalScaleInferenceRejections(t *testing.T) {
 		{"T25", "type Amount decimal scale 2 range 0..10 default 11.00", diagnostics.DefaultViolatesContract, "default value 11.00 is invalid"},
 		{"T57", "type Edge decimal scale 2 range 0.001..<0.010", diagnostics.UnsatisfiableContractSet, "no value of Edge at scale 2"},
 		{"T59", "type Edge decimal scale 2 range -0.019..<-0.010", diagnostics.UnsatisfiableContractSet, "no value of Edge at scale 2"},
+		{"grid between extreme scales", "type Amount decimal scale -2147483648 range 1..5", diagnostics.UnsatisfiableContractSet, "no value of Amount at scale -2147483648"},
+		{"bound beyond extreme scale", "type Amount decimal scale 2147483647 range -5..<0", diagnostics.UnsatisfiableContractSet, "range bound -5 of Amount does not fit a 64-bit coefficient at scale 2147483647"},
+		{"member off the grid", "type Pick decimal scale 2 in [1.005, 2]", diagnostics.InvalidMembershipValue, "membership value 1.005 has no exact representation in Pick at scale 2"},
+		{"member beyond the coefficient", "type Pick decimal scale 18 in [100, 2]", diagnostics.InvalidMembershipValue, "membership value 100 has no exact representation in Pick at scale 18"},
+		{"member of an inherited scale", "type Base decimal scale 1\ntype Pick Base in [1.25]", diagnostics.InvalidMembershipValue, "membership value 1.25 has no exact representation in Pick at scale 1"},
 		{"T63", "type TooHigh decimal scale 0 range 0..9223372036854775810", diagnostics.UnsatisfiableContractSet, "does not fit a 64-bit coefficient at scale 0"},
 	}
 	for _, test := range cases {
@@ -143,5 +156,50 @@ func TestFixedScaleConstantConversions(t *testing.T) {
 	// A runtime value is left to the runtime conversion.
 	if _, errs := analyzeScaleTypes(t, "module main\n\ntype Amount decimal scale 2 range 0..1000\n\nfn F(value: decimal) Amount {\n    return try Amount(value) {\n        Err(_) => Amount(0m)\n    }\n}\n"); len(errs) != 0 {
 		t.Fatalf("runtime conversion: %v", errs)
+	}
+}
+
+// A type argument keeps its fixed scale, contracts and default through a
+// generic type, a generic function and a nested instance.
+// Rules: rules/types/contracts.md — § 16; rules/types/types.md — § 45A(2).
+func TestFixedScaleSurvivesGenericSpecialization(t *testing.T) {
+	const source = `module main
+
+type Price decimal scale 2 range 1..10
+type Box[T] struct { value: T }
+
+fn Id[T](v: T) T { return v }
+
+fn F() Price {
+    let mut box: Box[Price]
+    box = Box[Price] { value: Id[Price](Price(%s)) }
+    return box.value
+}
+`
+	if _, errs := analyzeScaleTypes(t, strings.Replace(source, "%s", "2.5m", 1)); len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	for _, invalid := range []string{"2.505m", "11m"} {
+		if _, errs := analyzeScaleTypes(t, strings.Replace(source, "%s", invalid, 1)); len(errs) != 1 || errs[0].ID != diagnostics.ValueViolatesContract {
+			t.Fatalf("Price(%s): want one S1068, got %v", invalid, errs)
+		}
+	}
+	a, errs := analyzeScaleTypes(t, `module main
+
+type Price decimal scale 2 range 1..10
+type Box[T] struct { value: T }
+type Holder struct { box: Box[Price] }
+`)
+	if len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	for _, field := range a.types["Holder"].Fields {
+		inner := field.Type.Fields[0].Type
+		if scale, ok := FixedDecimalScaleOf(inner); !ok || scale != 2 {
+			t.Fatalf("Box[Price].value scale = %d, %v", scale, ok)
+		}
+		if pair := decimalPair(defaultValueOf(inner, map[string]bool{}).Value.Decimal); pair != "(100,2)" {
+			t.Fatalf("Box[Price].value default = %s", pair)
+		}
 	}
 }

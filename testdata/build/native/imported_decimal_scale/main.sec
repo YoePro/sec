@@ -1,0 +1,50 @@
+module main
+
+import "bounds"
+
+// MD-049 T48 and T49: an imported immutable bound keeps its represented scale.
+type Local decimal range (1.20m * 2.0m)..10m
+type Imported decimal range bounds.Least..10m
+type Counted decimal range 0..bounds.Count
+type Child bounds.Price range 1.50..9.99
+
+// T51 and T52: extreme scales default to the compact pair (-1, S).
+type Low decimal scale -2147483648 range ..<0
+type High decimal scale 2147483647 range ..<0
+
+type Box[T] struct {
+    value: T,
+}
+
+type Holder struct {
+    n: int,
+    boxes: Box[bounds.Price][2],
+    box: Box[bounds.Price],
+}
+
+fn Id[T](v: T) T {
+    return v
+}
+
+fn main() int {
+    let mut local: Local
+    let mut imported: Imported
+    let mut counted: Counted
+    let mut price: bounds.Price
+    let mut low: Low
+    let mut high: High
+    let mut box: Box[bounds.Price]
+    let holder := Holder { n: 1 }
+    if imported.Scale != 3 || local.Scale != 3 { return 1 }
+    if imported != Imported(2.4m) { return 2 }
+    if counted.Scale != 0 || counted != Counted(0m) { return 3 }
+    if price != bounds.Price(1.5m) || price.Scale != 2 { return 4 }
+    if low.Scale != -2147483648 { return 5 }
+    if high.Scale != 2147483647 { return 6 }
+    if box.value != price || holder.box.value != price || holder.boxes[1].value != price { return 7 }
+    box.value = Id[bounds.Price](bounds.Price(9.99m))
+    if box.value.Scale != 2 || box.value == price { return 8 }
+    let child := Child(2m)
+    if child.Scale != 2 { return 9 }
+    return 0
+}

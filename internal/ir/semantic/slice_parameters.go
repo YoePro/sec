@@ -114,6 +114,9 @@ func (fb *functionBuilder) lowerSliceArgument(arg ast.Expression, param TypeID) 
 		if value, handled, err := fb.reborrowMutableSliceField(arg, param); handled {
 			return value, err
 		}
+		if value, handled, err := fb.borrowWholeOwner(arg, param); handled {
+			return value, err
+		}
 		var value builtValue
 		var err error
 		if call, ok := arg.(*ast.CallExpression); ok {
@@ -172,6 +175,45 @@ func (fb *functionBuilder) lowerSliceArgument(arg ast.Expression, param TypeID) 
 		return builtValue{}, fmt.Errorf("mutable slice argument %s has no resolved pass", holder.Value)
 	}
 	return fb.reborrowWholeSlice(source, metadata, true, use.Facts, loc)
+}
+
+// borrowWholeOwner lowers `ref owner` or `ref mut owner` for a slice parameter
+// when owner is an owning T[]: the argument's type is written `ref T[]`, the
+// slice type itself, so the parameter views every element, exactly like
+// `ref owner[..]`. It reports false for any other argument.
+// Rules: rules/types/types.md — § 30(4), (7);
+// rules/mlir/packages/sec-mlir-dialect_package16.md — §§ 16, 33-36.
+func (fb *functionBuilder) borrowWholeOwner(arg ast.Expression, param TypeID) (builtValue, bool, error) {
+	reference, ok := arg.(*ast.RefExpression)
+	if !ok {
+		return builtValue{}, false, nil
+	}
+	if _, view := reference.Value.(*ast.SliceExpression); view {
+		return builtValue{}, false, nil
+	}
+	owner, typed := fb.owner.analyzer.TypeOf(reference.Value)
+	if !typed || owner.Kind != sema.ArrayType || owner.ArrayLengthDecimal != "" || owner.Element == nil {
+		return builtValue{}, false, nil
+	}
+	plan, planned := fb.owner.analyzer.ResolvedReferencePlanOf(reference)
+	if !planned {
+		return builtValue{}, false, nil
+	}
+	whole := &ast.RefExpression{Token: reference.Token, Mutable: reference.Mutable, Value: &ast.SliceExpression{Token: reference.Token, Left: reference.Value}}
+	mode := sema.SliceShared
+	if reference.Mutable {
+		mode = sema.SliceMutable
+	}
+	value, err := fb.lowerSliceCreation(whole, sema.ResolvedSliceCreationPlan{
+		EvaluationOrder: []sema.SliceOperand{sema.SliceOperandSource}, Mode: mode, SourceKind: sema.SliceSourceDynamicArray,
+		ElementType: *owner.Element, SourcePlace: plan.Place, SourceSliceType: owner,
+		CheckKind: sema.SliceRangeProvenSafe, ProofKind: "source-open-bound",
+		BorrowID: plan.Facts.Borrow, LifetimeID: plan.Facts.Lifetime, ReferenceFacts: plan,
+	})
+	if err == nil && value.typ != param {
+		err = fb.unsupported("whole-owner slice argument whose type differs from its parameter", reference.Token)
+	}
+	return value, true, err
 }
 
 // reborrowMutableSliceField lends a mutable slice stored in an aggregate to a

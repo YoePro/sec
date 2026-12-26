@@ -1,0 +1,65 @@
+// Quantity arithmetic on integer and floating carriers: the carrier computes and
+// the unit algebra names the result (units.md section 27).
+module main
+unit rpm physical
+unit meter physical
+unit second physical
+fn Sum(a: int<rpm>, b: int<rpm>) int<rpm> {
+    return a + b
+}
+fn Neg(a: int<rpm>) int<rpm> {
+    return -a
+}
+fn Twice(a: int<rpm>) int<rpm> {
+    return a * 2
+}
+fn Area(a: int<meter>, b: int<meter>) int<meter^2> {
+    return a * b
+}
+fn Speed(a: float64<meter>, b: float64<second>) float64<meter/second> {
+    return a / b
+}
+fn Rest(a: int<rpm>, b: int<rpm>) int<rpm> {
+    return a % b
+}
+fn main() int {
+    let expected1: int<rpm> := 7<rpm>
+    if Sum(3<rpm>, 4<rpm>) != expected1 {
+        return 1
+    }
+    let expected2: int<rpm> := -3<rpm>
+    if Neg(3<rpm>) != expected2 {
+        return 2
+    }
+    let expected3: int<rpm> := 6<rpm>
+    if Twice(3<rpm>) != expected3 {
+        return 3
+    }
+    let expected4: int<meter^2> := 12<meter^2>
+    if Area(3<meter>, 4<meter>) != expected4 {
+        return 4
+    }
+    let expected5: float64<meter/second> := 1.5<meter/second>
+    if Speed(3.0<meter>, 2.0<second>) != expected5 {
+        return 5
+    }
+    let expected6: int<rpm> := 3<rpm>
+    if Rest(7<rpm>, 4<rpm>) != expected6 {
+        return 6
+    }
+    let mut total := Sum(1<rpm>, 1<rpm>)
+    total += 5<rpm>
+    total -= Neg(1<rpm>)
+    total *= 2
+    let expected7: int<rpm> := 16<rpm>
+    if total != expected7 {
+        return 7
+    }
+    let one: int<rpm> := 1<rpm>
+    let more := total + one
+    let expected8: int<rpm> := 17<rpm>
+    if more == expected8 {
+        return 0
+    }
+    return 8
+}

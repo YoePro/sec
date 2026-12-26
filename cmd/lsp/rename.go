@@ -67,6 +67,9 @@ func resolveRenameTarget(uri string, text string, pos position, overlay sourceOv
 // prepareRenameForSource answers textDocument/prepareRename with the exact
 // identifier range, or an error explaining why the symbol is not renamable.
 func prepareRenameForSource(uri string, text string, pos position, overlay sourceOverlay) (prepareRenameResult, error) {
+	if binding, ok := importRenameAt(uri, text, pos, overlay); ok {
+		return prepareRenameResult{Range: tokenRange(text, binding.use), Placeholder: binding.qualifier}, nil
+	}
 	target, err := resolveRenameTarget(uri, text, pos, overlay)
 	if err != nil {
 		return prepareRenameResult{}, err
@@ -86,21 +89,15 @@ func prepareRenameForSource(uri string, text string, pos position, overlay sourc
 //   - rules/tooling/lsp.md — "Rename"
 //   - rules/foundations/names_scopes_visibility.md — visibility prefixes and shadowing
 func renameForSource(uri string, text string, pos position, newName string, overlay sourceOverlay) (workspaceEdit, error) {
+	if binding, ok := importRenameAt(uri, text, pos, overlay); ok {
+		return renameImport(uri, text, binding, newName, overlay)
+	}
 	target, err := resolveRenameTarget(uri, text, pos, overlay)
 	if err != nil {
 		return workspaceEdit{}, err
 	}
 	if err := validateRenameName(target.use.Lexeme, newName); err != nil {
 		return workspaceEdit{}, err
-	}
-	// The edited document's current text is authoritative even when the
-	// caller's overlay does not carry it.
-	current := sourceOverlay{Sources: map[string]string{}, Targets: overlay.Targets, workContext: overlay.workContext}
-	for key, value := range overlay.Sources {
-		current.Sources[key] = value
-	}
-	if path := pathFromURI(uri); path != "" {
-		current.Sources[normalizedSourcePath(path)] = text
 	}
 	locations := referencesForSource(uri, text, pos, true, overlay)
 	if len(locations) == 0 {
@@ -111,6 +108,25 @@ func renameForSource(uri string, text string, pos position, newName string, over
 		changes[reference.URI] = append(changes[reference.URI], textEdit{Range: reference.Range, NewText: newName})
 	}
 
+	if err := rejectRenameErrors(uri, text, changes, target.use.Lexeme, newName, overlay); err != nil {
+		return workspaceEdit{}, err
+	}
+	return workspaceEdit{Changes: changes}, nil
+}
+
+// rejectRenameErrors re-analyzes the renamed program and reports the first
+// error that the rename would introduce.
+// Rules: rules/tooling/lsp.md — § 15.
+func rejectRenameErrors(uri string, text string, changes map[string][]textEdit, oldName string, newName string, overlay sourceOverlay) error {
+	// The edited document's current text is authoritative even when the
+	// caller's overlay does not carry it.
+	current := sourceOverlay{Sources: map[string]string{}, Targets: overlay.Targets, workContext: overlay.workContext}
+	for key, value := range overlay.Sources {
+		current.Sources[key] = value
+	}
+	if path := pathFromURI(uri); path != "" {
+		current.Sources[normalizedSourcePath(path)] = text
+	}
 	// Semantic safety: the renamed program must not gain errors.
 	renamedOverlay := sourceOverlay{Sources: map[string]string{}, Targets: overlay.Targets, workContext: overlay.workContext}
 	for key, value := range current.Sources {
@@ -123,7 +139,7 @@ func renameForSource(uri string, text string, pos position, newName string, over
 		if fileURI != uri {
 			data, readErr := lspserver.ReadSource(path, overlay.Sources)
 			if readErr != nil {
-				return workspaceEdit{}, fmt.Errorf("cannot read %s: %v", path, readErr)
+				return fmt.Errorf("cannot read %s: %v", path, readErr)
 			}
 			original = string(data)
 		}
@@ -137,11 +153,11 @@ func renameForSource(uri string, text string, pos position, newName string, over
 	// comparing: an error that already existed is not introduced by renaming.
 	before := errorDiagnosticMessages(analyze(uri, text, overlay))
 	for message := range errorDiagnosticMessages(analyze(uri, renamedText, renamedOverlay)) {
-		if !before[strings.ReplaceAll(message, newName, target.use.Lexeme)] {
-			return workspaceEdit{}, fmt.Errorf("renaming %s to %s would introduce an error: %s", target.use.Lexeme, newName, firstLine(message))
+		if !before[strings.ReplaceAll(message, newName, oldName)] {
+			return fmt.Errorf("renaming %s to %s would introduce an error: %s", oldName, newName, firstLine(message))
 		}
 	}
-	return workspaceEdit{Changes: changes}, nil
+	return nil
 }
 
 // validateRenameName accepts exactly one non-reserved identifier that keeps

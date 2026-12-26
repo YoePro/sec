@@ -1,0 +1,62 @@
+// Static numbers with a unit, alone and in arrays and structs.
+// Rules: rules/declarations/static.md §§ 15-16; rules/types/units.md §§ 16, 27.
+module main
+
+type Length float64<m>
+type Mass   decimal<kg>
+type Point struct {
+    X: float64<m>,
+    Y: Length,
+}
+
+let mut Total: float64<m>    := 1.0<m>
+let Limit:     Length        := 2.5<m>
+let Debt:      decimal<kg>   := -1.25<kg>
+let Load:      Mass          := 3.5<kg>
+let Count:     int32<s>      := 12<s>
+let Base:      float64<m>    := 1.5<m>
+let Twice:     float64<m>    := Base * 2.0
+let Sum:       float64<m>    := 1.5<m> + Twice
+let Row:       float64<m>[3] := [1.0<m>, 2.0<m>, -3.0<m>]
+let mut Start: Point         := Point { X: 1.5<m>, Y: 2.0<m> }
+
+fn values() int {
+    Total *= 3.0
+    Total += 0.5<m>
+    if Total != 3.5<m> {
+        return 1
+    }
+    if Limit != 2.5<m> {
+        return 2
+    }
+    if Debt != -1.25<kg> {
+        return 3
+    }
+    if Load != 3.5<kg> {
+        return 4
+    }
+    if Count != 12<s> {
+        return 5
+    }
+    if Twice != 3.0<m> {
+        return 6
+    }
+    if Sum != 4.5<m> {
+        return 7
+    }
+    if Row[0] + Row[1] != 3.0<m> || Row[2] != -3.0<m> {
+        return 8
+    }
+    Start.X += 1.0<m>
+    if Start.X != 2.5<m> || Start.Y != 2.0<m> {
+        return 9
+    }
+    return 0
+}
+
+fn main() int {
+    if values() != 0 {
+        return 1
+    }
+    return 0
+}

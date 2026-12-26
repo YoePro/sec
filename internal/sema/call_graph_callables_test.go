@@ -50,10 +50,13 @@ func TestCallGraphOpenAndJoinedTargets(t *testing.T) {
 	if !closed.TargetSet.IsClosed || !reflect.DeepEqual(names(closed), []string{"Risky", "Safe"}) {
 		t.Fatal("closed union lost targets", closed)
 	}
+	if loop := site("Loop"); !loop.TargetSet.IsClosed || !reflect.DeepEqual(names(loop), []string{"Other", "Safe"}) {
+		t.Fatal("loop assignments must join in a closed set", loop)
+	}
 	if !rebound.TargetSet.IsClosed || !reflect.DeepEqual(names(rebound), []string{"Safe"}) {
 		t.Fatal("straight-line rebinding lost exact target", rebound)
 	}
-	for _, call := range []CallSite{open, mixed, dynamic, site("Loop")} {
+	for _, call := range []CallSite{open, mixed, dynamic} {
 		contract := call.TargetSet.Contract
 		if call.TargetSet.IsClosed || !call.TargetSet.HasOpenContract || contract == nil || contract.ID != call.TargetSet.OpenContract || contract.ReturnType == "" || contract.ABI != "Sec" {
 			t.Fatal("missing validated public contract", call)
@@ -66,7 +69,7 @@ func TestCallGraphOpenAndJoinedTargets(t *testing.T) {
 			t.Fatal("legacy effect consumers lost unknown contract", call)
 		}
 	}
-	if len(open.Targets) != 0 || !reflect.DeepEqual(names(mixed), []string{"Risky", "Safe"}) {
+	if len(open.Targets) != 0 || !reflect.DeepEqual(names(mixed), []string{"Risky"}) {
 		t.Fatal("known-plus-open target projection", open, mixed)
 	}
 	if dynamic.Dispatch != CallDispatchInterface || len(dynamic.Targets) != 2 {

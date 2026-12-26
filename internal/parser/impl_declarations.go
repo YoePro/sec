@@ -18,10 +18,14 @@ func (p *Parser) parseImplStatement() ast.Statement {
 		p.nextToken()
 		stmt.Extends = true
 	}
-	if !p.expectPeekTypeStart() {
+	if p.expectPeekTypeStart() {
+		stmt.Target = p.parseTypeReference()
+	} else if p.peekToken.Type == lexer.LBRACE {
+		// The members of an impl without a target stay inside it.
+		stmt.Target = p.invalidTypeReference(p.peekToken, "")
+	} else {
 		return nil
 	}
-	stmt.Target = p.parseTypeReference()
 	if stmt.Target != nil && stmt.Target.UnitOnly && stmt.Target.UnitExpression != nil && stmt.Target.UnitExpression.Kind == ast.UnitExpressionName {
 		// MD-040: `impl <Unit>` names the unit; Name carries its spelling.
 		stmt.Target.Name = stmt.Target.Unit

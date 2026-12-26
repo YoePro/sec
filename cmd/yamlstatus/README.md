@@ -4,6 +4,635 @@ Run from the repository root with `go run ./cmd/yamlstatus`. Use `-help` for
 all options. See [IDEAS.md](IDEAS.md) for the other governance commands and
 [RULEBOOK_PUBLICATION.md](RULEBOOK_PUBLICATION.md) for rulebook HTML publishing.
 
+## Governance v2 development
+
+The approved [schema contract](../../governance/governance-schema-v2.md) and
+[rollout plan](../../governance/yamlstatus-v2-implementation-plan.md) govern the
+incremental v2 work. Implementation is tracked in `governance/governance.yaml`;
+existing production data and CLI operations remain v1. No migration or new v2
+write command is enabled by the initial foundation.
+
+V2-03's [register-contract review](../../governance/yamlstatus-v2-register-audit.md)
+records the current decision/bug schemas, the absent decision archive, historical
+metadata omissions and the distinction between BUG IDs, corrections and audit
+findings. It is a read-only reconciliation snapshot, not an adapter or migration.
+
+`internal/governance` now supplies the single-document syntax parser reused by
+the CLI's existing document editor/checker, plus a version-aware loader for
+future domain consumers. The loader recognizes explicit schema 1 or 2; only a
+fragment may inherit a supplied supported index version. Missing standalone
+versions, malformed context, unsupported versions and non-mapping versioned
+documents are errors. Its explicit coverage is **syntax-and-version-only**:
+it does not itself validate the closed v2 field models, global IDs, dependencies,
+readiness or workspace completeness. The CLI continues to reject schema v2
+until those contracts are implemented.
+
+The model readers build on that loader. `ParseV2Index` validates the closed
+index, status descriptions, legacy-migration record and registrations, including
+unique paths/prefixes, positive counters and compiler/library scopes. Counters
+retain exact values beyond machine integer widths. The path validator is shared
+with the v1/Y01 adapter; v2 additionally excludes host-dependent spellings and
+the operational-state directory. Index snapshots detach optional records and
+registration lists from the defaults used by other consumers.
+
+`ParseV2FragmentHeader` validates the closed fragment root and distinguishes
+declared schema/target versions from inherited values. A standalone header
+without a target keeps that target unknown. SemVer includes prereleases/build
+metadata; historical migration dates must be real calendar dates. Header success
+does not validate integration bodies. The coverage labels `index-local-only`
+and `fragment-header-only` explicitly exclude workspace discovery, registered
+scope resolution for a file, issued-ID checks, dependencies and readiness.
+Neither reader migrates data or enables v2 in the CLI.
+
+`ParseV2Fragment` validates the complete local fragment: integrations, all three
+mandatory work-point lists and every named metadata object/record in the v2
+contract. It rejects unknown fields, wrong scalar and nested sequence types,
+nulls, empty placeholder records, invalid IDs and locally ambiguous identities.
+Canonical point IDs, legacy IDs and contextual metadata IDs remain distinct;
+metadata records never become work points. Dates, SemVer versions, priorities,
+notes, comments and verification records have explicit types. Historical missing
+dates, authors, expectations, implementation versions and evidence stay absent.
+Explicit false facts and meaningful empty lists survive, and returned snapshots
+are detached from the validated model.
+
+Its coverage is **fragment-local-only**. Cross-file uniqueness, registered ID
+origins and counters, dependency graphs, current decision/bug lookup, readiness
+and mutation-time evidence checks require later stages. Successful local reading
+does not certify those facts. The complete synthetic example and closed-boundary
+tests run alongside the existing v1 CLI suite; production data stay in v1 until
+the separately planned migration is implemented and approved.
+
+Existing v1 standalone statistics, legacy input shapes, Y01 index checking and
+Y14 listfiles JSON keep their current contracts. Single-document loading now
+also rejects a malformed trailing YAML document; a decoder error is never a
+successful EOF. The legacy statistics stream reader retains its existing
+multiple-document behavior during this stage of the transition.
+
+```sh
+go test -race ./internal/governance ./cmd/yamlstatus -count=1
+go vet ./internal/governance ./cmd/yamlstatus
+```
+
+### V2-02 workspace ownership API
+
+`AcquireWorkspaceRead` and `AcquireWorkspaceWrite` now provide the first
+transaction-layer primitive in `internal/governance`, independently of document
+schemas. Hold a shared lease through the entire read, or an exclusive lease
+through the entire write. Waiting accepts a context for cancellation. Readers
+can coexist; writers exclude every other reader or writer, including those in
+other cooperating processes. This API is tested on disposable workspaces and is
+**not yet wired into the v1 CLI**.
+
+The operational lock path `governance/yamlstatus.lock` is a persistent directory.
+Its `guard` file has a stable inode and uses the existing `gofrs/flock` dependency
+for OS locks. Neither the directory nor guard is removed on release. Checking
+whether the directory exists is never a substitute for acquiring a lease.
+Writers publish `owner.json` through an exclusive temporary sibling, file sync,
+atomic rename and directory sync. The record includes actual operation, process
+ID, unique acquisition token, UTC timestamp, repository-relative affected paths
+and initial phase `owned`. Returned owner snapshots are detached. Readers may
+create these operational lock artifacts, but never modify ledger documents.
+
+After a killed writer the OS releases its lock, but its persistent owner record
+still blocks new reads and writes with `ErrRecoveryRequired`. Torn updates and
+unrecognized lock artifacts are preserved and also block access. `Close` releases
+only an unchanged ownership record belonging to that lease; a changed phase or
+foreign owner requires recovery. A killed shared reader needs no owner recovery.
+
+The ownership API supplies reader/writer coordination. The publication API below
+adds multi-file transactions; explicit status/recovery/release commands are
+documented below. Do not delete an abandoned lock directory to bypass recovery.
+Durability is verified here on Linux with a local filesystem supporting file
+and directory sync and same-directory atomic rename; sync/locking errors fail
+closed. No guarantee is made for unsupported/network filesystems, uncooperative
+editors, separate checkouts or hardware failure. Tests cover live contention,
+overlapping reads/writes, process death and preserved operational evidence;
+fault and process-death acceptance coverage is summarized below.
+
+### V2-02 candidate staging API
+
+An exclusive lease can now `StageWorkspace` with the full repository-relative
+validation input list, explicit replacement/create/delete changes and a required
+whole-candidate validator. The repository root is the parent of the locked
+ledger directory. Source discovery and schema/cross-file rules belong to the
+caller; this schema-independent API does not claim that a caller supplied every
+registered source. Include unchanged validation inputs as well as changed paths.
+The changed paths must exactly match the lease's affected-file declaration.
+
+Preparation snapshots input existence, bytes, identity, permissions and times;
+records input digests and planned sibling/backup paths durably under the lock;
+then writes, syncs and closes new temporary siblings with exclusive creation.
+Originals stay at their paths. Existing backup/staging artifacts, colliding
+destinations, symlinks, special files and escaping paths are refused. New files
+require existing parent directories. Replacements retain permission bits; new
+files use `0600`.
+
+The validator receives a detached `CandidateWorkspace` containing unchanged
+inputs and actual staged bytes, with creations/deletions applied. `Files` is
+sorted and `ReadFile` returns copies. Input conflicts and altered temporary
+output are checked around validation. Successful preparation records phase
+`prepared`; it is not permission to publish indefinitely. `Publish` rechecks
+inputs and validation immediately before its first original rename.
+`CheckUnchanged` and `Validate` can rerun prepublication checks. Validators use the supplied
+candidate and must not reenter staging methods or modify the live workspace.
+
+`Abort` removes only identifiable, unchanged owned temporaries, syncs their
+directories and clears the preparation record before allowing lease release.
+A failed candidate validation automatically attempts this cleanup. Modified
+or foreign output and cleanup errors preserve recovery evidence and block
+release. A killed preparation retains a manifest of inputs and prospective
+temporaries, allowing later recovery to inspect them without guessing paths.
+Neither preparation nor abort renames or restores any original. The APIs remain
+disconnected from the v1 CLI and production migration.
+
+### V2-02 publication and commit API
+
+`StagedWorkspace.Publish(ctx, PublishOptions{KeepBackups: false})` revalidates the
+candidate, persists a transaction journal inside `owner.json`, syncs originals,
+moves originals to `.bak` and installs the staged siblings. Per-file intents,
+original/new fingerprints, modes, paths and the keep-backups policy are durable
+before their actions. New files and deletions participate in the same journal.
+On Linux, same-directory `renameat2(RENAME_NOREPLACE)` prevents overwriting a
+backup or destination that appears after preflight. Publication currently fails
+closed on other OSes or filesystems lacking this primitive.
+
+The same validator receives the actual installed workspace after all file
+changes, with inputs and backups checked around it. Before commit, ordinary
+publication/validation failures trigger journaled reverse-order rollback.
+Only verified new outputs are removed and original backup inodes are restored;
+failed rollback retains the lock, journal and remaining backups for recovery.
+The publication API releases ownership after successful rollback.
+If the initial prepublication recheck rejects the candidate, no transaction has
+started and originals remain untouched; the caller can still `Abort` its staging
+lease normally.
+
+After installed validation succeeds, the commit decision is written and synced
+before backup deletion. `KeepBackups: true` retains original `.bak` files (the
+engine option for the planned `--keep-bak` CLI flag); default cleanup removes
+only verified owned backups. No CLI flag or live migration is enabled here.
+Cleanup finishes directory syncs and ownership release before reporting full
+success. A later transaction refuses retained backups rather than overwriting
+them.
+
+Check `PublicationResult` as well as the error:
+
+- `Committed` with no error means the new workspace is durable and cleanup
+  finished. Repeated `FinishCleanup` is harmless.
+- `RolledBack` means affected originals were restored; the publication error is
+  still returned. `RecoveryRequired` indicates unfinished cleanup/rollback.
+- `Committed` with `CleanupPending` and `ErrCleanupPending` preserves the new
+  data. `FinishCleanup` retries removal/sync/release without any rollback.
+- `CommitUncertain` with `RecoveryRequired` means commit acknowledgement was
+  interrupted. Neither rollback nor success is guessed; inspect the durable
+  journal through `lock recover` instead.
+
+After process death, even a committed journal blocks new readers/writers until
+recovery inspects it. Ordinary unlock/abort never discards an active transaction.
+Tests inject journal/rename/validation/rollback/cleanup/release failures and kill
+publishers after backup, first/last installation, durable commit and backup
+removal. These verify logical atomicity for cooperating tools, not power-loss
+certification, synchronization of separate checkouts or protection from editors
+that ignore the lock.
+
+### V2-02 lock status and recovery commands
+
+```sh
+go run ./cmd/yamlstatus lock status -dir governance -json
+go run ./cmd/yamlstatus lock recover -dir governance        # preview
+go run ./cmd/yamlstatus lock recover -dir governance -write
+go run ./cmd/yamlstatus lock release -dir governance        # preview
+go run ./cmd/yamlstatus lock release -dir governance -write
+go run ./cmd/yamlstatus help lock
+```
+
+These commands inspect or recover operational receipts; they do not enable v2
+ledger mutation, migrate source data, or retrofit locking onto the v1 editors.
+`status` is read-only, creates no missing lock directory/guard, and rejects
+`-write`. `recover` and `release` preview by default; `-write` acquires the
+existing exclusive guard and repeats every check before acting. All support
+`-json`; reports use `schema_version: 1`, numeric process IDs and boolean flags.
+Status shows `unlocked`, `active`, `interrupted` or `blocked`, the owner/phase/
+affected files when available, and a proposed action or blocking diagnostics.
+
+The kernel lease determines whether a cooperating owner is active. Recorded PID
+liveness alone is neither permission to remove a lock nor proof that it is held:
+PIDs can be reused. Active readers or writers are never displaced. Status may
+show an atomic diagnostic owner snapshot while active; it does not certify the
+changing workspace. Preview and actual execution are separate safety checks.
+
+On an interrupted inactive owner, recovery strictly validates the receipt and
+reconciles all declared originals, backups and temporaries before mutation:
+
+- An initial untouched `owned` receipt can be released.
+- A verified preparation is aborted without changing original data.
+- An uncommitted transaction is rolled back, including interrupted rollback.
+- A committed transaction finishes its stored cleanup/keep-backups policy;
+  committed data is never rolled back, even after an uncertain acknowledgement.
+
+`release` accepts only an untouched initial owner or an already clean lock.
+Preparations and transactions require `recover`. The persistent guard inode is
+retained after either operation. The shared engine APIs are
+`InspectWorkspaceLock`, `RecoverWorkspace` and `ReleaseWorkspaceLock`.
+
+Receipts now persist device/inode identities alongside content, mode and time
+fingerprints, including staged outputs. This distinguishes identical-byte
+originals and replacements on Linux. Missing identity/provenance, changed or
+foreign files, duplicate/unknown receipt fields, invalid paths/versions, missing
+commit policy, torn owner updates and unverified partial temporary writes block
+automatic recovery. Their evidence stays intact for diagnosis; no paths, dates
+or owners are guessed. Older incomplete receipts may therefore be blocked.
+The V2-02 acceptance boundary below describes the verified fault coverage;
+Linux filesystem/durability limits above still apply.
+
+### V2-02 acceptance boundary
+
+The schema-independent local transaction engine and operational lock commands
+are covered by the normal and race-enabled engine/CLI suites. Failure hooks are
+private, per-instance test controls; ordinary calls do not enable them.
+
+| Boundary | Evidence in `internal/governance` |
+|---|---|
+| Shared readers, exclusive writers, contention/cancellation and independent processes | `workspace_lock_test.go`, `workspace_lock_process_test.go` |
+| Complete candidate, unchanged inputs, invalid output and conflicting input changes | `workspace_staging_test.go` |
+| Staged create/write/mode/sync/close/directory-sync errors, including partial bytes | `TestWorkspaceStagingIOAcceptance` |
+| Owner-journal create/write/sync/close/rename/directory-sync errors after partial publication | `TestWorkspaceJournalIOAcceptance` |
+| Backup/install failures at every applicable replacement/create/delete path | `TestWorkspaceEveryReplacementFailure` |
+| Validation failure and ordinary multi-file rollback | `workspace_transaction_test.go` |
+| Interrupted rollback intents, output removal, restore, sync and temporary cleanup, followed by recovery | `TestWorkspaceRollbackFailureRecoveryMatrix` |
+| Durable commit, both backup policies, uncertain acknowledgement and retryable backup/owner/root/guard cleanup | `workspace_commit_test.go` |
+| Killed publisher after first backup, first/last installation, partial rollback, commit, backup removal and release | `TestWorkspacePublicationProcessDeath` |
+| Killed preparation, safe recovery, corrupt/torn/foreign evidence and identical-byte identities | `workspace_staging_process_test.go`, `workspace_recovery_test.go` |
+| Public help, status, preview/no-write, JSON, explicit recovery and refusal to steal a live lease | `cmd/yamlstatus/lock_test.go` |
+
+The assertions require restored originals, a durable committed new state, or an
+explicit recovery-required result with originals/recovery evidence retained.
+An ambiguous torn owner update is deliberately blocked rather than deleted.
+Readers cannot observe an in-progress cooperating writer's publication. An
+owner marker removed only after durable data/cleanup is not recreated after
+process death merely to perform a fictitious recovery.
+
+This closes local V2-02 acceptance. It is not power-loss/storage certification,
+cross-checkout coordination, protection against uncooperative editors, v2 global
+identity/schema validation, rewiring of ordinary v1 mutations, or approval of
+the separately planned production migration.
+
+### V2-04 registry discovery API
+
+`internal/governance.DiscoverV2Workspace(ctx, ledgerDir)` now reads a required
+v2 index and its registered sources under a V2-02 shared lease. It reuses the
+closed index model for canonical paths, compiler/library scopes, unique permanent
+origin prefixes and exact counters. Missing/malformed/v1 indexes are errors for
+this v2-only API; they never fall back to guessed standalone scope. Existing v1
+CLI/statistics adapters retain their current behavior.
+
+Discovery compares the regular ledger tree with the registry. Missing registered
+files and unregistered YAML candidates produce deterministically ordered file/
+field diagnostics and no partial success. Licensing, bug-report directories,
+the named decision registers, `.yamlstatus`, `yamlstatus.lock` and protocol
+backup/temporary siblings are excluded. Explicit registrations of excluded
+roles are also rejected. Arbitrary YAML is not hidden merely because its name
+looks temporary or its contents resemble metadata. Registered/candidate YAML
+symlinks are refused; directory symlinks are not followed outside the regular
+tree. File access is anchored under the ledger root.
+
+Detached snapshots preserve authored index order, exact registered scopes/origin
+prefixes and source bytes. Fragment output and warnings follow lexical file
+order. Supported explicit v1 fragments under a v2 index are labeled mixed, with
+warnings and their actual version; unversioned fragments inherit the index.
+Unknown versions fail closed. No scope or prefix is inferred from filenames.
+
+Coverage is **registry-discovery-only**. The result certifies registration
+completeness and source syntax/version selection, not local fragment bodies,
+global ID/legacy uniqueness, issued-ID counters, origin history, dependencies,
+readiness or complete mixed-schema v2 conformance. Those checks remain separate
+V2-04 work. Discovery neither allocates IDs nor changes source data; shared-lease
+acquisition may create operational lock artifacts. It is tested with actual
+half-publication and retained backups but is not yet a new v2 CLI query mode or
+a production migration. V2-03's data reconciliation remains independently open.
+
+### V2-04 global identity validation API
+
+`ValidateWorkspaceIdentities(ctx, discovery)` consumes an immutable complete
+`DiscoverV2Workspace` snapshot. It validates each v2 fragment with the existing
+closed reader, then checks integration IDs, canonical point IDs and legacy IDs
+across every registered fragment, including libraries and all three state lists.
+Local and global checks share the same identity accumulator and source-location
+collector. No parallel point model or persisted state field is introduced.
+
+A collision returns no partial index. Diagnostics identify the offending file,
+line and field and the earlier definition's location. Legacy/canonical alias
+conflicts are checked after all files have been collected, so discovery order
+cannot hide a later canonical definition. A point may use its own canonical
+spelling as a legacy alias; aliases identifying a different point are rejected.
+Contextual requirements, audit findings, decisions, bugs and verification
+metadata never become work-point identities.
+
+The immutable result offers detached snapshots and separate `Integration`,
+`Point` and explicit `Legacy` location queries. There is no implicit fallback
+between namespaces. IDs and source spelling remain unchanged; moved origin IDs
+and arbitrarily wide canonical suffixes are not renumbered or truncated.
+Results describe the discovered snapshot, not subsequent disk/branch changes.
+
+Coverage is **workspace-identities-only**: closed local v2 records and global
+identity uniqueness are checked, but origin registration/issued-counter bounds,
+dependency graphs, decision/bug lookup, readiness, allocation and historical ID
+reuse remain separate validation stages. Mixed-schema discovery is refused with
+`ErrIdentityCoverage` rather than treating v1 records as globally checked v2.
+Standalone `ParseV2Fragment` keeps its existing **fragment-local-only** coverage;
+nil/zero discovery cannot certify global IDs. Existing v1 CLI paths and the live
+ledger are unchanged; no v2 CLI query or migration is enabled by this API.
+
+### V2-04 hard dependency graph API
+
+`ValidateWorkspaceDependencies(ctx, discovery)` composes complete local/global
+identity validation with hard dependency checks over every registered compiler
+and library fragment and all three state lists. It rejects missing canonical
+targets, self edges, duplicate edges and cycles, including cycles between files.
+Historical integration relationships and contextual requirement, audit, decision
+and bug IDs do not become graph edges or targets. Legacy aliases must first be
+resolved explicitly by a future mutation command; persisted `depends_on` refers
+to canonical point IDs only.
+
+Diagnostics identify the exact dependency member's file, line and field. A cycle
+also lists its canonical point IDs and declaration locations. Checks use stable
+source order and an iterative traversal for long chains. Failures return no
+partial graph. The immutable result offers detached point/edge snapshots and
+outgoing `Dependencies(id)` in authored order, distinguishing an isolated point
+from an unknown ID. Moved points retain their origin ID; target-version and
+state filters never hide an invalid edge or cycle.
+
+Coverage is **workspace-dependencies-only**: local records, global identities
+and dependency integrity within the discovered snapshot. Origin/counter bounds,
+allocation, decision/bug existence, version conflicts, claims and readiness
+remain separate stages. Acyclic graphs, implemented prerequisites or unknown
+decision blockers do not certify readiness. Mixed/standalone data is refused
+through the identity validator's `ErrIdentityCoverage`. This internal API does
+not migrate the live ledger or enable v2 validation in the existing v1 CLI.
+
+### V2-04 origin counter and transition APIs
+
+`ValidateWorkspaceOrigins(ctx, discovery)` composes complete local/global
+identity validation with registered-prefix and counter checks. Every canonical
+point in every scope/state contributes to its permanent origin's maximum,
+including points currently in a different fragment. A counter must be strictly
+above that maximum. Decimal comparisons have no machine-word limit, including
+numbers beyond six digits or uint64. Unknown prefixes are diagnosed at the point;
+counter defects identify the index field and maximum point's source location.
+Legacy IDs and contextual metadata do not contribute to issued-ID bounds.
+
+The immutable result provides detached registration/maximum snapshots and
+`Origin(id)` for existing canonical points. Registrations retain authored index
+order; an empty origin retains its counter and has no invented maximum. Coverage
+is **workspace-origins-only**: local records, global identity uniqueness,
+registered origins and present-ID counter bounds. Dependency graphs, allocation,
+readiness and external registers have separate validation stages. As with other
+global v2 APIs, mixed and standalone contexts are refused.
+
+`ValidateOriginTransition(ctx, before, after)` compares two such validated
+snapshots. Permanent prefixes identify origins across file renames; canonical
+IDs identify surviving points across moves/reopening. Counters cannot decrease,
+even after all points disappear, and registrations cannot be removed/retired by
+automatic cleanup. Newly appearing IDs below the previous counter are rejected
+as reissue of removed IDs or gaps. Surviving points retain permanent legacy IDs,
+and a former alias cannot be reassigned to another point in the transition.
+The comparison writes nothing and never infers point identity from descriptions.
+
+This comparison proves only the supplied transition, not unseen Git/branch
+history or mutation intent. Future mutation commands must compose it with their
+operation-specific preservation checks and the shared transaction lock. It does
+not itself move/delete/rename points, allocate IDs, enable v2 CLI commands or
+migrate the live ledger. An unchanged high counter is preserved, never repaired
+downward to the highest remaining point.
+
+### V2-04 transactional canonical ID allocation API
+
+`lease.StagePointAllocation(ctx, PointAllocationRequest{Fragment, IntegrationID,
+Description})` requires an unused exclusive `WorkspaceLease`. Its affected files
+must be exactly the repository-relative index and destination fragment. It
+reuses complete registered discovery under that writer, rather than acquiring
+a second read lock. A standalone, mixed, malformed or incomplete workspace is
+refused. Existing local/global identities, origin counter bounds and hard
+dependencies must validate before preparation.
+
+The allocator takes the destination registration's permanent prefix and exact
+`next_point_id`, generates at least six digits without truncation, and increments
+the unbounded decimal counter. It appends a minimal point to the named owning
+integration's `remaining` list: generated ID, exact description and actual UTC
+creation date as a quoted calendar string. Caller-supplied IDs, guessed prefixes,
+backfilled historical dates, fabricated evidence and automatic counter/alias
+collision repairs are not used. Complete point authoring is separate V2-06 work.
+
+The result is the existing `StagedWorkspace` and a detached preview containing
+the tentative ID, creation date, old/new counter and replacement documents.
+Originals remain unchanged during preparation. Preview IDs are not issued until
+the shared `Publish` protocol commits. Use `Abort` to abandon preparation;
+precommit rollback preserves both originals and the old counter. Postcommit
+cleanup errors mean the ID is already issued: use `FinishCleanup` or explicit
+transaction recovery, never retry allocation as if commit failed. Errors leave
+the caller responsible for the existing lease/recovery lifecycle.
+
+Index and point are published in one journaled transaction. All registered
+sources participate in conflict detection. Candidate/installed validation checks
+complete identity, origin-transition and dependency integrity plus the exact
+intended semantic delta (one counter and one appended point). Existing optional
+metadata, aliases, defaults, evidence, dates and list order retain their values;
+other fragment bytes remain unchanged. Actual candidate filenames are rescanned
+with the shared discovery policy, without reading old source contents for
+semantic validation. Stale backups, changed inputs or newly unregistered files
+fail closed. Readers cannot observe half-publication; cooperating writers use
+successive counters. Separate Git checkouts still need manual coordination.
+
+This is an internal v2 engine API tested on synthetic ledgers. Existing v1 CLI
+commands and the production ledger are unchanged. It does not perform migration,
+claims/readiness checks, decision/bug lookup or the complete V2-06 command set.
+
+### V2-04 composed integrity API and acceptance
+
+`ValidateWorkspaceIntegrity(ctx, discovery)` composes closed local validation,
+global integration/canonical/legacy identities, registered origins/counter bounds
+and hard dependency integrity. All stages share one validated identity index;
+the origin-only, dependency-only and identity-only APIs keep their narrower
+coverage. The allocator uses this common composition before preparation and for
+staged/installed candidates. `CheckV2Workspace(ctx, ledgerDir)` adds the existing
+read-lease protected discovery step. Neither API falls back to standalone or v1
+inspection when a required registry is absent, malformed, unsupported or mixed.
+
+Coverage is **workspace-integrity-only**, the V2-04 present-snapshot boundary.
+The immutable result supplies detached index/identity/origin/dependency views.
+It does not certify external decision/bug registers, readiness, scheduling,
+version-filtered queries, migration acceptance or unseen branch/history facts.
+A previously obtained narrower certificate is not upgraded by a failed composed
+check. Errors return no partial integrity result. Explicit standalone inspection
+and existing v1 CLI read paths remain available with their original scope.
+
+V2-04 acceptance evidence is executable under `internal/governance`:
+
+| Requirement | Test coverage |
+|---|---|
+| Global IDs and all state/scope combinations | `workspace_identities_test.go` |
+| Missing/unregistered sources, prefixes, schemas, scoped discovery | `workspace_discovery_test.go`, `workspace_integrity_test.go` |
+| Moved origins, counter bounds/regressions, wide numbers, permanent aliases | `workspace_origins_test.go`, `workspace_origin_transition_test.go` |
+| Canonical dependency targets, cycles, namespace separation | `workspace_dependencies_test.go` |
+| Start at one, 999999/1000000, large counters, concurrent writers | `point_allocation_test.go` |
+| Abort, rollback, cleanup/recovery outcomes, stale inputs, reader exclusion | `point_allocation_failure_test.go` and shared V2-02 transaction tests |
+| Actual independent-checkout allocations and simulated merge collision | `workspace_merge_acceptance_test.go` |
+| Composed scope, no partial success, detached concurrent snapshots | `workspace_integrity_test.go` |
+
+The merge acceptance test commits allocations using different lock roots, then
+combines their records without changing issued IDs. Each checkout is valid on
+its own; all global identity-dependent APIs and the allocator reject the merged
+collision without writes or automatic renumbering. A manually changed ID with
+an unchanged counter is also rejected rather than silently repairing that
+counter. This intentionally does not promise coordination across unseen Git
+checkouts. Existing v1/Y01/Y14 regression suites remain part of the full
+`go test ./internal/governance ./cmd/yamlstatus` gate.
+
+These engine APIs and tests complete the V2-04 boundary. The live ledger and
+CLI remain v1 until the separate rollout/migration gates; complete v2 queries,
+commands, external-register and readiness features have their own owners.
+
+### V2-05 effective target inheritance API
+
+`ResolveEffectiveTarget(point, integration, fragment, index)` uses the existing
+closed models and resolves authored targets in this order: point, integration,
+fragment, then the validated index's `default_target_version`. It returns a
+copied version and the winning `TargetSource`. Fragment header reading uses
+this same resolver; the header's cached `EffectiveTargetVersion` is derived
+output, never an additional default or a substitute for the supplied context.
+
+`implemented_in` remains a separate historical field on the point. Resolution
+never reads it as a target, fills it from a target, or changes any authored
+version, evidence or optional absence. Exact version spelling, including build
+metadata, prereleases and arbitrarily wide numeric components, is retained.
+Explicit invalid/zero versions and invalid supplied index contexts fail even
+when a more specific target overrides them. This helper resolves targets only;
+it does not certify local records, workspace integrity or query/filter scope.
+
+For explicit standalone contexts an available point/integration/fragment target
+can resolve locally. If no target is available and the index is absent, the
+result is `ErrTargetUnavailable`; no toolchain or migration default is guessed.
+The migration-only `ResolveMigrationTarget(point, integration, fragment)` uses
+the same precedence with the approved `InitialMigrationTargetVersion` (`0.1.1`)
+as its lowest default and reports `migration-default` provenance. It does not
+materialize that default or invent historical implementation versions. This
+policy is deliberately separate from ordinary configured index defaults.
+
+The actual converter and production migration remain V2-09/V2-10 work. SemVer
+exact/cumulative filtering, derived status, reporting, additive references and
+controlled move/default-change version pinning remain separate V2-05/V2-06
+requirements. No existing v1 CLI output or live fragment is converted by these
+read-only helpers.
+
+### V2-05 SemVer version selection API
+
+`CompareVersionPrecedence(a, b)` compares validated SemVer 2.0.0 values without
+machine-word limits. It compares numeric major/minor/patch components, release
+versus prerelease, numeric versus nonnumeric prerelease identifiers, ASCII
+lexical order and equal-prefix identifier counts. Build metadata never affects
+precedence. Invalid/zero values fail; stored version spelling is preserved.
+Exact decimal comparison is shared with origin counters, avoiding float or
+machine-integer conversion for either purpose.
+
+`VersionFilter` has `all`, `exact` and `cumulative` modes. A zero filter means
+`all`; this mode accepts no version parameter. The other modes require a valid
+version. `exact` matches the complete version identity, including build metadata.
+`cumulative` includes effective targets whose SemVer precedence is less than or
+equal to the boundary, including prereleases and equal-precedence builds. It
+does not apply package-manager range/prerelease suppression rules. Public
+`Matches(target)` validates the filter and target before matching.
+
+`FilterWorkspaceVersions(ctx, discovery, filter)` validates complete V2-04
+workspace integrity before any filtering, then uses the shared effective-target
+resolver. Out-of-filter data cannot hide duplicate IDs, bad counters, cycles or
+mixed/unsupported inputs. Historical `implemented_in` never controls selection.
+Source file, integration and point order remain deterministic; compiler/library
+scope stays in the actual registration and both scopes participate in validation.
+
+Coverage is **workspace-version-selection-only**. The immutable snapshot records
+the normalized filter and, for each registered fragment, the existing typed
+`Unfiltered` and `Selected` fragment views. Only the three point lists differ;
+metadata and all integrations, including empty and entirely filtered-out ones,
+remain available. Subsequent status/progress derivation must consume `Selected`,
+while `Unfiltered` retains baseline counts and distinguishes originally empty
+integrations. No status or progress is calculated before applying the filter.
+`EffectiveTargetOf(id)` describes any source point, including excluded ones, for
+later explanations; it is not a membership/readiness or historical-release test.
+All returned data and filter values are detached; failures return no partial query.
+
+This completes the version-selection requirement. Status derivation consumes
+this selection through `IntegrationStatuses`; aggregation, detailed/JSON
+reporting, CLI adaptation and readiness have separate requirements. No live
+migration or v2 CLI flag is enabled; existing v1 outputs remain unchanged.
+
+### V2-05 derived integration status API
+
+`query.IntegrationStatuses(ctx)` consumes an existing validated version query
+and returns a detached `IntegrationStatusView` with its normalized filter and
+ordered per-integration results. Status is computed solely from the three
+selected point lists: all implemented means `implemented`; any partial point or
+a mixture of implemented/remaining points means `partial`; only remaining
+points means `planned`. Historical metadata, implementation versions, priorities
+and decision blockers never override list membership. No status is persisted.
+
+Each result retains the file, integration ID, actual implementation scope and
+unfiltered status. `Empty` means the original integration had no points;
+`HasInScopePoints` describes the selected lists. An originally empty integration
+retains `planned` with `Empty=true`. A nonempty integration with no points in the
+selected version instead gets `out-of-scope`, preserving its baseline status.
+`CountsInStatusTotals()` excludes out-of-scope results. Empty planned records
+retain their descriptive status; `HasUnfinishedWork()` is false for both empty
+and out-of-scope integrations, so neither becomes work remaining. Partial points
+are not moved into or counted as members of the remaining list.
+
+The method uses filtered data before deriving status, includes compiler/library
+provenance without applying an implicit filename-based scope filter, retains
+empty integrations and respects original file/integration order. Nil/zero or
+uncertified queries are refused with `ErrVersionQueryRequired`; cancellation
+returns no partial view. Results/filter values can be changed by callers without
+altering the query or source. Computing these derived values does not broaden
+the query's existing validation coverage or imply scheduling readiness.
+
+Detailed per-file/integration aggregation, percentages, plain/JSON reporting and
+v2 CLI adaptation remain separate points. Existing v1 status/report behavior and
+the live schema-v1 ledger are unchanged by this engine API.
+
+### V2-05 detailed statistics API
+
+`query.DetailedStatistics(ctx, scope)` collects detailed per-file and
+per-integration statistics from the validated version selection and shared
+status derivation. Scope defaults to compiler; library/all views are explicit,
+with separate compiler/library/selected totals. Filtered and unfiltered metrics,
+empty/out-of-scope facts, active IDs and effective/historical versions remain
+distinct. Only canonical work-point lists contribute to counts.
+
+The immutable result provides a detached snapshot and `WritePlain`/`WriteJSON`
+from the same collected statistics. Its JSON envelope identifies report schema,
+ledger schema, scope, version filter and validation coverage; metric values are
+numeric and empty arrays are explicit. Existing v1 output is unchanged.
+
+See [the detailed statistics API and output contract](V2_DETAILED_STATISTICS.md)
+for scope boundaries, percentage/status definitions, active-point semantics,
+JSON fields, writer errors and the separate CLI rollout/adaptation boundary.
+
+### V2-05 additive references and context preservation APIs
+
+`ResolveEffectiveReferences(point, integration)` combines canonical rules/code/
+tests additively without rewriting their source lists or resolving files.
+`query.EffectiveReferencesOf(id)` returns detached values even for excluded
+source points. Exact duplicate reference identities are coalesced only in the
+derived view; distinct spelling and all authored data remain intact.
+
+`PreservePointContext(point, before, after)` prepares a deep copy that keeps its
+old effective target and references when defaults or location change. It pins
+only what would otherwise change or be lost, permits destination-added context
+and preserves identity/history/evidence/dependencies. The companion
+`ValidatePointContextPreservation` checks before/after effective values and
+unchanged non-context fields using the existing shared resolver.
+
+See [the context preservation contract](V2_CONTEXT_PRESERVATION.md) for precise
+pinning, absence/reference semantics, errors and the V2-06 transactional mutation
+boundary. These are shared pure helpers, not source-writing or reschedule APIs.
+
 ## Per-file checklist statistics
 
 ```sh

@@ -1,0 +1,29 @@
+module main
+
+import "modes"
+
+// Integer enums cross a module boundary as arguments and results in their
+// carrier (layout.md § 14(6)).
+fn main() int {
+    if modes.Pick(modes.Mode.High, 4) != 4 || modes.Pick(modes.Mode.Low, 4) != -4 {
+        return 1
+    }
+    if modes.Other(modes.Mode.High) != modes.Mode.Low || modes.Other(modes.Other(modes.Mode.High)) != modes.Mode.High {
+        return 2
+    }
+    if modes.Raw(modes.Code.Last) != 255 || modes.Raw(modes.Code.First) != 1 {
+        return 3
+    }
+    let value: byte := 254
+    match value.ToString(byte.ByteStringFormat.Hexadecimal) {
+        Ok(text) => {
+            if text != "FE" {
+                return 4
+            }
+        }
+        Err(_) => {
+            return 5
+        }
+    }
+    return 0
+}

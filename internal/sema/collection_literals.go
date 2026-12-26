@@ -109,6 +109,9 @@ func (a *Analyzer) inferSetLiteral(expr *ast.SetLiteral) (Type, expressionValue)
 		}
 		compatible := sameConcreteType(want, elementType)
 		if known {
+			if a.rejectImplicitBorrow(want, elementType, element) {
+				return Type{Kind: InvalidType}, display
+			}
 			compatible = a.canInitialize(want, elementType, element)
 		}
 		if !compatible {

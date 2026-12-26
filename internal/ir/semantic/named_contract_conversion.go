@@ -25,6 +25,10 @@ import (
 //   - rules/types/contracts.md — §§ 12, 13, 13.1
 //   - rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 11–13, 16, 18–19
 func (fb *functionBuilder) buildNamedContractConversion(call *ast.CallExpression, plan sema.ResolvedNamedContractConversion) (builtValue, error) {
+	if rounding, rounded := fb.owner.analyzer.RoundedConversionOf(call); rounded {
+		// The contracts apply to the rounded value (units.md § 30(5)).
+		return fb.buildRoundedConversion(call, call.Arguments[0], rounding)
+	}
 	if plan.Unavailable != "" {
 		return builtValue{}, fb.unsupported("checked conversion into "+plan.TargetType.Name+": "+plan.Unavailable, call.Token)
 	}

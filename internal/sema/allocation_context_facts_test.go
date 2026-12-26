@@ -136,6 +136,16 @@ func TestAllocationContextProfiles(t *testing.T) {
 			if wantBacking := map[bool]int{true: 0, false: 3}[profile == "hosted"]; arenaBacking != wantBacking {
 				t.Fatal(profile, "default Arena backing errors", arenaBacking, "want", wantBacking)
 			}
+			// Arena.WithCapacity in Created needs a provider (arena.md § 12(7)).
+			provider := 0
+			if profile == "embedded-arena" {
+				provider = 1
+			}
+			if kept := withoutOwnedArenaProviderErrors(errs); len(errs)-len(kept) != provider {
+				t.Fatal(errs)
+			} else {
+				errs = kept
+			}
 			available := profile == "hosted" || profile == "embedded-arena"
 			if available && len(errs) != 0 {
 				t.Fatal(errs)
@@ -218,4 +228,17 @@ func TestAllocationContextMissingAndAmbiguousEvidence(t *testing.T) {
 			t.Fatal("unknown site disappeared")
 		}
 	}
+}
+
+// withoutOwnedArenaProviderErrors drops the errors for owned Arena
+// constructors on a profile without a provider.
+// Rules: rules/memory/arena.md — §§ 12(7), 13(7).
+func withoutOwnedArenaProviderErrors(errors []Error) []Error {
+	var rest []Error
+	for _, err := range errors {
+		if !strings.Contains(err.Message, "needs backing from an allocation provider") {
+			rest = append(rest, err)
+		}
+	}
+	return rest
 }

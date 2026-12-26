@@ -62,6 +62,9 @@ type StaticInitializer struct {
 	// Decimal retains Sema's scale-bearing pair, never a float or reparsed text.
 	// Rules: rules/compiler/semantic_ir.md — §§12,28; MD-049 §13(1).
 	Decimal *DecimalConstant `json:",omitempty"`
+	// Dimension is a UnitDimension value's canonical axis mapping.
+	// Rules: rules/types/units.md — § 18(8)-(9); rules/memory/layout.md — § 20(10).
+	Dimension *UnitDimensionFacts `json:",omitempty"`
 }
 
 // StaticVariantInitializer is the active variant of a static tagged value and
@@ -99,6 +102,8 @@ func formatStaticInitializer(initializer StaticInitializer) string {
 		return strconv.Quote(*initializer.String)
 	case initializer.Float != nil:
 		return fmt.Sprintf("float.bits=0x%x/%d", initializer.Float.Bits, initializer.Float.Format)
+	case initializer.Dimension != nil:
+		return strings.TrimPrefix(formatUnitDimension(initializer.Dimension), " ")
 	case initializer.Decimal != nil:
 		return fmt.Sprintf("decimal.coefficient=%s/scale=%d", initializer.Decimal.Coefficient, initializer.Decimal.Scale)
 	}
@@ -345,6 +350,10 @@ func (b *builder) staticInitializerOf(value sema.ResolvedStaticInitializer, type
 		case TypeString:
 			text := value.Scalar.String
 			return StaticInitializer{String: &text}, true
+		case TypeUnitDimension:
+			if dimension := value.Scalar.Dimension; dimension != nil {
+				return StaticInitializer{Dimension: unitDimensionFactsOf(*dimension)}, true
+			}
 		case TypeDecimal, TypeDecimal128:
 			if decimal, ok := b.staticDecimalConstant(*value.Scalar, typeID); ok {
 				return StaticInitializer{Decimal: decimal}, true
@@ -574,7 +583,7 @@ func verifyStaticInitializer(module *Module, typeID TypeID, initializer StaticIn
 		return fmt.Errorf("initializer of an unknown type")
 	}
 	set := 0
-	for _, present := range []bool{initializer.Integer != nil, initializer.Bool != nil, initializer.Aggregate, initializer.Variant != nil, initializer.Enum != nil, initializer.String != nil, initializer.Float != nil, initializer.Decimal != nil} {
+	for _, present := range []bool{initializer.Integer != nil, initializer.Bool != nil, initializer.Aggregate, initializer.Variant != nil, initializer.Enum != nil, initializer.String != nil, initializer.Float != nil, initializer.Decimal != nil, initializer.Dimension != nil} {
 		if present {
 			set++
 		}
@@ -616,6 +625,11 @@ func verifyStaticInitializer(module *Module, typeID TypeID, initializer StaticIn
 		if typ.Kind != TypeString {
 			return fmt.Errorf("string initializer for a non-string type")
 		}
+	case initializer.Dimension != nil:
+		if typ.Kind != TypeUnitDimension {
+			return fmt.Errorf("dimension initializer for a %s type", typ.Kind)
+		}
+		return verifyUnitDimensionAxes(initializer.Dimension)
 	case initializer.Decimal != nil:
 		return verifyStaticDecimalInitializer(module, typeID, initializer.Decimal)
 	case initializer.Float != nil:

@@ -177,6 +177,8 @@ func staticMaterializable(typ Type) bool {
 		// A detached register is its bits.
 		// An enum value is its declared case, a nominal scalar constant.
 		return true
+	case UnitDimensionType:
+		return true
 	case FloatType, DecimalType:
 		// P20 § 74 / P21: resolved scalar values are static data; decimals
 		// retain their coefficient AND represented scale (MD-049 §13(1)).
@@ -206,7 +208,7 @@ func staticInitializerOf(typ Type, value DefaultConstant) (ResolvedStaticInitial
 	}
 	switch typ.Kind {
 	case FloatType, DecimalType, StringType, EnumType, UnitDimensionType:
-		if value.Aggregate != nil {
+		if value.Aggregate != nil || (typ.Kind == UnitDimensionType) != (value.Dimension != nil) {
 			return ResolvedStaticInitializer{}, false
 		}
 		constant := cloneStaticScalar(value)

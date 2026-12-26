@@ -39,7 +39,7 @@ func (a *Analyzer) LifetimeFacts() []ResolvedLifetimeFact {
 // Rules: rules/memory/lifetime_analysis.md — §§33.1–33.2;
 // rules/compiler/semantic_ir.md — §109(1–4).
 func (fact ResolvedLifetimeFact) DisplayLines() []string {
-	lines := []string{}
+	lines := fact.kindLines()
 	if fact.ReturnedBy != "" {
 		source := "an origin the callee summary leaves unknown"
 		if len(fact.ReturnedFrom) > 0 {
@@ -68,10 +68,49 @@ func (fact ResolvedLifetimeFact) DisplayLines() []string {
 			}
 			lines = append(lines, "- invalidation: ends the reference's validity at "+strings.Join(sites, ", ")+"; a later use is rejected")
 		}
+	} else if fact.Validity == ReferenceValidityProven {
+		referent := "its referent"
+		if fact.Origin != "" && !strings.HasPrefix(fact.Origin, "$") {
+			referent = "`" + fact.Origin + "`"
+		} else if len(fact.ReturnedFrom) > 0 {
+			referent = "`" + strings.Join(fact.ReturnedFrom, "` or `") + "`"
+		}
+		lines = append(lines, "- invalidation: none while the reference is needed; moving, freeing or replacing "+referent+" before then is rejected")
 	}
 	lines = append(lines, fact.guaranteeLines()...)
 	lines = append(lines, fmt.Sprintf("- retained by: `%s`; %s", fact.Holder, lifetimeDependencyEndSpelling(fact.Ends)))
 	return lines
+}
+
+// kindLines names the reference category and the extent it reaches, saying
+// where a bound is only known at run time.
+// Rules: rules/memory/reference_model.md — §§ 79(2)-(4).
+func (fact ResolvedLifetimeFact) kindLines() []string {
+	kind := ""
+	switch fact.Kind {
+	case ReferenceSharedDirect:
+		kind = "shared (`ref`)"
+	case ReferenceMutableDirect:
+		kind = "mutable (`ref mut`)"
+	default:
+		return nil
+	}
+	if fact.View {
+		kind += " slice"
+	}
+	bounds, extent := "one value", fact.Bounds
+	switch {
+	case fact.View && extent.Length != "":
+		bounds = fmt.Sprintf("%s elements, `%s..<%s` of its source", extent.Length, extent.Start, extent.End)
+	case fact.View:
+		bounds = "the length is known at run time and carried by the slice"
+	case extent.Length != "":
+		bounds = extent.Length + " elements, fixed by the type"
+	}
+	if extent.RangeChecked {
+		bounds += "; the range is checked where the slice is created"
+	}
+	return []string{"- reference: " + kind, "- bounds: " + bounds}
 }
 
 // guaranteeLines keeps what the language promises about a use apart from how

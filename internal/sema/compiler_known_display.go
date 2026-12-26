@@ -97,6 +97,14 @@ func (function CompilerKnownFunction) DisplayFacts() CompilerKnownDisplayFacts {
 	return facts
 }
 
+// compilerKnownMethodSignature spells a member method with a known, possibly
+// empty, parameter list.
+// Rules: rules/compiler/compiler_known_members.md — "LSP", "Synthetic definitions".
+func compilerKnownMethodSignature(name string, parameters []FunctionParameter, result Type) string {
+	known := append([]FunctionParameter{}, parameters...)
+	return CompilerKnownFunction{Name: name, Parameters: known, Result: result}.DisplayFacts().Signature
+}
+
 // DisplayFacts presents a value intrinsic using its source spelling and type;
 // querying metadata does not bypass its internal/core visibility requirements.
 // Rules: rules/compiler/compiler_known_members.md — "LSP",

@@ -158,3 +158,40 @@ func typeContainsFunction(typ Type, visiting map[string]bool) bool {
 	}
 	return false
 }
+
+// returnsCapturedReference accepts a lambda returning a reference, or a value
+// holding references, that it captured by value and that refers only to storage
+// outside the lambda. The closure itself holds those borrows, so every caller
+// is checked against them; storage of the environment or of the call is not
+// accepted here.
+// Rules: rules/declarations/lambda-functions.md — §§ 23-24, 26; rules/memory/lifetime_analysis.md — §§ 14.7, 28.
+func (a *Analyzer) returnsCapturedReference(expr ast.Expression) bool {
+	identifier, named := expr.(*ast.Identifier)
+	lambda := a.currentLambdaNode
+	if !named || lambda == nil {
+		return false
+	}
+	captured := false
+	for _, capture := range lambda.Captures {
+		captured = captured || capture.Name != nil && capture.Name.Value == identifier.Value && !capture.IsBorrow()
+	}
+	if !captured {
+		return false
+	}
+	origins := heldOrigins(a.containedReferenceOrigins(identifier))
+	if origin, direct := a.directReferenceOrigin(identifier); direct {
+		origins = append(origins, origin)
+	}
+	for _, origin := range origins {
+		places := localOriginPlaces(origin)
+		if origin.Unknown || origin.MatchScoped || len(places) == 0 {
+			return false
+		}
+		for _, place := range places {
+			if place.RootToken.File != lambda.Token.File || !tokenBefore(place.RootToken, lambda.Token) {
+				return false
+			}
+		}
+	}
+	return len(origins) != 0
+}

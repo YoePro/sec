@@ -1,0 +1,29 @@
+module modes
+
+type Mode enum {
+    Low,
+    High,
+}
+
+type Code enum uint8 {
+    First = 1,
+    Last = 255,
+}
+
+fn Pick(mode: Mode, value: int) int {
+    if mode == Mode.High {
+        return value
+    }
+    return -value
+}
+
+fn Other(mode: Mode) Mode {
+    if mode == Mode.High {
+        return Mode.Low
+    }
+    return Mode.High
+}
+
+fn Raw(code: Code) uint8 {
+    return uint8(code)
+}

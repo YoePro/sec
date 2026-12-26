@@ -29,7 +29,7 @@ func importedModuleObjects(analyzed analyzedProgram, inputFile string, target Co
 	}
 	sort.Strings(names)
 	if err := verifyModuleCallABIs(entry, units, names); err != nil {
-		reportPipelineError("module ABI compatibility", err)
+		reportPipelineError(moduleABIStage, err)
 		exitCLI(4)
 	}
 	objects := []string{}

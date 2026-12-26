@@ -52,7 +52,7 @@ func (a *Analyzer) ResolvedLogicalFlowOf(expr *ast.InfixExpression) (ResolvedLog
 //   - rules/corrections/applied/correction22-20260823.md — §§1–5 required logical-flow correction
 func (a *Analyzer) inferLogicalExpression(expr *ast.InfixExpression, leftType Type) (Type, expressionValue) {
 	if leftType.Kind != BoolType {
-		a.addErrorAtToken(expr.Token, "operator %s requires bool operands", expr.Operator)
+		a.addOperatorRequirementError(expr.Token, expr.Operator, "bool operands", leftType)
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 
@@ -92,7 +92,8 @@ func (a *Analyzer) inferLogicalExpression(expr *ast.InfixExpression, leftType Ty
 	if shortCircuits {
 		a.applyBranchAnalysisState(before)
 	} else if !rhsRequired {
-		rhs := a.currentBranchAnalysisState()
+		related := a.relateBranchEpochs(before.arenaGenerations, before, a.currentBranchAnalysisState())
+		before, rhs := related[0], related[1]
 		a.assigned = mergeContinuingAssigned(before.assigned, before, rhs)
 		a.moved, a.availabilityStates = mergeContinuingMoveState(before.moved, before.availabilityStates, before, rhs)
 		a.closedResources = mergeContinuingClosedResources(before.closedResources, before, rhs)
@@ -106,7 +107,7 @@ func (a *Analyzer) inferLogicalExpression(expr *ast.InfixExpression, leftType Ty
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	if rightType.Kind != BoolType {
-		a.addErrorAtToken(expr.Token, "operator %s requires bool operands", expr.Operator)
+		a.addOperatorRequirementError(expr.Token, expr.Operator, "bool operands", leftType, rightType)
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	result := Type{Name: "bool", Kind: BoolType}

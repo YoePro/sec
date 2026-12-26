@@ -269,6 +269,20 @@ public:
   }
 };
 
+// The scalar kind of an integer enum's carrier, or null for any other type.
+// Integer normalization needs the resolved carrier's signedness,
+// independently of the enum's source name (layout.md § 14(6)).
+StringAttr enumScalarKind(Type type) {
+  // A constrained named enum is held as its enum's carrier.
+  while (auto named = dyn_cast<sec::NamedType>(type))
+    type = named.getBase();
+  auto enumeration = dyn_cast<sec::EnumType>(type);
+  if (!enumeration || !isOrdinaryIntegerEnum(enumeration))
+    return {};
+  auto integer = cast<IntegerType>(enumeration.getUnderlying());
+  return StringAttr::get(type.getContext(), (integer.isSigned() ? "int" : "uint") + std::to_string(integer.getWidth()));
+}
+
 class EnumTransportLowering : public ConversionPattern {
 public:
   EnumTransportLowering(TypeConverter &converter, MLIRContext *context,
@@ -286,20 +300,9 @@ public:
     state.addSuccessors(op->getSuccessors());
     Operation *replacement = rewriter.create(state);
     if (auto declaration = dyn_cast<sec::StorageDeclareOp>(op)) {
-      auto element = cast<sec::StorageType>(declaration.getStorage().getType())
-                         .getElementType();
-      // A constrained named enum is stored as its enum's carrier.
-      while (auto named = dyn_cast<sec::NamedType>(element))
-        element = named.getBase();
-      if (auto type = dyn_cast<sec::EnumType>(element);
-          type && isOrdinaryIntegerEnum(type)) {
-        auto integer = cast<IntegerType>(type.getUnderlying());
-        // P8 storage normalization needs the resolved carrier's signedness,
-        // independently of the enum's source name (layout.md § 14(6)).
-        std::string kind = (integer.isSigned() ? "int" : "uint") +
-                           std::to_string(integer.getWidth());
-        replacement->setAttr("sec.scalar_kind", rewriter.getStringAttr(kind));
-      }
+      if (StringAttr kind = enumScalarKind(
+              cast<sec::StorageType>(declaration.getStorage().getType()).getElementType()))
+        replacement->setAttr("sec.scalar_kind", kind);
     }
     rewriter.replaceOp(op, replacement->getResults());
     return success();
@@ -323,7 +326,16 @@ public:
         failed(rewriter.convertRegionTypes(&op.getBody(), *getTypeConverter(),
                                            &signature)))
       return failure();
+    // The boundary of a bodiless (imported or extern) function keeps the
+    // carrier's signedness for integer normalization.
+    FunctionType source = op.isExternal() ? op.getFunctionType() : rewriter.getFunctionType({}, {});
     rewriter.modifyOpInPlace(op, [&] {
+      for (auto [index, type] : llvm::enumerate(source.getInputs()))
+        if (StringAttr kind = enumScalarKind(type))
+          op.setArgAttr(index, "sec.scalar_kind", kind);
+      for (auto [index, type] : llvm::enumerate(source.getResults()))
+        if (StringAttr kind = enumScalarKind(type))
+          op.setResultAttr(index, "sec.scalar_kind", kind);
       op.setType(FunctionType::get(rewriter.getContext(),
                                    signature.getConvertedTypes(), results));
     });

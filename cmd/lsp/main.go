@@ -447,6 +447,14 @@ func (s *server) handleAnalysisContext(ctx context.Context, message rpcMessage) 
 						"supported":           true,
 						"changeNotifications": true,
 					},
+					"fileOperations": map[string]any{
+						"willRename": map[string]any{
+							"filters": []map[string]any{{
+								"scheme":  "file",
+								"pattern": map[string]any{"glob": "**", "matches": "folder"},
+							}},
+						},
+					},
 				},
 				"hoverProvider":             true,
 				"definitionProvider":        true,
@@ -507,6 +515,8 @@ func (s *server) handleAnalysisContext(ctx context.Context, message rpcMessage) 
 			return s.respondAnalysis(ctx, message.ID, s.workspaceSymbols.unresolvedSymbols(symbols))
 		}
 		return s.respondAnalysis(ctx, message.ID, symbols)
+	case "workspace/willRenameFiles":
+		return s.handleWillRenameFiles(ctx, message)
 	case "workspaceSymbol/resolve":
 		return s.handleWorkspaceSymbolResolve(message)
 	case "workspace/didChangeConfiguration":
@@ -663,6 +673,7 @@ func (s *server) handleAnalysisContext(ctx context.Context, message rpcMessage) 
 		actions = append(actions, unsafeCodeActions(params.TextDocument.URI, snapshot.Text, params.Context.Diagnostics, s.sourceOverlayContext(ctx))...)
 		actions = append(actions, missingSeparatorCodeActions(params.TextDocument.URI, snapshot.Text, params.Context.Diagnostics)...)
 		actions = append(actions, stringTryCodeActions(params.TextDocument.URI, snapshot.Text, params.Range, params.Context.Diagnostics, s.sourceOverlayContext(ctx))...)
+		actions = append(actions, operatorCodeActions(params.TextDocument.URI, snapshot.Text, params.Context.Diagnostics, s.sourceOverlayContext(ctx))...)
 		actions = append(actions, pitfallCodeActions(params.TextDocument.URI, snapshot.Text, params.Range, s.sourceOverlayContext(ctx), s.pitfallSettingsSnapshot())...)
 		return s.respondAnalysis(ctx, message.ID, actions)
 	case "textDocument/completion":
@@ -1281,7 +1292,7 @@ func contextualTokenClassifications(program *ast.Program, source []lexer.Token) 
 		case *ast.InfixExpression:
 			switch expression.Operator {
 			case "x", "in", "not in":
-				for _, token := range contextualInfixOperatorTokens(expression, source) {
+				for _, token := range expressionOperatorTokens(expression, source) {
 					setClass(token, "operator")
 				}
 			}
@@ -1488,95 +1499,6 @@ func semanticTokenType(token lexer.Token, classification map[string]string) stri
 	default:
 		return "keyword"
 	}
-}
-
-// contextualOperatorHover presents parser identity and Sema-resolved operand
-// and result facts for contextual operators. Equal spellings in identifier or
-// iteration roles do not match an operator expression and receive no such hover.
-//
-// Rules:
-//   - rules/tooling/lsp.md — "Hover"
-//   - rules/foundations/operators.md — "Operator tooling", "Matrix multiplication operator `x`", and "Membership expression"
-func contextualOperatorHover(text string, program *ast.Program, analyzer *sema.Analyzer, source []lexer.Token, hovered lexer.Token) (hoverResult, bool) {
-	for _, expression := range astExpressionsInProgram(program) {
-		infix, ok := expression.(*ast.InfixExpression)
-		if !ok || infix.Operator != "x" && infix.Operator != "in" && infix.Operator != "not in" {
-			continue
-		}
-		operatorTokens := contextualInfixOperatorTokens(infix, source)
-		matched := false
-		for _, token := range operatorTokens {
-			if sameSourceToken(token, hovered) {
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			continue
-		}
-		resolved, ok := analyzer.ResolvedOperatorOf(infix)
-		if !ok {
-			return hoverResult{}, false
-		}
-		rng := tokenRange(text, operatorTokens[0])
-		for _, token := range operatorTokens[1:] {
-			rng = rangeContaining(rng, tokenRange(text, token))
-		}
-		return hoverResult{
-			Contents: markupContent{Kind: "markdown", Value: contextualOperatorHoverContents(infix.Operator, resolved)},
-			Range:    rng,
-		}, true
-	}
-	return hoverResult{}, false
-}
-
-// contextualInfixOperatorTokens returns the exact source tokens belonging to
-// one parser-confirmed contextual operator, including both segments of not in.
-//
-// Rules:
-//   - rules/foundations/lexical_structure.md — §10 and §10.1 contextual operators
-func contextualInfixOperatorTokens(infix *ast.InfixExpression, source []lexer.Token) []lexer.Token {
-	if infix == nil {
-		return nil
-	}
-	tokens := []lexer.Token{infix.Token}
-	if infix.Operator != "not in" {
-		return tokens
-	}
-	for index, token := range source {
-		if sameSourceToken(token, infix.Token) && index+1 < len(source) && source[index+1].Type == lexer.IN {
-			return append(tokens, source[index+1])
-		}
-	}
-	return tokens
-}
-
-// contextualOperatorHoverContents renders only compiler-resolved type and
-// failure facts plus the canonical behavior attached to the resolved operator.
-// Unknown failure information is omitted.
-//
-// Rules:
-//   - rules/tooling/lsp.md — "Hover" and operators.md appendix A.21 "LSP"
-//   - rules/foundations/operators.md — "Membership expression" and "Matrix multiplication operator `x`"
-func contextualOperatorHoverContents(operator string, resolved sema.ResolvedOperator) string {
-	left := lspTypeName(resolved.LeftType)
-	right := "_unknown_"
-	if resolved.RightType != nil {
-		right = "`" + lspTypeName(*resolved.RightType) + "`"
-	}
-	contents := fmt.Sprintf("### `operator %s`\n\nLeft operand: `%s`  \nRight operand: %s  \nResult: `%s`", operator, left, right, lspTypeName(resolved.ResultType))
-	switch operator {
-	case "in":
-		contents += "\n\nTests whether the left value is a member of the right collection."
-	case "not in":
-		contents += "\n\nLogical complement of membership, with the same evaluation and ownership behavior as `in`."
-	case "x":
-		contents += "\n\nShaped matrix multiplication using the compiler-resolved operand and result shapes."
-	}
-	if resolved.FailureBehavior != "" {
-		contents += "\n\nFailure behavior: `" + string(resolved.FailureBehavior) + "`"
-	}
-	return contents
 }
 
 func initializerForToken(analyzer *sema.Analyzer, token lexer.Token) (sema.Function, bool) {
@@ -2856,6 +2778,10 @@ func lspTypeName(typ sema.Type) string {
 	// Resolved referents override a reference's original template spelling.
 	// Rules: rules/declarations/generics.md — §§9,25; rules/tooling/lsp.md — §12.
 	if !typ.Named && (typ.Kind == sema.ReferenceType || typ.Kind == sema.FunctionType) {
+		return sema.TypeDisplayName(typ)
+	}
+	// A quantity is its carrier and its unit (units.md §§ 19, 30).
+	if !typ.Named && typ.Unit != "" {
 		return sema.TypeDisplayName(typ)
 	}
 	// rules/types/types.md — Named types: fixed carrier arguments do not

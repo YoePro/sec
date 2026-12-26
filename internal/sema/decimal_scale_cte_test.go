@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"strconv"
 	"testing"
 
 	"sec/internal/ast"
@@ -13,15 +14,7 @@ func decimalPair(value *DecimalValue) string {
 	return "(" + value.Coefficient.String() + "," + itoa32(value.Scale) + ")"
 }
 
-func itoa32(value int32) string {
-	if value < 0 {
-		return "-" + itoa32(-value)
-	}
-	if value < 10 {
-		return string(rune('0' + value))
-	}
-	return itoa32(value/10) + string(rune('0'+value%10))
-}
+func itoa32(value int32) string { return strconv.FormatInt(int64(value), 10) }
 
 // MD-049 § 13(1)-(2), semantic_ir.md § 128(1): compile-time decimals keep a
 // (coefficient, scale) pair through literals, arithmetic with the runtime

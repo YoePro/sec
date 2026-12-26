@@ -207,6 +207,9 @@ func (m layoutMapper) of(typ Type, visiting map[string]bool) layout.LayoutRequir
 		}
 		element := m.of(*typ.Element, visiting)
 		requirement.Kind, requirement.Element, requirement.Count = layout.LayoutArray, &element, count
+	case UnitDimensionType:
+		// The value {axes, byte_len, axis_count} (layout.md § 20(10)).
+		requirement.Kind, requirement.Descriptor = layout.LayoutDescriptor, "unit-dimension"
 	case ReferenceType, SliceType, StringType, StringViewType, RawPtrType, FunctionType, ForeignFunctionType:
 		// Indirection: never a by-value containment edge (layout.md § 13(7)).
 		requirement.Kind = layout.LayoutDescriptor

@@ -209,6 +209,7 @@ func isDeferrableAnalysisRequest(method string) bool {
 		"sec/tests",
 		"textDocument/prepareRename",
 		"textDocument/rename",
+		"workspace/willRenameFiles",
 		"textDocument/completion",
 		"textDocument/semanticTokens/full",
 		"textDocument/definition",

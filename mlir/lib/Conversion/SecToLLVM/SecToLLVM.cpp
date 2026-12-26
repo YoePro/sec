@@ -11,6 +11,7 @@
 //   - rules/mlir/sec_mlir_lowering.md — staged lowering, no hidden fallback
 
 #include "sec/Conversion/SecToLLVM/Passes.h"
+#include "Clocks.h"
 #include "DecimalStatics.h"
 #include "Destruction.h"
 #include "DynamicArrays.h"
@@ -125,6 +126,14 @@ bool nativeSequence(Type type, bool chars) {
                : isa<sec::RuneType>(element) || element.isUnsignedInteger(32);
 }
 
+// The borrowed byte sequences strict UTF-8 decoding reads natively: a fixed or
+// owning byte array or a byte slice (compiler_known_members.md § 72; MD-091).
+bool nativeByteSequence(Type type) {
+  if (auto owner = dyn_cast<sec::DynamicArrayType>(type))
+    return owner.getElementType().isUnsignedInteger(8);
+  return nativeSequence(type, true);
+}
+
 bool isScalarTaggedType(Type type) {
   if (auto result = dyn_cast<sec::ResultType>(type))
     return (isa<NoneType>(result.getSuccessType()) || isScalarTaggedPayload(result.getSuccessType())) &&
@@ -214,7 +223,7 @@ bool isScalarTaggedPayload(Type type) {
     return isScalarTaggedPayload(array.getElementType());
   return isa<sec::IntType, sec::UIntType, sec::FloatType, sec::CharType,
              sec::DecimalType, sec::Decimal128Type, sec::StringType,
-             sec::RuneType, sec::ArenaType, sec::RawPtrType, IntegerType, Float32Type, Float64Type>(type) ||
+             sec::UnitDimensionType, sec::RuneType, sec::ArenaType, sec::RawPtrType, IntegerType, Float32Type, Float64Type>(type) ||
          isScalarTaggedType(type);
 }
 
@@ -271,7 +280,7 @@ bool isDecimalOperation(Operation *operation) {
              sec::DecimalToIntegerOp, sec::DecimalToFloatOp,
              sec::DecimalConvertOp, sec::DecimalAbsOp, sec::DecimalRoundToOp,
              sec::DecimalIntegralOp, sec::DecimalNormalizeOp,
-             sec::UnitConvertOp, sec::UnitToIntegerOp>(operation);
+             sec::UnitConvertOp, sec::UnitToIntegerOp, sec::UnitRoundOp>(operation);
 }
 
 // The bounded exact decimal lowering emits wide (i128 and larger) and, on
@@ -478,6 +487,7 @@ bool isLoweredSecOperation(Operation *operation) {
             : formatter == "CKM-TOSTRING-FLOAT" ? real
             : formatter == "CKM-TOSTRING-DECIMAL" ? isa<sec::DecimalType, sec::Decimal128Type>(type)
             : formatter == "CKM-TOSTRING-CHAR-SEQUENCE" ? nativeSequence(type, true)
+            : formatter == "CKM-STRING-FROMBYTEARRAY" ? nativeByteSequence(type)
             : formatter == "CKM-TOSTRING-RUNE-SEQUENCE" ? nativeSequence(type, false)
             : false)
           continue;
@@ -604,6 +614,9 @@ bool isLoweredSecOperation(Operation *operation) {
           sec::UnitDimensionAxisCountOp, sec::UnitDimensionIsDimensionlessOp>(
           operation))
     return true;
+  // The UTC wall clock of hosted 64-bit Linux (sec-lower-clock).
+  if (isa<sec::ClockReadUTCOp>(operation))
+    return sec::hasLoweredWallClock(operation);
   // A static holding strings needs the plan's string descriptor.
   if (isa<sec::StaticGlobalOp, sec::StaticLoadOp, sec::StaticStoreOp>(operation)) {
     Type held = isa<sec::StaticGlobalOp>(operation) ? cast<sec::StaticGlobalOp>(operation).getType()
@@ -898,12 +911,14 @@ Type resolvedStaticType(Type type, unsigned indexBits) {
 }
 
 // Whether every leaf of an aggregate static is a resolved integer, bool,
-// binary32, binary64 or string, so its initializer tree is plain constant data.
+// binary32, binary64, decimal or string, so its initializer tree is plain constant data.
 bool isPlainStaticAggregate(Type type) {
   while (auto named = dyn_cast<sec::NamedType>(type))
     type = named.getBase();
-  if (auto array = dyn_cast<sec::ArrayType>(type))
-    return isRepresentedArray(array) && isPlainStaticAggregate(array.getElementType());
+  if (auto array = dyn_cast<sec::ArrayType>(type)) {
+    uint64_t length = 0;
+    return !array.getLength().getValue().getAsInteger(10, length) && isPlainStaticAggregate(array.getElementType());
+  }
   if (auto structType = dyn_cast<sec::StructType>(type))
     return llvm::all_of(structType.getFields(), [](Attribute attribute) {
       return isPlainStaticAggregate(cast<sec::StructFieldAttr>(attribute).getType());
@@ -920,15 +935,19 @@ bool isPlainStaticAggregate(Type type) {
                return isPlainStaticAggregate(cast<sec::UnionFieldAttr>(field).getType());
              });
     });
-  return isa<IntegerType, sec::StringType>(type) || type.isF32() || type.isF64();
+  // A decimal is its carrier struct since sec-lower-decimals.
+  return isa<IntegerType, sec::StringType>(type) || type.isF32() || type.isF64() ||
+         sec::isDecimalCarrier(dyn_cast<LLVM::LLVMStructType>(type)) ||
+         sec::isDimensionValue(dyn_cast<LLVM::LLVMStructType>(type));
 }
 
 // Statics whose physical value a later pass selects: arrays, structs,
-// strings, Results and unions.
+// strings, dimensions, Results and unions.
 bool isStaticAggregate(Type type) {
   while (auto named = dyn_cast<sec::NamedType>(type))
     type = named.getBase();
-  return isa<sec::ArrayType, sec::StructType, sec::StringType, sec::ResultType, sec::UnionType>(type);
+  return isa<sec::ArrayType, sec::StructType, sec::StringType, sec::ResultType, sec::UnionType>(type) ||
+         sec::isDimensionValue(dyn_cast<LLVM::LLVMStructType>(type));
 }
 
 struct LowerStaticStoragePass
@@ -1165,6 +1184,8 @@ void sec::registerSecToLLVMPipelines() {
         // The type conversions visit reachable blocks only; the join of a
         // match or if expression whose arms all leave has no predecessor.
         manager.addPass(sec::createSecEraseUnreachableBlocks());
+        // temporal.md § 3: _now reads become calls of the clock helper.
+        manager.addPass(sec::createSecLowerClock());
         // layout.md §§ 14(3a), 17(6)-(8): bit-backed enums and detached
         // registers become their storage.
         manager.addPass(sec::createSecLowerRegisters());

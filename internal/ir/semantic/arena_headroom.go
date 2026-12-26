@@ -31,14 +31,20 @@ func (fb *functionBuilder) buildArenaHeadroom(e *ast.MemberExpression, plan sema
 	owned, ownedHere := fb.arenaOwned[plan.InvalidationDomain]
 	// P19-20: an Arena reached through a reference parameter observes its
 	// caller-supplied domain through its current holder's referent Place.
-	parameter, named := e.Object.(*ast.Identifier)
-	callerSupplied := plan.CallerSupplied && named
-	received := plan.Received && named && !borrowed && !defaulted && !ownedHere
+	parameter, _ := e.Object.(*ast.Identifier)
+	callerSupplied := plan.CallerSupplied
+	received := plan.Received && !borrowed && !defaulted && !ownedHere
 	if !borrowed && !defaulted && !ownedHere && !callerSupplied && !received {
 		return builtValue{}, fb.unsupported("Arena.HasResetHeadroom of an Arena neither created in this function nor received by value or reference", token)
 	}
-	var place builtValue
-	if callerSupplied && !borrowed && !defaulted && !ownedHere {
+	place, projected, err := fb.projectedArenaPlace(e.Object)
+	if err != nil {
+		return builtValue{}, err
+	}
+	if projected {
+		fb.startReceivedArenaState(plan.InvalidationDomain)
+		callerSupplied = callerSupplied && !borrowed && !defaulted && !ownedHere
+	} else if callerSupplied && !borrowed && !defaulted && !ownedHere {
 		referent, _, _, err := fb.derefWholeHolder(parameter)
 		if err != nil {
 			return builtValue{}, err

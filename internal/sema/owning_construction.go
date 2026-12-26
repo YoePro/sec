@@ -107,6 +107,9 @@ func (a *Analyzer) resolveResultValueInitializer(resultType Type, expr ast.Expre
 	if valueType.Kind == InvalidType {
 		return valueType, true
 	}
+	if a.rejectImplicitBorrow(expected, valueType, payload) {
+		return Type{Kind: InvalidType}, true
+	}
 	if !a.canInitialize(expected, valueType, payload) {
 		a.addTypeMismatchError(expressionToken(payload), expected, valueType, payload, "cannot initialize %s with %s(%s)", typeDisplayName(resultType), name, typeDisplayName(valueType))
 		return Type{Kind: InvalidType}, true
@@ -126,6 +129,9 @@ func (a *Analyzer) checkUnionPayloadOperand(owner Type, variant UnionVariant, fi
 	before := len(a.errors)
 	actual, _ := a.inferOwningConstructionValue(value, expected)
 	if actual.Kind == InvalidType || len(a.errors) != before {
+		return false
+	}
+	if a.rejectImplicitBorrow(expected, actual, value) {
 		return false
 	}
 	if !a.canInitialize(expected, actual, value) {

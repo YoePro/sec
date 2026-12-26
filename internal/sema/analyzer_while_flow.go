@@ -136,24 +136,20 @@ func (a *Analyzer) analyzeWhileStatement(stmt *ast.WhileStatement) {
 	loopMoved := a.moved
 	loopMoveReasons := a.availabilityStates
 	loopClosedResources := a.closedResources
-	loopBorrows := a.borrows
-	loopLocalRefContainers := a.localRefContainers
-	loopArenaGenerations := a.arenaGenerations
+	loopEnd := a.captureLoopEdgeState()
 	frameState := a.loopBreakFrames[frame]
 	bodyFallsThrough := a.blockCanFallThrough(stmt.Body)
 	headerMoved, headerReasons := loopBackedgeMoveState(preConditionMoved, preConditionReasons, loopMoved, loopMoveReasons, frameState, bodyFallsThrough)
 	headerClosedResources := loopBackedgeClosedResourceState(iterationEntry.closedResources, loopClosedResources, frameState, bodyFallsThrough)
-	headerBorrows := loopBackedgeBorrowState(iterationEntry.borrows, loopBorrows, frameState, bodyFallsThrough)
-	headerLocalRefContainers := loopBackedgeReferenceState(iterationEntry.localRefContainers, loopLocalRefContainers, frameState, bodyFallsThrough)
-	headerArenaGenerations := loopBackedgeArenaGenerationState(iterationEntry.arenaGenerations, loopArenaGenerations, frameState, bodyFallsThrough)
 	backedgeEntry := iterationEntry
 	backedgeEntry.moved = preConditionMoved
-	a.checkLoopBackedgeFixedPoint(stmt.Condition, stmt.Body, backedgeEntry, headerMoved, headerReasons, headerClosedResources, headerBorrows, headerLocalRefContainers, headerArenaGenerations, loopHeaderReferenceOrigins(iterationEntry.symbols, a.symbols, bodyFallsThrough, frameState))
+	leaving := a.settleLoop(loopFlow{
+		condition: stmt.Condition, body: stmt.Body, entry: backedgeEntry, moved: headerMoved, reasons: headerReasons, closed: headerClosedResources,
+		end: loopEnd, frame: frameState, fallsThrough: bodyFallsThrough,
+	})
 	a.callGraphPathReachable = previousCallGraphPathReachable
 	breakFrame := a.popLoopBreakFrame(frame)
-	loopSymbols := a.symbols
 	a.symbols = previousSymbols
-	a.mergeLoopExitReferenceOrigins(loopSymbols, breakFrame)
 	a.constInts = previousConstInts
 	for name, previousValue := range previousConstInts {
 		currentValue, exists := loopConstInts[name]
@@ -200,9 +196,8 @@ func (a *Analyzer) analyzeWhileStatement(stmt *ast.WhileStatement) {
 	a.assigned = intersectExitAssigned(previousAssigned, refinedBinding, assignedExits)
 	a.moved, a.availabilityStates = mergeLoopMoveState(previousMoved, previousMoveReasons, loopMoved, loopMoveReasons, breakFrame, !conditionAlwaysTrue && (!firstEntryKnown || !firstEntryHolds), !conditionAlwaysTrue, bodyFallsThrough)
 	a.closedResources = mergeLoopClosedResourceState(previousClosedResources, loopClosedResources, breakFrame, bodyFallsThrough, conditionAlwaysTrue)
-	a.borrows = mergeLoopBorrowState(previousBorrows, loopBorrows, breakFrame)
-	a.localRefContainers = mergeLoopReferenceState(previousLocalRefContainers, loopLocalRefContainers, breakFrame)
-	a.arenaGenerations = mergeLoopArenaGenerations(previousArenaGenerations, loopArenaGenerations, breakFrame.breakArenaGenerations())
+	a.localRefContainers, a.arenaGenerations = previousLocalRefContainers, previousArenaGenerations
+	a.leaveLoop(previousBorrows, loopEnd, leaving)
 	a.loopDepth = previousLoopDepth
 	// A variant proven on every exit edge (each reachable break, and the
 	// condition-false exit unless the condition is always true) holds after

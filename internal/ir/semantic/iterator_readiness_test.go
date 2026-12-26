@@ -25,7 +25,8 @@ func TestBuildIteratorReadinessBeforeRepresentation(t *testing.T) {
 	options := BuildOptions{RequestedModule: "main", MaxPackage: 14}
 	module, err := Build(program, analyzer, options)
 	var readiness *sema.IteratorLoweringReadinessError
-	if module != nil || !errors.As(err, &readiness) || readiness.Issues[0].Classification != "Unproven" {
+	var incomplete *sema.AnalysisIncompleteError
+	if module != nil || !errors.As(err, &incomplete) || len(incomplete.Causes) != 0 {
 		t.Fatal("missing facts entered representation", module, err)
 	}
 	if errs := analyzer.Analyze(program); len(errs) != 0 {
@@ -46,7 +47,7 @@ func TestBuildIteratorReadinessBeforeRepresentation(t *testing.T) {
 	}
 	other := parser.New(lexer.NewWithFile(string(data), "iterator.sec")).ParseProgram()
 	module, err = Build(other, analyzer, options)
-	if module != nil || !errors.As(err, &readiness) {
+	if module != nil || !errors.As(err, &incomplete) {
 		t.Fatal("stale snapshot entered representation", module, err)
 	}
 }
@@ -67,9 +68,13 @@ func TestBuildRejectsInvalidIteratorBeforeIR(t *testing.T) {
 		t.Fatal("invalid fixture accepted")
 	}
 	module, err := Build(program, analyzer, BuildOptions{RequestedModule: "main"})
-	var readiness *sema.IteratorLoweringReadinessError
-	if module != nil || !errors.As(err, &readiness) {
+	var incomplete *sema.AnalysisIncompleteError
+	if module != nil || !errors.As(err, &incomplete) || len(incomplete.Causes) == 0 {
 		t.Fatal("invalid iterator reached representation", module, err)
+	}
+	var readiness *sema.IteratorLoweringReadinessError
+	if err := analyzer.ValidateIteratorLoweringReadiness(program, "main"); !errors.As(err, &readiness) {
+		t.Fatal("iterator obligations lost", err)
 	}
 	for _, issue := range readiness.Issues {
 		if issue.Classification != "Invalid" {

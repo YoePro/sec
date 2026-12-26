@@ -863,12 +863,12 @@ fn Six() int {
     return 2 * 3
 }
 
-fn Broken() int {
-    return 1 / 0
+fn Broken(divisor: int) int {
+    return 1 / divisor
 }
 
 fn Main() int {
-    return Six() + Broken()
+    return Six() + Broken(0)
 }
 `
 	p := parser.New(lexer.NewWithFile(source, "main.sec"))

@@ -6,6 +6,7 @@ add_mlir_conversion_library(SecMLIRSecToLLVM
   DecimalStatics.cpp
   FloatRemainder.cpp
   TaggedValues.cpp
+  Clocks.cpp
   Strings.cpp
   UnitDimensions.cpp
   StructProjections.cpp

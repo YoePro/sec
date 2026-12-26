@@ -127,21 +127,30 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 			if known, ok := fb.owner.analyzer.CompilerKnownMemberAt(site.File, site.Line, site.Column); ok && (known.ID == "CKM-RESULT-OK" || known.ID == "CKM-RESULT-ERR") {
 				return fb.buildResultProjection(call, member, known.ID == "CKM-RESULT-OK")
 			}
-			if known, ok := fb.owner.analyzer.CompilerKnownMemberAt(site.File, site.Line, site.Column); ok && known.ID == "CKM-STRING-FROMRUNEARRAY" && len(call.Arguments) == 1 {
+			if known, ok := fb.owner.analyzer.CompilerKnownMemberAt(site.File, site.Line, site.Column); ok && (known.ID == "CKM-STRING-FROMRUNEARRAY" || known.ID == formatterFromByteArray) && len(call.Arguments) == 1 {
 				// The borrowed runes encode exactly like a rune sequence's
-				// ToString (compiler_known_members.md § 73; core-library.md § 5.2).
-				if value, handled, err := fb.buildScalarToStringOf(call, borrowedArgument(call.Arguments[0]), site, "CKM-TOSTRING-RUNE-SEQUENCE"); handled {
+				// ToString, and the bytes are validated and copied
+				// (compiler_known_members.md § 73; core-library.md § 5.2).
+				formatter := known.ID
+				if formatter == "CKM-STRING-FROMRUNEARRAY" {
+					formatter = "CKM-TOSTRING-RUNE-SEQUENCE"
+				}
+				if value, handled, err := fb.buildScalarToStringOf(call, borrowedArgument(call.Arguments[0]), site, formatter); handled {
 					return value, err
 				}
 			}
-			if known, ok := fb.owner.analyzer.CompilerKnownMemberAt(site.File, site.Line, site.Column); ok && (known.ID == "CKM-STRING-FROMBYTEARRAY" || known.ID == "CKM-STRING-FROMRUNEARRAY") {
-				return builtValue{}, fb.unsupported("string."+known.Name+" materialization requires P23 allocation/string lowering", site)
-			} else if ok && strings.HasPrefix(known.ID, "CKM-TOSTRING") {
+			if known, ok := fb.owner.analyzer.CompilerKnownMemberAt(site.File, site.Line, site.Column); ok && strings.HasPrefix(known.ID, "CKM-TOSTRING") {
 				if value, handled, err := fb.buildScalarToString(call, member, known.ID); handled {
 					return value, err
 				}
 				return builtValue{}, fb.unsupported("ToString() needs P23 allocation/string lowering and per-specialization selection of a user ToString", site)
 			}
+		}
+		if callee, named := call.Callee.(*ast.Identifier); named && callee.Value == "_stringFromUtf8" && len(call.Arguments) == 1 {
+			// The core capability behind string.FromByteArray (MD-091); Sema
+			// admits the name only in privileged core source.
+			value, _, err := fb.buildScalarToStringOf(call, borrowedArgument(call.Arguments[0]), callee.Token, formatterFromByteArray)
+			return value, err
 		}
 		if operation, register := fb.owner.analyzer.ResolvedRegisterOperationOf(call); register {
 			return fb.buildHardwareRegisterOperation(call, operation)
@@ -308,6 +317,10 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 // rules/compiler/compiler_known_members.md — § 73.
 func borrowedArgument(argument ast.Expression) ast.Expression {
 	if reference, ok := argument.(*ast.RefExpression); ok && !reference.Mutable {
+		if _, view := reference.Value.(*ast.SliceExpression); view {
+			// `ref value[a..b]` is itself the borrow that makes the slice.
+			return argument
+		}
 		return reference.Value
 	}
 	return argument

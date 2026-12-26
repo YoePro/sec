@@ -48,7 +48,9 @@ func (a *Analyzer) analyzeBlockStatementsWithRecovery(block *ast.BlockStatement,
 		a.recordBlockExitKnownVariants(block)
 		if _, wanted := a.blockExitConstInts[block]; wanted {
 			a.blockExitConstInts[block] = copyConstInts(a.constInts)
+			a.recordBlockExitCallables(block)
 		}
+		a.callableWrites.leaveBlock(a.scopeDepth)
 		a.activeConditionFacts = a.activeConditionFacts[:refinementCount]
 		newNames := make([]string, 0)
 		for name := range a.symbols.all() {
@@ -86,6 +88,7 @@ func (a *Analyzer) analyzeBlockStatementsWithRecovery(block *ast.BlockStatement,
 		a.statementFrames[frame].index = index
 		a.releaseDeadReferenceHolders(statementToken(stmt))
 		a.analyzeStatement(stmt)
+		a.checkFreeOutlivesArena()
 		if a.statementTerminatesBlock(stmt) {
 			unreachable = true
 		}

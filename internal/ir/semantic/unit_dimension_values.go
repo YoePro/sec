@@ -126,6 +126,21 @@ func (fb *functionBuilder) buildRuntimeUnitDimensionEquality(infix *ast.InfixExp
 	return fb.result(Operation{Kind: OpUnitDimensionCompare, Operands: []ValueID{left.id, right.id}, Operator: infix.Operator, Location: locationFromExpression(infix)}, typeID), nil
 }
 
+// verifyUnitDimensionAxes checks the canonical form of an axis mapping: non-zero
+// exponents and strictly ascending, therefore unique, axis identities.
+// Rules: rules/types/units.md — § 18(9).
+func verifyUnitDimensionAxes(dimension *UnitDimensionFacts) error {
+	for index, axis := range dimension.Axes {
+		if axis.Axis == "" || axis.Exponent == 0 {
+			return fmt.Errorf("unit-dimension.constant axis %d is empty or has a zero exponent", index)
+		}
+		if index > 0 && dimension.Axes[index-1].Axis >= axis.Axis {
+			return fmt.Errorf("unit-dimension.constant axes are not canonical (sorted and unique)")
+		}
+	}
+	return nil
+}
+
 // verifyUnitDimensionOperation checks operand and result types, and that a
 // constant is in canonical form: non-zero exponents and strictly ascending,
 // therefore unique, axis identities.
@@ -142,14 +157,7 @@ func verifyUnitDimensionOperation(module *Module, op Operation, values map[Value
 		if len(op.Operands) != 0 || len(op.Results) != 1 || !isDimension(op.Results[0].Type) || op.UnitDimension == nil {
 			return fmt.Errorf("unit-dimension.constant needs a dimension and one UnitDimension result")
 		}
-		for index, axis := range op.UnitDimension.Axes {
-			if axis.Axis == "" || axis.Exponent == 0 {
-				return fmt.Errorf("unit-dimension.constant axis %d is empty or has a zero exponent", index)
-			}
-			if index > 0 && op.UnitDimension.Axes[index-1].Axis >= axis.Axis {
-				return fmt.Errorf("unit-dimension.constant axes are not canonical (sorted and unique)")
-			}
-		}
+		return verifyUnitDimensionAxes(op.UnitDimension)
 	case OpUnitDimensionCompare:
 		if len(op.Operands) != 2 || !isDimension(values[op.Operands[0]].Type) || !isDimension(values[op.Operands[1]].Type) || !resultIs(TypeBool) || op.Operator != "==" && op.Operator != "!=" {
 			return fmt.Errorf("unit-dimension.compare needs two UnitDimension operands, == or != and a bool result")

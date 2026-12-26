@@ -162,6 +162,7 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 		a.addErrorAtTokenWithMetadata(memberExpr.Property.Token, diagnostics.BorrowMutableAuthority,
 			"Declare the collection with let mut, or pass it as ref mut.",
 			"%s requires a mutable collection; %s is not mutable", member.Name, memberExpr.Object.String())
+		a.explainAuthority(diagnostics.BorrowMutableAuthority, memberExpr.Property.Token, memberExpr.Object)
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 	}
 	if member.StructuralMutation && a.structurallyMutatesIteratedCollection(memberExpr.Object, member.Name, memberExpr.Property.Token) {
@@ -270,6 +271,9 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 			return a.inferTransactionalAppend(expr, elementType, member)
 		}
 		valueType, _ := a.inferExpressionWithExpected(expr.Arguments[0], elementType)
+		if a.rejectImplicitBorrow(elementType, valueType, expr.Arguments[0]) {
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+		}
 		if !a.canInitialize(elementType, valueType, expr.Arguments[0]) {
 			a.addErrorAtToken(expressionToken(expr.Arguments[0]), "%s value must be %s, got %s", member.Name, typeDisplayName(elementType), typeDisplayName(valueType))
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true

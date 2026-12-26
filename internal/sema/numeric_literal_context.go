@@ -80,3 +80,72 @@ func (a *Analyzer) shapeIntegerLiteralOperand(expr *ast.InfixExpression, left, r
 	}
 	return left, right, valid
 }
+
+// shapeUnitLiteralOperand gives a literal beside a typed quantity that
+// quantity's numeric carrier, in arithmetic and comparison: `length + 1.5<m>`
+// and `length * 2.0` compute in float64 when length is a float64<m>. A
+// quantity literal must use the other operand's unit coordinates and a plain
+// literal scales by * or /. Only the carrier is chosen: the literal takes no
+// nominal type or contract, and one that the carrier cannot represent exactly
+// keeps its default type and the ordinary rules. An integer carrier never
+// changes a quotient the default decimal carrier defines.
+// Rules: rules/types/units.md — §§ 8, 16(5);
+// rules/foundations/operators.md — §§ 17(2)-(4), 97.
+func (a *Analyzer) shapeUnitLiteralOperand(expr *ast.InfixExpression, left, right Type) (Type, Type) {
+	if !isArithmeticOperator(expr.Operator) && !isComparisonOperator(expr.Operator) {
+		return left, right
+	}
+	literal := func(operand ast.Expression) bool {
+		return isQuantityLiteralExpression(operand) || isUntypedNumericExpression(operand)
+	}
+	switch leftLiteral, rightLiteral := literal(expr.Left), literal(expr.Right); {
+	case leftLiteral == rightLiteral:
+	case rightLiteral:
+		right = a.shapeLiteralToQuantityCarrier(expr.Operator, expr.Right, right, left)
+	default:
+		left = a.shapeLiteralToQuantityCarrier(expr.Operator, expr.Left, left, right)
+	}
+	return left, right
+}
+
+// shapeLiteralToQuantityCarrier is shapeUnitLiteralOperand for one literal
+// beside an operand of type quantity.
+// Rules: rules/types/units.md — § 16(5); rules/foundations/operators.md — § 97.
+func (a *Analyzer) shapeLiteralToQuantityCarrier(operator string, literal ast.Expression, actual, quantity Type) Type {
+	scaling := operator == "*" || operator == "/"
+	if !isNumericType(quantity) || !hasUnitSemantics(quantity) || quantity.Kind == DecimalType && decimalCoefficientBits(quantity) != 128 {
+		return actual
+	}
+	carrier := quantity
+	carrier.Name, carrier.Named, carrier.Declared, carrier.Underlying, carrier.Contracts = numericCarrierName(quantity), false, false, "", nil
+	if isQuantityLiteralExpression(literal) {
+		if !sameUnitCoordinates(quantity, actual) || scaling && isIntegerType(quantity) {
+			return actual
+		}
+		target := unitResultType(carrier, effectiveUnitSemantics(quantity), quantity.Dimension)
+		number := literal
+		for prefix, signed := number.(*ast.PrefixExpression); signed; prefix, signed = number.(*ast.PrefixExpression) {
+			number = prefix.Right
+		}
+		value := number.(*ast.QuantityLiteral).Value
+		if numberType, _ := a.inferExpression(value); !canInitialize(target, numberType, value) {
+			return actual
+		}
+		a.expectedExpressionTypes[literal] = target
+		defer delete(a.expectedExpressionTypes, literal)
+		shaped, _ := a.inferExpression(literal)
+		return shaped
+	}
+	if !scaling {
+		return actual
+	}
+	plain := Type{Name: carrier.Name, Kind: quantity.Kind, FloatBits: quantity.FloatBits}
+	if builtin, known := a.types[carrier.Name]; known {
+		plain = builtin
+		plain.FloatBits = quantity.FloatBits
+	}
+	if shaped, valid := a.contextualNumericLiteralType(literal, actual, plain); valid {
+		return shaped
+	}
+	return Type{Kind: InvalidType}
+}

@@ -15,7 +15,10 @@ import (
 // rules/mlir/packages/sec-mlir-dialect_package16.md — §§66–67.
 func (a *Analyzer) containedOriginForAccess(expr ast.Expression) (localReferenceOrigin, bool) {
 	root, path, ok := a.aggregateAccessPath(expr)
-	if !ok || path == "" {
+	if !ok {
+		return a.producedPartOrigin(expr)
+	}
+	if path == "" {
 		return localReferenceOrigin{}, false
 	}
 	container, ok := a.localRefContainers[root]
@@ -42,6 +45,39 @@ func (a *Analyzer) containedOriginForAccess(expr ast.Expression) (localReference
 		return part, true
 	}
 	return origin, true
+}
+
+// producedPartOrigin selects what a field or an element read directly from a
+// produced aggregate depends on: `Wrap(ref x).Item` borrows x as the named
+// aggregate would.
+// Rules: rules/memory/lifetime_analysis.md — §§ 14, 28; rules/memory/borrowing.md — §§ 12-14, 15.3.
+func (a *Analyzer) producedPartOrigin(expr ast.Expression) (localReferenceOrigin, bool) {
+	path := ""
+	for {
+		switch part := expr.(type) {
+		case *ast.MemberExpression:
+			if part.Property == nil {
+				return localReferenceOrigin{}, false
+			}
+			path = "." + part.Property.Value + path
+			expr = part.Object
+			continue
+		case *ast.IndexExpression:
+			index := "*"
+			if value, constant := a.integerConstantValue(part.Index); constant {
+				index = value.String()
+			}
+			path = "[" + index + "]" + path
+			expr = part.Left
+			continue
+		case *ast.CallExpression, *ast.NewExpression, *ast.TryExpression, *ast.MatchExpression, *ast.StructLiteral, *ast.ArrayLiteral:
+			if path == "" {
+				return localReferenceOrigin{}, false
+			}
+			return selectContents(a.containedReferenceOrigins(expr), path)
+		}
+		return localReferenceOrigin{}, false
+	}
 }
 
 // parameterContainedReferenceOrigin records a symbolic caller-owned reference
@@ -263,6 +299,9 @@ func (a *Analyzer) partReferenceOrigins(expr ast.Expression) map[string]localRef
 	}
 	root, path, ok := a.aggregateAccessPath(expr)
 	if !ok {
+		if part, known := a.producedPartOrigin(expr); known {
+			prefixContainedOrigins("", part.Contained, out)
+		}
 		return out
 	}
 	container, tracked := a.localRefContainers[root]

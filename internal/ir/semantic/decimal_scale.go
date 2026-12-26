@@ -5,7 +5,6 @@ import (
 	"math/big"
 
 	"sec/internal/ast"
-	"sec/internal/lexer"
 	"sec/internal/sema"
 	"sec/internal/sema/constant"
 )
@@ -31,36 +30,17 @@ func (fb *functionBuilder) shapeDecimalToType(decimal DecimalConstant, typeID Ty
 	if !fixed || decimal.Coefficient == nil || decimal.Scale == facts.Scale {
 		return decimal, nil
 	}
-	shift := int64(facts.Scale) - int64(decimal.Scale)
-	coefficient := new(big.Int).Set(decimal.Coefficient)
-	const maxShift = 1000
-	if shift > maxShift || shift < -maxShift {
-		return DecimalConstant{}, fb.unsupported(fmt.Sprintf("decimal constant rescale by %d places to fixed scale %d", shift, facts.Scale), lexer.Token{})
+	// 39 digits hold every decimal128 coefficient.
+	placed := constant.ScaleClamped(new(big.Rat).SetInt(decimal.Coefficient), int64(facts.Scale)-int64(decimal.Scale), 39)
+	if !placed.IsInt() {
+		return DecimalConstant{}, fmt.Errorf("decimal %s cannot be represented exactly at fixed scale %d", decimal.Lexeme, facts.Scale)
 	}
-	power := new(big.Int).Exp(big.NewInt(10), big.NewInt(abs64(shift)), nil)
-	if shift > 0 {
-		coefficient.Mul(coefficient, power)
-	} else {
-		quotient, remainder := new(big.Int).QuoRem(coefficient, power, new(big.Int))
-		if remainder.Sign() != 0 {
-			return DecimalConstant{}, fmt.Errorf("decimal %s cannot be represented exactly at fixed scale %d", decimal.Lexeme, facts.Scale)
-		}
-		coefficient = quotient
-	}
+	coefficient := new(big.Int).Set(placed.Num())
 	fitted, scale, ok := constant.FitDecimal(coefficient, int64(facts.Scale), fb.decimalBits(typeID))
 	if !ok || scale != facts.Scale {
 		return DecimalConstant{}, fmt.Errorf("decimal %s does not fit the coefficient width at fixed scale %d", decimal.Lexeme, facts.Scale)
 	}
 	return DecimalConstant{Coefficient: fitted, Scale: scale, Lexeme: decimal.Lexeme}, nil
-}
-
-// abs64 is the magnitude of a rescale shift.
-// Rules: rules/compiler/semantic_ir.md — § 128(3).
-func abs64(value int64) int64 {
-	if value < 0 {
-		return -value
-	}
-	return value
 }
 
 // decimalFromSemaConstant builds a decimal constant from Sema's

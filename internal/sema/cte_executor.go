@@ -496,6 +496,9 @@ func (x *cteExecutor) expression(expr ast.Expression) (DefaultConstant, compileT
 	case *ast.MemberExpression:
 		// Enum and nominal members are values the shared evaluator owns; a
 		// property read executes its getter, any other member reads a field.
+		if dimension, ok := x.a.ResolvedUnitDimensionOf(expr); ok {
+			return unitDimensionConstant(dimension), compileTimeEvaluated, true
+		}
 		if value, ok := x.a.NumericUnitConstantOf(expr); ok {
 			x.dependOnType(x.a.numericUnitOwners[expr])
 			if !x.chargeAggregate(value, expr.Token) {
@@ -638,6 +641,18 @@ func (x *cteExecutor) convert(expr ast.Expression, value DefaultConstant) (Defau
 	x.dependOnType(target)
 	if converted, ok, handled := x.registerConversion(target, value, expressionToken(expr)); handled {
 		return converted, ok
+	}
+	if plan, unit := x.a.explicitUnitConversions[expr]; unit && (plan.Logarithmic != nil || plan.Factor.Cmp(big.NewRat(1, 1)) != 0 || plan.Offset.Sign() != 0) {
+		// units.md § 22.5(1): the coordinate changes with the unit.
+		converted, exact := (*big.Int)(nil), false
+		if value.Integer != nil && isIntegerType(target) {
+			converted, exact = x.a.convertedUnitInteger(expr, value.Integer)
+		}
+		if !exact {
+			x.fail(cteImplementationGap, expressionToken(expr), "unit conversion %s is not executed by the compile-time evaluator yet", expr.String())
+			return DefaultConstant{}, false
+		}
+		value.Integer, value.Lexeme = converted, converted.String()
 	}
 	if hasContracts(target) {
 		// Outside try only a conversion Sema proved valid remains; a

@@ -64,8 +64,13 @@ func (fb *functionBuilder) buildOrdinaryCallArgument(arg ast.Expression, paramet
 		if !fb.ownedArgumentLowerable(arg) {
 			return builtValue{}, "", fb.unsupported("non-trivial call argument", expressionToken(arg))
 		}
-		action = ArgumentMove
-		if fb.freshArgument(arg) && parameter != nil {
+		// A @noCopy value without a destruction obligation has nothing to
+		// transfer: Sema ends the source, and the value passes as it is
+		// (copy_move.md § 3; package17 § 38).
+		if !trivialDestruction(fb.owner.module, v.typ) || containsOwnedMutableSlice(fb.owner.module, v.typ) {
+			action = ArgumentMove
+		}
+		if action == ArgumentMove && fb.freshArgument(arg) && parameter != nil {
 			fb.prepareOperand(v, parameter.Type, expressionToken(arg))
 		}
 	}

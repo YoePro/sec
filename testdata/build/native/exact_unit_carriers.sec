@@ -1,0 +1,112 @@
+// Exact and rounded unit conversions between numeric carriers, and
+// duration(q) of a binary-float time quantity.
+// Rules: rules/types/units.md §§ 22.5, 29, 30; rules/types/temporal.md § 5.6.
+module main
+
+unit km physical
+
+impl <km> {
+    LongName: "Kilometre"
+    Symbol: "km"
+    Kind: length
+    Dimension: [length^1]
+    Scale: 1000
+    System: SI
+}
+
+fn lengths(v: float64<km>, w: decimal<m>, n: int32<min>, k: int32<min>) Result[int, ConversionError] {
+    let miles := try decimal<m>(v)
+    if miles != 1500<m> { return Ok(1) }
+    let whole := try int32<m>(v)
+    if whole != 1500<m> { return Ok(2) }
+    let narrow := try float32<m>(v)
+    if narrow != 1500.0<m> { return Ok(3) }
+    let f := try float64<km>(w)
+    if f != 0.25<km> { return Ok(4) }
+    let h := try decimal<h>(n)
+    if h != 1.5<h> { return Ok(5) }
+    let g := try float64<h>(n)
+    if g != 1.5<h> { return Ok(6) }
+    let uneven := try decimal<h>(k) {
+        Err(ConversionError.PrecisionLoss) => 0<h>
+        Err(_) => 1<h>
+    }
+    if uneven != 0<h> { return Ok(7) }
+    let rounded := decimal<h>(k, RoundingMode.Floor)
+    if rounded != 1.516666666666666666<h> { return Ok(8) }
+    return Ok(0)
+}
+
+fn half(q: float64<h>) Result[int, ConversionError] {
+    let s := try int32<s>(q, RoundingMode.NearestEven)
+    if s != 5400<s> { return Ok(1) }
+    let d := try decimal<s>(q, RoundingMode.TowardZero)
+    if d != 5400<s> { return Ok(2) }
+    let f := try float32<min>(q, RoundingMode.NearestEven)
+    if f != 90.0<min> { return Ok(3) }
+    return Ok(0)
+}
+
+fn back(q: decimal<s>) Result[int, ConversionError] {
+    let h := try float64<h>(q)
+    if h != 1.5<h> { return Ok(11) }
+    let i := try int<min>(q)
+    if i != 90<min> { return Ok(12) }
+    return Ok(0)
+}
+
+fn length(v: float64<h>) Result[int, ConversionError] {
+    let a := try duration(v, RoundingMode.Floor)
+    if a != duration(5400<s>) { return Ok(1) }
+    let b := try duration(v)
+    if b != duration(5400<s>) { return Ok(2) }
+    let c := try duration(v / 0.0) {
+        Err(ConversionError.NonFinite) => duration(1<s>)
+        Err(_) => duration(2<s>)
+    }
+    if c != duration(1<s>) { return Ok(3) }
+    let d := try duration(v * 1e300) {
+        Err(ConversionError.OutOfRange) => duration(1<s>)
+        Err(_) => duration(2<s>)
+    }
+    if d != duration(1<s>) { return Ok(4) }
+    let e := try duration(v / 1e13) {
+        Err(ConversionError.PrecisionLoss) => duration(1<s>)
+        Err(_) => duration(2<s>)
+    }
+    if e != duration(1<s>) { return Ok(5) }
+    return Ok(0)
+}
+
+fn code(part: Result[int, ConversionError]) int {
+    match part {
+        Ok(value) => { return value }
+        Err(_) => { return 99 }
+    }
+}
+
+fn main() int {
+    static let mut a: float64<km> := 1.5<km>
+    static let mut b: decimal<m> := 250<m>
+    static let mut c: int32<min> := 90<min>
+    static let mut d: int32<min> := 91<min>
+    static let mut hours: float64<h> := 1.5<h>
+    static let mut seconds: decimal<s> := 5400<s>
+    let first := code(lengths(a, b, c, d))
+    if first != 0 {
+        return first
+    }
+    let second := code(half(hours))
+    if second != 0 {
+        return 20 + second
+    }
+    let third := code(back(seconds))
+    if third != 0 {
+        return 40 + third
+    }
+    let fourth := code(length(hours))
+    if fourth != 0 {
+        return 60 + fourth
+    }
+    return 0
+}

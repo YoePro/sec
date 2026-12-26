@@ -68,7 +68,7 @@ impl <mm> {
     system: SI
 
     fn mm(value: <m>) <mm> {
-        return decimal<mm>(value * 1000)
+        return decimal<mm>(value)
     }
 }
 
@@ -79,7 +79,7 @@ impl <cm> {
     system: SI
 
     fn cm(value: <m>) <cm> {
-        return decimal<cm>(value * 100)
+        return decimal<cm>(value)
     }
 }
 
@@ -90,7 +90,7 @@ impl <km> {
     system: SI
 
     fn km(value: <m>) <km> {
-        return decimal<km>(value / 1000)
+        return decimal<km>(value)
     }
 }
 
@@ -100,8 +100,8 @@ impl <inch> {
     scale: 127 / 5000
     system: Imperial
 
-    fn inch(value: <m>) <inch> {
-        return decimal<inch>(value / 0.0254)
+    fn inch(value: <m>) Result[<inch>, ConversionError] {
+        return Ok(try decimal<inch>(value))
     }
 }
 
@@ -111,8 +111,8 @@ impl <ft> {
     scale: 381 / 1250
     system: Imperial
 
-    fn ft(value: <m>) <ft> {
-        return decimal<ft>(value / 0.3048)
+    fn ft(value: <m>) Result[<ft>, ConversionError] {
+        return Ok(try decimal<ft>(value))
     }
 }
 
@@ -123,7 +123,7 @@ impl <g> {
     system: SI
 
     fn g(value: <kg>) <g> {
-        return decimal<g>(value * 1000)
+        return decimal<g>(value)
     }
 }
 
@@ -133,8 +133,8 @@ impl <min> {
     scale: 60
     system: Other
 
-    fn min(value: <s>) <min> {
-        return decimal<min>(value / 60)
+    fn min(value: <s>) Result[<min>, ConversionError] {
+        return Ok(try decimal<min>(value))
     }
 }
 
@@ -144,8 +144,8 @@ impl <h> {
     scale: 3600
     system: Other
 
-    fn h(value: <s>) <h> {
-        return decimal<h>(value / 3600)
+    fn h(value: <s>) Result[<h>, ConversionError] {
+        return Ok(try decimal<h>(value))
     }
 }
 
@@ -159,8 +159,8 @@ impl <mps> {
     scale: 1
     system: SI
 
-    fn mps(value: <kph>) <mps> {
-        return decimal<mps>(value * 5 / 18)
+    fn mps(value: <kph>) Result[<mps>, ConversionError] {
+        return Ok(try decimal<mps>(value))
     }
 }
 
@@ -171,7 +171,7 @@ impl <kph> {
     system: SI
 
     fn kph(value: <mps>) <kph> {
-        return decimal<kph>(value * 18 / 5)
+        return decimal<kph>(value)
     }
 }
 
@@ -181,8 +181,8 @@ impl <mph> {
     scale: 1397 / 3125
     system: Imperial
 
-    fn mph(value: <mps>) <mph> {
-        return decimal<mph>(value / 0.44704)
+    fn mph(value: <mps>) Result[<mph>, ConversionError] {
+        return Ok(try decimal<mph>(value))
     }
 }
 
@@ -199,8 +199,8 @@ impl <Hz> {
     scale: 1
     system: SI
 
-    fn Hz(value: <rpm>) <Hz> {
-        return decimal<Hz>(value / 60)
+    fn Hz(value: <rpm>) Result[<Hz>, ConversionError] {
+        return Ok(try decimal<Hz>(value))
     }
 }
 
@@ -212,7 +212,7 @@ impl <rpm> {
     system: Other
 
     fn rpm(value: <Hz>) <rpm> {
-        return decimal<rpm>(value * 60)
+        return decimal<rpm>(value)
     }
 }
 
@@ -475,33 +475,33 @@ fn ExplicitLengthConversions(value: <m>) void {
     discard centimetres
     let kilometres: <km> := <km>(value)
     discard kilometres
-    let inches: <inch> := <inch>(value)
+    let inches: <inch> := try <inch>(value) { Err(_) => return }
     discard inches
-    let feet: <ft> := <ft>(value)
+    let feet: <ft> := try <ft>(value) { Err(_) => return }
     discard feet
 }
 
 fn ExplicitMassAndTimeConversions(mass: <kg>, elapsed: <s>) void {
     let grams: <g> := <g>(mass)
     discard grams
-    let minutes: <min> := <min>(elapsed)
+    let minutes: <min> := try <min>(elapsed) { Err(_) => return }
     discard minutes
-    let hours: <h> := <h>(elapsed)
+    let hours: <h> := try <h>(elapsed) { Err(_) => return }
     discard hours
 }
 
 fn ExplicitSpeedConversions(speed: <mps>) void {
     let metric: <kph> := <kph>(speed)
-    let imperial: <mph> := <mph>(speed)
+    let imperial: <mph> := try <mph>(speed) { Err(_) => return }
     discard imperial
-    let restored: <mps> := <mps>(metric)
+    let restored: <mps> := try <mps>(metric) { Err(_) => return }
     discard restored
 }
 
 fn ExplicitFrequencyConversions(frequency: <Hz>, rotation: <rpm>) void {
     let rotational: <rpm> := <rpm>(frequency)
     discard rotational
-    let cycles: <Hz> := <Hz>(rotation)
+    let cycles: <Hz> := try <Hz>(rotation) { Err(_) => return }
     discard cycles
 }
 

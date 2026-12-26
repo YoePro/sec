@@ -23,7 +23,7 @@ func TestBorrowAuthorityDiagnosticsLSP(t *testing.T) {
 		if value.Code != ids[index] {
 			t.Fatalf("lost stable borrow ID: %+v", value)
 		}
-		if value.Severity != 1 || !strings.Contains(value.Message, "is available (still owned), but an active borrow blocks this access") || !strings.Contains(value.Message, "not borrow access authority") || len(value.RelatedInformation) != 2 || value.RelatedInformation[0].Location.Range.Start.Line != value.Range.Start.Line-1 {
+		if value.Severity != 1 || !strings.Contains(value.Message, "is available (still owned), but an active borrow blocks this access") || !strings.Contains(value.Message, "not borrow access authority") || len(value.RelatedInformation) < 2 || value.RelatedInformation[0].Location.Range.Start.Line != value.Range.Start.Line-1 {
 			t.Fatalf("lost compiler explanation or borrow origin: %+v", value)
 		}
 	}

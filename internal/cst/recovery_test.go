@@ -45,20 +45,16 @@ func TestRecoveryKeepsUnprovenMissingTokenAnchorsInexact(t *testing.T) {
 	source := "module main\n\nfn F() void {\n    let x := (1 + 2\n}\n"
 	document := recoveredDocument(t, source)
 	var node RecoveryNode
-	missing, discarded := 0, 0
+	missing := 0
 	for _, recovery := range document.Recovery {
-		switch recovery.Kind {
-		case MissingToken:
+		// The operands inside the unfinished group stay in the tree, so
+		// nothing is discarded.
+		if recovery.Kind == MissingToken {
 			node = recovery
 			missing++
-		case SkippedTokens:
-			discarded++
-			if !recovery.Located || source[recovery.Span.Start:recovery.Span.End] != "(1 + 2" {
-				t.Fatalf("invalid grouped region = %+v", recovery)
-			}
 		}
 	}
-	if missing != 1 || discarded != 1 {
+	if missing != 1 || len(document.Recovery) != 1 {
 		t.Fatalf("recovery = %+v", document.Recovery)
 	}
 	closer := len(source) - len("}\n")

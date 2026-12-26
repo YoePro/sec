@@ -509,6 +509,9 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 	// Block expression result edges are checked before the generic branch
 	// rules so a missing or callable-return result names its local
 	// continuation (semantic_ir.md amendment block expressions).
+	if err := verifyUnsafeProvenance(module, fn); err != nil {
+		return err
+	}
 	if err := verifyBlockExpressionRecords(fn, blocks, values); err != nil {
 		return err
 	}
@@ -956,6 +959,10 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		if err := verifyDecimalToInteger(module, op, values); err != nil {
 			return err
 		}
+	case OpClockReadUTC:
+		if err := verifyClockReadUTC(module, op); err != nil {
+			return err
+		}
 	case OpDecimalToFloat:
 		if err := verifyDecimalToFloat(module, op, values); err != nil {
 			return err
@@ -966,6 +973,10 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		}
 	case OpUnitToInteger:
 		if err := verifyUnitToInteger(module, op, values); err != nil {
+			return err
+		}
+	case OpUnitRound:
+		if err := verifyUnitRound(module, op, values); err != nil {
 			return err
 		}
 	case OpNumericConvertChecked:
@@ -2178,8 +2189,11 @@ func validHandledArithmeticFailureBlock(block *Block, reason ValueID) bool {
 	if next := block.Operations[1]; next.Kind == OpCoreErrorIsVariant {
 		return len(next.Operands) == 1 && next.Operands[0] == convert.Results[0].ID
 	} else if next.Kind == OpEnumConstant && len(block.Operations) >= 3 && len(next.Results) == 1 {
-		compare := block.Operations[2]
-		return compare.Kind == OpEnumCompare && len(compare.Operands) == 2 && compare.Operands[0] == convert.Results[0].ID && compare.Operands[1] == next.Results[0].ID
+		// A constant that is not compared belongs to the handler's own body,
+		// such as `Err(_) => return Err(MyError.Overflow)`.
+		if compare := block.Operations[2]; compare.Kind == OpEnumCompare {
+			return len(compare.Operands) == 2 && compare.Operands[0] == convert.Results[0].ID && compare.Operands[1] == next.Results[0].ID
+		}
 	}
 	return block.Operations[len(block.Operations)-1].IsTerminator()
 }
@@ -2919,7 +2933,7 @@ func verifyDecimalProvenance(fn *Function) error {
 	for _, block := range fn.Blocks {
 		for _, op := range block.Operations {
 			switch op.Kind {
-			case OpDecimalBinaryChecked, OpDecimalNegChecked, OpDecimalConvert, OpDecimalToInteger, OpDecimalToFloat, OpDecimalRescale, OpDecimalRoundTo:
+			case OpDecimalBinaryChecked, OpDecimalNegChecked, OpDecimalConvert, OpDecimalToInteger, OpDecimalToFloat, OpDecimalRescale, OpDecimalRoundTo, OpUnitRound:
 				if op.Location.File == "" && op.Location.Line == 0 {
 					return fmt.Errorf("%s in ^%d has no source provenance", op.Kind, block.ID)
 				}

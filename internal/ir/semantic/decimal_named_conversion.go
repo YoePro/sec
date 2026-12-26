@@ -2,15 +2,21 @@ package semantic
 
 import (
 	"fmt"
+	"math"
 	"math/big"
+	"strconv"
 
 	"sec/internal/ast"
+	"sec/internal/diagnostics"
+	"sec/internal/lexer"
 	"sec/internal/sema"
 )
 
 // buildFixedScaleDecimalConversion lowers a runtime conversion into a
-// constrained fixed-scale decimal type T with grid S (MD-049 § 15(3)) under
-// try. The source is evaluated once and widened exactly to decimal128;
+// constrained fixed-scale decimal type T with grid S (MD-049 § 15(3)). Under
+// try each failure is its ConversionError; without try T(value) panics with
+// ContractFailure, since the scale is a contract of T like its ranges
+// (MD-131). The source is evaluated once and widened exactly to decimal128;
 // decimal.rescale places it at S without rounding (dropped nonzero digits
 // are ConversionError.PrecisionLoss, a coefficient beyond 128 bits
 // OutOfRange); a 64-bit carrier then checks the coefficient at S against
@@ -18,7 +24,10 @@ import (
 // contracts follow in source order (ConversionError.Contract), and only a
 // value that passed every check becomes a T with exactly (coefficient, S).
 // An integer source wider than the decimal128 coefficient is range-checked
-// as an integer first, which needs S >= 0.
+// as an integer first, or, for S < 0, checked for a multiple of 10^-S. A
+// binary float is checked for finiteness (NonFinite) and for a multiple of
+// the grid step by an exact remainder (PrecisionLoss), then compared with the
+// ends of the grid in its own format (OutOfRange), before it is widened.
 //
 // Rules:
 //   - rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md — § 15(3)
@@ -30,9 +39,6 @@ func (fb *functionBuilder) buildFixedScaleDecimalConversion(call *ast.CallExpres
 	loc := location(token)
 	scale := *plan.FixedScale
 	point, protected := fb.failurePoint(call)
-	if !protected {
-		return builtValue{}, fb.unsupported("checked conversion into "+plan.TargetType.Name+" outside try", token)
-	}
 	targetType, err := fb.owner.internType(plan.TargetType)
 	if err != nil {
 		return builtValue{}, err
@@ -57,13 +63,16 @@ func (fb *functionBuilder) buildFixedScaleDecimalConversion(call *ast.CallExpres
 	if err != nil {
 		return builtValue{}, err
 	}
-	errorType, err := fb.owner.internType(point.ErrorType)
-	if err != nil {
-		return builtValue{}, err
-	}
-	definition, ok := fb.owner.unionDefinition(errorType)
-	if !ok {
-		return builtValue{}, fb.unsupported("ConversionError union definition", token)
+	var errorType TypeID
+	var definition UnionDefinition
+	if protected {
+		if errorType, err = fb.owner.internType(point.ErrorType); err != nil {
+			return builtValue{}, err
+		}
+		known := false
+		if definition, known = fb.owner.unionDefinition(errorType); !known {
+			return builtValue{}, fb.unsupported("ConversionError union definition", token)
+		}
 	}
 	variant := func(name sema.ConversionFailureKind) (UnionVariantIndex, error) {
 		for index, candidate := range definition.Variants {
@@ -73,26 +82,57 @@ func (fb *functionBuilder) buildFixedScaleDecimalConversion(call *ast.CallExpres
 		}
 		return 0, fb.unsupported("ConversionError."+string(name), token)
 	}
-	// failIf routes reason to the try when condition holds and continues
-	// where it does not.
-	failIf := func(condition builtValue, reason sema.ConversionFailureKind) error {
+	// fail ends the current block with reason.
+	fail := func(reason sema.ConversionFailureKind) error {
+		if !protected {
+			return fb.emitPanic(diagnostics.PanicReasonContractFailure, "", false, loc)
+		}
 		index, err := variant(reason)
 		if err != nil {
 			return err
 		}
+		fb.routeFailure(call, fb.result(Operation{Kind: OpUnionConstruct, UnionVariant: index, Location: loc}, errorType), loc)
+		return nil
+	}
+	// failIf fails with reason when condition holds and continues where it
+	// does not.
+	failIf := func(condition builtValue, reason sema.ConversionFailureKind) error {
 		failure, next := fb.newBlock(), fb.newBlock()
 		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{condition.id}, Successors: []BranchTarget{{Block: failure.ID}, {Block: next.ID}}, Location: loc})
 		fb.current = failure
-		fb.routeFailure(call, fb.result(Operation{Kind: OpUnionConstruct, UnionVariant: index, Location: loc}, errorType), loc)
+		if err := fail(reason); err != nil {
+			return err
+		}
 		fb.current = next
 		return nil
 	}
-	// checkedConvert converts after a check that already excludes its
-	// PrecisionLoss; the verified checked form keeps that reason's edge.
+	// checkedConvert converts with decimal.convert after checks that already
+	// exclude its failures; the verified checked form keeps an edge per reason.
 	checkedConvert := func(value builtValue, target TypeID) (builtValue, error) {
-		numeric := sema.ResolvedNumericConversionPlan{SourceType: plan.SourceType, TargetType: plan.CarrierType,
-			Failures: []sema.ConversionFailureKind{sema.ConversionFailurePrecisionLoss}, RuntimeCheck: true}
-		return fb.buildCheckedConversionWith(call, numeric, point, target, func() (builtValue, error) { return value, nil }, Operation{Kind: OpDecimalConvert})
+		failures := []sema.ConversionFailureKind{sema.ConversionFailurePrecisionLoss}
+		if typeHasKind(types, value.typ, TypeFloat) {
+			failures = floatToDecimalFailures
+		}
+		candidate, failed := fb.newValue(target, OwnershipImmediate, loc), fb.newValue(boolType, OwnershipImmediate, loc)
+		results, names := []Value{candidate, failed}, []string{}
+		for _, name := range failures {
+			results, names = append(results, fb.newValue(boolType, OwnershipImmediate, loc)), append(names, string(name))
+		}
+		fb.emit(Operation{Kind: OpDecimalConvert, Operands: []ValueID{value.id}, Results: results, ConversionFailures: names, Location: loc})
+		failure, success := fb.newBlock(), fb.newBlock()
+		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{failed.ID}, Successors: []BranchTarget{{Block: failure.ID}, {Block: success.ID}}, Location: loc})
+		fb.current = failure
+		last := len(failures) - 1
+		for index, reason := range failures[:last] {
+			if err := failIf(builtValue{id: results[2+index].ID, typ: boolType}, reason); err != nil {
+				return builtValue{}, err
+			}
+		}
+		if err := fail(failures[last]); err != nil {
+			return builtValue{}, err
+		}
+		fb.current = success
+		return builtValue{id: candidate.ID, typ: target}, nil
 	}
 
 	value, err := fb.buildExpr(call.Arguments[0], sourceType)
@@ -120,7 +160,13 @@ func (fb *functionBuilder) buildFixedScaleDecimalConversion(call *ast.CallExpres
 			break
 		}
 		if scale < 0 {
-			return builtValue{}, fb.unsupported("conversion of a wider-than-128-bit integer into "+plan.TargetType.Name+" with a negative fixed scale", token)
+			if value, err = fb.wideIntegerOnNegativeGrid(value, scale, bits, carrierBits, boolType, failIf, loc); err != nil {
+				return builtValue{}, err
+			}
+			if value, err = checkedConvert(value, wide); err != nil {
+				return builtValue{}, err
+			}
+			break
 		}
 		// n·10^S fits the carrier coefficient exactly when n does within
 		// [ceil(min/10^S), floor(max/10^S)].
@@ -138,6 +184,13 @@ func (fb *functionBuilder) buildFixedScaleDecimalConversion(call *ast.CallExpres
 			}
 		}
 		if err := failIf(compare(IntegerCompareGT, high), sema.ConversionFailureOutOfRange); err != nil {
+			return builtValue{}, err
+		}
+		if value, err = checkedConvert(value, wide); err != nil {
+			return builtValue{}, err
+		}
+	case typeHasKind(types, value.typ, TypeFloat):
+		if err := fb.checkFloatOnGrid(value, scale, carrierBits, boolType, failIf, token, loc); err != nil {
 			return builtValue{}, err
 		}
 		if value, err = checkedConvert(value, wide); err != nil {
@@ -163,11 +216,9 @@ func (fb *functionBuilder) buildFixedScaleDecimalConversion(call *ast.CallExpres
 	if err := failIf(builtValue{id: exhausted.ID, typ: boolType}, sema.ConversionFailureOutOfRange); err != nil {
 		return builtValue{}, err
 	}
-	lossIndex, err := variant(sema.ConversionFailurePrecisionLoss)
-	if err != nil {
+	if err := fail(sema.ConversionFailurePrecisionLoss); err != nil {
 		return builtValue{}, err
 	}
-	fb.routeFailure(call, fb.result(Operation{Kind: OpUnionConstruct, UnionVariant: lossIndex, Location: loc}, errorType), loc)
 	fb.current = success
 	value = builtValue{id: placed.ID, typ: wide}
 
@@ -191,7 +242,14 @@ func (fb *functionBuilder) buildFixedScaleDecimalConversion(call *ast.CallExpres
 		}
 	}
 
+	if len(plan.DecimalChecks) == 0 {
+		// The scale is T's only contract and the placement above proved it.
+		return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: loc}, targetType), nil
+	}
 	return fb.emitFixedScaleChecksWith(value, carrier, targetType, scale, plan.DecimalChecks, loc, func(check sema.FixedScaleDecimalCheck) error {
+		if !protected {
+			return fb.emitPanic(diagnostics.PanicReasonContractFailure, "", false, loc)
+		}
 		predicate := sema.ResolvedContractPredicate{Kind: check.Kind, DeclarationIndex: check.DeclarationIndex}
 		violation, err := fb.contractViolationError(point.ErrorType, predicate, token, loc)
 		if err != nil {
@@ -200,4 +258,163 @@ func (fb *functionBuilder) buildFixedScaleDecimalConversion(call *ast.CallExpres
 		fb.routeFailure(call, violation, loc)
 		return nil
 	})
+}
+
+// gridEnds returns the least and greatest value of a grid with scale <= 0 and
+// carrierBits wide coefficients, and whether both fit a signed integer of
+// sourceBits.
+// Rules: rules/types/contracts.md — § 16.
+func gridEnds(scale int32, carrierBits, sourceBits int) (*big.Int, *big.Int, bool) {
+	if -int64(scale) > int64(sourceBits) {
+		return nil, nil, false
+	}
+	step := new(big.Int).Exp(big.NewInt(10), big.NewInt(-int64(scale)), nil)
+	limit := new(big.Int).Lsh(big.NewInt(1), uint(carrierBits-1))
+	low := new(big.Int).Neg(new(big.Int).Mul(limit, step))
+	high := new(big.Int).Mul(new(big.Int).Sub(limit, big.NewInt(1)), step)
+	return low, high, low.BitLen() < sourceBits
+}
+
+// wideIntegerOnNegativeGrid requires an integer of bits width to be a
+// multiple of 10^-scale, the step of a negative-scale grid, and then to lie
+// between the ends of the grid. A step beyond the type's own range divides
+// only zero.
+// Rules: rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md — § 15(3);
+// rules/types/types.md — § 45A(3).
+func (fb *functionBuilder) wideIntegerOnNegativeGrid(value builtValue, scale int32, bits, carrierBits int, boolType TypeID, failIf func(builtValue, sema.ConversionFailureKind) error, loc Location) (builtValue, error) {
+	constant := func(number *big.Int) builtValue {
+		return fb.result(Operation{Kind: OpConstInt, Integer: number, Location: loc}, value.typ)
+	}
+	remainder := value
+	// bits/3 decimal digits exceed every value of the type.
+	if digits := -int64(scale); digits <= int64(bits/3) {
+		step := new(big.Int).Exp(big.NewInt(10), big.NewInt(digits), nil)
+		if step.BitLen() < bits {
+			var err error
+			op := Operation{Kind: OpIntBinaryChecked, IntegerBinary: IntegerCheckedRemainder, Operator: "%", Operands: []ValueID{value.id, constant(step).id}, Location: loc}
+			if remainder, err = fb.emitCheckedOperator(op, value.typ, nil, nil, nil); err != nil {
+				return builtValue{}, err
+			}
+		}
+	}
+	off := fb.result(Operation{Kind: OpIntCompare, IntegerCompare: IntegerCompareNE, Operands: []ValueID{remainder.id, constant(new(big.Int)).id}, Location: loc}, boolType)
+	if err := failIf(off, sema.ConversionFailurePrecisionLoss); err != nil {
+		return builtValue{}, err
+	}
+	low, high, reachable := gridEnds(scale, carrierBits, bits)
+	if !reachable {
+		return value, nil // the grid ends lie beyond the integer type
+	}
+	integer, _ := fb.owner.module.Types.Lookup(value.typ)
+	for _, end := range []struct {
+		predicate IntegerComparePredicate
+		bound     *big.Int
+	}{{IntegerCompareLT, low}, {IntegerCompareGT, high}} {
+		if end.predicate == IntegerCompareLT && !integer.Signed {
+			continue
+		}
+		outside := fb.result(Operation{Kind: OpIntCompare, IntegerCompare: end.predicate, Operands: []ValueID{value.id, constant(end.bound).id}, Location: loc}, boolType)
+		if err := failIf(outside, sema.ConversionFailureOutOfRange); err != nil {
+			return builtValue{}, err
+		}
+	}
+	return value, nil
+}
+
+// checkFloatOnGrid requires a finite binary float that is a multiple of
+// 10^-scale. A float is m × 2^e, so at S >= 0 it lies on the grid exactly when
+// it is a multiple of 2^-S, and at S < 0 when it is a multiple of 10^-S, which
+// no nonzero float of the format is once 5^-S exceeds its significand. The
+// floating remainder is exact and both divisors are values of the format. The
+// ends of the grid are rounded inwards to the format, which keeps the exact
+// comparison for every float.
+// Rules: rules/corrections/applied/MD-049-decimal-range-scale-inference-capacity-correction-rev1-2-2026-11-21-20261122.md — § 15(3);
+// rules/types/types.md — § 45A(3); rules/foundations/operators.md — § 23.
+func (fb *functionBuilder) checkFloatOnGrid(value builtValue, scale int32, carrierBits int, boolType TypeID, failIf func(builtValue, sema.ConversionFailureKind) error, token lexer.Token, loc Location) error {
+	types := fb.owner.module.Types
+	float := func(op Operation, result TypeID) builtValue {
+		op.Location = loc
+		op.FloatSemantics = resolvedFloatSemantics(types, value.typ, op)
+		return fb.result(op, result)
+	}
+	format, known := fb.owner.floatFormat(value.typ)
+	if !known {
+		return fb.unsupported("fixed-scale conversion from a float without a resolved binary format", token)
+	}
+	constant := func(number float64) builtValue {
+		bits := math.Float64bits(number)
+		if format == 32 {
+			bits = uint64(math.Float32bits(float32(number)))
+		}
+		return float(Operation{Kind: OpConstFloat, FloatLexeme: strconv.FormatFloat(number, 'g', -1, int(format)), Float: &FloatConstant{Bits: bits, Format: format, Canonical: true}}, value.typ)
+	}
+	finite := float(Operation{Kind: OpFloatClassify, FloatCore: "finite", Operands: []ValueID{value.id}}, boolType)
+	infinite := fb.result(Operation{Kind: OpBoolNot, Operands: []ValueID{finite.id}, Location: loc}, boolType)
+	if err := failIf(infinite, sema.ConversionFailureNonFinite); err != nil {
+		return err
+	}
+	smallest, largest := int32(1074), int32(22)
+	if format == 32 {
+		smallest, largest = 149, 10
+	}
+	remainder := value
+	switch {
+	case scale >= smallest:
+		remainder = constant(0) // every value of the format is a multiple of 2^-scale
+	case scale >= 0:
+		remainder = float(Operation{Kind: OpFloatBinary, FloatBinary: FloatBinaryRem, Operands: []ValueID{value.id, constant(math.Ldexp(1, -int(scale))).id}}, value.typ)
+	case -scale <= largest:
+		remainder = float(Operation{Kind: OpFloatBinary, FloatBinary: FloatBinaryRem, Operands: []ValueID{value.id, constant(math.Pow10(-int(scale))).id}}, value.typ)
+	}
+	off := float(Operation{Kind: OpFloatCompare, IntegerCompare: IntegerCompareNE, Operands: []ValueID{remainder.id, constant(0).id}}, boolType)
+	if err := failIf(off, sema.ConversionFailurePrecisionLoss); err != nil {
+		return err
+	}
+	limit := new(big.Int).Lsh(big.NewInt(1), uint(carrierBits-1))
+	low, lowFinite := gridEndInFormat(new(big.Int).Neg(limit), scale, format)
+	high, highFinite := gridEndInFormat(new(big.Int).Sub(limit, big.NewInt(1)), scale, format)
+	if lowFinite {
+		below := float(Operation{Kind: OpFloatCompare, IntegerCompare: IntegerCompareLT, Operands: []ValueID{value.id, constant(low).id}}, boolType)
+		if err := failIf(below, sema.ConversionFailureOutOfRange); err != nil {
+			return err
+		}
+	}
+	if highFinite {
+		above := float(Operation{Kind: OpFloatCompare, IntegerCompare: IntegerCompareGT, Operands: []ValueID{value.id, constant(high).id}}, boolType)
+		return failIf(above, sema.ConversionFailureOutOfRange)
+	}
+	return nil
+}
+
+// gridEndInFormat rounds coefficient × 10^-scale toward zero to a float of
+// format bits. It reports false when the end lies beyond every finite value,
+// where no float can be outside the grid.
+// Rules: rules/types/types.md — § 45A(3); rules/mlir/packages/sec-mlir-dialect_package20.md — § 18.
+func gridEndInFormat(coefficient *big.Int, scale int32, format uint16) (float64, bool) {
+	if scale < -400 {
+		return 0, false
+	}
+	if scale > 400 {
+		return 0, true // the grid ends below the least subnormal value
+	}
+	exact := decimalConstantRat(DecimalConstant{Coefficient: coefficient, Scale: scale})
+	magnitude := new(big.Rat).Abs(exact)
+	var rounded, next float64
+	if format == 32 {
+		single, _ := magnitude.Float32()
+		rounded, next = float64(single), float64(math.Nextafter32(single, 0))
+	} else {
+		rounded, _ = magnitude.Float64()
+		next = math.Nextafter(rounded, 0)
+	}
+	if math.IsInf(rounded, 0) {
+		return 0, false
+	}
+	if new(big.Rat).SetFloat64(rounded).Cmp(magnitude) > 0 {
+		rounded = next
+	}
+	if exact.Sign() < 0 {
+		rounded = -rounded
+	}
+	return rounded, true
 }

@@ -6,6 +6,7 @@ import "fmt"
 // freestanding and rtos plans, each placed natively in declared field order
 // with backing storage never part of the size:
 //   - string and StringView {data, byte_len} (layout.md § 20(6)-(9));
+//   - unit-dimension {axes, byte_len, axis_count} (§ 20(10));
 //   - slice {data, len} (§ 21(6)); a dynamic-epoch slice stays unsupported
 //     until MD-167;
 //   - dynamic-array {data, len, capacity, allocator} (§ 21(7));
@@ -48,6 +49,12 @@ func (r *Resolver) resolveDescriptor(base ResolvedLayout, key string, requiremen
 		base.ValidBitPattern = "byte_len UTF-8 bytes of a valid view at data; data is never read when byte_len is 0"
 		return r.resolveAggregate(base, key, []FieldRequirement{field("data", address), field("byte_len", index)},
 			"StringView descriptor placement (layout.md § 20(9))")
+	case "unit-dimension":
+		word := LayoutRequirement{TypeIdentity: "uint64", Kind: LayoutScalar, Scalar: ScalarUnsigned, WidthBits: 64}
+		base.Provenance = "UnitDimension value {axes, byte_len, axis_count} (layout.md § 20(10))"
+		base.ValidBitPattern = "byte_len bytes of the canonical axis mapping in immutable static data at axes; null when byte_len is 0"
+		return r.resolveAggregate(base, key, []FieldRequirement{field("axes", address), field("byte_len", word), field("axis_count", word)},
+			"UnitDimension placement (layout.md § 20(10))")
 	case "owner":
 		base.Provenance = "Owner descriptor {address, domain} (layout.md § 25(7))"
 		base.ValidBitPattern = "non-null payload address in the backing of the non-null ArenaDomain at domain"

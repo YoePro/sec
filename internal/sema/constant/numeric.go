@@ -282,3 +282,76 @@ func abs(value int) int {
 	}
 	return value
 }
+
+// RoundDecimal is the decimal a rational takes when it may be rounded once by
+// round, the rounding of one exact rational to an integer. An exactly
+// representable value keeps the exact scale nearest preferred. Any other
+// value takes the finest scale whose rounded coefficient fits; ok is false
+// when that would lose a whole-number digit.
+// Rules: rules/types/units.md — § 30(4)–(5);
+// rules/foundations/operators.md — § 27.2(2)–(3).
+func RoundDecimal(value *big.Rat, preferred, bits int, round func(*big.Rat) *big.Int) (coefficient *big.Int, scale int, ok bool) {
+	limit := new(big.Int).Lsh(big.NewInt(1), uint(bits-1))
+	fits := func(c *big.Int) bool {
+		return c.Cmp(limit) < 0 && c.Cmp(new(big.Int).Neg(limit)) >= 0
+	}
+	at := func(s int) *big.Rat {
+		power := new(big.Rat).SetInt(new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(abs(s))), nil))
+		if s < 0 {
+			power.Inv(power)
+		}
+		return power.Mul(power, value)
+	}
+	if minimum, exact := minimalExactDecimalScale(value); exact && fits(at(minimum).Num()) {
+		if value.Sign() == 0 {
+			return new(big.Int), preferred, true
+		}
+		// A coefficient has at most 39 digits, so no finer scale can fit.
+		for scale = max(minimum, min(preferred, minimum+39)); !fits(at(scale).Num()); scale-- {
+		}
+		return new(big.Int).Set(at(scale).Num()), scale, true
+	}
+	// |value| * 10^scale starts above every coefficient.
+	digits := func(n *big.Int) int { return int(float64(n.BitLen()) * math.Log10(2)) }
+	scale = int(float64(bits)*math.Log10(2)) + digits(value.Denom()) - digits(value.Num()) + 3
+	for coefficient = round(at(scale)); !fits(coefficient); coefficient = round(at(scale)) {
+		scale--
+	}
+	if scale < 0 {
+		whole := new(big.Int).Quo(value.Num(), value.Denom())
+		kept, lost := new(big.Int).QuoRem(whole, new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(-scale)), nil), new(big.Int))
+		if lost.Sign() != 0 || kept.Cmp(coefficient) != 0 {
+			return nil, 0, false
+		}
+	}
+	return coefficient, scale, true
+}
+
+// RoundFloat is the binary32 or binary64 value a rational takes when rounded
+// once by round, subnormals included; ok is false beyond the finite range.
+// Rules: rules/types/units.md — § 30(4)–(5); rules/types/types.md — § 25.3(4).
+func RoundFloat(value *big.Rat, bits int, round func(*big.Rat) *big.Int) (rounded *big.Rat, ok bool) {
+	if value.Sign() == 0 {
+		return new(big.Rat), true
+	}
+	precision, smallest, largest := 53, -1022, 1023
+	if bits == 32 {
+		precision, smallest, largest = 24, -126, 127
+	}
+	power := func(exponent int) *big.Rat {
+		result := new(big.Rat).SetInt(new(big.Int).Lsh(big.NewInt(1), uint(abs(exponent))))
+		if exponent < 0 {
+			result.Inv(result)
+		}
+		return result
+	}
+	magnitude := new(big.Rat).Abs(value)
+	exponent := magnitude.Num().BitLen() - magnitude.Denom().BitLen()
+	if power(exponent).Cmp(magnitude) > 0 {
+		exponent--
+	}
+	unit := power(max(exponent, smallest) - precision + 1)
+	rounded = new(big.Rat).SetInt(round(new(big.Rat).Quo(value, unit)))
+	rounded.Mul(rounded, unit)
+	return rounded, new(big.Rat).Abs(rounded).Cmp(power(largest+1)) < 0
+}

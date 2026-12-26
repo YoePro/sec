@@ -1,0 +1,35 @@
+module main
+
+import "packs"
+
+// Type packs of another module specialize for this module's types: owned
+// elements move through both templates and are destroyed once.
+let mut Freed: int := 0
+
+type Token struct {
+    n: int,
+}
+
+impl Token {
+    free {
+        Freed = Freed * 10 + n
+    }
+}
+
+fn main() int {
+    if packs.Pass(Token { n: 1 }, 5, Token { n: 2 }) != 3 {
+        return 1
+    }
+    if Freed != 21 || packs.Calls() != 1 {
+        return 2
+    }
+    if packs.Pass() != 0 || packs.Calls() != 2 {
+        return 3
+    }
+    let a := 47
+    let b := true
+    if packs.Texts(ref a, ref b) != 6 {
+        return 4
+    }
+    return 0
+}

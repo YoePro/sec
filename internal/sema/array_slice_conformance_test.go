@@ -63,7 +63,7 @@ func TestArrayIndexAndEqualityContracts(t *testing.T) {
 		{"replace wrong type", fnBody("", "let mut a := [1, 2]\na[0] = \"x\"\ndiscard a"), "cannot initialize int with string"},
 		{"try replace", "fn F(a: ref mut int[], i: int) Result[void, IndexError] {\ntry a[i] = 3\nreturn Ok()\n}\n", ""},
 		{"try replace shared", "fn F(a: ref int[], i: int) Result[void, IndexError] {\ntry a[i] = 3\nreturn Ok()\n}\n", "cannot assign through immutable"},
-		{"move out", fnBody("i: int", "let mut a := [Token { n: 1 }]\nlet t :<- a[i]\ndiscard t"), "explicit indexed extraction"},
+		{"move out", fnBody("i: int", "let mut a := [Token { n: 1 }]\nlet t :<- a[i]\ndiscard t"), "cannot be moved out by indexing"},
 		{"copy move-only", fnBody("i: int", "let a := [Token { n: 1 }]\nlet t := a[i]\ndiscard t.n"), "cannot copy non-copyable element"},
 		{"equal", fnBody("a: int[4], b: int[4]", "if a == b { return 1 }"), ""},
 		{"equal lengths differ", fnBody("a: int[4], b: int[5]", "if a == b { return 1 }"), "cannot compare int[4] and int[5]"},

@@ -41,7 +41,12 @@ func (a *Analyzer) integerConstantValueUsing(expr ast.Expression, bindings map[s
 		}
 		return new(big.Int).Set(value), true
 	case *ast.ConversionExpression:
-		return a.integerConstantValueUsing(expr.Value, bindings)
+		value, known := a.integerConstantValueUsing(expr.Value, bindings)
+		if !known {
+			return nil, false
+		}
+		// A unit conversion changes the coordinate (units.md § 22.5(1)).
+		return a.convertedUnitInteger(expr, value)
 	case *ast.BitExtractionExpression:
 		// bit[N](value) is value mod 2^N as the non-negative remainder
 		// (types.md "Explicit low-bit extraction").
@@ -55,6 +60,9 @@ func (a *Analyzer) integerConstantValueUsing(expr ast.Expression, bindings map[s
 	case *ast.CallExpression:
 		if a.isExplicitConversionExpression(expr) {
 			value, known := a.integerConstantValueUsing(expr.Arguments[0], bindings)
+			if known {
+				value, known = a.convertedUnitInteger(expr, value)
+			}
 			if !known {
 				return nil, false
 			}

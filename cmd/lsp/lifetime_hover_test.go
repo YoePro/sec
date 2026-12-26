@@ -45,7 +45,7 @@ fn Scratch() Result[int, AllocationError] {
 		marker string
 		want   []string
 	}{
-		{"first := First", []string{"**Lifetime**", "returned reference: `First` returns a reference into `pair.a`", "retained by: `first`; the dependency ends after its last required use, before 16:5", "guarantee: every accepted use reaches the live referent; proven at compile time", "representation: one address"}},
+		{"first := First", []string{"**Lifetime**", "returned reference: `First` returns a reference into `pair.a`", "retained by: `first`; the dependency ends after its last required use, before 16:5", "guarantee: every accepted use reaches the live referent; proven at compile time", "representation: one address", "reference: shared (`ref`)", "bounds: one value", "invalidation: none while the reference is needed"}},
 		{"slot := try", []string{"generation: valid in Arena epoch 0", "invalidation: ends the reference's validity at reset at 25:", "guarantee: every use reaches the live referent or panics with `InvalidReferenceGeneration`", "representation: an address, the location of the Arena's current epoch and the expected 64-bit epoch"}},
 	}
 	for _, test := range cases {
@@ -60,6 +60,56 @@ fn Scratch() Result[int, AllocationError] {
 		for _, want := range test.want {
 			if !strings.Contains(hover.Contents.Value, want) {
 				t.Errorf("%q: hover lacks %q", test.marker, want)
+			}
+		}
+	}
+}
+
+// The hover names the reference category and its extent, and separates a length
+// Sema knows from one that exists only at run time.
+// Rules: rules/memory/reference_model.md — § 79(1)-(4); rules/tooling/lsp.md — "Hover".
+func TestReferenceKindAndBoundsHover(t *testing.T) {
+	text := `module main
+
+fn Tail(values: ref int[]) ref int[] {
+    return ref values[1..]
+}
+
+fn Count() uint {
+    return 2
+}
+
+fn Main() int {
+    let mut fixed := [1, 2, 3, 4]
+    let n := Count()
+    let part := ref fixed[1..<3]
+    let a := part[0]
+    let open := ref fixed[n..]
+    let b := open[0]
+    let whole := ref fixed
+    let c := whole[0]
+    let tail := Tail(ref fixed[..])
+    let d := tail[0]
+    let cell := ref mut fixed[2]
+    *cell = 9
+    return a + b + c + d
+}
+`
+	uri := uriFromPath(filepath.Join(t.TempDir(), "main.sec"))
+	for marker, wants := range map[string][]string{
+		"part :=":  {"reference: shared (`ref`) slice", "bounds: 2 elements, `1..<3` of its source", "origin: `fixed`", "moving, freeing or replacing `fixed`"},
+		"open :=":  {"reference: shared (`ref`) slice", "bounds: the length is known at run time", "the range is checked where the slice is created"},
+		"whole :=": {"reference: shared (`ref`)\n", "bounds: 4 elements, fixed by the type"},
+		"tail :=":  {"reference: shared (`ref`) slice", "bounds: the length is known at run time", "returned reference: `Tail`"},
+		"cell :=":  {"reference: mutable (`ref mut`)", "bounds: one value"},
+	} {
+		hover, ok := hoverForSource(uri, text, offsetPosition(text, strings.Index(text, marker)))
+		if !ok {
+			t.Fatalf("%s: no hover", marker)
+		}
+		for _, want := range wants {
+			if !strings.Contains(hover.Contents.Value, want) {
+				t.Errorf("%s hover lacks %q:\n%s", marker, want, hover.Contents.Value)
 			}
 		}
 	}

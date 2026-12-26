@@ -29,6 +29,9 @@ func stringViewMembers() []CompilerKnownMember {
 		members[i].Category = CompilerKnownOperation
 		members[i].Rule = "rules/library/core-library.md §5.8"
 		members[i].AllocationBehavior = AllocationFree
+		if members[i].Kind == CompilerKnownMethod {
+			members[i].Signature = compilerKnownMethodSignature(members[i].Name, members[i].Parameters, members[i].Result)
+		}
 		if members[i].Name == "ToString" {
 			members[i].AllocationBehavior = AllocationMayAllocate
 		}

@@ -17,20 +17,26 @@ import (
 //
 // Rules: rules/compiler/semantic_ir.md — § 20(2)-(4); rules/types/units.md — §§ 19-22.
 type QuantityFacts struct {
-	Unit               string
-	IdentityKind       string
-	Named              string   `json:",omitempty"`
-	Factors            []string `json:",omitempty"`
-	Dimension          []string `json:",omitempty"`
-	Categories         []string `json:",omitempty"`
-	Kind               string   `json:",omitempty"`
-	Transform          string   `json:",omitempty"`
-	Scale              string   `json:",omitempty"`
-	Offset             string   `json:",omitempty"`
-	Origin             string   `json:",omitempty"`
-	LogBase            string   `json:",omitempty"`
-	LogFactor          string   `json:",omitempty"`
-	Reference          string   `json:",omitempty"`
+	Unit         string
+	IdentityKind string
+	Named        string   `json:",omitempty"`
+	Factors      []string `json:",omitempty"`
+	Dimension    []string `json:",omitempty"`
+	Categories   []string `json:",omitempty"`
+	Kind         string   `json:",omitempty"`
+	Transform    string   `json:",omitempty"`
+	Scale        string   `json:",omitempty"`
+	Offset       string   `json:",omitempty"`
+	Origin       string   `json:",omitempty"`
+	LogBase      string   `json:",omitempty"`
+	LogFactor    string   `json:",omitempty"`
+	Reference    string   `json:",omitempty"`
+	// ReferenceCanonical, ReferenceDimension and ReferenceKind are the exact
+	// linear reference domain of a level (units.md § 22.4(1)-(2)); a ratio
+	// without Reference has none.
+	ReferenceCanonical string   `json:",omitempty"`
+	ReferenceDimension []string `json:",omitempty"`
+	ReferenceKind      string   `json:",omitempty"`
 	Role               string   `json:",omitempty"`
 	ConversionRequired bool     `json:",omitempty"`
 	ConversionExact    bool     `json:",omitempty"`
@@ -111,6 +117,11 @@ func quantityFactsOf(t sema.Type) *QuantityFacts {
 		ConversionRequired: u.ConversionRequired,
 		ConversionExact:    u.ConversionExact,
 	}
+	if reference := u.LogReference; reference != nil {
+		facts.ReferenceCanonical = ratFact(reference.Canonical)
+		facts.ReferenceDimension = dimensionFacts(reference.Dimension)
+		facts.ReferenceKind = reference.Kind
+	}
 	for name, power := range u.Factors {
 		facts.Factors = append(facts.Factors, fmt.Sprintf("%s^%d", name, power))
 	}
@@ -168,6 +179,9 @@ func formatQuantityFacts(q *QuantityFacts) string {
 	add("log-base", q.LogBase)
 	add("log-factor", q.LogFactor)
 	add("reference", q.Reference)
+	add("reference-canonical", q.ReferenceCanonical)
+	add("reference-dimension", strings.Join(q.ReferenceDimension, "*"))
+	add("reference-kind", q.ReferenceKind)
 	add("role", q.Role)
 	return "quantity(" + strings.Join(parts, " ") + ")"
 }
@@ -197,6 +211,30 @@ func verifyQuantityType(types *TypeTable, id TypeID, t Type) error {
 	}
 	if t.Quantity.Transform == string(sema.AffineUnitTransform) && t.Quantity.Role == "" {
 		return fmt.Errorf("type !%d: affine quantity has no point/difference role", id)
+	}
+	return verifyLogarithmicQuantity(id, t.Quantity)
+}
+
+// verifyLogarithmicQuantity requires the exact parameters of a logarithmic
+// coordinate: base and factor, and for a declared Reference its positive
+// canonical value. Source text alone is no plan identity.
+//
+// Rules: rules/types/units.md — §§ 22.1(1), 22.4(1)-(2), 40(4).
+func verifyLogarithmicQuantity(id TypeID, facts *QuantityFacts) error {
+	if facts.Transform != string(sema.LogarithmicUnitTransform) {
+		if facts.ReferenceCanonical != "" {
+			return fmt.Errorf("type !%d: only a logarithmic quantity has a Reference", id)
+		}
+		return nil
+	}
+	base, okBase := parseUnitRational(facts.LogBase)
+	factor, okFactor := parseUnitRational(facts.LogFactor)
+	if !okBase || base.Sign() <= 0 || base.Cmp(big.NewRat(1, 1)) == 0 || !okFactor || factor.Sign() == 0 {
+		return fmt.Errorf("type !%d: logarithmic quantity has base %q and factor %q", id, facts.LogBase, facts.LogFactor)
+	}
+	reference, okReference := parseUnitRational(facts.ReferenceCanonical)
+	if (facts.Reference != "") != okReference || okReference && reference.Sign() <= 0 {
+		return fmt.Errorf("type !%d: logarithmic quantity with Reference %q has canonical value %q", id, facts.Reference, facts.ReferenceCanonical)
 	}
 	return nil
 }

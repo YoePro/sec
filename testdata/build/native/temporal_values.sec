@@ -1,0 +1,73 @@
+module main
+
+// The core temporal types as ordinary native values (temporal.md §§ 2, 3):
+// locals, parameters, results, struct and array members, Option payloads and
+// reassignment. Each failing case returns its own status.
+type Entry struct {
+    at:     datetime,
+    day:    date,
+    clock:  time,
+    waited: duration,
+}
+
+fn entry(at: datetime) Entry {
+    return Entry { at: at, day: date.Today, clock: time.Now, waited: duration(3<s>) }
+}
+
+fn maybe(at: datetime, wanted: bool) Option[datetime] {
+    if wanted {
+        return Some(at)
+    }
+    return None
+}
+
+fn dayOf(value: datetime) int32 {
+    let mut copy := value
+    unsafe {
+        return RawPtr[int32](uint(copy.Ptr)).Read()
+    }
+}
+
+fn main() int {
+    let mut last := datetime.Now
+    let first    := dayOf(last)
+    // 2026-01-01 is day 20454: a build machine's clock is later than that.
+    if first < int32(20454) {
+        return 1
+    }
+    for _ in 0..<3 {
+        last = datetime.Now
+    }
+    if dayOf(last) < first {
+        return 2
+    }
+    let kept := entry(last)
+    if dayOf(kept.at) != dayOf(last) {
+        return 3
+    }
+    if kept.waited != duration(3000<ms>) {
+        return 4
+    }
+    let both: datetime[2] := [last, kept.at]
+    if dayOf(both[1]) != dayOf(last) {
+        return 5
+    }
+    match maybe(last, true) {
+        Some(at) => {
+            if dayOf(at) != dayOf(last) {
+                return 6
+            }
+        }
+        None => {
+            return 7
+        }
+    }
+    match maybe(last, false) {
+        Some(_) => {
+            return 8
+        }
+        None => {
+        }
+    }
+    return 0
+}

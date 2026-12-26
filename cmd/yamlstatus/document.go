@@ -1,13 +1,14 @@
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"sec/internal/governance"
 
 	"gopkg.in/yaml.v3"
 )
@@ -32,48 +33,11 @@ func loadDocument(path string) (*Document, error) {
 }
 
 func parseDocument(path string, source []byte) (*Document, error) {
-	decoder := yaml.NewDecoder(bytes.NewReader(source))
-	var root yaml.Node
-	if err := decoder.Decode(&root); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	var extra yaml.Node
-	if err := decoder.Decode(&extra); err == nil {
-		return nil, fmt.Errorf("%s: multiple YAML documents are not supported", path)
-	}
-	if len(root.Content) != 1 {
-		return nil, fmt.Errorf("%s: empty YAML document", path)
-	}
-	document := &Document{Path: path, Source: source, Root: root.Content[0]}
-	if err := checkNode(path, document.Root); err != nil {
+	syntax, err := governance.ParseYAML(path, source)
+	if err != nil {
 		return nil, err
 	}
-	return document, nil
-}
-
-func checkNode(path string, node *yaml.Node) error {
-	if node.Kind == yaml.AliasNode || node.Anchor != "" {
-		return fmt.Errorf("%s:%d: anchors and aliases are not supported", path, node.Line)
-	}
-	if node.Kind == yaml.MappingNode {
-		seen := map[string]int{}
-		for i := 0; i+1 < len(node.Content); i += 2 {
-			key := node.Content[i]
-			if key.Kind != yaml.ScalarNode {
-				return fmt.Errorf("%s:%d: only scalar mapping keys are supported", path, key.Line)
-			}
-			if first, duplicate := seen[key.Value]; duplicate {
-				return fmt.Errorf("%s:%d: duplicate key %q (first defined at line %d)", path, key.Line, key.Value, first)
-			}
-			seen[key.Value] = key.Line
-		}
-	}
-	for _, child := range node.Content {
-		if err := checkNode(path, child); err != nil {
-			return err
-		}
-	}
-	return nil
+	return &Document{Path: syntax.Path, Source: syntax.Source, Root: syntax.Root}, nil
 }
 
 // nonLedgerDirs are governance subdirectories that hold registers outside

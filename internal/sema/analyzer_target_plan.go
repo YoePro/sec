@@ -63,6 +63,13 @@ func (a *Analyzer) AddressDomain(identity string) (layout.AddressDomain, bool) {
 	return layout.AddressDomain{}, false
 }
 
+// UTCWallClock is the selected plan's wall-clock capability; unknown without a
+// plan.
+// Rules: rules/platform/platform_model.md — § 14.1.
+func (a *Analyzer) UTCWallClock() layout.CapabilityState {
+	return a.targetCapabilityPlan.UTCWallClock()
+}
+
 // ScalarPlanWidthBits is the selected CompilationPlan's pointer width, or
 // zero when the analyzer was built without a plan. Plan-specific exactness
 // proofs record it (MD-104).

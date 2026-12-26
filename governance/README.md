@@ -12,6 +12,22 @@ replaces the large root ledger as the place for all new governance work.
 
 Do not load every fragment merely to work in one area.
 
+## Approved v2 design and rollout
+
+[Governance Schema v2](governance-schema-v2.md) revision 1.1 is the approved
+design contract. The [implementation plan](yamlstatus-v2-implementation-plan.md)
+defines V2-01 through V2-11, tracked by the eleven `governance.yamlstatus-v2-*`
+integrations in [governance.yaml](governance.yaml). The original supplied
+tracking input is archived under `rules/corrections/applied/`.
+
+The live index and fragments still use schema v1 and the fragment contract
+below. New v2 code initially operates on synthetic inputs. An internal loader's
+ability to recognize a v2 header does not mean the CLI can validate a v2 ledger.
+Closed-model validation, workspace validation and migration have separate gates.
+The production cutover requires the reviewed dry-run and explicit owner approval
+specified by V2-10. Do not convert the live ledger merely because a v2 package
+has been implemented.
+
 ## Fragment contract
 
 Every fragment uses the header:

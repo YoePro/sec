@@ -457,7 +457,7 @@ func formatOperation(out *strings.Builder, op Operation) {
 		fmt.Fprintf(out, " %%%d rounding=%s failures=%s", op.Operands[0], op.RoundingMode, strings.Join(op.ConversionFailures, ","))
 	case OpDecimalConvert:
 		fmt.Fprintf(out, " %%%d failures=%s", op.Operands[0], strings.Join(op.ConversionFailures, ","))
-	case OpUnitConvert, OpUnitToInteger:
+	case OpUnitConvert, OpUnitToInteger, OpUnitRound:
 		fmt.Fprintf(out, " %%%d %s", op.Operands[0], formatUnitConversion(op))
 	case OpNumericConvertChecked:
 		if len(op.ConversionFailures) != 0 {

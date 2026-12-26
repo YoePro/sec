@@ -47,7 +47,8 @@ func TestDecimalPublicAPIParity(t *testing.T) {
 			text := CompilerKnownSyntheticDefinition(member)
 			lines := strings.Split(text, "\n")
 			line := CompilerKnownSyntheticSignatureLine(text)
-			if line <= 0 || lines[line] != member.Signature || !strings.Contains(strings.Join(lines[:line], "\n"), "// "+member.Documentation) {
+			overloads := compilerKnownOverloads(member.Signature)
+			if line <= 0 || lines[line] != overloads[len(overloads)-1] || !strings.Contains(strings.Join(lines[:line], "\n"), "// "+member.Documentation) {
 				t.Fatalf("signature/docs detached: %s", text)
 			}
 			if member.Kind == CompilerKnownMethod {

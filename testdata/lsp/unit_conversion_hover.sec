@@ -1,0 +1,56 @@
+module main
+
+enum RoundingMode {
+    NearestEven
+    NearestAwayFromZero
+    TowardZero
+    AwayFromZero
+    Ceil
+    Floor
+}
+
+unit watt physical
+impl <watt> {
+    Dimension: [mass^1, length^2, time^-3]
+    Kind: UnitKind.Power
+}
+
+unit dBmw ratio
+impl <dBmw> {
+    Dimension: []
+    Kind: UnitKind.Ratio
+    Transform: UnitTransform.Logarithmic
+    LogBase: 10
+    LogFactor: 10
+    Reference: 0.001<watt>
+}
+
+unit dBwatt ratio
+impl <dBwatt> {
+    Dimension: []
+    Kind: UnitKind.Ratio
+    Transform: UnitTransform.Logarithmic
+    LogBase: 10
+    LogFactor: 10
+    Reference: 1<watt>
+}
+
+fn Shift(level: decimal<dBmw>) decimal<dBwatt> {
+    return decimal<dBwatt>(level)
+}
+
+fn Short(level: decimal<dBmw>) <dBwatt> {
+    return <dBwatt>(level)
+}
+
+fn Measure(power: float64<watt>) Result[float64<dBmw>, ConversionError] {
+    return Ok(try float64<dBmw>(power))
+}
+
+fn Round(level: int16<dBwatt>) Result[int32<watt>, ConversionError] {
+    return Ok(try int32<watt>(level, RoundingMode.Ceil))
+}
+
+fn Known() decimal<watt> {
+    return decimal<watt>(30<dBmw>)
+}

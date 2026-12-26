@@ -58,10 +58,13 @@ func compilerKnownFloatMembers(typ Type) []CompilerKnownMember {
 	}
 	for _, name := range []string{"Min", "Max", "Clamp"} {
 		result := typ
+		parameters := []FunctionParameter{{Name: "other", Type: typ}}
 		if name == "Clamp" {
 			result = compilerKnownResult(typ, builtinType("RangeError"))
+			parameters = []FunctionParameter{{Name: "minimum", Type: typ}, {Name: "maximum", Type: typ}}
 		}
-		members = append(members, CompilerKnownMember{ID: "CKM-FLOAT-" + strings.ToUpper(name), Name: name, Kind: CompilerKnownMethod, Result: result})
+		members = append(members, CompilerKnownMember{ID: "CKM-FLOAT-" + strings.ToUpper(name), Name: name, Kind: CompilerKnownMethod, Result: result,
+			Signature: compilerKnownMethodSignature(name, parameters, result)})
 	}
 	return members
 }

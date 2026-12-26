@@ -122,6 +122,24 @@ func (a *Analyzer) ownedArenaProvider() string {
 	return ""
 }
 
+// checkOwnedArenaProvider rejects Arena.WithCapacity and Arena.Growable under
+// embedded-arena when no provider is selected: neither constructor exists
+// there, so its Result is not a failure the program could handle. An unresolved
+// or freestanding plan leaves the provider unknown, and noalloc rejects every
+// allocation reachable from a root with its call path. The call keeps its type
+// and effects for the analyses that follow.
+// Rules: rules/memory/arena.md — §§ 12(7), 12(10), 13(7), 14(1);
+// rules/memory/allocation.md — §§ 6(8), 22(9), 28(4).
+func (a *Analyzer) checkOwnedArenaProvider(expr *ast.CallExpression, constructor string) {
+	if a.AllocationCapabilities().Profile != "embedded-arena" || a.ownedArenaProvider() != "" {
+		return
+	}
+	a.addErrorAtTokenWithMetadata(expr.Token, "",
+		"Supply the backing: let mut buffer: byte[N], then Arena.FromBuffer(ref mut buffer[..]), or receive a ref mut Arena from the caller.",
+		"Arena.%s needs backing from an allocation provider, but %s (allocation policy embedded-arena) provides none",
+		constructor, a.planSelectionDisplay())
+}
+
 // isDefaultArenaDomain reports a domain created by the builtin default.
 // Rules: rules/memory/arena.md — § 131(10).
 func (a *Analyzer) isDefaultArenaDomain(domain string) bool {

@@ -8,6 +8,7 @@ import "sec/internal/ast"
 //
 // Rules:
 //   - rules/foundations/operators.md — § 17(7)-(11), "Compound assignment", "Compound arithmetic failure", "Increment and decrement aliases"
+//   - rules/types/units.md — § 27
 //   - rules/errors/panic.md — arithmetic panic effects
 func (a *Analyzer) recordResolvedCompoundAssignment(stmt *ast.AssignmentStatement, target Type, value Type) {
 	if a == nil || stmt == nil {
@@ -23,9 +24,12 @@ func (a *Analyzer) recordResolvedCompoundAssignment(stmt *ast.AssignmentStatemen
 	// A shift count is the exception: it keeps its own integer type, since
 	// only the left operand decides the result (operators.md § 37(2)–(3)).
 	shift := operator == "<<" || operator == ">>"
-	if !shift && !sameConcreteType(target, value) && isUntypedNumericExpression(stmt.Value) && a.canInitializeUnrecorded(target, value, stmt.Value) {
-		value = target
+	// A plain number that scales a quantity keeps its plain type.
+	_, plain := compoundQuantityScaling(operator, target, value)
+	if !shift && !plain && !sameConcreteType(target, value) && isUntypedNumericExpression(stmt.Value) && a.canInitializeUnrecorded(target, value, stmt.Value) {
+		value = compoundOperandCarrier(target)
 	}
+	value = a.convertedQuantityOperand(operator, target, value, stmt.Value)
 	sourceTarget, sourceValue := target, value
 	common, widened := a.widenedNumericOperandType(operator, target, value)
 	if widened {
@@ -121,13 +125,13 @@ type ResolvedConstrainedUpdate struct {
 // false for every other carrier, which keeps its own rule.
 // Rules: rules/types/contracts.md — §§ 12(3), 13.1; rules/foundations/operators.md — §§ 98, 99(5).
 func (a *Analyzer) constrainedOperation(expression ast.Expression, operator string, target Type, value *Type) (ResolvedConstrainedUpdate, bool) {
-	if !hasContracts(target) || hasUnitSemantics(target) || !target.Dimension.IsZero() || !isIntegerType(target) && target.Kind != FloatType {
+	if !hasContracts(target) || !isIntegerType(target) && target.Kind != FloatType || !unitPreservingOperation(operator, target, value) {
 		return ResolvedConstrainedUpdate{}, false
 	}
 	carrierOf := func(typ Type) Type {
-		for typ.Named && typ.NamedBase != nil {
-			typ = *typ.NamedBase
-		}
+		typ = floatCarrierOf(typ)
+		// The number below a quantity: its unit was checked above.
+		typ.Unit, typ.Dimension, typ.UnitSemantics = "", Dimension{}, UnitSemantics{}
 		return typ
 	}
 	carrier := carrierOf(target)
@@ -163,6 +167,27 @@ func (a *Analyzer) constrainedOperation(expression ast.Expression, operator stri
 		a.proveResultRange(infix, &plan)
 	}
 	return ResolvedConstrainedUpdate{Operation: resolved, Contracts: plan}, true
+}
+
+// unitPreservingOperation reports that `target op value` keeps the unit of
+// target without converting an operand: sums and remainders of one unit, and
+// scaling by a plain number. A target without a unit takes only plain values.
+// Rules: rules/types/units.md — §§ 28, 31.
+func unitPreservingOperation(operator string, target Type, value *Type) bool {
+	quantity := func(typ Type) bool { return hasUnitSemantics(typ) || !typ.Dimension.IsZero() }
+	if value == nil {
+		return !quantity(target) || operator == "-"
+	}
+	if !quantity(target) {
+		return !quantity(*value)
+	}
+	switch operator {
+	case "+", "-", "%":
+		return quantity(*value) && effectiveUnitSemantics(target).Identity == effectiveUnitSemantics(*value).Identity
+	case "*", "/":
+		return !quantity(*value)
+	}
+	return false
 }
 
 // proveResultRange discharges the integer Range contracts that every value of

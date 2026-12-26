@@ -95,6 +95,9 @@ func (a *Analyzer) analyzeTryHandlerRecoveryValue(prefix *ast.BlockStatement, va
 	if valueType.Kind == InvalidType {
 		return TryHandlerInvalidFlow
 	}
+	if a.rejectImplicitBorrow(successType, valueType, value) {
+		return TryHandlerInvalidFlow
+	}
 	if !a.canInitialize(successType, valueType, value) {
 		a.addErrorAtToken(expressionToken(value), "try handler must produce %s, got %s", typeDisplayName(successType), typeDisplayName(valueType))
 		return TryHandlerInvalidFlow
@@ -471,6 +474,9 @@ func (a *Analyzer) analyzeTryHandlerBody(handler *ast.TryHandler, successType Ty
 
 	bodyType, _ := a.inferExpression(handler.Body)
 	if bodyType.Kind == InvalidType {
+		return TryHandlerInvalidFlow
+	}
+	if valueRequired && a.rejectImplicitBorrow(successType, bodyType, handler.Body) {
 		return TryHandlerInvalidFlow
 	}
 	if valueRequired && !a.canInitialize(successType, bodyType, handler.Body) {

@@ -38,11 +38,12 @@ func (p *Parser) parseInterfaceDeclaration() ast.Statement {
 	if !p.expectPeek(lexer.LBRACE) {
 		return nil
 	}
+	open := p.curToken
 	previousContext := p.recoveryContext
 	p.recoveryContext = RecoveryContextMember
 	defer func() { p.recoveryContext = previousContext }()
 
-	for p.peekToken.Type != lexer.RBRACE && p.peekToken.Type != lexer.EOF {
+	for p.peekToken.Type != lexer.RBRACE && p.peekToken.Type != lexer.EOF && !p.peekEndsInterface(open) {
 		p.endRecoveryEpisode()
 		p.nextToken()
 		var documentation []lexer.Token
@@ -62,10 +63,11 @@ func (p *Parser) parseInterfaceDeclaration() ast.Statement {
 		}
 	}
 
-	if !p.expectPeek(lexer.RBRACE) {
+	if p.peekEndsInterface(open) {
+		p.reportMissingBodyClose(open, "interface")
 		return stmt
 	}
-
+	p.expectPeek(lexer.RBRACE)
 	return stmt
 }
 

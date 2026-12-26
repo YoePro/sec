@@ -1,0 +1,89 @@
+module main
+
+// A failure handler that returns its own error constant, and core's int.Parse
+// built on it.
+
+type Failure enum error {
+    Other,
+    Overflow,
+}
+
+fn Times(left: int, right: int) Result[int, Failure] {
+    let product := try left * right {
+        Err(_) => return Err(Failure.Overflow)
+    }
+    return Ok(product)
+}
+
+fn Parsed(text: string) Option[int] {
+    match int.Parse(text) {
+        Ok(value) => {
+            return Some(value)
+        }
+        Err(_) => {
+            return None()
+        }
+    }
+}
+
+fn Is(text: string, expected: int) bool {
+    match Parsed(text) {
+        Some(value) => {
+            return value == expected
+        }
+        None => {
+            return false
+        }
+    }
+}
+
+fn Fails(text: string) bool {
+    match int.Parse(text) {
+        Ok(_) => {
+            return false
+        }
+        Err(_) => {
+            return true
+        }
+    }
+}
+
+fn Overflows(text: string) bool {
+    match int.Parse(text) {
+        Ok(_) => {
+            return false
+        }
+        Err(problem) => {
+            return problem == NumberParseError.Overflow
+        }
+    }
+}
+
+fn main() int {
+    match Times(int.Max, 2) {
+        Ok(_) => {
+            return 1
+        }
+        Err(failure) => {
+            if failure != Failure.Overflow {
+                return 2
+            }
+        }
+    }
+    if !Is("-123", -123) || !Is("  +7 ", 7) || !Is("0", 0) || !Is("12e3", 12000) {
+        return 3
+    }
+    if !Is("0x1F", 31) || !Is("0b101", 5) || !Is("-0x10", -16) {
+        return 4
+    }
+    if !Is("9223372036854775807", int.Max) || !Is("-9223372036854775808", int.Min) {
+        return 5
+    }
+    if !Overflows("9223372036854775808") || !Overflows("-9223372036854775809") || !Overflows("1e19") {
+        return 6
+    }
+    if !Fails("-") || !Fails("1-2") || !Fails("0x") || !Fails("1e-2") || !Fails("0b12") {
+        return 7
+    }
+    return 0
+}

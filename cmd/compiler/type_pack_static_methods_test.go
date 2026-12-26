@@ -36,7 +36,7 @@ func TestTypePackStaticMethodsCLI(t *testing.T) {
 			t.Fatal(name, code, output)
 		}
 		stdout, output, code := runCLIForDiagnostics(t, "emit-ir", typePackCLIFixture(t, name), "--target", "linux-amd64", "-o", "-")
-		if code != 4 || stdout != "" || !strings.Contains(output, "[unsupported-lowering]") {
+		if code != 0 || !strings.Contains(stdout, "main::Count[...Types<main::Handle>](main::Handle)") {
 			t.Fatal(name, code, stdout, output)
 		}
 	}

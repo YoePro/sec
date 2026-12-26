@@ -66,7 +66,8 @@ func resolveUnitSemanticsNode(expression *ast.UnitExpression, units map[string]U
 			Categories: map[UnitCategory]bool{unit.Category: true}, Kind: unit.Kind,
 			Transform: unit.Transform, Scale: scale, Offset: cloneRat(unit.OffsetValue), Origin: unit.Origin,
 			LogBase: cloneRat(unit.LogBaseValue), LogFactor: cloneRat(unit.LogFactorValue), Reference: unit.Reference,
-			Role: role, ConversionExact: true,
+			LogReference: unitLogReference(unit),
+			Role:         role, ConversionExact: true,
 		}, unit.Dimension, nil
 	case ast.UnitExpressionIdentity:
 		return UnitSemantics{

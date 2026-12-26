@@ -173,6 +173,10 @@ func (a *Analyzer) analyzeLetStatement(stmt *ast.LetStatement) {
 			stmt.Value = a.defaultExpression(DefaultValueOf(declaredType), declaredType, stmt.Name.Token)
 		}
 	}
+	if stmt.SynthesizedDefault && a.lostSynthesizedType(stmt.Value, declaredType) {
+		stmt.Value = a.defaultExpression(DefaultValueOf(declaredType), declaredType, stmt.Name.Token)
+		a.recordSynthesizedDefaultTypes(stmt.Value, declaredType)
+	}
 	var exprType Type
 	if typ, compact := a.recordCompactArenaDefault(stmt.Value); compact {
 		exprType = typ
@@ -250,6 +254,26 @@ func (a *Analyzer) materializedArenaArrayDefault(value ast.Expression, declared 
 		return false
 	}
 	return length.IsInt64() && int64(len(literal.Elements)) == length.Int64()
+}
+
+// lostSynthesizedType reports a materialized default of a generic instance
+// whose recorded types belong to an earlier analysis of the same tree. Its
+// syntax names only the template, so the default has to be built again.
+// Rules: rules/types/default_values.md — §§ 18, 20;
+// rules/declarations/generics.md — §§ 18, 25.
+func (a *Analyzer) lostSynthesizedType(value ast.Expression, declared Type) bool {
+	if len(declared.TypeArgs) == 0 && declared.Kind != ArrayType && declared.Kind != StructType {
+		return false
+	}
+	switch value := value.(type) {
+	case *ast.StructLiteral:
+		_, recorded := a.synthesizedStructTypes[value]
+		return !recorded
+	case *ast.ArrayLiteral:
+		_, recorded := a.expressionTypes[value]
+		return !recorded
+	}
+	return false
 }
 
 // synthesizeMutableDefault gives a mutable declaration without an initializer

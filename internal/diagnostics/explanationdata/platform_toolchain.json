@@ -832,5 +832,53 @@
       "S1308"
     ],
     "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1316": {
+    "description": "A typed raw-pointer access uses an address known to be misaligned.",
+    "explanation": "A typed raw-pointer access uses an address known to be misaligned. rules/memory/raw_pointers.md §§11,12,18 — alignment of typed raw access. The address is a compile-time constant that is not a multiple of the pointee type's alignment.",
+    "common_causes": [
+      "The address is a compile-time constant that is not a multiple of the pointee type's alignment."
+    ],
+    "valid_alternatives": [
+      "Use a correctly aligned address or read the bytes through RawPtr[byte]; an unsafe marker cannot change the address."
+    ],
+    "example": "Scenario: RawPtr[int] made from the constant address 4097 is read or turned into a reference.",
+    "related": [
+      "S1142",
+      "S1204",
+      "S1206"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1317": {
+    "description": "A raw-pointer access is known to fall outside the storage its address was taken from.",
+    "explanation": "A raw-pointer access is known to fall outside the storage its address was taken from. rules/memory/raw_pointers.md §§14,15,18 — range of raw access. Constant pointer arithmetic moved the address before the first or past the last element of a variable or fixed array.",
+    "common_causes": [
+      "Constant pointer arithmetic moved the address before the first or past the last element of a variable or fixed array."
+    ],
+    "valid_alternatives": [
+      "Keep the offset within the storage. An address one past the end may be computed and compared, but not accessed."
+    ],
+    "example": "Scenario: a pointer to element 0 of a four-element array is moved by 4 elements and then read.",
+    "related": [
+      "S1206",
+      "S1316"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1318": {
+    "description": "Reachable code reads the current time on a target without a UTC wall clock.",
+    "explanation": "Reachable code reads the current time on a target without a UTC wall clock. rules/platform/platform_model.md §14.1; rules/types/temporal.md §3 — the UTCWallClock capability. datetime.Now, date.Today and time.Now ask the target's clock and never the computer that compiles the program.",
+    "common_causes": [
+      "The program is built for a freestanding or real-time target that names no clock."
+    ],
+    "valid_alternatives": [
+      "Build for a hosted target, or get the time from a device or a parameter on this target. date, time, datetime and duration values need no clock."
+    ],
+    "example": "Scenario: main calls datetime.Now and is built for a baremetal target.",
+    "related": [
+      "S1261"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
   }
 }

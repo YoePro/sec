@@ -222,6 +222,9 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 		if hover, ok := quantityDurationHover(text, program, analyzer, token); ok {
 			return hover, true
 		}
+		if hover, ok := unitConversionHover(text, program, analyzer, token); ok {
+			return hover, true
+		}
 		if hover, ok := compareExchangeResultHoverAt(text, program, analyzer, token); ok {
 			return hover, true
 		}
@@ -257,7 +260,7 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 		if hover, ok := assertionHover(text, program, analyzer, token); ok {
 			return hover, true
 		}
-		if hover, ok := contextualOperatorHover(text, program, analyzer, sourceTokens(uri, text), token); ok {
+		if hover, ok := operatorHover(text, program, analyzer, sourceTokens(uri, text), token); ok {
 			return hover, true
 		}
 	}

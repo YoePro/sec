@@ -59,12 +59,12 @@ func thirtyTwoBitToolchain(t *testing.T) string {
 // triple replaced; the llc of the MLIR build compiles it (its
 // textual IR is version-specific) and the system clang links it
 // freestanding with the i386 compiler-rt builtins (64-bit division and
-// multiplication libcalls).
+// multiplication libcalls). support names further files to link.
 // The program therefore runs the 32-bit plan's decimal code, with its
 // wide coefficient arithmetic split into 32-bit registers.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package21.md — §§ 13, 21–22;
 // rules/memory/layout.md — § 19.
-func runThirtyTwoBitProgram(t *testing.T, builtins, source string) error {
+func runThirtyTwoBitProgram(t *testing.T, builtins, source string, support ...string) error {
 	t.Helper()
 	module, diagnosis, code := runCLIForDiagnostics(t, "emit-llvm", source, "--target", "linux-armv7", "-o", "-")
 	if code != 0 {
@@ -96,7 +96,8 @@ func runThirtyTwoBitProgram(t *testing.T, builtins, source string) error {
 	if err := toolchain.CompileObject(moduleFile, object, "i686-pc-linux-gnu"); err != nil {
 		t.Fatalf("llc %s for i386: %v", source, err)
 	}
-	link := exec.Command("clang", "--target=i686-pc-linux-gnu", "-fuse-ld=lld", "-nostdlib", "-static", startFile, object, builtins, "-o", program)
+	arguments := append([]string{"--target=i686-pc-linux-gnu", "-fuse-ld=lld", "-nostdlib", "-static", startFile, object, builtins, "-o", program}, support...)
+	link := exec.Command("clang", arguments...)
 	if output, err := link.CombinedOutput(); err != nil {
 		t.Fatalf("link %s for i386: %v\n%s", source, err, output)
 	}

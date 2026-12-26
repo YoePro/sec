@@ -134,7 +134,9 @@ func (fb *functionBuilder) buildResolvedOperatorWithFailure(expr ast.Expression,
 		if rightExpr != nil {
 			right = fb.readCarrier(right, loc)
 		}
-		if rightExpr != nil && left.typ != right.typ {
+		// An integer operand of a decimal operator widens below.
+		mixed := resolved.Decimal != nil && resolved.Decimal.IntegerOperand != 0
+		if rightExpr != nil && left.typ != right.typ && !mixed {
 			return builtValue{}, fb.unsupported("operator on quantities of different numeric carriers", expressionToken(expr))
 		}
 		publish, resultType, operandType = resultType, integerCarrierOf(types, resultType), integerCarrierOf(types, operandType)

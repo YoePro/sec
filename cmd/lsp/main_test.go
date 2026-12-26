@@ -1702,7 +1702,7 @@ func TestAnalyzePackage14UnsupportedFixturesRespectFrontendBoundary(t *testing.T
 	directory := "../../testdata/semantic_ir/package14_unsupported"
 	frontendErrors := map[string]string{
 		"move_only_spread_invalid.sec":      "unsupported consuming element reads",
-		"element_move_out_invalid.sec":      "explicit indexed extraction is not implemented",
+		"element_move_out_invalid.sec":      "an element cannot be moved out by indexing",
 		"move_only_result_read_invalid.sec": "cannot return Token element values[0] by ordinary indexing",
 	}
 	frontendValid := []string{

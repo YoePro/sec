@@ -74,6 +74,9 @@ func (p *Parser) parseExpressionCore(currentPrecedence precedence) ast.Expressio
 
 	switch p.curToken.Type {
 	case lexer.IDENT, lexer.SELF:
+		if invalid, ok := p.rejectNegationWord(); ok {
+			return invalid
+		}
 		left = p.parseIdentifierExpression()
 
 	case lexer.INT:
@@ -197,6 +200,9 @@ func (p *Parser) parseExpressionCore(currentPrecedence precedence) ast.Expressio
 				return p.invalidExpression(p.curToken, message, compilerdiagnostics.ParserInvalidExpression)
 			}
 		}
+		if isBinaryOnlyOperator(p.curToken.Type) {
+			return p.missingLeftOperand()
+		}
 		message := fmt.Sprintf(
 			"no prefix parse function for %q at %d:%d",
 			p.curToken.Type,
@@ -215,7 +221,21 @@ func (p *Parser) parseExpressionCore(currentPrecedence precedence) ast.Expressio
 		return invalid
 	}
 
-	for p.peekToken.Type != lexer.EOF && currentPrecedence < p.peekPrecedence() {
+	for p.peekToken.Type != lexer.EOF && (currentPrecedence < p.peekPrecedence() || p.peekToken.Type == lexer.IDENT) {
+		if currentPrecedence >= p.peekPrecedence() {
+			// A word that only looks like an operator ends the expression; the
+			// recovery handles it at the outermost level that owns it.
+			if left != nil && currentPrecedence == LOWEST {
+				if invalid, ok := p.rejectForeignOperatorWord(left, LOWEST); ok {
+					return invalid
+				}
+				if p.contextualOperatorWithoutOperand() {
+					p.nextToken()
+					return &ast.InfixExpression{Token: p.curToken, Left: left, Operator: p.curToken.Lexeme, Right: p.missingOperandExpression(p.curToken, p.peekToken)}
+				}
+			}
+			return left
+		}
 		p.recordSyntaxRange(left, start, p.curToken, diagnostics)
 		if left == nil {
 			// A failed postfix form (such as `a[]`) yields no expression; a
@@ -224,6 +244,9 @@ func (p *Parser) parseExpressionCore(currentPrecedence precedence) ast.Expressio
 			return nil
 		}
 		if p.stopBeforeBrace && p.peekToken.Type == lexer.LBRACE {
+			return left
+		}
+		if p.contractArgument && p.peekToken.Type == lexer.IN {
 			return left
 		}
 		if p.dereferenceAssignmentLineAhead() {
@@ -238,7 +261,10 @@ func (p *Parser) parseExpressionCore(currentPrecedence precedence) ast.Expressio
 		case lexer.LPAREN:
 			p.nextToken()
 			argumentsOpen := p.curToken
+			contractArgument := p.contractArgument
+			p.contractArgument = false
 			left = p.parseConversionExpression(left)
+			p.contractArgument = contractArgument
 			ast.SetArgumentsOpen(left, argumentsOpen)
 
 		case lexer.IDENT:
@@ -260,7 +286,10 @@ func (p *Parser) parseExpressionCore(currentPrecedence precedence) ast.Expressio
 		case lexer.LBRACKET:
 			attached := allowsGrammarLayout(layoutAttachedExpression, p.curToken, p.peekToken)
 			p.nextToken()
+			contractArgument := p.contractArgument
+			p.contractArgument = false
 			left = p.parseBracketExpression(left, attached)
+			p.contractArgument = contractArgument
 
 		case lexer.LBRACE:
 			p.nextToken()
@@ -365,6 +394,18 @@ func (p *Parser) skipUnsupportedConditionalExpression() RecoveryEvent {
 func (p *Parser) parseNewExpression() ast.Expression {
 	defer p.withRecoveryContext(RecoveryContextNew)()
 	expr := &ast.NewExpression{Token: p.curToken}
+	if p.peekToken.Type == lexer.LPAREN {
+		next := p.peekToken
+		p.addDiagnosticWithHelp(compilerdiagnostics.ParserInvalidTypeReference, next, &next, "Name the type to construct, as in `new Point(1, 2)`.",
+			fmt.Sprintf("new needs a type before its arguments at %d:%d", next.Line, next.Column))
+		expr.Type = p.invalidTypeReference(next, "")
+		p.nextToken()
+		expr.ArgumentsOpen = p.curToken
+		if arguments, ok := p.parseCallArguments(); ok {
+			expr.Arguments, expr.ArgumentsClose = arguments, p.curToken
+		}
+		return expr
+	}
 	if !p.expectPeekTypeStart() {
 		expr.Type = p.invalidTypeReference(p.peekToken, "")
 		return expr
@@ -425,7 +466,7 @@ func (p *Parser) parseMatchExpression() *ast.MatchExpression {
 
 	previousStopBeforeBrace := p.stopBeforeBrace
 	p.stopBeforeBrace = true
-	expr.Subject = p.parseExpression(PREFIX)
+	expr.Subject = p.parseExpression(LOWEST)
 	p.stopBeforeBrace = previousStopBeforeBrace
 	if expr.Subject == nil {
 		return nil
@@ -1157,6 +1198,13 @@ func (p *Parser) parseBracketExpression(left ast.Expression, attached bool) ast.
 		rollback()
 		return p.parseIndexOrSliceExpression(left)
 	}
+	if len(p.errors) > errorCount {
+		// `list[](value)`: the arguments that follow belong to the reported
+		// brackets and are parsed as their call.
+		invalid := p.invalidExpression(p.curToken, "invalid type argument list", compilerdiagnostics.ParserInvalidExpression)
+		invalid.Recovery.Reported = true
+		return &ast.IndexExpression{Token: curToken, Left: left, Index: invalid}
+	}
 	return generic
 }
 
@@ -1215,6 +1263,12 @@ func (p *Parser) parseIndexOrSliceExpression(left ast.Expression) ast.Expression
 			p.addError("empty index expression at %d:%d", p.peekToken.Line, p.peekToken.Column)
 		}
 		p.nextToken()
+		if p.peekToken.Type == lexer.LPAREN {
+			// `list[](value)`: the call belongs to the reported expression.
+			invalid := p.invalidExpression(p.curToken, "empty index expression", compilerdiagnostics.ParserInvalidExpression)
+			invalid.Recovery.Reported = true
+			return &ast.IndexExpression{Token: token, Left: left, Index: invalid}
+		}
 		return nil
 	}
 	if p.peekToken.Type == lexer.EOF || p.nextStartsIndependentStatement(token) {
@@ -1222,9 +1276,20 @@ func (p *Parser) parseIndexOrSliceExpression(left ast.Expression) ast.Expression
 		// absent. Retain an explicit invalid child, but use the missing bracket
 		// as the single primary recovery diagnostic for this episode.
 		end := p.peekToken
-		p.expectPeek(lexer.RBRACKET)
+		if !p.closeUnfinishedGroup(token, lexer.RBRACKET, "]", "index") {
+			p.expectPeek(lexer.RBRACKET)
+		}
 		message := fmt.Sprintf("missing index expression before end of file at %d:%d", end.Line, end.Column)
 		invalid := p.invalidExpression(end, message, compilerdiagnostics.ParserInvalidExpression)
+		return &ast.IndexExpression{Token: token, Left: left, Index: invalid}
+	}
+
+	if closer := p.peekToken; closer.Type == lexer.RPAREN && p.openGroups > 0 || closer.Type == lexer.RBRACE {
+		// `f(list[)`: the closer belongs to the group around the index.
+		message := fmt.Sprintf("missing index and ']' to close the index opened at %d:%d", token.Line, token.Column)
+		p.addDiagnostic(compilerdiagnostics.ParserUnterminatedDelimiter, closer, []lexer.TokenType{lexer.RBRACKET}, &closer, "%s", message)
+		invalid := p.invalidExpression(closer, message, compilerdiagnostics.ParserInvalidExpression)
+		p.endRecoveryEpisode()
 		return &ast.IndexExpression{Token: token, Left: left, Index: invalid}
 	}
 
@@ -1239,7 +1304,9 @@ func (p *Parser) parseIndexOrSliceExpression(left ast.Expression) ast.Expression
 		return p.parseSliceExpressionAfterRange(left, token, start)
 	}
 
-	if !p.expectPeek(lexer.RBRACKET) && p.peekToken.Type != lexer.EOF {
+	start = p.rejectMisplacedOperator(start)
+	_, failed := start.(*ast.InvalidExpression)
+	if !(!failed && p.closeUnfinishedGroup(token, lexer.RBRACKET, "]", "index")) && !p.expectPeek(lexer.RBRACKET) && p.peekToken.Type != lexer.EOF {
 		return nil
 	}
 	return &ast.IndexExpression{Token: token, Left: left, Index: start}
@@ -1329,6 +1396,8 @@ func (p *Parser) parseRuntimeCallExpression() ast.Expression {
 //   - rules/compiler/parser_recovery.md — "Progress"
 func (p *Parser) parseCallArguments() ([]ast.Expression, bool) {
 	defer p.withRecoveryContext(RecoveryContextCall)()
+	p.openGroups++
+	defer func() { p.openGroups-- }()
 	args := []ast.Expression{}
 	open := p.curToken
 
@@ -1378,6 +1447,7 @@ func (p *Parser) parseCallArguments() ([]ast.Expression, bool) {
 			if legacy, ok := p.rejectLegacyWordMoveArgument(arg); ok {
 				arg = legacy
 			}
+			arg = p.rejectMisplacedOperator(arg)
 			if p.peekToken.Type == lexer.RANGE || p.peekToken.Type == lexer.RANGE_EXCLUSIVE {
 				arg = p.parseRangeSegment(arg)
 			}
@@ -1573,7 +1643,14 @@ func (p *Parser) isTryHandlerBlockRecoveryStart(t lexer.TokenType) bool {
 		lexer.IF,
 		lexer.FOR,
 		lexer.MATCH,
-		lexer.TRY:
+		lexer.TRY,
+		lexer.DISCARD,
+		lexer.WHILE,
+		lexer.SWITCH,
+		lexer.BREAK,
+		lexer.CONTINUE,
+		lexer.DEFER,
+		lexer.ASSERT:
 		return true
 	default:
 		return false
@@ -1986,14 +2063,7 @@ func (p *Parser) parsePrefixExpression() ast.Expression {
 		Token:    p.curToken,
 		Operator: p.curToken.Lexeme,
 	}
-	if isMissingOperandBoundary(p.peekToken.Type) {
-		expr.Right = p.missingOperandExpression(p.curToken, p.peekToken)
-		return expr
-	}
-
-	p.nextToken()
-
-	expr.Right = p.parseExpression(PREFIX)
+	expr.Right = p.parseOperatorOperand(PREFIX)
 	// MD-006 § 7.24: `!(option is Some(value))` cannot bind on its true path.
 	if binding, ok := expr.Right.(*ast.OptionBindingTestExpression); ok && expr.Operator == "!" && !binding.Rejected {
 		p.reportNegatedOptionBinding(binding)
@@ -2017,6 +2087,8 @@ func (p *Parser) parsePrefixExpression() ast.Expression {
 // Rules: rules/compiler/parser_recovery.md §§7,11,14,31–32,37,63–66.
 func (p *Parser) parseGroupedExpression() ast.Expression {
 	defer p.withRecoveryContext(RecoveryContextGroupedExpression)()
+	p.openGroups++
+	defer func() { p.openGroups-- }()
 	open := p.curToken
 	if p.nextStartsIndependentStatement(open) {
 		return p.missingOperandExpression(open, p.peekToken)
@@ -2031,8 +2103,11 @@ func (p *Parser) parseGroupedExpression() ast.Expression {
 	// rules/errors/errorhandling.md — local try handlers.
 	previousStopBeforeBrace := p.stopBeforeBrace
 	p.stopBeforeBrace = false
+	contractArgument := p.contractArgument
+	p.contractArgument = false
 	expr := p.parseExpression(LOWEST)
 	p.stopBeforeBrace = previousStopBeforeBrace
+	p.contractArgument = contractArgument
 	if expr == nil {
 		return nil
 	}
@@ -2045,6 +2120,13 @@ func (p *Parser) parseGroupedExpression() ast.Expression {
 		p.skipAssignmentConditionRest(lexer.RPAREN)
 	}
 
+	expr = p.rejectMisplacedOperator(expr)
+	if p.peekToken.Type == lexer.COMMA {
+		expr = p.rejectCommaExpression(expr)
+	}
+	if p.closeUnfinishedGroup(open, lexer.RPAREN, ")", "group") {
+		return expr
+	}
 	if !p.expectPeek(lexer.RPAREN) {
 		if p.peekToken.Type == lexer.EOF {
 			return expr
@@ -2083,14 +2165,7 @@ func (p *Parser) parseInfixExpression(left ast.Expression) ast.Expression {
 	}
 
 	prec := p.curPrecedence()
-	if isMissingOperandBoundary(p.peekToken.Type) {
-		expr.Right = p.missingOperandExpression(p.curToken, p.peekToken)
-		return expr
-	}
-
-	p.nextToken()
-
-	expr.Right = p.parseExpression(prec)
+	expr.Right = p.parseOperatorOperand(prec)
 
 	return expr
 }
@@ -2199,6 +2274,10 @@ func (p *Parser) parseInExpression(left ast.Expression) ast.Expression {
 		Operator: p.curToken.Lexeme,
 	}
 
+	if p.operandMissingAfter(p.curToken) {
+		expr.Right = p.missingOperandExpression(p.curToken, p.peekToken)
+		return expr
+	}
 	p.nextToken()
 	expr.Right = p.parseRangeOrExpression()
 	if expr.Right == nil {
@@ -2221,6 +2300,10 @@ func (p *Parser) parseNotInExpression(left ast.Expression) ast.Expression {
 		return left
 	}
 	p.nextToken()
+	if p.operandMissingAfter(p.curToken) {
+		expr.Right = p.missingOperandExpression(expr.Token, p.peekToken)
+		return expr
+	}
 	p.nextToken()
 	expr.Right = p.parseRangeOrExpression()
 	if expr.Right == nil {

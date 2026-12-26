@@ -2,46 +2,45 @@ package sema
 
 import "testing"
 
-// A closure borrows what it captured by reference, and what the references it
-// captured by value refer to, until its last required use.
-//
-// Rules:
-//   - rules/memory/borrowing.md — §§ 8.1(4), 8.1(7)-(9), 8.2, 20
-//   - rules/declarations/lambda-functions.md — §§ 20, 23
-func TestClosureBorrowsEndAfterItsLastUse(t *testing.T) {
-	prelude := `
-type H struct { F: fn() int }
-type Freed struct { S: ref int }
-impl Freed { free { if *self.S == 3 { panic "x" } } }
-fn Flag() bool { return true }
-fn Keep(f: fn() int) fn() int { return f }
-fn Pack(f: fn() int) H { return H { F: f } }
-fn Maybe(f: fn() int) Option[fn() int] { return Some(f) }
+// A closure keeps what it borrows until its last use, wherever it is copied,
+// stored, passed or returned, and not until the end of its scope.
+// Rules: rules/memory/borrowing.md §§ 8.1(7), 8.1(9), 8.2, 15.4;
+// rules/declarations/lambda-functions.md §§ 18, 20, 23-24.
+func TestClosureBorrowLivenessConformance(t *testing.T) {
+	prelude := `type Holder struct {
+    Run: fn() int,
+}
+fn Call(f: fn() int) int {
+    return f()
+}
+fn Same(f: fn() int) fn() int {
+    return f
+}
 `
 	body := func(text string) string {
-		return "fn F() void {\n let mut n := 1\n\n" + text + "\n}"
+		return "fn F(flag: bool) int {\n    let mut x := 1\n    let f := capture(ref x) fn() int { return *x }\n" + text + "\n    if flag { return 1 }\n    return x\n}"
 	}
-	const read = " let f := capture(ref n) fn() int { return *n }\n"
 	checkConformance(t, prelude, []conformanceCase{
-		{"finished", body(read + " discard f()\n n = 2"), ""},
-		{"used later", body(read + " n = 2\n discard f()"), "borrowed"},
-		{"mutable finished", body(" let mut f := capture(ref mut n) fn() void { *n += 1 }\n f()\n n = 2"), ""},
-		{"mutable used later", body(" let mut f := capture(ref mut n) fn() void { *n += 1 }\n n = 2\n f()"), "borrowed"},
-		{"copied", body(read + " let g := f\n discard f()\n n = 2\n discard g()"), "borrowed"},
-		{"in a struct", body(read + " let h := H { F: f }\n discard f()\n n = 2\n discard h.F()"), "borrowed"},
-		{"stored in a field", body(" let mut h := H { F: fn() int { return 1 } }\n" + read + " h.F = f\n n = 2\n discard h.F()"), "borrowed"},
-		{"returned by a call", body(read + " let g := Keep(f)\n n = 2\n discard g()"), "borrowed"},
-		{"packed by a call", body(read + " let h := Pack(f)\n n = 2\n discard h.F()"), "borrowed"},
-		{"payload", body(read + " match Maybe(f) {\n Some(g) => {\n n = 2\n discard g()\n }\n None => { }\n }"), "borrowed"},
-		{"appended", body(read + " let mut l: list[fn() int] := []\n discard l.Append(f)\n n = 2\n let g := l[0]\n discard g()"), "borrowed"},
-		{"loop", body(read + " for _ in 0..<2 {\n discard f()\n n = 2\n }"), "borrowed"},
-		{"deferred", body(read + " defer { discard f() }\n n = 2"), "borrowed"},
-		{"reference captured by value", body(" let r := ref n\n let f := capture(r) fn() int { return *r }\n n = 2\n discard f()"), "borrowed"},
-		{"reference captured by value finished", body(" let r := ref n\n let f := capture(r) fn() int { return *r }\n discard f()\n n = 2"), ""},
-		{"reference captured by value lost in a call", body(" let r := ref n\n let g := Keep(capture(r) fn() int { return *r })\n n = 2\n discard g()"), "borrowed"},
-		{"reference captured by value in a defer", body(" let r := ref n\n defer {\n let f := capture(r) fn() int { return *r }\n discard f()\n }\n n = 2"), "borrowed"},
-		{"reference used in one closure and captured by reference in another", body(" let r := ref n\n let f := capture(r) fn() int { return *r }\n let g := capture(ref r) fn() int { return **r }\n discard f()\n n = 2\n discard g()"), "borrowed"},
-		{"nested closure", body(read + " let g := capture(f) fn() int { return f() }\n n = 2\n discard g()"), "borrowed"},
-		{"owner with cleanup", body(" let o := Freed { S: ref n }\n let f := capture(o) fn() int { return *o.S }\n discard f()\n n = 2"), "borrowed"},
+		{"write after the last call", body("    let v := f()\n    x = v + 1"), ""},
+		{"write before the last call", body("    x = 2\n    discard f()"), "borrow"},
+		{"never called", body("    discard f\n    x = 2"), ""},
+		{"copy used later", body("    let g := f\n    x = 2\n    discard g()"), "borrow"},
+		{"copy finished", body("    let g := f\n    discard g()\n    x = 2"), ""},
+		{"struct used later", body("    let h := Holder { Run: f }\n    x = 2\n    discard Call(h.Run)"), "borrow"},
+		{"struct finished", body("    let h := Holder { Run: f }\n    discard Call(h.Run)\n    x = 2"), ""},
+		{"array used later", body("    let h: (fn() int)[1] := [f]\n    x = 2\n    let g := h[0]\n    discard g()"), "borrow"},
+		{"array finished", body("    let h: (fn() int)[1] := [f]\n    let g := h[0]\n    discard g()\n    x = 2"), ""},
+		{"passed to a call", body("    discard Call(f)\n    x = 2"), ""},
+		{"returned and used later", body("    let g := Same(f)\n    x = 2\n    discard g()"), "borrow"},
+		{"returned and finished", body("    let g := Same(f)\n    discard g()\n    x = 2"), ""},
+		{"option used later", body("    let o := Some(f)\n    x = 2\n    if o is Some(g) { discard g() }"), "borrow"},
+		{"option finished", body("    let o := Some(f)\n    if o is Some(g) { discard g() }\n    x = 2"), ""},
+		{"used on one path only", body("    if flag {\n        discard f()\n    } else {\n        x = 2\n    }"), ""},
+		{"used by the next iteration", body("    for i in 0..3 {\n        discard f()\n        x = i\n    }"), "borrow"},
+		{"used in defer", body("    defer { discard f() }\n    x = 2"), "borrow"},
+		{"captured by another closure", body("    let g := capture(f) fn() int { return f() }\n    x = 2\n    discard g()"), "borrow"},
+		{"other closure finished", body("    let g := capture(f) fn() int { return f() }\n    discard g()\n    x = 2"), ""},
+		{"mutable capture blocks reads", "fn F() int {\n    let mut x := 1\n    let mut f := capture(ref mut x) fn() void { *x += 1 }\n    let y := x\n    f()\n    return y\n}", "borrow"},
+		{"mutable capture finished", "fn F() int {\n    let mut x := 1\n    let mut f := capture(ref mut x) fn() void { *x += 1 }\n    f()\n    let y := x\n    return y\n}", ""},
 	})
 }

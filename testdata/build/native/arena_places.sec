@@ -1,0 +1,362 @@
+// New, Reset, Release and HasResetHeadroom on an Arena that is a field, a
+// nested field, an array element, a payload or behind a local alias of one of
+// them, and replacement of such an Arena.
+// Rules: rules/memory/arena.md — §§ 4.2, 8, 11-13, 35-38, 43-44, 68.
+module main
+
+type Holder struct {
+    memory: Arena,
+    n:      int,
+}
+type Outer struct {
+    inner: Holder,
+    other: Arena,
+}
+type Pool struct {
+    chunks: Arena[2],
+    used: int,
+}
+type Point struct {
+    x: int,
+    y: int,
+}
+impl Holder {
+    fn Get(v: int) Result[ref mut int, AllocationError] {
+        let r := try self.memory.New[int]()
+        *r = v
+        return Ok(r)
+    }
+    fn Bare() Result[int, AllocationError] {
+        let r := try memory.New[int]()
+        *r = 5
+        return Ok(*r + n)
+    }
+    fn Clear() void {
+        self.memory.Reset()
+    }
+}
+fn Make(size: uint) Result[Holder, AllocationError] {
+    let mut a := try Arena.WithCapacity(size)
+    return Ok(Holder { memory: <-a, n: 1 })
+}
+fn Fill(h: ref mut Holder, v: int) Result[int, AllocationError] {
+    let r := try h.memory.New[int]()
+    *r = v
+    return Ok(*r)
+}
+fn FillArena(a: ref mut Arena, v: int) Result[int, AllocationError] {
+    let r := try a.New[int]()
+    *r = v
+    return Ok(*r)
+}
+
+fn CaseBefore() Result[int, AllocationError] {
+    let mut a := try Arena.WithCapacity(64)
+    let r     := try a.New[int]()
+    *r = 5
+    let mut h := Holder { memory: <-a, n: 1 }
+    let q     := try h.memory.New[int]()
+    return Ok(*r + h.n + *q)
+}
+
+fn CaseDefaults() Result[int, AllocationError] {
+    let mut h := Holder { memory: Arena {}, n: 2 }
+    let r     := try h.memory.New[int]()
+    *r = 4
+    return Ok(*r + h.n)
+}
+
+fn CaseDefer() Result[int, AllocationError] {
+    let mut h := try Make(64)
+    defer {
+        h.memory.Reset()
+    }
+    let r := try h.memory.New[int]()
+    *r = 4
+    return Ok(*r)
+}
+
+fn CaseElement() Result[int, AllocationError] {
+    let mut a := try Arena.WithCapacity(64)
+    let mut b := try Arena.WithCapacity(64)
+    let mut xs: Arena[2] := [<-a, <-b]
+    let r := try xs[0].New[int]()
+    *r = 4
+    let q := try xs[1].New[int]()
+    *q = 7
+    return Ok(*r + *q)
+}
+
+fn CaseHeadroom() Result[int, AllocationError] {
+    let mut h := try Make(64)
+    if h.memory.HasResetHeadroom {
+        h.memory.Reset()
+        return Ok(4)
+    }
+    return Ok(1)
+}
+
+fn CaseMethod() Result[int, AllocationError] {
+    let mut h := try Make(64)
+    let r     := try h.Get(4)
+    let s     := *r
+    h.Clear()
+    let q := try h.Get(3)
+    let u := *q
+    let b := try h.Bare()
+    return Ok(s + u + b)
+}
+
+fn CaseMoved() Result[int, AllocationError] {
+    let mut h := try Make(64)
+    let r     := try h.memory.New[int]()
+    *r = 7
+    let mut g :<- h
+    let q     := try g.memory.New[int]()
+    *q = 1
+    return Ok(*r + *q)
+}
+
+fn CaseMoveout() Result[int, AllocationError] {
+    let mut h := try Make(64)
+    let mut b :<- h.memory
+    let q     := try b.New[int]()
+    *q = 5
+    return Ok(*q)
+}
+
+fn CaseNested() Result[int, AllocationError] {
+    let mut a := try Arena.WithCapacity(64)
+    let mut b := try Arena.WithCapacity(64)
+    let mut o := Outer { inner: Holder { memory: <-a, n: 1 }, other: <-b }
+    let r     := try o.inner.memory.New[Point]()
+    r.x = 4
+    let q := try o.other.New[int]()
+    *q = 5
+    return Ok(r.x + *q)
+}
+
+fn CaseParam() Result[int, AllocationError] {
+    let mut h := try Make(64)
+    let x     := try Fill(ref mut h, 5)
+    let y     := try FillArena(ref mut h.memory, 7)
+    return Ok(x + y)
+}
+
+fn CaseRelcond() Result[int, AllocationError] {
+    let mut h := try Make(64)
+    if h.n == 1 {
+        h.memory.Release()
+    }
+    return Ok(3)
+}
+
+fn CaseRelease() Result[int, AllocationError] {
+    let mut h := try Make(64)
+    let r     := try h.memory.New[int]()
+    *r = 2
+    let s := *r
+    h.memory.Release()
+    return Ok(s + h.n)
+}
+
+fn CaseAlias() Result[int, AllocationError] {
+    let mut a := try Arena.WithCapacity(64)
+    let l     := ref mut a
+    let r     := try l.New[int]()
+    *r = 7
+    let s := *r
+    l.Reset()
+    return Ok(s)
+}
+
+fn CaseAliasfield() Result[int, AllocationError] {
+    let mut h := try Make(64)
+    let c     := ref mut h.memory
+    let r     := try c.New[int]()
+    *r = 6
+    let s := *r
+    c.Reset()
+    let q := try h.memory.New[int]()
+    *q = 2
+    return Ok(s + *q)
+}
+
+fn CaseAliasrecv() Result[int, AllocationError] {
+    let mut h := try Make(64)
+    let mut b :<- h.memory
+    let c     := ref mut b
+    let r     := try c.New[int]()
+    *r = 6
+    if c.HasResetHeadroom {
+        return Ok(*r)
+    }
+    return Ok(0)
+}
+
+fn CaseDynelem() Result[int, AllocationError] {
+    let mut a   := try Arena.WithCapacity(64)
+    let mut b   := try Arena.WithCapacity(64)
+    let mut p   := Pool { chunks: [<-a, <-b], used: 0 }
+    let mut sum := 0
+    for i in 0..<2 {
+        let c := ref mut p.chunks[i]
+        let r := try c.New[int]()
+        *r = i + 1
+        sum += *r
+        c.Reset()
+        let q := try c.New[int]()
+        *q = 1
+        sum += *q
+    }
+    return Ok(sum + 1)
+}
+
+fn CaseFull() Result[int, AllocationError] {
+    let mut h := try Make(8)
+    let r     := try h.memory.New[int]()
+    let q     := try h.memory.New[int]()
+    let z     := try h.memory.New[int]()
+    return Ok(*q + *r + *z)
+}
+
+fn CaseReplace() Result[int, AllocationError] {
+    let mut h := try Make(64)
+    let mut b := try Arena.WithCapacity(64)
+    h.memory <- b
+    let q := try h.memory.New[int]()
+    *q = 5
+    return Ok(*q)
+}
+
+fn CaseOption() Result[int, AllocationError] {
+    let mut h := Some(try Make(64))
+    match h {
+        Some(ref mut m) => {
+            let r := try m.memory.New[int]()
+            *r = 5
+            return Ok(*r)
+        }
+        None => {
+            return Ok(0)
+        }
+    }
+}
+
+fn CaseWhole() Result[int, AllocationError] {
+    let mut a := try Arena.WithCapacity(64)
+    let mut b := try Arena.WithCapacity(64)
+    a <- b
+    let q := try a.New[int]()
+    *q = 5
+    return Ok(*q)
+}
+
+fn CaseReplacedElement() Result[int, AllocationError] {
+    let mut xs: Arena[2] := [Arena {}, Arena {}]
+    let mut b := try Arena.WithCapacity(64)
+    xs[1] <- b
+    let q := try xs[1].New[int]()
+    *q = 5
+    return Ok(*q)
+}
+
+fn Fresh(h: ref mut Holder) Result[int, AllocationError] {
+    let mut b := try Arena.WithCapacity(64)
+    h.memory <- b
+    let r := try h.memory.New[int]()
+    *r = 4
+    return Ok(*r)
+}
+fn CaseRepeated() Result[int, AllocationError] {
+    let mut a   := try Arena.WithCapacity(32)
+    let mut h   := Holder { memory: <-a, n: 1 }
+    let mut sum := 0
+    for _ in 0..<3 {
+        sum += try Fresh(ref mut h)
+    }
+    let mut c := try Arena.WithCapacity(32)
+    if sum == 12 {
+        h.memory <- c
+    }
+    let r := try h.memory.New[int]()
+    *r = 1
+    return Ok(sum + *r)
+}
+
+fn Value(r: Result[int, AllocationError]) int {
+    return match r {
+        Ok(v)  => v
+        Err(_) => 99
+    }
+}
+
+fn main() int {
+    if Value(CaseBefore()) != 6 {
+        return 1
+    }
+    if Value(CaseDefaults()) != 6 {
+        return 2
+    }
+    if Value(CaseDefer()) != 4 {
+        return 3
+    }
+    if Value(CaseElement()) != 11 {
+        return 4
+    }
+    if Value(CaseHeadroom()) != 4 {
+        return 5
+    }
+    if Value(CaseMethod()) != 13 {
+        return 6
+    }
+    if Value(CaseMoved()) != 8 {
+        return 7
+    }
+    if Value(CaseMoveout()) != 5 {
+        return 8
+    }
+    if Value(CaseNested()) != 9 {
+        return 9
+    }
+    if Value(CaseParam()) != 12 {
+        return 10
+    }
+    if Value(CaseRelcond()) != 3 {
+        return 11
+    }
+    if Value(CaseRelease()) != 3 {
+        return 12
+    }
+    if Value(CaseAlias()) != 7 {
+        return 13
+    }
+    if Value(CaseAliasfield()) != 8 {
+        return 14
+    }
+    if Value(CaseAliasrecv()) != 6 {
+        return 15
+    }
+    if Value(CaseDynelem()) != 6 {
+        return 16
+    }
+    if Value(CaseFull()) != 99 {
+        return 17
+    }
+    if Value(CaseReplace()) != 5 {
+        return 18
+    }
+    if Value(CaseOption()) != 5 {
+        return 19
+    }
+    if Value(CaseWhole()) != 5 {
+        return 20
+    }
+    if Value(CaseReplacedElement()) != 5 {
+        return 21
+    }
+    if Value(CaseRepeated()) != 13 {
+        return 22
+    }
+    return 0
+}

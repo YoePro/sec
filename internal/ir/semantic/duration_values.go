@@ -17,8 +17,8 @@ import (
 // nanosecond count: factor = nanoseconds per unit, rounded once by the plan's
 // mode or exact without one, proven by Sema's bounded domain or checked under
 // try with ConversionError (OutOfRange, then PrecisionLoss without a mode).
-// A binary-float quantity stays a named boundary (exact rational rounding of
-// a binary float, MD-048).
+// A binary-float quantity uses unit.round, whose NaN and infinities fail with
+// NonFinite (MD-048).
 // Rules: rules/types/temporal.md — § 5; rules/compiler/semantic_ir.md — § 20(5)-(6).
 func (fb *functionBuilder) buildDurationConversion(expr ast.Expression, plan sema.DurationConversionPlan) (builtValue, error) {
 	token := expressionToken(expr)
@@ -56,7 +56,7 @@ func (fb *functionBuilder) buildDurationConversion(expr ast.Expression, plan sem
 
 // buildRuntimeDurationNanoseconds converts the runtime quantity argument of
 // an explicit duration(q[, mode]) to its int64 nanosecond count with one
-// unit.to-integer (temporal.md § 5.6(3): one rounding of the exact count,
+// unit.to-integer, or unit.round for a binary float (temporal.md § 5.6(3): one rounding of the exact count,
 // then the range check).
 // Rules: rules/types/temporal.md — §§ 5.6-5.7; rules/compiler/semantic_ir.md — § 20(5)-(6).
 func (fb *functionBuilder) buildRuntimeDurationNanoseconds(expr ast.Expression, plan sema.DurationConversionPlan, field sema.Type, fieldType TypeID) (builtValue, error) {
@@ -69,9 +69,6 @@ func (fb *functionBuilder) buildRuntimeDurationNanoseconds(expr ast.Expression, 
 	if err != nil {
 		return builtValue{}, err
 	}
-	if typeHasKind(fb.owner.module.Types, integerCarrierOf(fb.owner.module.Types, sourceType), TypeFloat) {
-		return builtValue{}, fb.unsupported("runtime duration conversion of a binary-float quantity (exact rational rounding, MD-048)", token)
-	}
 	mode := unitExactMode
 	if plan.Rounding != "" {
 		kind, known := floatRoundKindOf[plan.Rounding]
@@ -79,6 +76,13 @@ func (fb *functionBuilder) buildRuntimeDurationNanoseconds(expr ast.Expression, 
 			return builtValue{}, fb.unsupported("rounding mode "+plan.Rounding, token)
 		}
 		mode = kind
+	}
+	point, protected := fb.failurePoint(expr)
+	if typeHasKind(fb.owner.module.Types, integerCarrierOf(fb.owner.module.Types, sourceType), TypeFloat) {
+		return fb.buildUnitRound(expr, call.Arguments[0], unitRound{
+			source: plan.Source, target: field, mode: mode, factor: plan.NanosecondsPerUnit, offset: new(big.Rat),
+			failures: fb.owner.analyzer.CheckedConversionFailuresOf(expr), minimum: plan.Minimum, maximum: plan.Maximum,
+		}, fieldType, point, protected)
 	}
 	conversion := unitToInteger{
 		facts:  &UnitConversionFacts{Source: quantityIdentity(fb.owner.module.Types, sourceType)},
@@ -94,7 +98,6 @@ func (fb *functionBuilder) buildRuntimeDurationNanoseconds(expr ast.Expression, 
 	default:
 		return builtValue{}, fb.unsupported("runtime duration conversion with proof "+string(plan.Proof), token)
 	}
-	point, protected := fb.failurePoint(expr)
 	return fb.buildUnitToInteger(expr, call.Arguments[0], plan.Source, field, sourceType, fieldType, conversion, point, protected)
 }
 

@@ -46,6 +46,9 @@ const (
 	// IntegerConversionOpenEnumDomain: the complete 0..2^N-1 domain of an
 	// open bit[N] enum fits; its named cases never bound it.
 	IntegerConversionOpenEnumDomain IntegerConversionProofBasis = "open-enum-domain"
+	// IntegerConversionValueInterval: the argument's proven value interval at
+	// this call fits, although its type domain does not (types.md § 25(7)).
+	IntegerConversionValueInterval IntegerConversionProofBasis = "value-interval"
 )
 
 // IntegerConversionProof is the plan-compatible exactness contract Semantic
@@ -86,6 +89,9 @@ func (a *Analyzer) recordIntegerConversion(call *ast.CallExpression, target, sou
 		constant = value
 	}
 	proof := a.integerConversionProof(target, source, constant)
+	if !proof.Proven() {
+		proof = a.valueIntervalConversionProof(target, source, call.Arguments[0])
+	}
 	if a.resolvedIntegerConversions == nil {
 		a.resolvedIntegerConversions = map[*ast.CallExpression]ResolvedIntegerConversion{}
 	}
@@ -165,6 +171,44 @@ func (a *Analyzer) integerConversionProof(target, source Type, constant *big.Int
 			return IntegerConversionProof{}
 		}
 		proof.SourceMin, proof.SourceMax, proof.TargetMin, proof.TargetMax = sourceMin, sourceMax, targetMin, targetMax
+	}
+	if a.scalarPlanWidthBits != 0 && (isTargetSizedInteger(target) || isTargetSizedInteger(source)) {
+		proof.PlanPointerWidthBits = a.scalarPlanWidthBits
+	}
+	return proof
+}
+
+// valueIntervalConversionProof is the exactness proof of a conversion whose
+// argument holds only target values here, such as inside a guarding if: the
+// same interval that lets the conversion stand without try. An enum source
+// has no value interval of its own.
+//
+// Rules:
+//   - rules/types/types.md — § 25(5), (7), § 25.1
+func (a *Analyzer) valueIntervalConversionProof(target, source Type, argument ast.Expression) IntegerConversionProof {
+	if source.Kind == EnumType || target.Kind == EnumType {
+		return IntegerConversionProof{}
+	}
+	if _, mayFail := a.integerFamilyConversionMayFail(target, source, argument); mayFail {
+		return IntegerConversionProof{}
+	}
+	proof := IntegerConversionProof{Basis: IntegerConversionValueInterval}
+	widths := []uint16{32, 64}
+	if a.scalarPlanWidthBits != 0 {
+		widths = []uint16{a.scalarPlanWidthBits}
+	}
+	for _, width := range widths {
+		at := domainAtWidth(source, width)
+		targetMin, targetMax, targetOK := scalarIntegerDomain(domainAtWidth(target, width))
+		_, _, sourceOK := scalarIntegerDomain(at)
+		if !targetOK || !sourceOK {
+			return IntegerConversionProof{}
+		}
+		minimum, maximum, known := a.scalarValueInterval(argument, at)
+		if !known {
+			return IntegerConversionProof{}
+		}
+		proof.SourceMin, proof.SourceMax, proof.TargetMin, proof.TargetMax = minimum, maximum, targetMin, targetMax
 	}
 	if a.scalarPlanWidthBits != 0 && (isTargetSizedInteger(target) || isTargetSizedInteger(source)) {
 		proof.PlanPointerWidthBits = a.scalarPlanWidthBits

@@ -98,7 +98,7 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 	if identity == "" {
 		identity = requestedModule(program, options.SourceFiles)
 	}
-	if err := analyzer.ValidateIteratorLoweringReadiness(program, identity); err != nil {
+	if err := analyzer.ValidateLoweringReadiness(program, identity); err != nil {
 		return nil, err
 	}
 	var preserved func(sema.AllocationContextFact) bool
@@ -326,15 +326,17 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 // the deferred functions their bodies reach.
 // Rules: rules/compiler/monomorphization.md — § 9.3; rules/compiler/linking.md — §§ 13, 35.
 func (b *builder) buildPendingFunctions() error {
-	for len(b.specializations.pending) != 0 {
-		if err := b.buildSpecializations(); err != nil {
-			return err
-		}
+	for {
 		if err := b.buildReachedDeferred(); err != nil {
 			return err
 		}
+		if len(b.specializations.pending) == 0 {
+			return nil
+		}
+		if err := b.buildSpecializations(); err != nil {
+			return err
+		}
 	}
-	return b.buildReachedDeferred()
 }
 
 func firstCustomFreeDeclaration(program *ast.Program) (*ast.FreeDeclaration, bool) {
@@ -475,6 +477,11 @@ type functionBuilder struct {
 	// pendingArgumentCancels are argument moves and their cancels, emitted
 	// when their call commits.
 	pendingArgumentCancels []Operation
+	// packActions are the cleanup actions of the owned positions of a
+	// heterogeneous pack that need destruction, by position.
+	packActions map[int]uint32
+	// packCopies counts the cleanup actions of copied pack loop bodies.
+	packCopies uint32
 	// callArgument is the reference argument of a call being built;
 	// callReferences are those validated for a call not yet emitted.
 	callArgument   ast.Expression
@@ -766,6 +773,9 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 	if err := fb.trackOwnedParameters(decl); err != nil {
 		return err
 	}
+	if err := fb.trackOwnedPackPositions(); err != nil {
+		return err
+	}
 	if resolved.Initializer {
 		if err := fb.enterInitializer(decl); err != nil {
 			return err
@@ -848,7 +858,7 @@ func (b *builder) internTypeOnce(t sema.Type) (TypeID, error) {
 	// and operations have a representation (Semantic IR §20, units correction).
 	if isQuantitySemaType(t) {
 		if t.Named || t.Declared {
-			return 0, &UnsupportedFeatureError{Feature: "named type contracts or units", Package: b.maxPackage}
+			return b.internNamedScalar(t)
 		}
 		return b.internQuantityType(t)
 	}
@@ -923,7 +933,7 @@ func (b *builder) internTypeOnce(t sema.Type) (TypeID, error) {
 	}
 	// MD-143: core.BuildInfo is an ordinary nominal struct whose value
 	// BuildInfo.Current() materializes (compiler_known_members.md § 113B(2)).
-	if t.Kind == sema.StructType && (!t.Intrinsic || sema.IsCoreBuildInfoType(t) || sema.IsCoreDurationType(t)) {
+	if t.Kind == sema.StructType && (!t.Intrinsic || sema.IsCoreBuildInfoType(t) || sema.IsCoreTemporalType(t) && len(t.Fields) != 0) {
 		if b.maxPackage < 13 {
 			return 0, &UnsupportedFeatureError{Feature: "struct type " + t.Name, Package: b.maxPackage}
 		}
@@ -1535,7 +1545,7 @@ func (fb *functionBuilder) buildStatements(statements []ast.Statement) error {
 				return fb.unsupported("empty unsafe block", stmt.Token)
 			}
 			previous := fb.unsafeScopes
-			fb.unsafeScopes = append(fb.unsafeScopes, location(stmt.Token))
+			fb.enterUnsafeScope(stmt.Token, stmt.Body)
 			err := fb.buildScope(stmt.Body)
 			fb.unsafeScopes = previous
 			if err != nil {
@@ -1598,8 +1608,8 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 		// grid as a T constant (MD-049 § 12(3); semantic_ir.md § 128(2)).
 		var bindingType TypeID
 		// A string or array literal bound to a named string or fixed array
-		// keeps the named identity.
-		if fact.Type.Kind == sema.IntType || fact.Type.Kind == sema.UintType || fact.Type.Kind == sema.DecimalType || fact.Type.Kind == sema.ErrorRootType ||
+		// keeps the named identity, and a quantity takes the declared unit.
+		if fact.Type.Kind == sema.IntType || fact.Type.Kind == sema.UintType || fact.Type.Kind == sema.DecimalType || fact.Type.Kind == sema.ErrorRootType || isQuantitySemaType(fact.Type) ||
 			fact.Type.Named && sema.IsStringValueType(fact.Type) || fb.namedArrayLiteral(stmt.Value, fact.Type) || resultLiteral(stmt.Value) {
 			bindingType, err = fb.owner.internType(fact.Type)
 			if err != nil {
@@ -2484,6 +2494,17 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 	if plan, ok := fb.owner.analyzer.UnitConversionPlanOf(expr); ok && !fb.unitConverting[expr] {
 		return fb.buildUnitConversion(expr, plan)
 	}
+	if source, renamed := fb.unitIdentitySource(expr, expected); renamed {
+		value, err := fb.buildExpr(expr, source)
+		if err != nil {
+			return builtValue{}, err
+		}
+		loc := location(expressionToken(expr))
+		return fb.publishCarrier(fb.readCarrier(value, loc), expected, loc), nil
+	}
+	if plan, ok := fb.owner.analyzer.ExplicitUnitConversionOf(expr); ok {
+		return fb.buildExplicitUnitConversion(expr, plan)
+	}
 	if conversion, ok := expr.(*ast.ConversionExpression); ok && conversion.Rounding != nil {
 		if plan, rounded := fb.owner.analyzer.RoundedConversionOf(conversion); rounded {
 			return fb.buildRoundedConversion(conversion, conversion.Value, plan)
@@ -2589,9 +2610,6 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 			return fb.buildCall(call)
 		}
 		if target, found := fb.owner.analyzer.ResolvedCallTarget(call); found && isGenericInstance(target.Function) {
-			if target.Function.GenericTypePack != "" && target.Function.Module != fb.owner.module.Identity {
-				return builtValue{}, fb.unsupported("heterogeneous type-pack callable expansion for "+target.Function.Name, call.Token)
-			}
 			if _, err := fb.owner.demandSpecialization(call, target.Function); err != nil {
 				return builtValue{}, err
 			}
@@ -2703,6 +2721,9 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 		}
 		return fb.result(Operation{Kind: OpConstDecimal, Decimal: &decimal, Location: loc}, typeID), nil
 	case *ast.Identifier:
+		if known, compilerOwned := fb.owner.analyzer.CompilerKnownValueAt(e.Token.File, e.Token.Line, e.Token.Column); compilerOwned {
+			return fb.buildWallClockRead(e, known)
+		}
 		if static, isStatic, err := fb.staticOfIdentifier(e); isStatic {
 			if err != nil {
 				return builtValue{}, err

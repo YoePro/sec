@@ -40,6 +40,7 @@ func (p *Parser) parseArrayLiteral() ast.Expression {
 		if element == nil {
 			return nil
 		}
+		element = p.rejectMisplacedOperator(element)
 		if p.peekToken.Type == lexer.RANGE || p.peekToken.Type == lexer.RANGE_EXCLUSIVE {
 			element = p.parseRangeSegment(element)
 		}

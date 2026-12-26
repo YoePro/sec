@@ -94,6 +94,12 @@ func (a *Analyzer) checkArenaDomainDependencies(operation, domain, owner string,
 		if _, unavailable := a.moved[name]; unavailable {
 			continue
 		}
+		if retainers := a.arenaUsedAfterwards(symbol, domain); len(retainers) != 0 {
+			err := arenaInvalidationDependencyDiagnostic(operation, owner, name, token, symbol.Token)
+			err.Related = retainers
+			a.appendError(err)
+			return true
+		}
 		depends := false
 		for _, origin := range referenceOriginAlternatives(symbol.Type) {
 			if origin.Storage == StorageOriginArena && origin.Name == domain && a.arenaGenerationCurrent(domain, origin.Generation) {

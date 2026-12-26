@@ -18,7 +18,7 @@ func canCompareEquality(left Type, right Type) bool {
 		if left.Named || right.Named || !left.Dimension.IsZero() || !right.Dimension.IsZero() {
 			return sameConcreteType(left, right)
 		}
-		return true
+		return comparableNumericFamilies(left, right)
 	}
 	if left.Kind == ArrayType || right.Kind == ArrayType {
 		return sameComparableArrayType(left, right)
@@ -42,4 +42,21 @@ func sameComparableArrayType(left Type, right Type) bool {
 		return false
 	}
 	return sameConcreteType(left, right)
+}
+
+// comparableNumericFamilies reports whether two plain numeric types have one
+// exact comparison: members of one family compare in their common type, and an
+// integer compares with an exact decimal by value. Signed with unsigned, float
+// with integer and float with decimal need an explicit conversion.
+// Rules: rules/foundations/operators.md — §§ 17(8)–(11), 43, 57.
+func comparableNumericFamilies(left Type, right Type) bool {
+	if left.Kind == right.Kind && left.Name == right.Name {
+		return true
+	}
+	if left.Kind == DecimalType && plainBuiltinInteger(right) || right.Kind == DecimalType && plainBuiltinInteger(left) {
+		return true
+	}
+	leftFamily, _, leftOK := numericWideningWidth(left.Name, 64)
+	rightFamily, _, rightOK := numericWideningWidth(right.Name, 64)
+	return leftOK && rightOK && leftFamily == rightFamily
 }

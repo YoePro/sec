@@ -315,6 +315,7 @@ func (a *Analyzer) inferArenaConstructorCall(expr *ast.CallExpression, member Co
 		a.addErrorAtToken(expressionToken(expr.Arguments[0]), "Arena.%s capacity must be uint, got %s", member.Name, typeDisplayName(argumentType))
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 	}
+	a.checkOwnedArenaProvider(expr, member.Name)
 	effect := ArenaEffectCreateOwned
 	if member.Name == "Growable" {
 		effect = ArenaEffectCreateGrowable
@@ -415,6 +416,7 @@ func (a *Analyzer) inferArenaCall(expr *ast.CallExpression) (Type, expressionVal
 		}
 		if !a.canWriteThroughSymbol(symbol) {
 			a.addErrorAtTokenWithMetadata(receiver.Token, diagnostics.BorrowMutableAuthority, "Arena mutation requires a mutable owned binding or ref mut Arena. A shared reference does not grant mutable authority.", "Arena.New requires mutable arena %s", receiver.Value)
+			a.explainAuthority(diagnostics.BorrowMutableAuthority, receiver.Token, receiver)
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
 		elementType, resolved := a.resolveType(expr.GenericArguments[0])
@@ -443,6 +445,7 @@ func (a *Analyzer) inferArenaCall(expr *ast.CallExpression) (Type, expressionVal
 		}
 		if !a.canWriteThroughSymbol(symbol) {
 			a.addErrorAtTokenWithMetadata(receiver.Token, diagnostics.BorrowMutableAuthority, "Arena mutation requires a mutable owned binding or ref mut Arena. A shared reference does not grant mutable authority.", "Arena.Alloc requires mutable arena %s", receiver.Value)
+			a.explainAuthority(diagnostics.BorrowMutableAuthority, receiver.Token, receiver)
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
 		countType, _ := a.inferExpressionWithExpected(expr.Arguments[0], a.types["uint"])
@@ -493,6 +496,7 @@ func (a *Analyzer) inferArenaCall(expr *ast.CallExpression) (Type, expressionVal
 		}
 		if !a.canWriteThroughSymbol(symbol) {
 			a.addErrorAtTokenWithMetadata(receiver.Token, diagnostics.BorrowMutableAuthority, "Arena mutation requires a mutable owned binding or ref mut Arena. A shared reference does not grant mutable authority.", "Arena.Reset requires mutable arena %s", receiver.Value)
+			a.explainAuthority(diagnostics.BorrowMutableAuthority, receiver.Token, receiver)
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
 		if a.checkArenaInvalidationDependencies(member.Property.Value, domain, owner, member.Property.Token) {
@@ -524,6 +528,7 @@ func (a *Analyzer) inferArenaCall(expr *ast.CallExpression) (Type, expressionVal
 		}
 		if !a.canWriteThroughSymbol(symbol) {
 			a.addErrorAtTokenWithMetadata(receiver.Token, diagnostics.BorrowMutableAuthority, "Arena mutation requires a mutable owned binding or ref mut Arena. A shared reference does not grant mutable authority.", "Arena.Release requires mutable arena %s", receiver.Value)
+			a.explainAuthority(diagnostics.BorrowMutableAuthority, receiver.Token, receiver)
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
 		// MD-130: Release consumes the owner and would empty static storage.

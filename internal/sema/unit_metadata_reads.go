@@ -61,6 +61,12 @@ func (a *Analyzer) ResolvedUnitDimensionOf(expr ast.Expression) (Dimension, bool
 	return read.Dimension, true
 }
 
+// unitDimensionConstant is a UnitDimension as a compile-time value.
+// Rules: rules/types/units.md — § 18(8)-(9).
+func unitDimensionConstant(dimension Dimension) DefaultConstant {
+	return DefaultConstant{Kind: UnitDimensionType, Lexeme: CanonicalDimensionDisplay(dimension), Dimension: &dimension}
+}
+
 // recordUnitMetadataRead binds an accepted read to its resolved value, so
 // later phases reuse the declaration facts instead of reinterpreting metadata
 // tokens. A decimal member that cannot be materialized as `decimal` fails the

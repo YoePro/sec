@@ -1,0 +1,48 @@
+// A constraint on a type pack holds for every element: loops, constant indexes,
+// forwards and all three parameter modes use it (generics.md §§ 14, 16A).
+module main
+interface Sized { fn Size() int
+  static fn Unit() int
+  property P: int { get } }
+interface Named { fn Name() string }
+type A struct { n: int }
+type B struct { n: int, m: int }
+type C struct { q: int }
+impl A implements Sized, Named { fn Size() int { return n }
+  static fn Unit() int { return 1 }
+  property P: int { get { return 7 } }
+  fn Name() string { return "a" } }
+impl B implements Sized, Named { fn Size() int { return n * m }
+  static fn Unit() int { return 2 }
+  property P: int { get { return m } }
+  fn Name() string { return "bb" } }
+fn All[...T: Sized & Named](values: ...ref T) int { let mut t := 0
+  for v in values { t += v.Size() + v.P
+    if v.Name() == "bb" { t += 1000 } }
+  return t + values[0].Size() }
+fn Fwd[...T: Sized & Named](values: ...ref T) int { return All(values...) }
+fn Own[...T: Sized & Named](values: ...T) int { let mut t := 0
+  for ref v in values { t += v.Size() }
+  return t }
+fn Shared() int { let a := A { n: 2 }
+  let b := B { n: 3, m: 4 }
+  if Fwd(ref a, ref b) != 1027 { return 1 }
+  if Own(a, b, a) != 16 { return 2 }
+  return 0 }
+interface Up { mut fn Up() void }
+type Left struct { n: int }
+type Right struct { m: int }
+impl Left implements Up { fn Up() void { n += 1 } }
+impl Right implements Up { fn Up() void { m += 2 } }
+fn Raise[...T: Up](values: ...ref mut T) void { for ref mut v in values { v.Up() } }
+fn Through[...T: Up](values: ...ref mut T) void { Raise(values...)
+  Raise(values...) }
+fn Mutable() int { let mut a := Left { n: 1 }
+  let mut b := Right { m: 1 }
+  Through(ref mut a, ref mut b)
+  if a.n != 3 || b.m != 5 { return 1 }
+  return 0 }
+fn main() int {
+    if Shared() != 0 { return Shared() }
+    return Mutable()
+}

@@ -515,6 +515,10 @@ LogicalResult StringMaterializeOp::verify() {
       return emitOpError("requires a formatter exactly for builtin-formatted segments");
     Type type = segment.getType();
     bool matches = false;
+    // Strict UTF-8 decoding is a whole materialization of its own: only its
+    // Result can carry InvalidUtf8(offset).
+    if (formatter == "CKM-STRING-FROMBYTEARRAY" && (kinds.size() != 1 || getFailure() != "try"))
+      return emitOpError("requires the UTF-8 decoding formatter to be the only segment of a \"try\" materialization");
     if (name == "builtin-formatted")
       matches = isFormattedScalar(type);
     else if (name == "constant-string" || name == "string" || name == "fallible-text" ||

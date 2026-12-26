@@ -615,20 +615,23 @@ const (
 // Sema and tooling. SourceFactors retains source order while Factors and
 // Dimension are normalized for algebra.
 type UnitSemantics struct {
-	Identity           UnitIdentityKind
-	Named              string
-	Source             string
-	SourceFactors      []string
-	Factors            map[string]int
-	Categories         map[UnitCategory]bool
-	Kind               string
-	Transform          UnitTransform
-	Scale              *big.Rat
-	Offset             *big.Rat
-	Origin             string
-	LogBase            *big.Rat
-	LogFactor          *big.Rat
-	Reference          string
+	Identity      UnitIdentityKind
+	Named         string
+	Source        string
+	SourceFactors []string
+	Factors       map[string]int
+	Categories    map[UnitCategory]bool
+	Kind          string
+	Transform     UnitTransform
+	Scale         *big.Rat
+	Offset        *big.Rat
+	Origin        string
+	LogBase       *big.Rat
+	LogFactor     *big.Rat
+	Reference     string
+	// LogReference holds the validated Reference facts of a logarithmic level;
+	// nil for a reference-free ratio. Rules: rules/types/units.md — § 22.4(2).
+	LogReference       *UnitLogReference
 	Role               UnitPointRole
 	ConversionRequired bool
 	ConversionExact    bool
@@ -735,6 +738,12 @@ type Function struct {
 	ConstructionError *Type
 	ReturnOrigin      localReferenceOrigin
 	HasReturnOrigin   bool
+	// rawAddress summarizes the address a RawPtr result has at every return;
+	// nil proves nothing (raw_address_summaries.go).
+	rawAddress *rawAddressSummary
+	// returnedCallables summarizes the function values in the result; nil when
+	// nothing is known (rules/analysis/closure_analysis.md § 36).
+	returnedCallables *callableContents
 	// ArenaParameterResets lists, in ascending order, the indexes of
 	// ref/ref mut Arena parameters whose Arena the function may Reset,
 	// directly or by forwarding the parameter (arena_parameter_effects.go).
@@ -917,6 +926,8 @@ type DefaultConstant struct {
 	// register is the type of a detached register value, whose bits are
 	// Integer (cte_registers.go).
 	register *Type
+	// Dimension is the value of a UnitDimension constant (units.md § 18(8)).
+	Dimension *Dimension
 }
 
 type DefaultKind string
@@ -1101,6 +1112,8 @@ type Symbol struct {
 	// Rules: rules/analysis/closure_analysis.md §§18-20.
 	callableTargets    CallableTargetSet
 	hasCallableTargets bool
+	keepsCallables     bool              // an owned capture its closure never changes
+	callables          *callableContents // what the function values in the binding may be
 	// Immutable UTF-8 scalar count; collections.md 7.10 (MD-126). Never mutated in place.
 	stringRuneLength *big.Int
 	// stringDomain lists every value an immutable string binding can have
@@ -1146,10 +1159,13 @@ type Symbol struct {
 	// RawPointerNonNull snapshots a stable non-null proof copied into an immutable
 	// address binding; it proves no pointee validity (rules/platform/ffi.md §11).
 	RawPointerNonNull bool
-	// RawPointerOrigin is the Place an immutable RawPtr[T] binding was
-	// initialized from with `.Ptr` (nil when unknown); MD-070 conversions
-	// check it against live borrows and availability.
-	RawPointerOrigin *Place
+	// RawPointer is what is known about the address a RawPtr[T] binding was
+	// initialized with (nil when nothing is); accesses and MD-070 conversions
+	// are checked against it.
+	RawPointer *rawPointerKnowledge
+	// RawPointerParts holds the same facts for pointers stored in an
+	// aggregate binding, by path such as ".Data" and "[1].Data".
+	RawPointerParts map[string]rawPointerKnowledge
 	// RawReference marks a holder initialized with a reference formed from a
 	// raw pointer (raw_pointers.md § 18A).
 	RawReference bool
@@ -1981,6 +1997,17 @@ func equalityComparable(typ Type, visiting map[string]bool) bool {
 // module.
 func isCoreDurationType(typ Type) bool {
 	return typ.Kind == StructType && typ.Name == "duration" && (typ.Module == "" || typ.Module == "core")
+}
+
+// IsCoreTemporalType recognizes the four core temporal types, which Semantic
+// IR lowers as the structs sec/core declares.
+// Rules: rules/types/temporal.md — § 2.
+func IsCoreTemporalType(typ Type) bool {
+	switch typ.Name {
+	case "date", "time", "datetime", "duration":
+		return typ.Kind == StructType && (typ.Module == "" || typ.Module == "core")
+	}
+	return false
 }
 
 // IsCoreDurationType is the exported form of isCoreDurationType for Semantic

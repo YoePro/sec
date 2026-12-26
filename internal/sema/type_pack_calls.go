@@ -336,13 +336,15 @@ func (a *Analyzer) isFixedArraySpreadSource(source ast.Expression) bool {
 func TypePackElementName(pack, binding string) string { return pack + "[" + binding + "]" }
 
 // typePackElementType replaces the pack sequence inside a pack parameter's
-// element type with the opaque per-position element: an unconstrained
-// generic parameter, so the loop body admits exactly the operations valid for
-// every element (functions.md §38A(4)(6); generics.md §16A(4)).
+// element type with the opaque per-position element: a generic parameter with
+// the pack's declared constraints, so the loop body admits exactly the
+// operations valid for every element (functions.md §38A(4)(6); generics.md §16A(4)).
 func typePackElementType(typ Type, binding string) (Type, bool) {
 	switch {
 	case typ.Kind == GenericTypePackType:
-		return Type{Name: TypePackElementName(typ.Name, binding), Kind: GenericType}, true
+		element := typ
+		element.Name, element.Kind, element.TypeArgs = TypePackElementName(typ.Name, binding), GenericType, nil
+		return element, true
 	case typ.Kind == ReferenceType && typ.Element != nil:
 		element, ok := typePackElementType(*typ.Element, binding)
 		if !ok {

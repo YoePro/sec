@@ -141,13 +141,19 @@ func (p *Parser) parseLambdaExpression(captures []ast.LambdaCapture, captureOpen
 	// Rules: rules/declarations/lambda-functions.md — §§4,30.
 	expr.Parameters = p.parseParameters(true)
 	if expr.Parameters == nil {
-		return nil
-	}
-
-	if !isTypeStart(p.peekToken.Type) {
+		// The reported list is over. A body on the same line still belongs to
+		// this lambda, so it is kept under an invalid signature.
+		if !p.skipToBodyOnLine() {
+			return nil
+		}
+		expr.Parameters = []*ast.Parameter{}
+		expr.ReturnType = p.invalidTypeReference(p.peekToken, "")
+	} else if !isTypeStart(p.peekToken.Type) {
 		unexpected := p.peekToken
-		p.addDiagnostic(compilerdiagnostics.ParserInvalidTypeReference, unexpected, nil, &unexpected,
-			"lambda return type is required at %d:%d", unexpected.Line, unexpected.Column)
+		if !p.unclosedParametersEndAt(unexpected) {
+			p.addDiagnostic(compilerdiagnostics.ParserInvalidTypeReference, unexpected, nil, &unexpected,
+				"lambda return type is required at %d:%d", unexpected.Line, unexpected.Column)
+		}
 		if unexpected.Type != lexer.LBRACE {
 			return nil
 		}

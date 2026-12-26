@@ -765,9 +765,11 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		return e.emitSemanticIntegerOperation(operation, "sec.float.cmp", "predicate", string(operation.IntegerCompare), values)
 	case semantic.OpFloatClampChecked:
 		return e.emitSemanticIntegerOperation(operation, "sec.float.clamp_checked", "", "", values)
+	case semantic.OpClockReadUTC:
+		return e.emitSemanticIntegerOperation(operation, "sec.clock.read_utc", "", "", values)
 	case semantic.OpDecimalToInteger, semantic.OpDecimalToFloat, semantic.OpDecimalConvert:
 		return e.emitCheckedNumericConversion(operation, values)
-	case semantic.OpUnitConvert, semantic.OpUnitToInteger:
+	case semantic.OpUnitConvert, semantic.OpUnitToInteger, semantic.OpUnitRound:
 		return e.emitUnitConversion(operation, values)
 	case semantic.OpNumericConvertChecked:
 		if len(operation.ConversionFailures) != 0 {
@@ -2022,7 +2024,7 @@ func (e *emitter) emitStaticGlobal(static semantic.Static) error {
 	case static.Initializer.Float != nil:
 		// P20 §§ 74, 76: the canonical payload, never a lexeme.
 		initial = staticFloatLeaf(*static.Initializer.Float)
-	case static.Initializer.Decimal != nil || static.Initializer.Variant != nil || static.Initializer.Enum != nil || static.Initializer.String != nil:
+	case static.Initializer.Dimension != nil || static.Initializer.Decimal != nil || static.Initializer.Variant != nil || static.Initializer.Enum != nil || static.Initializer.String != nil:
 		// A tagged value, enum case or string keeps its typed tree
 		// (compile_time_evaluation.md § 32(3); SVV-2).
 		initial = staticInitialKind(static.Initializer)
@@ -2062,6 +2064,8 @@ func (e *emitter) staticComponentsText(initializer semantic.StaticInitializer) s
 		return mlirString(fmt.Sprintf("%t", *initializer.Bool))
 	case initializer.Float != nil:
 		return mlirString(staticFloatLeaf(*initializer.Float))
+	case initializer.Dimension != nil:
+		return "{dimension = " + unitDimensionAxesText(initializer.Dimension) + "}"
 	case initializer.Decimal != nil:
 		return staticDecimalText(*initializer.Decimal)
 	case initializer.Variant != nil:
@@ -2105,6 +2109,8 @@ func (e *emitter) registerBytesText(initializer semantic.StaticInitializer) stri
 // Rules: rules/mlir/sec_mlir_dialect.md — v11.41, §44(3).
 func staticInitialKind(initializer semantic.StaticInitializer) string {
 	switch {
+	case initializer.Dimension != nil:
+		return "dimension"
 	case initializer.Decimal != nil:
 		return "decimal"
 	case initializer.Variant != nil:
@@ -2191,8 +2197,8 @@ func (e *emitter) emitCheckedNumericConversion(operation semantic.Operation, val
 	return nil
 }
 
-// emitUnitConversion prints sec.unit.convert or sec.unit.to_integer with the
-// explicit plan: exact factor and offset, the proof or rounding mode and
+// emitUnitConversion prints sec.unit.convert, sec.unit.to_integer or
+// sec.unit.round with the explicit plan: exact factor and offset, the proof or rounding mode and
 // failures, and the source and target quantity identities.
 // Rules: rules/compiler/semantic_ir.md — § 20(5)-(6); rules/types/units.md — §§ 28-30.
 func (e *emitter) emitUnitConversion(operation semantic.Operation, values map[semantic.ValueID]semantic.Value) error {
@@ -2205,8 +2211,11 @@ func (e *emitter) emitUnitConversion(operation semantic.Operation, values map[se
 	}
 	attributes := []string{"factor = " + mlirString(facts.Factor), "offset = " + mlirString(facts.Offset)}
 	name := "sec.unit.convert"
-	if operation.Kind == semantic.OpUnitToInteger {
+	if operation.Kind != semantic.OpUnitConvert {
 		name = "sec.unit.to_integer"
+		if operation.Kind == semantic.OpUnitRound {
+			name = "sec.unit.round"
+		}
 		failures := make([]string, len(operation.ConversionFailures))
 		for index, failure := range operation.ConversionFailures {
 			failures[index] = mlirString(failure)

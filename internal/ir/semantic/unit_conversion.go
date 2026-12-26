@@ -3,6 +3,7 @@ package semantic
 import (
 	"fmt"
 	"math/big"
+	"slices"
 	"strings"
 
 	"sec/internal/ast"
@@ -62,11 +63,25 @@ var unitConversionProofs = map[TypeKind]string{
 	TypeDecimal128: string(sema.UnitConversionExactDecimal),
 }
 
+// quantityOf is the unnamed quantity type below a type: the type itself, or
+// the quantity a named type such as `type Length float64<m>` is declared over.
+// Rules: rules/compiler/semantic_ir.md — § 20(1)-(3).
+func quantityOf(types *TypeTable, id TypeID) (Type, bool) {
+	for depth := 0; depth < 64; depth++ {
+		t, ok := types.Lookup(id)
+		if !ok || t.Kind != TypeNamed || t.Quantity != nil {
+			return t, ok && t.Quantity != nil
+		}
+		id = t.Base
+	}
+	return Type{}, false
+}
+
 // quantityIdentity is the quantity type identity of a type, or "" for a
 // plain carrier.
 // Rules: rules/compiler/semantic_ir.md — § 20(2).
 func quantityIdentity(types *TypeTable, id TypeID) string {
-	if t, ok := types.Lookup(id); ok && t.Quantity != nil {
+	if t, ok := quantityOf(types, id); ok {
 		return t.Identity
 	}
 	return ""
@@ -90,6 +105,51 @@ func (fb *functionBuilder) publishCarrier(value builtValue, target TypeID, loc L
 		return value
 	}
 	return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: loc}, target)
+}
+
+// unitIdentitySource reports the quantity type of expr when it differs from the
+// expected one only in how the unit is written or named: the same carrier,
+// dimension, transform, scale, offset, origin and role, such as meter*meter for
+// meter^2. Sema accepts it without a conversion plan because no value changes,
+// so the value is published in the expected type.
+// Rules: rules/types/units.md — §§ 8, 28; rules/compiler/semantic_ir.md — § 20(3)-(4).
+func (fb *functionBuilder) unitIdentitySource(expr ast.Expression, expected TypeID) (TypeID, bool) {
+	types := fb.owner.module.Types
+	if quantityIdentity(types, expected) == "" {
+		return 0, false
+	}
+	resolved, ok := fb.owner.analyzer.ResolvedTypeOf(expr)
+	if !ok || !isQuantitySemaType(resolved) {
+		return 0, false
+	}
+	source, err := fb.owner.internType(resolved)
+	if err != nil || source == expected || integerCarrierOf(types, source) != integerCarrierOf(types, expected) {
+		return 0, false
+	}
+	from, quantity := quantityOf(types, source)
+	to, _ := quantityOf(types, expected)
+	// A constrained target needs its contract check, not a renaming.
+	if target, _ := types.Lookup(expected); !quantity || len(target.Contracts) != 0 || !sameQuantityCoordinates(from.Quantity, to.Quantity) {
+		return 0, false
+	}
+	return source, true
+}
+
+// sameQuantityCoordinates reports that two units give one number the same
+// meaning.
+// Rules: rules/types/units.md — §§ 8, 22, 28; rules/compiler/semantic_ir.md — § 20(2).
+func sameQuantityCoordinates(left, right *QuantityFacts) bool {
+	normal := func(value, absent string) string {
+		if value == "" {
+			return absent
+		}
+		return value
+	}
+	linear := string(sema.LinearUnitTransform)
+	return slices.Equal(left.Dimension, right.Dimension) &&
+		normal(left.Transform, linear) == linear && normal(right.Transform, linear) == linear &&
+		normal(left.Scale, "1") == normal(right.Scale, "1") && normal(left.Offset, "0") == normal(right.Offset, "0") &&
+		left.Origin == right.Origin && left.Reference == right.Reference
 }
 
 // buildUnitConversion lowers the implicit fixed unit conversion Sema proved
@@ -124,9 +184,6 @@ func (fb *functionBuilder) buildUnitConversion(expr ast.Expression, plan sema.Un
 	if !known || string(plan.Proof) != proof {
 		return builtValue{}, fb.unsupported("unit conversion proof "+string(plan.Proof)+" for "+carrierType.Name, token)
 	}
-	if carrierType.Kind == TypeFloat && !binaryUnitTransform(plan.Factor, plan.Offset, carrierType.BitWidth) {
-		return builtValue{}, fb.unsupported("unit conversion of a binary float by a factor or offset that is not a binary value (exact rational transform)", token)
-	}
 	facts := &UnitConversionFacts{
 		Source: quantityIdentity(types, sourceType), Target: quantityIdentity(types, targetType),
 		Factor: plan.Factor.RatString(), Offset: plan.Offset.RatString(), Proof: proof,
@@ -145,6 +202,12 @@ func (fb *functionBuilder) buildUnitConversion(expr ast.Expression, plan sema.Un
 	}
 	operand := fb.readCarrier(value, loc)
 	op := Operation{Kind: OpUnitConvert, Operands: []ValueID{operand.id}, UnitConversion: facts, Operator: "unit-conversion", Location: loc}
+	if carrierType.Kind == TypeFloat && !binaryUnitTransform(plan.Factor, plan.Offset, carrierType.BitWidth) {
+		// One binary operation would round the factor itself; the exact
+		// rational transform of a result Sema proved exact has no failure.
+		facts.Proof = ""
+		op = Operation{Kind: OpUnitRound, Operands: op.Operands, RoundingMode: unitExactMode, UnitConversion: facts, Location: loc}
+	}
 	var converted builtValue
 	if carrierType.Kind == TypeDecimal || carrierType.Kind == TypeDecimal128 {
 		if converted, err = fb.emitCheckedOperator(op, carrier, nil, nil, nil); err != nil {
@@ -202,6 +265,9 @@ func binaryValue(r *big.Rat, bits uint16) bool {
 // Rules: rules/types/units.md — § 30(4)-(5); rules/compiler/semantic_ir.md — § 20(5)-(6).
 func (fb *functionBuilder) buildUnitRoundedConversion(expr, argument ast.Expression, plan sema.RoundedConversionPlan, sourceType, targetType TypeID, point sema.TryFailurePoint, protected bool) (builtValue, error) {
 	token := expressionToken(expr)
+	if plan.Logarithmic != nil {
+		return builtValue{}, fb.unsupported("run-time logarithmic unit conversion with a rounding mode ("+string(plan.Logarithmic.Path)+")", token)
+	}
 	kind, known := floatRoundKindOf[plan.Mode]
 	if !known {
 		return builtValue{}, fb.unsupported("rounding mode "+plan.Mode, token)
@@ -217,7 +283,7 @@ func (fb *functionBuilder) buildUnitRoundedConversion(expr, argument ast.Express
 	if err != nil {
 		return builtValue{}, err
 	}
-	return fb.publishCarrier(candidate, targetType, location(token)), nil
+	return fb.publishRounded(expr, candidate, targetType, point, protected)
 }
 
 // unitToInteger is one unit.to-integer plan: the exact transform, the

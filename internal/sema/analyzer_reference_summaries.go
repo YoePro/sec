@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"reflect"
 	"slices"
 
 	"sec/internal/ast"
@@ -21,12 +22,15 @@ func (a *Analyzer) inferFunctionReferenceSummaries(program *ast.Program) analysi
 		return analysisStepResult{Converged: true}
 	}
 	a.summaryPass = true
+	a.referenceSummaryGrowth = nil
 	defer func() {
 		a.summaryPass = false
 		a.referenceSummaryRound = nil
 		a.referenceSummaryPending = nil
 	}()
-	iterationLimit := functionCount + 1
+	// One round per callable of a chain, and the rounds that let a recursion
+	// grow, widen and prove itself stable.
+	iterationLimit := functionCount + 1 + referenceSummaryGrowthLimit
 	if configured := a.analysisBudget.MaxSummaryIterations; configured > 0 && configured < iterationLimit {
 		iterationLimit = configured
 	}
@@ -60,6 +64,9 @@ func (a *Analyzer) widenFunctionReferenceSummaries() {
 			// parameter it receives.
 			overloads[index].ArenaParameterResets = arenaReferenceParameterIndexes(overloads[index])
 			overloads[index].ArenaPlaceResets = a.arenaHolderRoots(overloads[index])
+			overloads[index].rawAddress = nil
+			unknown := unknownCallable()
+			overloads[index].returnedCallables = &unknown
 			overloads[index].EnvironmentStores = opaqueEnvironmentStores(overloads[index])
 			if !mayHoldBorrow(producedType(overloads[index])) {
 				continue
@@ -105,6 +112,12 @@ func functionReferenceSummariesEqual(left, right map[string][]Function) bool {
 				return false
 			}
 			if leftFunction.HasReturnOrigin && !sameReferenceOrigin(leftFunction.ReturnOrigin, rightFunction.ReturnOrigin) {
+				return false
+			}
+			if !reflect.DeepEqual(leftFunction.returnedCallables, rightFunction.returnedCallables) {
+				return false
+			}
+			if !leftFunction.rawAddress.equal(rightFunction.rawAddress) {
 				return false
 			}
 			if !slices.Equal(leftFunction.EnvironmentStores, rightFunction.EnvironmentStores) {

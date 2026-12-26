@@ -85,11 +85,9 @@ func (p *Parser) parseRegisterType() *ast.RegisterType {
 		return registerType
 	}
 
+	open := p.curToken
 	registerType.Fields = p.parseRegisterFields()
-	if !p.expectPeek(lexer.RBRACE) {
-		return registerType
-	}
-
+	p.closeDeclarationBody(open, "register")
 	return registerType
 }
 

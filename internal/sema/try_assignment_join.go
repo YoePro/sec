@@ -99,6 +99,7 @@ func (a *Analyzer) tryAssignmentFailureEntry(target ast.Expression, before, succ
 // that completes normally. Residual propagation and returning or terminating
 // handlers leave the statement and do not reach the join.
 func (a *Analyzer) joinTryAssignmentEdges(before branchAnalysis, branches ...branchAnalysis) {
+	branches = a.relateBranchEpochs(before.arenaGenerations, branches...)
 	a.assigned = mergeContinuingAssigned(before.assigned, branches...)
 	a.moved, a.availabilityStates = mergeContinuingMoveState(before.moved, before.availabilityStates, branches...)
 	a.closedResources = mergeContinuingClosedResources(before.closedResources, branches...)

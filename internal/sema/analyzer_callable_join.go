@@ -25,7 +25,13 @@ type nestedCallableWrite struct {
 //   - rules/analysis/closure_analysis.md — "Callable value flow", "Soundness of target sets", "Closed set"
 func (a *Analyzer) logNestedCallableWrite(name string) {
 	symbol, ok := a.symbols.lookup(name)
-	if !ok || symbol.Type.Kind != FunctionType || a.scopeDepth <= symbol.ScopeDepth {
+	if !ok || symbol.Type.Kind != FunctionType {
+		return
+	}
+	if a.scopeDepth <= symbol.ScopeDepth {
+		// Every later read follows this assignment, which replaces what the
+		// binding held (closure_analysis.md § 23(4)).
+		delete(a.nestedCallableWrites, sourceTokenLocation(symbol.Token))
 		return
 	}
 	if a.nestedCallableWrites == nil {

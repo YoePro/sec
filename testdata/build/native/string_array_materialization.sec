@@ -1,0 +1,74 @@
+module main
+
+// string.FromByteArray and string.FromRuneArray borrow their array for the
+// call only: the text keeps its value when the array changes or ends.
+
+fn Decoded() Result[string, StringError] {
+    let bytes: byte[6] := [0xEF, 0xBB, 0xBF, 0x00, 0xC3, 0xA5]
+    return string.FromByteArray(ref bytes)
+}
+
+fn Encoded() Result[string, StringError] {
+    let runes: rune[9] := [rune(0), rune(0x7F), rune(0x80), rune(0x7FF), rune(0x800), rune(0xD7FF), rune(0xE000), rune(0xFFFF), rune(0x10FFFF)]
+    return string.FromRuneArray(ref runes)
+}
+
+fn Same(text: string, expected: ref byte[]) bool {
+    let mut index: uint := 0
+    for value in expected {
+        if text.ByteAt(index) != value {
+            return false
+        }
+        index += 1
+    }
+    return text.SizeOf == index
+}
+
+fn Run() Result[int, StringError] {
+    // A byte order mark and NUL are data (RFC 3629 § 6; core-library.md § 5.2).
+    let decoded := try Decoded()
+    let marked: byte[6] := [0xEF, 0xBB, 0xBF, 0x00, 0xC3, 0xA5]
+    if !Same(decoded, ref marked[..]) {
+        return Ok(1)
+    }
+
+    let encoded := try Encoded()
+    let corners: byte[22] := [
+        0x00, 0x7F, 0xC2, 0x80, 0xDF, 0xBF, 0xE0, 0xA0, 0x80, 0xED, 0x9F, 0xBF,
+        0xEE, 0x80, 0x80, 0xEF, 0xBF, 0xBF, 0xF4, 0x8F, 0xBF, 0xBF
+    ]
+    if !Same(encoded, ref corners[..]) {
+        return Ok(2)
+    }
+
+    let mut source: byte[3] := [97, 98, 99]
+    let text := try string.FromByteArray(ref source)
+    source[1] = 0xFF
+    if text != "abc" {
+        return Ok(3)
+    }
+    match string.FromByteArray(ref source) {
+        Ok(_) => {
+            return Ok(4)
+        }
+        Err(_) => {
+        }
+    }
+
+    let again := try string.FromByteArray(ref corners)
+    if again != encoded {
+        return Ok(5)
+    }
+    return Ok(0)
+}
+
+fn main() int {
+    match Run() {
+        Ok(status) => {
+            return status
+        }
+        Err(_) => {
+            return 9
+        }
+    }
+}

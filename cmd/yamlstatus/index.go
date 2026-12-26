@@ -5,11 +5,12 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+
+	"sec/internal/governance"
 
 	"gopkg.in/yaml.v3"
 )
@@ -249,27 +250,7 @@ func fragmentPathProblem(node *yaml.Node) (string, string) {
 	if !nonEmptyScalar(node) {
 		return "", fmt.Sprintf("must be a non-empty relative path, got %s", describeItem(node))
 	}
-	raw := filepath.ToSlash(node.Value)
-	if strings.HasPrefix(raw, "/") || filepath.IsAbs(node.Value) || filepath.VolumeName(node.Value) != "" {
-		return "", fmt.Sprintf("%q is absolute; register a path relative to the governance directory", node.Value)
-	}
-	clean := path.Clean(raw)
-	if clean == ".." || strings.HasPrefix(clean, "../") {
-		return "", fmt.Sprintf("%q escapes the governance directory", node.Value)
-	}
-	if clean != raw {
-		return "", fmt.Sprintf("%q is not canonical; write %q", node.Value, clean)
-	}
-	if ext := strings.ToLower(path.Ext(clean)); ext != ".yaml" && ext != ".yml" {
-		return "", fmt.Sprintf("%q is not a YAML fragment", node.Value)
-	}
-	if clean == indexFile {
-		return "", "index.yaml cannot register itself as a fragment"
-	}
-	if nonLedgerPath(clean) {
-		return "", fmt.Sprintf("%q lies in a non-ledger register directory", node.Value)
-	}
-	return clean, ""
+	return governance.FragmentPathProblem(node.Value)
 }
 
 // registryProblems compares the registered fragments with the YAML files

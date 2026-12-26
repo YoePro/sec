@@ -99,24 +99,97 @@ table or operation spelling is proposed here as normative.
 
 ## Active work
 
-### Codex release — ordinary target assembly forms (2026-12-25)
+### Claude release — units, native lowering and contracts (2026-12-26)
 
-Closed platform.inline-assembly-v1's intact real-instructions/local-labels/local-
-directives point: platform.yaml Remaining 235 to 234, implemented 60 to 61,
-Partial 5 unchanged; owner Remaining 44 to 43. Removed only the artificial
-structured-asm output requirement from sema/analyzer_asm.go. Empty/input-only/
-clobber-only contracts now use the existing IR/MLIR path with no fake values;
-unsafe and ordinary Sec return obligations remain mandatory. New asm_local_forms
-fixtures/tests in testdata/platform, Sema, secmlir, CLI and LSP prove decoded
-multiline text, numeric local labels/branches, local .p2align and real execution.
+Uncommitted. Package 20 is closed. Shared changes to know about:
+- New operations: `unit.round` (`sec.unit.round`) for exact or rounded unit
+  transforms into decimal and binary-float carriers, and `clock.read-utc`
+  (`sec.clock.read_utc`, pass `sec-lower-clock`, diagnostic S1318).
+  `sec-mlir-opt` in build/sec-mlir is rebuilt with both.
+- Statics may hold decimal, quantity and UnitDimension leaves; layout knows the
+  UnitDimension value struct.
+- `sec test` builds what a test demands instead of the whole module.
+- The verifier accepts a block that only handles an arithmetic failure
+  (validHandledArithmeticFailureBlock).
+- A `match` subject is a complete expression, so `match a + b {` parses.
+- Imported functions keep their enum parameter and result kinds.
+- `Type(value, RoundingMode.X)` checks the contracts of Type on the rounded value.
+- control_flow.yaml has one item closed (heterogeneous iteration, step 4).
 
-PASS Sema0.024s/emission0.050s, CLI negative/LLVM/native37.643s, race Sema1.075s/
-secmlir1.088s/LSP51.984s; vet/traceability pass. All capped at2 GiB/no swap;
-LSP race GOMAXPROCS=1/GOMEMLIMIT=192MiB. Ledger/path/fmt/diff checks pass.
-No full suites, Sec library, thread, schema, C++ or rulebook changes. Broader
-asm directive classification and control-flow verification remain separately
-open. Durable evidence: platform.yaml. All claimed files released.
+### Claude release — operators and parser recovery (2026-12-26)
 
+parser.yaml is complete and sema.yaml has one remaining point. Uncommitted.
+Shared changes to know about:
+- A quantity (`int<rpm>`) computes on its carrier with checked facts; Semantic IR
+  accepts it and publishes the resulting unit (quantity_operators.go).
+- Semantic IR functions carry UnsafeScopes, and the verifier checks them
+  (unsafe_provenance.go). A hand-built unsafe operation in a test needs a scope.
+- A parameter whose type does not resolve is kept as InvalidType in
+  Function.Parameters; use functionSignatureHasInvalidType before comparing.
+- The parser closes unfinished declaration bodies, parameter lists and groups
+  at the next declaration (recovery_specialized.go, operator_recovery.go), so
+  some malformed sources now keep nodes that used to be dropped.
+
+### Codex release — V2-05 effective references/context preservation (2026-12-26)
+
+Closed one intact requirement. Additive canonical rules/code/tests views reuse
+integration/point fields without rewriting source refs; version query exposes
+detached values for excluded source points too. Pure PreservePointContext and
+ValidatePointContextPreservation retain old effective target/reference context,
+adding only needed pins and retaining unrelated identity/history/evidence and
+dependencies. Context defaults/moves are tested, including build-identity changes,
+missing targets, nil/empty optional lists and no-op/minimal pinning.
+New internal/governance effective_references and point_context_preservation
+files/tests; narrow version_query.go integration; README/context contract and
+governance.yaml evidence. Owner remaining3→2, implemented4→5;
+governance.yaml remaining46→45, implemented72→73. Normal/race engine+CLI, vet,
+Windows compile-only, trimpath build/private-path scans pass under hard2G limits.
+Old/fresh v1 JSON unchanged on the same inputs. Actual V2-06 mutations, CLI
+adaptation, readiness and live migration remain separate. No language edits.
+All files released; no commit; latest Claude units/native/P20 release preserved.
+
+### Claude release — references, closures, Arena policy, completion gate (2026-12-26)
+
+Closed 41 remaining points and three partials: memory.yaml 12, declarations.yaml 2,
+lifetime.yaml 6, analysis.yaml 21. Uncommitted.
+Shared changes to know about:
+- Lowering entry: Semantic IR and the compiler call `ValidateLoweringReadiness`
+  (internal/sema/analysis_completion.go). It accepts only a program whose
+  complete analysis finished without errors. A CTE configuration change resets it.
+- Sema: `*o = value` is checked for escaping references; closures keep the
+  origins of captured references through collections, try, match, getters and
+  loops; a lambda may return a captured outer reference; S1239 no longer rejects
+  escaping captured lambdas. Native lowering of those closures is still open.
+- Implicit references give S1169, borrowed temporaries S1168/S1128.
+- `AsRef`/`AsRefMut` of a pointer with a known Place borrow that Place
+  (raw_reference_origins.go); S1316 rejects a constant
+  misaligned address and S1317 access outside known storage. Symbol.RawPointer
+  replaces RawPointerOrigin and holds every known fact about an address;
+  Function.rawAddress summarizes returned addresses (raw_address_summaries.go).
+  A borrow inside an `unsafe` block ends at its last use.
+- An owning Arena constructor without a provider is an error only under
+  `embedded-arena`; unresolved and freestanding contexts stay unknown.
+- Borrow diagnostics name the cause location, so expected texts changed.
+- MLIR: Strings.cpp, Destruction.cpp and DynamicArrays.cpp changed for Arena on
+  fields, elements and aliases; build/sec-mlir/bin/sec-mlir-opt was rebuilt.
+- testdata/tooling/lifetime_matrix_invalid.sec is shared by Sema and LSP tests.
+- Function values carry their possible bodies (callable_flow.go); calls through
+  proven targets no longer count as an unknown callee.
+- Loops are analysed until their entry state is stable (loop_fixed_point.go),
+  and joins relate Arena references to the epoch of their own path
+  (arena_epoch_joins.go). Arena epochs after a loop now include continue edges.
+- Custom free, registered defers and closures keep Arena storage in use
+  (arena_destruction_dependencies.go, closure_arena_resets.go).
+
+### Claude release — borrow and Arena integration (2026-12-25)
+
+Closed in lifetime.yaml frontend.borrowing: MD-117 pack borrowing, closure
+escape, returned-reference summaries, storage invalidation and mentor
+diagnostics; in types.yaml the arithmetic failure of try p op= n; in memory.yaml
+frontend.arena the composition point. Its native part is a new lowering.arena
+item. New Sema files: closure_retention.go, arena_owner_end.go,
+borrow_required_use.go, arena_place_receivers.go. Borrow conflicts now carry one
+more related location (why the borrow is still live). No claims are open.
 
 ### Claude release — semantics, statics, borrows and LSP (2026-12-25)
 
@@ -155,29 +228,6 @@ Done, no open claim. For Codex:
   earlier reference argument (`call_borrow_effects.go`). New errors in your
   fixtures from this are real overlaps; change the fixture.
 - lifetime.yaml `frontend.borrowing`: six points closed.
-
-### Codex release — scalar float asm operands (2026-12-25)
-
-Closed platform.inline-assembly-v1's intact float32/float64 class point:
-platform.yaml Remaining 236 to 235, implemented 59 to 60, Partial 5 unchanged;
-owner Remaining 45 to 44. Sema analyzer_asm.go and dialect RawPointerOps.cpp
-now accept scalar f32/f64 only in baseline amd64 xmm0..xmm15, and explicit
-XMM clobbers. Wrong classes, platform float and unqualified extensions fail.
-Existing LLVM transport preserves exact float widths; no new syntax/schema.
-New asm_scalar_floats tests in Sema, secmlir, CLI and LSP plus two platform
-fixtures and two lit files; the old width/invalid-asm assertions were tightened.
-Updated v20 §13(4), status index and platform.yaml evidence. No Sec or thread
-edits, other targets remain at their unresolved asm-target boundary.
-
-PASS Sema race1.750s/emission race1.143s, CLI LLVM/native/negative and previous
-clobber regressions24.811s, final explicit-project LSP normal7.320s/race26.610s,
-four lit cases, vet, traceability0.806s and rulebook publication. All capped at
-2 GiB/no swap. Initial GNU link OOM resolved with LLVM_USE_LINKER=lld in the
-ignored local build cache; optimizer rebuilt. Broad older LSP operand-type race
-selection hit the cap; the new isolated LSP race passed at GOMAXPROCS=1 and
-GOMEMLIMIT=192MiB. No full suite claimed. Durable evidence: platform.yaml.
-All claimed files released.
-
 
 ### Codex release — implementation mutation testing (2026-12-25)
 

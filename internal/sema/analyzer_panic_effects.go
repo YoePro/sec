@@ -59,6 +59,7 @@ func (a *Analyzer) recordResolvedOperatorEffect(expr ast.Expression) {
 	}
 	resolved, ok := a.resolvedOperators[expr]
 	if !ok {
+		a.recordUnresolvedArithmeticEffect(expr)
 		return
 	}
 	if plan, constrained := a.constrainedOperators[expr]; constrained && plan.contractsMayFail() {
@@ -69,6 +70,45 @@ func (a *Analyzer) recordResolvedOperatorEffect(expr ast.Expression) {
 		a.noteUncheckedContract(source, "operator result", resolved.ResultType)
 	}
 	a.recordArithmeticPanicEffect(resolved, expressionToken(expr))
+}
+
+// recordUnresolvedArithmeticEffect keeps an accepted checked operator without a
+// resolved plan from counting as safe: absence of a fact is no proof.
+// A constant result was evaluated and checked at compile time.
+// Rules: rules/errors/panic.md — § 25; rules/foundations/operators.md — § 94(2).
+func (a *Analyzer) recordUnresolvedArithmeticEffect(expr ast.Expression) {
+	var operator string
+	var operand ast.Expression
+	switch expr := expr.(type) {
+	case *ast.PrefixExpression:
+		operator, operand = expr.Operator, expr.Right
+	case *ast.InfixExpression:
+		operator, operand = expr.Operator, expr.Left
+	}
+	if operand == nil || operator == "+" && unaryOperand(expr) || !isArithmeticOperator(operator) && operator != "<<" && operator != ">>" {
+		return
+	}
+	left, known := a.ResolvedTypeOf(operand)
+	if !known || !isIntegerType(left) && left.Kind != DecimalType {
+		return
+	}
+	if result, typed := a.ResolvedTypeOf(expr); !typed || result.Kind == InvalidType {
+		return
+	}
+	if _, constant := a.integerConstantValue(expr); constant || isUntypedNumericExpression(expr) {
+		return
+	}
+	reasons := []diagnostics.PanicReasonID{diagnostics.PanicReasonArithmeticOverflow}
+	if operator == "/" || operator == "%" {
+		reasons = append([]diagnostics.PanicReasonID{diagnostics.PanicReasonDivisionByZero}, reasons...)
+	}
+	a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: EffectMayPanicArithmetic, Source: expressionToken(expr), PanicReasonIDs: reasons})
+}
+
+// Rules: rules/foundations/operators.md — § 10.2.
+func unaryOperand(expr ast.Expression) bool {
+	_, unary := expr.(*ast.PrefixExpression)
+	return unary
 }
 
 // recordArithmeticPanicEffect records the may-panic effect of one checked

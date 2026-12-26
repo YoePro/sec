@@ -18,6 +18,7 @@ import (
 // Rules:
 //   - rules/collections/collections.md — §15.1A
 //   - rules/corrections/applied/MD-137-set-literals-channel-capabilities-v0.1.1-correction-2026-11-24-20261201.md — §9(4)
+//   - rules/foundations/grammar.md — §3(2), version attribution
 //   - rules/tooling/lsp.md — "Hover"
 func setLiteralHover(text string, analyzer *sema.Analyzer, token lexer.Token) (hoverResult, bool) {
 	fact, ok := analyzer.SetLiteralFactAt(token.File, token.Line, token.Column)
@@ -41,5 +42,6 @@ func setLiteralHover(text string, analyzer *sema.Analyzer, token lexer.Token) (h
 		}
 		lines = append(lines, "Capacity: "+capacity)
 	}
+	lines = append(lines, "Set literals: since Sec 0.1.1")
 	return hoverResult{Contents: markupContent{Kind: "markdown", Value: strings.Join(lines, "\n\n")}, Range: tokenRange(text, token)}, true
 }

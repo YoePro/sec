@@ -10,6 +10,9 @@ func (a *Analyzer) recordConfiguration(apply func(*Analyzer)) {
 	if a == nil || a.replayingConfiguration {
 		return
 	}
+	// Facts completed under the earlier plan prove nothing about the new one
+	// (compiler_pipeline.md § 33(1)).
+	a.completedProgram, a.completedErrors = nil, nil
 	a.configurationReplay = append(a.configurationReplay, apply)
 }
 

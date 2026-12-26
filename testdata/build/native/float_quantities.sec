@@ -1,0 +1,141 @@
+// Operators, literals and members of numbers with a unit, unnamed and named.
+// Rules: rules/types/units.md §§ 16, 27; rules/library/core-library.md § 9.4.
+module main
+
+fn total(a: float64<m>, b: float64<m>) float64<m> {
+    return a + b
+}
+
+unit km physical
+
+impl <km> {
+    LongName: "Kilometre"
+    Symbol: "km"
+    Kind: length
+    Dimension: [length^1]
+    Scale: 1000
+    System: SI
+}
+
+type Length  float64<m>
+type Speed   float<m/s>
+type Bounded float64<m> range 0.0..10.0
+
+fn operators() int {
+    let a: float64<m> := 1.5<m>
+    let b: float64<m> := 2.25<m>
+    if total(a, b) != 3.75<m> {
+        return 1
+    }
+    if a - b != -0.75<m> {
+        return 2
+    }
+    if a * 2.0 != 3.0<m> {
+        return 3
+    }
+    let r := a / b
+    if r < 0.66 || r > 0.67 {
+        return 4
+    }
+    if -a != -1.5<m> {
+        return 5
+    }
+    if a % b != 1.5<m> {
+        return 6
+    }
+    return 0
+}
+
+fn members() int {
+    let a: float64<m> := -1.5<m>
+    let b: float64<m> := 2.25<m>
+    if a.Abs != 1.5<m> {
+        return 1
+    }
+    if a.Floor != -2.0<m> || a.Ceiling != -1.0<m> || a.Truncate != -1.0<m> || b.Round != 2.0<m> {
+        return 2
+    }
+    if a.IsNaN || !a.IsFinite {
+        return 3
+    }
+    if a.Min(b) != a || a.Max(b) != b {
+        return 4
+    }
+    match a.Clamp(0.0<m>, b) {
+        Ok(v) => {
+            if v != 0.0<m> {
+                return 5
+            }
+        }
+        Err(_) => {
+            return 6
+        }
+    }
+    return 0
+}
+
+fn named() int {
+    let a: Length := 1.5<m>
+    let b: Length := 2.25<m>
+    if a + b != Length(3.75<m>) {
+        return 1
+    }
+    let d: float<m> := 6.0<m>
+    let t: float<s> := 2.0<s>
+    let v := d / t
+    if v != 3.0<m/s> {
+        return 2
+    }
+    let s: Speed := v
+    if s.Abs != v {
+        return 3
+    }
+    let h: Bounded := 4.5<m>
+    if h.Floor != 4.0<m> {
+        return 4
+    }
+    let k: float<km> := 1.5<km>
+    if k.Floor != 1.0<km> || k * 2.0 != 3.0<km> || 2 * k != 3.0<km> {
+        return 5
+    }
+    let mut acc: float32<m> := 0.0<m>
+    for _ in 0..<4 {
+        acc += 0.5<m>
+    }
+    if acc != 2.0<m> {
+        return 6
+    }
+    let w: decimal128<m> := 1.5<m>
+    if w + 0.5<m> != 2<m> || w * 2 != 3<m> {
+        return 7
+    }
+    let i: int32<m> := 7<m>
+    if i + 1<m> != 8<m> || i * 2 != 14<m> || i % 4<m> != 3<m> {
+        return 8
+    }
+    let u: uint<m> := 7<m>
+    if u * 3 != 21<m> || 21<m> != u * 3 {
+        return 9
+    }
+    let q: int<m> := 7<m>
+    if q / 2<m> != 3.5 {
+        return 10
+    }
+    if a.IsFinite && -b >= -2.25<m> && 1.0<m> < a && a * 0.5 == 0.75<m> {
+        return 0
+    }
+    return 11
+}
+
+fn main() int {
+    if operators() != 0 {
+        return 1
+    }
+    if members() != 0 {
+        return 2
+    }
+    if named() != 0 {
+        return 3
+    }
+    return 0
+}

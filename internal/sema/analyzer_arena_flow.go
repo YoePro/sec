@@ -42,26 +42,6 @@ func mergeContinuingArenaGenerations(before map[string]int, branches ...branchAn
 	return merged
 }
 
-// loopBackedgeArenaGenerationState joins entry, reachable fallthrough and
-// continue epochs for the next loop iteration. Break-only paths are excluded.
-// Rules: rules/control-flow/flowcontrol_while.md — §§28–29;
-// rules/control-flow/flowcontrol_for.md — §§30–31, 42;
-// rules/corrections/applied/correction25-20260823.md — Part I, required corrections 1–4.
-func loopBackedgeArenaGenerationState(entry, loop map[string]int, frame loopBreakFrame, bodyFallsThrough bool) map[string]int {
-	// rules/control-flow/flowcontrol_while.md and flowcontrol_for.md;
-	// correction25.md: the next iteration sees the greatest epoch reachable
-	// through entry, normal fallthrough, or any continue edge.
-	header := copyArenaGenerations(entry)
-	if bodyFallsThrough {
-		mergeArenaGenerationMaxInto(header, loop)
-	}
-	for _, edge := range frame.continues {
-		generations := edge.arenaGenerations
-		mergeArenaGenerationMaxInto(header, generations)
-	}
-	return header
-}
-
 // arenaGenerationStatesEqual compares the complete represented epoch
 // state so an Arena-only backedge change can trigger next-iteration checking.
 // Rules: rules/corrections/applied/correction25-20260823.md — Part I, required correction 3;
@@ -77,20 +57,6 @@ func arenaGenerationStatesEqual(left, right map[string]int) bool {
 		}
 	}
 	return true
-}
-
-// mergeLoopArenaGenerations joins the represented entry, loop and break
-// epochs at a conservative loop exit. Reachability selection belongs to the
-// caller; this helper does not create a next-iteration edge from a break.
-// Rules: rules/control-flow/flowcontrol_while.md — §§28–29;
-// rules/control-flow/flowcontrol_for.md — §§30–31, 42; rules/memory/arena.md — §38.
-func mergeLoopArenaGenerations(before, loop map[string]int, breaks []map[string]int) map[string]int {
-	merged := copyArenaGenerations(before)
-	mergeArenaGenerationMaxInto(merged, loop)
-	for _, breakGenerations := range breaks {
-		mergeArenaGenerationMaxInto(merged, breakGenerations)
-	}
-	return merged
 }
 
 // mergeArenaGenerationMaxInto preserves the greatest represented epoch

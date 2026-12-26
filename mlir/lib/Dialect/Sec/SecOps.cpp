@@ -7,6 +7,7 @@
 #include "sec/Dialect/Sec/SecTypes.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/StringExtras.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinTypes.h"
@@ -859,6 +860,42 @@ LogicalResult UnitToIntegerOp::verify() {
                        cast<StringAttr>(failures[1]).getValue() == "PrecisionLoss";
   if ((!outOfRange && !withPrecision) || getReasons().size() != failures.size())
     return emitOpError("yields the OutOfRange reason, followed by PrecisionLoss only for an exact conversion");
+  return success();
+}
+
+// units.md §§ 22.5, 30: a plain numeric value and candidate that unit.convert
+// and unit.to_integer do not cover, an exact transform, a known mode and the
+// one failure list of the pair (or none for a proven conversion).
+// Rules: rules/types/units.md — §§ 22.5, 30; rules/compiler/semantic_ir.md — § 20(5)-(6).
+LogicalResult UnitRoundOp::verify() {
+  bool zero = false, offsetZero = false;
+  if (!isPlanRational(getFactor(), zero) || zero || !isPlanRational(getOffset(), offsetZero))
+    return emitOpError("requires an exact nonzero factor and an exact offset");
+  auto isDecimal = [](Type type) { return isa<DecimalType, Decimal128Type>(type); };
+  Type value = getValue().getType(), candidate = getCandidate().getType();
+  bool fromFloat = isSecFloatSemanticType(value), toFloat = isSecFloatSemanticType(candidate);
+  if (!fromFloat && !isDecimal(value) && !isBuiltinIntegerSemanticType(value))
+    return emitOpError("requires a plain integer, decimal or binary-float value");
+  if (!toFloat && !isDecimal(candidate) && !(fromFloat && isBuiltinIntegerSemanticType(candidate)))
+    return emitOpError("candidate must be a plain decimal or binary float, or an integer from a binary float");
+  bool exact = getMode() == "exact";
+  if (!exact && !isRoundingKind(getMode()))
+    return emitOpError("unknown rounding mode '") << getMode() << "'";
+  ArrayAttr failures = getFailures();
+  if (failures.empty())
+    return getFlags().empty() ? success() : emitOpError("is proven to succeed without flags");
+  SmallVector<StringRef> want;
+  if (fromFloat && !toFloat)
+    want.push_back("NonFinite");
+  if (!exact || !isDecimal(candidate))
+    want.push_back("OutOfRange");
+  if (exact)
+    want.push_back("PrecisionLoss");
+  bool same = failures.size() == want.size() && getFlags().size() == want.size() + 1;
+  for (unsigned index = 0; same && index < want.size(); ++index)
+    same = cast<StringAttr>(failures[index]).getValue() == want[index];
+  if (!same)
+    return emitOpError("yields failed and one flag for each of ") << llvm::join(want, ", ");
   return success();
 }
 
@@ -1932,6 +1969,37 @@ static LogicalResult verifyStaticFloatBits(Operation *op, Type type, StringRef t
   return success();
 }
 
+// The canonical axis mapping of a dimension: sorted, unique axis identities
+// with non-zero exponents (units.md § 18(9)).
+static LogicalResult verifyDimensionAxes(Operation *op, ArrayAttr axes) {
+  StringRef previous;
+  bool first = true;
+  for (Attribute entry : axes) {
+    auto axis = dyn_cast<DictionaryAttr>(entry);
+    auto name = axis ? axis.getAs<StringAttr>("axis") : StringAttr{};
+    auto exponent = axis ? axis.getAs<IntegerAttr>("exponent") : IntegerAttr{};
+    if (!axis || axis.size() != 2 || !name || !exponent || name.getValue().empty())
+      return op->emitOpError("each axis is exactly {axis, exponent}");
+    if (exponent.getValue().isZero())
+      return op->emitOpError() << "axis " << name.getValue() << " has a zero exponent";
+    if (!first && previous >= name.getValue())
+      return op->emitOpError("axes must be sorted and unique by axis identity");
+    previous = name.getValue();
+    first = false;
+  }
+  return success();
+}
+
+// A static dimension leaf is {dimension = axes}, and {axis_count, bytes,
+// literal} over its descriptor global after sec-lower-unit-dimensions.
+static LogicalResult verifyStaticDimension(Operation *op, Attribute value) {
+  auto leaf = dyn_cast<DictionaryAttr>(value);
+  auto axes = leaf && leaf.size() == 1 ? leaf.getAs<ArrayAttr>("dimension") : ArrayAttr{};
+  if (!axes)
+    return op->emitOpError("UnitDimension static requires exactly {dimension = axes}");
+  return verifyDimensionAxes(op, axes);
+}
+
 // After sec-lower-strings a string static is the plan's descriptor struct and
 // its leaf names the literal global: {bytes, literal}, or {bytes = 0}.
 static bool isStringDescriptorType(Type type) {
@@ -1940,6 +2008,13 @@ static bool isStringDescriptorType(Type type) {
 
 static LogicalResult verifyStaticStringDescriptor(Operation *op, Attribute value) {
   auto leaf = dyn_cast<DictionaryAttr>(value);
+  // A decimal field or element is its carrier struct after
+  // sec-lower-decimals; its exact pair stays the leaf.
+  if (leaf && leaf.contains("decimal"))
+    return sec::verifyStaticDecimalPair(op, value, 128);
+  if (leaf && leaf.contains("axis_count"))
+    return success(leaf.getAs<IntegerAttr>("axis_count") && leaf.getAs<IntegerAttr>("bytes") &&
+                   leaf.size() == (leaf.getAs<FlatSymbolRefAttr>("literal") ? 3u : 2u));
   auto bytes = leaf ? leaf.getAs<IntegerAttr>("bytes") : IntegerAttr{};
   auto literal = leaf ? leaf.getAs<FlatSymbolRefAttr>("literal") : FlatSymbolRefAttr{};
   if (!bytes || bytes.getInt() < 0 || leaf.size() != (literal ? 2u : 1u) || static_cast<bool>(literal) != (bytes.getInt() != 0))
@@ -1953,6 +2028,8 @@ static LogicalResult verifyStaticComponent(Operation *op, Type type, Attribute v
   if (sec::staticDecimalBits(type))
     return sec::verifyStaticDecimalInitializer(op, type, value);
   type = unwrapIdentityType(type);
+  if (isa<UnitDimensionType>(type))
+    return verifyStaticDimension(op, value);
   if (isStringDescriptorType(type))
     return verifyStaticStringDescriptor(op, value);
   if (auto structType = dyn_cast<StructType>(type)) {
@@ -2076,22 +2153,7 @@ static LogicalResult verifyStaticComponent(Operation *op, Type type, Attribute v
 LogicalResult UnitDimensionConstantOp::verify() {
   if (!isa<UnitDimensionType>(getResult().getType()))
     return emitOpError("result must be !sec.unit_dimension");
-  StringRef previous;
-  bool first = true;
-  for (Attribute entry : getAxes()) {
-    auto axis = dyn_cast<DictionaryAttr>(entry);
-    auto name = axis ? axis.getAs<StringAttr>("axis") : StringAttr{};
-    auto exponent = axis ? axis.getAs<IntegerAttr>("exponent") : IntegerAttr{};
-    if (!axis || axis.size() != 2 || !name || !exponent || name.getValue().empty())
-      return emitOpError("each axis is exactly {axis, exponent}");
-    if (exponent.getValue().isZero())
-      return emitOpError() << "axis " << name.getValue() << " has a zero exponent";
-    if (!first && previous >= name.getValue())
-      return emitOpError("axes must be sorted and unique by axis identity");
-    previous = name.getValue();
-    first = false;
-  }
-  return success();
+  return verifyDimensionAxes(*this, getAxes());
 }
 
 LogicalResult UnitDimensionCompareOp::verify() {
@@ -2099,6 +2161,16 @@ LogicalResult UnitDimensionCompareOp::verify() {
     return emitOpError("operands must be !sec.unit_dimension");
   if (getPredicate() != "eq" && getPredicate() != "ne")
     return emitOpError("predicate must be eq or ne");
+  return success();
+}
+
+LogicalResult ClockReadUTCOp::verify() {
+  auto days = dyn_cast<IntegerType>(getEpochDays().getType());
+  auto nanoseconds = dyn_cast<IntegerType>(getNanoseconds().getType());
+  if (!days || !days.isSigned() || days.getWidth() != 32)
+    return emitOpError("epoch days must be si32");
+  if (!nanoseconds || !nanoseconds.isUnsigned() || nanoseconds.getWidth() != 64)
+    return emitOpError("nanoseconds since midnight must be ui64");
   return success();
 }
 
@@ -2132,8 +2204,12 @@ LogicalResult StaticGlobalOp::verify() {
                        : isa<StructType, ArrayType, RegisterType>(type) ? "aggregate"
                        : isa<UnionType, ResultType>(type) ? "variant"
                        : isa<EnumType>(type)              ? "enum"
+                       : isa<UnitDimensionType>(type)     ? "dimension"
                        : isa<StringType>(type) || isStringDescriptorType(type) ? "string"
                                                           : "";
+  // A lowered dimension is a descriptor struct like a lowered string.
+  if (treeKind == "string" && getInitial() == "dimension" && isStringDescriptorType(type))
+    treeKind = "dimension";
   if (!treeKind.empty()) {
     if (getInitial() != treeKind)
       return emitOpError() << "static of this type requires initial = \"" << treeKind << "\"";

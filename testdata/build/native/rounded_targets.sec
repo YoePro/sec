@@ -1,0 +1,258 @@
+// Conversions with a RoundingMode into decimal and binary-float targets, from
+// a binary float with a unit, and into types with contracts.
+// Rules: rules/types/units.md §§ 22.5, 30; rules/types/types.md § 25.3;
+// rules/types/contracts.md §§ 12-13.
+module main
+
+unit Kel physical
+
+impl <Kel> {
+    Dimension: [thermodynamic_temperature^1]
+    Kind: UnitKind.ThermodynamicTemperature
+    Origin: UnitOrigin.AbsoluteZero
+}
+
+unit C physical
+
+impl <C> {
+    Dimension: [thermodynamic_temperature^1]
+    Kind: UnitKind.ThermodynamicTemperature
+    Transform: UnitTransform.Affine
+    Scale: 1
+    Offset: 273.15
+    Origin: UnitOrigin.AbsoluteZero
+}
+
+type Small int32 range 0..10
+type Ratio float64 range 0.0..1.0
+type Choice decimal in [0.5, 1.5]
+type Plain decimal
+
+fn single(v: float64) Result[float32, ConversionError] {
+    let low := try float32(v, RoundingMode.TowardZero)
+    return Ok(low)
+}
+
+fn singleUp(v: float64) Result[float32, ConversionError] {
+    let high := try float32(v, RoundingMode.Ceil)
+    return Ok(high)
+}
+
+fn exactDigits(v: float64) Result[decimal, ConversionError] {
+    let digits := try decimal(v, RoundingMode.NearestEven)
+    return Ok(digits)
+}
+
+fn narrow(v: decimal128, mode: bool) Result[decimal, ConversionError] {
+    if mode {
+        let up := try decimal(v, RoundingMode.Ceil)
+        return Ok(up)
+    }
+    let down := try decimal(v, RoundingMode.Floor)
+    return Ok(down)
+}
+
+fn celsius(v: float64<Kel>) float64<C> {
+    return float64<C>(v, RoundingMode.NearestEven)
+}
+
+fn wholeCelsius(v: float64<Kel>) Result[int32<C>, ConversionError] {
+    let point := try int32<C>(v, RoundingMode.Floor)
+    return Ok(point)
+}
+
+fn hours(v: int32<s>) decimal<h> {
+    return decimal<h>(v, RoundingMode.NearestEven)
+}
+
+fn limited(v: decimal) Result[Small, ConversionError] {
+    let small := try Small(v, RoundingMode.Floor)
+    return Ok(small)
+}
+
+fn portion(v: decimal) Result[Ratio, ConversionError] {
+    let ratio := try Ratio(v, RoundingMode.NearestEven)
+    return Ok(ratio)
+}
+
+fn chosen(v: float64) Result[Choice, ConversionError] {
+    let choice := try Choice(v, RoundingMode.NearestEven)
+    return Ok(choice)
+}
+
+fn values() Result[int, ConversionError] {
+    static let mut tenth: float64 := 0.1
+    static let mut wide: decimal128 := 1.2345678901234567890123456789
+    let low := try single(tenth)
+    let high := try singleUp(tenth)
+    if float64(low) >= 0.1g || float64(high) <= 0.1g {
+        return Ok(1)
+    }
+    let digits := try exactDigits(tenth)
+    if digits != 0.1000000000000000056m {
+        return Ok(2)
+    }
+    let up := try narrow(wide, true)
+    let down := try narrow(wide, false)
+    if up != 1.234567890123456790m || down != 1.234567890123456789m {
+        return Ok(3)
+    }
+    if down.Scale != 18 {
+        return Ok(4)
+    }
+    let same := try narrow(2.50m, true)
+    if same.Scale != 2 {
+        return Ok(5)
+    }
+    return Ok(0)
+}
+
+fn quantities() Result[int, ConversionError] {
+    static let mut warm: float64<Kel> := 300.0<Kel>
+    static let mut seconds: int32<s> := 100<s>
+    let point := celsius(warm)
+    if point < 26.849<C> || point > 26.851<C> {
+        return Ok(11)
+    }
+    let whole := try wholeCelsius(warm)
+    if whole != 26<C> {
+        return Ok(12)
+    }
+    if hours(seconds) != 0.02777777777777777778<h> {
+        return Ok(13)
+    }
+    return Ok(0)
+}
+
+fn contracts() Result[int, ConversionError] {
+    static let mut five := 5.9m
+    static let mut half: float64 := 0.5
+    let small := try limited(five)
+    if int32(small) != 5 {
+        return Ok(21)
+    }
+    match limited(five + 20m) {
+        Ok(_) => { return Ok(22) }
+        Err(ConversionError.Contract(_)) => {}
+        Err(_) => { return Ok(23) }
+    }
+    match limited(1e20m) {
+        Ok(_) => { return Ok(24) }
+        Err(ConversionError.OutOfRange) => {}
+        Err(_) => { return Ok(25) }
+    }
+    let part := try portion(0.25m)
+    if float64(part) != 0.25 {
+        return Ok(26)
+    }
+    match portion(1.25m) {
+        Ok(_) => { return Ok(27) }
+        Err(ConversionError.Contract(_)) => {}
+        Err(_) => { return Ok(28) }
+    }
+    let choice := try chosen(half)
+    if decimal(choice) != 0.5m {
+        return Ok(29)
+    }
+    match chosen(0.75) {
+        Ok(_) => { return Ok(30) }
+        Err(ConversionError.Contract(_)) => {}
+        Err(_) => { return Ok(31) }
+    }
+    return Ok(0)
+}
+
+fn limits() int {
+    static let mut huge: float64 := 1e300
+    match single(huge) {
+        Ok(_) => { return 41 }
+        Err(ConversionError.OutOfRange) => {}
+        Err(_) => { return 42 }
+    }
+    match exactDigits(huge) {
+        Ok(_) => { return 43 }
+        Err(ConversionError.OutOfRange) => {}
+        Err(_) => { return 44 }
+    }
+    match exactDigits(float64.NaN) {
+        Ok(_) => { return 45 }
+        Err(ConversionError.NonFinite) => {}
+        Err(_) => { return 46 }
+    }
+    match single(float64.Infinity) {
+        Ok(v) => {
+            if v != float32.Infinity {
+                return 47
+            }
+        }
+        Err(_) => { return 48 }
+    }
+    return 0
+}
+
+fn constants() int {
+    let digits := decimal(0.1g, RoundingMode.NearestEven)
+    if digits != 0.1000000000000000056m {
+        return 51
+    }
+    let third := decimal<h>(20<min>, RoundingMode.Floor)
+    if third != 0.3333333333333333333<h> {
+        return 52
+    }
+    let small := Small(3.7, RoundingMode.Floor)
+    let plain := Plain(7, RoundingMode.Floor)
+    if int32(small) != 3 || decimal(plain) != 7m {
+        return 53
+    }
+    let tiny := float32(-1e-60m, RoundingMode.NearestEven)
+    if 1.0 / float64(tiny) != float64.NegativeInfinity {
+        return 54
+    }
+    return 0
+}
+
+fn code(part: Result[int, ConversionError]) int {
+    match part {
+        Ok(value) => { return value }
+        Err(_) => { return 99 }
+    }
+}
+
+fn assigned() Result[int, ConversionError] {
+    static let mut start := 6.9m
+    static let mut upper := 7.1m
+    let mut small := Small(1)
+    small = try Small(start, RoundingMode.Floor)
+    if int32(small) != 6 {
+        return Ok(61)
+    }
+    try small = Small(upper, RoundingMode.AwayFromZero)
+    if int32(small) != 8 {
+        return Ok(62)
+    }
+    return Ok(0)
+}
+
+fn main() int {
+    let first := code(values())
+    if first != 0 {
+        return first
+    }
+    let second := code(quantities())
+    if second != 0 {
+        return second
+    }
+    let third := code(contracts())
+    if third != 0 {
+        return third
+    }
+    let fourth := code(assigned())
+    if fourth != 0 {
+        return fourth
+    }
+    let limit := limits()
+    if limit != 0 {
+        return limit
+    }
+    return constants()
+}

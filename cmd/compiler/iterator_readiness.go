@@ -10,13 +10,13 @@ import (
 // Rules: rules/compiler/compiler_pipeline.md — §§23(3–4), 33(1–3), 34(2–3).
 func validateIteratorReadiness(analyzed analyzedProgram, inputFile string) error {
 	if analyzed.Program == nil || analyzed.Analyzer == nil {
-		return analyzed.Analyzer.ValidateIteratorLoweringReadiness(analyzed.Program, "")
+		return analyzed.Analyzer.ValidateLoweringReadiness(analyzed.Program, "")
 	}
 	module, _ := entryModuleOf(analyzed.Program, inputFile)
 	if module == "" {
 		return &sema.IteratorLoweringReadinessError{Issues: []sema.IteratorLoweringIssue{{Classification: "Unproven", Reason: "requested input module is absent from the analyzed snapshot"}}}
 	}
-	return analyzed.Analyzer.ValidateIteratorLoweringReadiness(analyzed.Program, module)
+	return analyzed.Analyzer.ValidateLoweringReadiness(analyzed.Program, module)
 }
 
 // requireIteratorReadiness stops an output request before any backend runs;

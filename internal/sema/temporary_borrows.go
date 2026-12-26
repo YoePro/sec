@@ -51,6 +51,31 @@ func (a *Analyzer) freshTemporaryBorrowSource(expr ast.Expression) bool {
 	return false
 }
 
+// temporaryPathRoot is the fresh owned value that expr names or reaches through
+// stored fields, elements and ranges only. A reference or a getter on the way
+// leaves the temporary, so the path then depends on something else.
+// Rules: rules/memory/borrowing.md — §§ 5.2(1)-(3), 5.4(5)-(6).
+func (a *Analyzer) temporaryPathRoot(expr ast.Expression) (ast.Expression, bool) {
+	for path := expr; ; {
+		if a.freshTemporaryBorrowSource(path) {
+			return path, true
+		}
+		if a.propertyReadValue(path) || path != expr && typeCarriesReferenceOrigin(a.expressionTypes[path]) {
+			return nil, false
+		}
+		switch step := path.(type) {
+		case *ast.MemberExpression:
+			path = step.Object
+		case *ast.IndexExpression:
+			path = step.Left
+		case *ast.SliceExpression:
+			path = step.Left
+		default:
+			return nil, false
+		}
+	}
+}
+
 // temporaryPlace is the compiler-materialized Place of a fresh argument or
 // receiver: its own root and storage identity, no user binding. The borrow
 // plan and the returned-reference origin share it, so a reference returned
@@ -85,6 +110,10 @@ func (a *Analyzer) temporaryReferenceOrigin(expr ast.Expression) (localReference
 	switch expr := expr.(type) {
 	case *ast.CallExpression:
 		if origin, ok := a.expressionReferenceOrigins[expr]; ok {
+			return temporaryOriginIn(origin)
+		}
+	case *ast.MemberExpression, *ast.IndexExpression:
+		if origin, ok := a.producedPartOrigin(expr); ok {
 			return temporaryOriginIn(origin)
 		}
 	case *ast.StructLiteral:

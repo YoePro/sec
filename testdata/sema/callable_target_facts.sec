@@ -20,7 +20,8 @@ fn Open(operation: fn(int) int, value: int) int {
 
 fn Mixed(flag: bool, unknown: fn(int) int, value: int) int {
     let mut operation: fn(int) int := Safe
-    if flag { operation = Risky } else { operation = unknown }
+    if flag { operation = Risky }
+    if !flag { operation = unknown }
     let first := operation
     let second := first
     return second(value)

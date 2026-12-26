@@ -41,7 +41,8 @@ func (a *Analyzer) callerSuppliedArenaReceiver(expr ast.Expression, domain strin
 
 // receivedArenaReceiver reports a by-value Arena binding whose domain this
 // function did not create and that no reference parameter supplies: a call
-// result or a moved parameter, which owns its domain (arena.md § 43).
+// result or a moved parameter, which owns its domain (arena.md § 43), or a
+// local alias of such an Arena or of one held in a field or element.
 // Rules: rules/memory/arena.md — §§ 4.2, 43-46.
 func (a *Analyzer) receivedArenaReceiver(expr ast.Expression, domain string) bool {
 	if operand, projected := a.projectedArena(expr); projected {
@@ -56,6 +57,12 @@ func (a *Analyzer) receivedArenaReceiver(expr ast.Expression, domain string) boo
 		return false
 	}
 	symbol, found := a.symbols.lookup(identifier.Value)
+	if found && isArenaReferenceType(symbol.Type) {
+		// A local alias reaches the same value as the Place it borrows.
+		origin, known := a.referencePlaceOrigin(identifier)
+		operand, bound := a.boundArena(identifier)
+		return known && !origin.AmbiguousProvenance && bound && operand.domain == domain
+	}
 	return found && symbol.Type.Kind != ReferenceType && symbol.Type.Name == "Arena" && symbol.Type.ArenaDomainID == domain
 }
 

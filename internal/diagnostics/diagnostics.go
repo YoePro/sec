@@ -677,9 +677,14 @@ const (
 	InvalidDeferredCleanup = "S1203"
 	// Raw-pointer mentor categories distinguish authorization from invalidity.
 	// Rules: rules/memory/raw_pointers.md — §34(1–4).
-	RawPointerUnsafeRequired      = "S1204"
-	RawPointerInvalidOperation    = "S1205"
-	RawPointerDanglingOrigin      = "S1206"
+	RawPointerUnsafeRequired   = "S1204"
+	RawPointerInvalidOperation = "S1205"
+	RawPointerDanglingOrigin   = "S1206"
+	RawPointerMisaligned       = "S1316"
+	RawPointerOutOfRange       = "S1317"
+	// WallClockCapability reports a reachable current-time read on a target
+	// without a UTC wall clock (platform_model.md § 14.1).
+	WallClockCapability           = "S1318"
 	AsmInvalidRegisterOperandType = "S1207"
 	ThreadLocalAutomaticKey       = "S1208"
 	ThreadLocalInitialNotCopyable = "S1209"
@@ -956,6 +961,9 @@ var registry = map[string]Definition{
 	RawPointerNullDereference:             {ID: RawPointerNullDereference, Name: "unsafe.raw-pointer-null", Family: "unsafe", DefaultSeverity: SeverityError, Mandatory: true},
 	RawPointerUnsafeRequired:              {ID: RawPointerUnsafeRequired, Name: "unsafe.raw-pointer-context", Family: "unsafe", DefaultSeverity: SeverityError, Mandatory: true},
 	RawPointerInvalidOperation:            {ID: RawPointerInvalidOperation, Name: "unsafe.raw-pointer-operation", Family: "unsafe", DefaultSeverity: SeverityError, Mandatory: true},
+	RawPointerMisaligned:                  {ID: RawPointerMisaligned, Name: "unsafe.raw-pointer-misaligned", Family: "unsafe", DefaultSeverity: SeverityError, Mandatory: true},
+	RawPointerOutOfRange:                  {ID: RawPointerOutOfRange, Name: "unsafe.raw-pointer-range", Family: "unsafe", DefaultSeverity: SeverityError, Mandatory: true},
+	WallClockCapability:                   {ID: WallClockCapability, Name: "platform.wall-clock-capability", Family: "platform", DefaultSeverity: SeverityError, Mandatory: true},
 	RawPointerDanglingOrigin:              {ID: RawPointerDanglingOrigin, Name: "unsafe.raw-pointer-dangling", Family: "unsafe", DefaultSeverity: SeverityError, Mandatory: true},
 	ThreadLocalAutomaticKey:               {ID: ThreadLocalAutomaticKey, Name: "thread-local.automatic-key", Family: "thread-local", DefaultSeverity: SeverityError, Mandatory: true},
 	ThreadLocalInitialNotCopyable:         {ID: ThreadLocalInitialNotCopyable, Name: "thread-local.initial-not-copyable", Family: "thread-local", DefaultSeverity: SeverityError, Mandatory: true},

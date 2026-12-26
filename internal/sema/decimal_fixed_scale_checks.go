@@ -36,9 +36,6 @@ func FixedScaleDecimalChecksOf(typ Type) ([]FixedScaleDecimalCheck, string) {
 	if !fixed {
 		return nil, "type has no fixed decimal scale"
 	}
-	if scale.Value > maxFixedScaleMagnitude || scale.Value < -maxFixedScaleMagnitude {
-		return nil, fmt.Sprintf("contract checks at scale %d beyond ±%d", scale.Value, maxFixedScaleMagnitude)
-	}
 	width := scale.Width
 	if width == 0 {
 		width = int(decimalCoefficientBits(typ))

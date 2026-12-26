@@ -28,6 +28,14 @@ integrations:
       - internal/sema/types.go
       - internal/sema/escape_analysis.go
     tests:
+      - cmd/compiler/imported_borrow_summary_test.go::TestImportedFunctionsKeepBorrowFacts
+      - internal/sema/reference_composition_conformance_test.go::TestSymbolicRangeProvenanceConformance
+      - internal/sema/reference_composition_conformance_test.go::TestReferenceCompositionConformance
+      - internal/sema/escape_flow_conformance_test.go::TestEscapeFlowConformance
+      - internal/sema/closure_carrier_escape_test.go
+      - internal/sema/lifetime_diagnostic_matrix_test.go
+      - internal/sema/implicit_reference_storage_test.go
+      - internal/sema/reference_invalidation_conformance_test.go
       - internal/sema/opaque_return_origins_test.go
       - internal/sema/pack_element_return_test.go
       - internal/sema/lifetime_test.go
@@ -52,15 +60,15 @@ integrations:
       - "returned references of callees without a visible body (2026-12-25): an interface requirement, a constraint member and a function value return a reference that depends on the receiver, every argument that carries a reference and every borrow a called closure holds; the value a try unwraps from a Result or an Option keeps the origins of the protected call, handled or propagated (TestOpaqueReturnOrigins)"
       - "2026-12-25: safe references and views form after any condition that proves the Place available (is available through !, && and ||, loops, assertions and subjectless switches), while borrow conflicts and Arena generations are checked separately. ownership.md §§ 5.6, 20-21; refineConditionAvailability; availability_condition_refinement_test.go"
       - "non-lexical final use for every holder, reborrow, capture and defer dependency (2026-12-25): closed with frontend.borrowing; a deferred use keeps its borrows to the end of the function. lifetime_analysis.md §§ 11, 14, 28; tests TestAggregateBorrowEndsAfterItsLastUse, TestAggregateHoldersKeepTheirBorrows, TestClosureBorrowsEndAfterItsLastUse"
+      - "Invalidating effects on live references (2026-12-26; lifetime_analysis.md § 10.2; borrowing.md § 15.2(5); references.md § 5(10)): moving, freeing, discarding, replacing, growing or resetting a referent is rejected while a reference, or an aggregate, union payload, Option, Result or generic carrying one, is still needed. A reference can be stored, returned or placed in a payload only through a written ref, so no holder escapes the check (S1169). Hardware remapping stays with the mapping item. TestReferenceInvalidationConformance, TestStoredReferencesNeedExplicitRef."
+      - "Mentor diagnostics for every lifetime failure (2026-12-26; diagnostics.md §§ 8-9; escape_analysis.md, Cause paths): each error carries a stable ID, a repair and the source that caused it, including borrows of temporaries and missing authority. TestLifetimeDiagnosticMatrix covers 67 forms."
+      - "Closure and callback retention (2026-12-26; lifetime_analysis.md §§ 14.7, 28; lambda-functions.md §§ 23-24): a closure keeps what it borrows inside arrays, lists, maps, Option, Result, unions, generic values, structs and other closures, and through interface, constraint, function-value and higher-order calls. Values taken out by try, match, a property or a loop element keep the borrows, and a store through *r is checked like a store to a field of r. TestClosureCarrierEscapeConformance."
+      - "provenance follows recursive aggregates, dynamic arrays, symbolic slices and ranges, and imported, generic, interface and unknown callees; foreign retention and returned-borrow contracts stay in the FFI item below (2026-12-26)"
     remaining:
       - "MD-117 pack provenance remainder (lifetime_analysis.md §14.1(4); references.md §9(11); correction §8): references held inside a value returned through a forward; narrowing a forward's origin set to the position a specialization actually returns from, which needs per-specialization summaries."
       - replace remaining legacy lifetime-analysis bookkeeping with canonical ownership-v2 availability, borrowing-v2 live-range, destruction-v2 cleanup, storage, reference-model, and escape-analysis facts rather than parallel state
-      - complete recursive aggregate, dynamic container, symbolic slice/range, imported/opaque, and foreign provenance propagation
-      - complete destruction/replacement/deallocation/remap invalidation effects on every live reference and reference-containing aggregate
-      - complete closure/callback retention lifetime validation across indirect calls and escaping environments
       - integrate runtime hardware mapping/view ownership and lifetime dependencies, fixed-address storage contracts, remap invalidation, and mapping-versus-device-liveness separation
       - complete FFI retain/no-retain and returned-borrow lifetime contracts
-      - produce canonical mentor diagnostics with source/cause paths for every lifetime failure
     required_tests:
       - borrow ends after final proven use and later owner move is accepted
       - copied shared-reference holder keeps referent lifetime dependency live
@@ -435,6 +443,7 @@ integrations:
       - internal/ir/semantic/ownership_state.go
       - mlir/lib/Analysis/VerifyOwnership.cpp
     tests:
+      - internal/sema/place_availability_conformance_test.go
       - internal/sema/copy_move_test.go
       - internal/sema/lifetime_test.go
       - internal/sema/destruction_test.go
@@ -470,9 +479,9 @@ integrations:
       - "MD-130 Semantic IR/Sec MLIR verification (MD130-43/44; semantic_ir.md § 28(7)): the verifier rejects facts authorizing an ordinary destructive extraction (move-out or discard) from a place.static-root Place or its owned projections, and legal static replacement lowers without a synthesized availability flag, default initialization or implicit copy; source-backed IR and lit tests"
       - "align discard convergence, conditional availability, conditional replacement, and custom-free partial-move prohibition with ownership-v2 (2026-12-22: TestDiscardConvergenceConsumesResolvedPolicy, TestDiscardAvailabilityLattice, TestCustomFreeForbidsPartialMoves, TestSchema13InheritsReplacementRegistration)"
       - "The copy and destruction class of a type that stores a later declaration inside Option, an array or another type no longer depends on source order (2026-12-25): declarations are resolved again after the ones they store, and cached generic instances of them are rebuilt. Before, copying a field of type Option[P] could be rejected. TestStoredTypesIgnoreDeclarationOrder"
-    remaining:
-      - "MD-117 owned-pack transfer/cleanup: commit whole-pack consumption only after successful preparation of all arguments, invalidate the source pack once, roll back failed preparation, and destroy each remaining owned element exactly once on every exit; never destroy borrowed referents or allow individual element move-out (copy_move.md §8.3(5); correction §§6,7)."
-      - complete Place availability integration including nested/indexed/sliced/opaque alias cases and the ownership-v2 Availability/UnavailableReason model
+      - "Place availability integration (2026-12-26; ownership.md §§ 5, 14, 18-21, 24): roots, fields, nested fields, payloads, captures, defer, call arguments and aggregate parts keep their own availability and its reason across branches, switches, loops, short-circuit conditions, reinitialization and availability tests. TestPlaceAvailabilityConformance."
+      - "MD-117 owned-pack transfer and cleanup (2026-12-26; copy_move.md § 8.3(5); correction §§ 6, 7): the whole pack is consumed only after every argument was prepared, a failing preparation keeps it, and each remaining element is destroyed once on return, error exit and conditional consumption. Borrowed referents are untouched and one element cannot move out. Native owned_type_packs.sec, TestOwnedTypePackCleanup, TestOwnedTypePackCalls."
+    remaining: []
     required_tests:
       - ordinary by-value parameter copies a copyable reusable argument and leaves the source available
       - ordinary by-value parameter rejects a reusable @noCopy/move-only argument instead of consuming it implicitly
@@ -701,6 +710,7 @@ integrations:
       - internal/sema/place.go
       - internal/sema/analyzer.go
     tests:
+      - internal/sema/place_availability_conformance_test.go
       - testdata/build/native/variant_field_borrows.sec
       - internal/sema/variant_field_borrows_test.go
       - internal/sema/copy_move_test.go
@@ -754,8 +764,8 @@ integrations:
       - "Semantic IR copy, move, replacement and destruction operations exist (verified 2026-11-04): own.copy/semantic-copy/move, own.copy-from-place/move-from-place, own.initialize-place/replace-place, own.discard and own.destroy-value/destroy-place consume Sema's Place facts. P17 Semantic IR ownership and cleanup (package17; destruction.md §§ 6, 10–13, 16; tests ownership_variants.sec, cleanup_producers_test.go, lit schema13-*/invalid-schema13-*)."
       - "recursive aggregate availability masks (2026-12-22: TestNestedPlaceMoveKeepsSiblingAvailableAndReinitializesParent, TestPartialAggregateNegativeAvailabilityPreservesSibling)"
       - "multi-field active-variant borrowed payload destructuring (2026-12-25): each named payload field is its own Place, disjoint fields are borrowed together, and the subject may be a local, a stored field, the receiver, an element or a reference; a ref mut field binding makes the method's receiver mutable (TestVariantPayloadFieldBorrows, variant_field_borrows.sec)"
+      - "Moves beyond roots, fields and payloads (2026-12-26; ownership.md § 18.5; collections.md § 8.5): an element, a slice element, a part behind a reference and a part of an element cannot be moved out on their own, and the error says so and names what to do; the other parts stay usable. TestPlaceAvailabilityConformance."
     remaining:
-      - indexed, sliced, and aliased move availability beyond roots, nested fields, and owned union payloads
       - symbolic slice-range and imported or opaque foreign alias/provenance overlap
       - persisted summary metadata, function-value calls, recursive summary cycles, and all generic reference calls
     verification:

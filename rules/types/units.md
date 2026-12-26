@@ -1828,8 +1828,24 @@ rounding. A binary-float source uses `float.round` followed by the checked
 numeric conversion. With a unit scale or offset, or a quantity source or
 target, an integer or decimal source lowers to one `unit.to-integer`
 (`sec.unit.to_integer`) that rounds the exact rational `value * factor +
-offset` once by the mode; a binary-float source with a unit scale or offset
-is still a named boundary (exact rational transform, § 22.5).
+offset` once by the mode. A decimal or binary-float target, and a binary-float
+source with a unit, lower to one `unit.round` (`sec.unit.round`) with the same
+exact value and one rounding. A decimal target keeps an exact value at the scale
+nearest its source scale and otherwise takes the finest scale that fits
+(`rules/foundations/operators.md` § 27.2(2)–(3)); a lost whole-number digit is
+`OutOfRange`. NaN and the infinities keep their category in a binary-float target
+and fail with `NonFinite` in any other. A fixed-scale decimal target
+(`decimal scale N`) and a logarithmic pair with a non-integer target are
+rejected at compile time as not implemented.
+
+*Implementation note (2026-12-26).* A conversion without a mode has one plan
+with the exact transform. An integer target uses `unit.to-integer` with the
+rounding kind `exact`; a decimal target converts its carrier and then applies
+`value * factor + offset` as in § 28(5), or uses `unit.round` with the kind
+`exact` when the factor has no finite decimal or a binary float takes part. A logarithmic pair whose base and
+reference ratios have rational logarithms is such an affine transform (`dBm` to
+`dBW` is `x - 30`). Other logarithmic conversions are evaluated at compile time
+for a constant; for a run-time value they are a named boundary.
 
 ---
 

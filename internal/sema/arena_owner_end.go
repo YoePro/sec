@@ -45,6 +45,13 @@ func (a *Analyzer) endArenaOwner(name string, kind ArenaEffectKind, token lexer.
 // binding of it may own instead after a conditional replacement.
 // Rules: rules/memory/arena.md — §§ 4.2(3), 4.5, 38(1)-(3).
 func (a *Analyzer) advanceArenaEpoch(domain string) {
+	a.noteCallableArenaReset()
+	a.endArenaEpoch(domain)
+}
+
+// endArenaEpoch is advanceArenaEpoch for an Arena that ends with its scope.
+// Rules: rules/memory/arena.md — §§ 4.2(3), 4.5, 38(1)-(3).
+func (a *Analyzer) endArenaEpoch(domain string) {
 	for _, joined := range a.joinedArenaDomains(domain) {
 		a.arenaGenerations[joined]++
 	}
@@ -102,7 +109,7 @@ func (a *Analyzer) endScopedArenas(declaredBefore map[string]bool) {
 			continue
 		}
 		for _, domain := range a.ownedArenaDomains(name) {
-			a.advanceArenaEpoch(domain)
+			a.endArenaEpoch(domain)
 			a.noteArenaInvalidation(arenaEndScope, domain, symbol.Token)
 		}
 	}

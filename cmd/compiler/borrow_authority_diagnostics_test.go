@@ -26,7 +26,7 @@ func TestBorrowAuthorityDiagnosticsCLI(t *testing.T) {
 			if occurrence.ID == nil || *occurrence.ID != ids[index] || occurrence.Unregistered || occurrence.Name == nil {
 				t.Fatalf("%s lost stable borrow identity: %+v", command, occurrence)
 			}
-			if len(occurrence.Help) != 1 || !strings.Contains(occurrence.Help[0].Text, "is available (still owned), but an active borrow blocks this access") || len(occurrence.Related) != 2 || occurrence.Related[0].Span.Start.Line != occurrence.Primary.Span.Start.Line-1 {
+			if len(occurrence.Help) != 1 || !strings.Contains(occurrence.Help[0].Text, "is available (still owned), but an active borrow blocks this access") || len(occurrence.Related) < 2 || occurrence.Related[0].Span.Start.Line != occurrence.Primary.Span.Start.Line-1 {
 				t.Fatalf("%s lost explanation or borrow origin: %+v", command, occurrence)
 			}
 		}

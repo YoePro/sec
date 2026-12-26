@@ -201,6 +201,10 @@ func (a *Analyzer) compatibleInterfaceMethod(typ Type, methods []Function, requi
 		// the signature an owner instance selects.
 		template := method
 		method = a.instantiateGenericImplMethod(method, methodReceiverInfo{Type: typ})
+		// Two unresolved types prove nothing about each other.
+		if functionSignatureHasInvalidType(method) || functionSignatureHasInvalidType(required) {
+			continue
+		}
 		if a.interfaceExecutionRequirementsCompatible(template, required) &&
 			compatibleInterfaceMethodSignature(method, required) &&
 			method.Static == required.Static &&

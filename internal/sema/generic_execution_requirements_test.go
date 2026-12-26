@@ -50,7 +50,9 @@ func TestGenericExecutionRequirements(t *testing.T) {
 						if roots != 4 {
 							t.Fatalf("each concrete invocation must reject missing context: %d\n%s", roots, joined)
 						}
-						if count := strings.Count(joined, "the invocation of transported"); count != 1 {
+						// The transported value is known to be NeedsTask, which the
+						// diagnostic names.
+						if count := strings.Count(joined, "because NeedsTask uses Task.Yield()"); count != 1 {
 							t.Fatalf("inferred task contract produced %d diagnostics instead of one:\n%s", count, joined)
 						}
 						continue

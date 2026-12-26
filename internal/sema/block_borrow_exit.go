@@ -6,6 +6,7 @@ import (
 
 	"sec/internal/ast"
 	"sec/internal/diagnostics"
+	"sec/internal/lexer"
 )
 
 // checkBorrowsOutliveBlock rejects a borrow of storage that ends with block
@@ -64,8 +65,21 @@ func (a *Analyzer) checkBorrowsOutliveBlock(block *ast.BlockStatement, declaredB
 			a.addErrorAtTokenWithMetadata(record.Token, diagnostics.EscapeOuterPlace,
 				fmt.Sprintf("%s ends with the block that declares it, but %s is used after that block. Declare %s before the block, or store an owned value in %s.", root, record.Holder, root, record.Holder),
 				"reference to %s stored in %s outlives %s", root, record.Holder, root)
+			a.explainBlockExit(root, holder, record.Token)
 		}
 	}
+}
+
+// explainBlockExit names where the ending value and its longer-lived holder are
+// declared, and the later use when one is known, for the last error.
+// Rules: rules/tooling/diagnostics.md — §§ 8(2), 9(1)-(7).
+func (a *Analyzer) explainBlockExit(root string, holder Symbol, from lexer.Token) {
+	origin, _ := a.symbols.lookup(root)
+	use, reason, _ := a.requiredBorrowUse(holder.Name, from)
+	a.explainError(diagnostics.EscapeOuterPlace, from,
+		diagnosticStep{origin.Token, root + " ends with the block that declares it"},
+		diagnosticStep{holder.Token, holder.Name + " is declared outside that block and keeps the reference"},
+		diagnosticStep{use, reason})
 }
 
 // loopReassignsFirst reports a loop whose next iteration gives name a new

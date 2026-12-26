@@ -180,7 +180,7 @@ func (a *Analyzer) holderUsedLater(name string, declaredDepth int) bool {
 			// the rest of that statement, which therefore counts in full. A
 			// loop declared around the holder repeats all of itself.
 			switch enclosing := frame.block.Statements[frame.index].(type) {
-			case *ast.IfStatement, *ast.MatchStatement:
+			case *ast.IfStatement, *ast.MatchStatement, *ast.UnsafeStatement:
 			case *ast.SwitchStatement:
 				// Clauses are separate paths unless one falls through to the next.
 				if switchMayFallThrough(enclosing) && a.identifierUseOf(enclosing).names[name] {

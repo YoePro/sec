@@ -126,11 +126,24 @@ bool isOwnedValueType(Type type) {
   return type && (sec::carriesDynamicArray(type) || aggregatesArena(type)) && sec::isRepresentedPayloadType(type);
 }
 
+// The recorded offset of the payload a projection names, when its tagged
+// value has a complete layout.
+// Rules: rules/memory/layout.md — § 15.
+std::optional<int64_t> payloadOffset(sec::PlaceUnionPayloadOp payload) {
+  DictionaryAttr record = layoutRecord(payload->getParentOfType<ModuleOp>(), placeElement(payload.getBase()));
+  if (auto variants = record ? record.getAs<ArrayAttr>("variants") : ArrayAttr())
+    for (Attribute entry : variants)
+      if (auto variant = cast<DictionaryAttr>(entry); layoutFact(variant, "index") == static_cast<int64_t>(payload.getVariant()))
+        return layoutFact(variant, "offset");
+  return std::nullopt;
+}
+
 // Whether a Place has an address the pass computes: a local slot or an SSA
 // value (spilled to a slot) that carries an owning array, an element of an
 // owning array, or a stored field or fixed-array element below one of them.
-// `unpacked` also admits the active payload of a tagged value: its address is
-// a copy of that payload, so only a read, a move or a destruction may use it.
+// An active payload lies at its recorded offset; `unpacked` also admits one
+// without a recorded offset: its address is a copy of that payload, so only a
+// read, a move or a destruction may use it.
 bool isAddressed(Value place, bool unpacked = false) {
   Operation *definition = place.getDefiningOp();
   if (auto root = dyn_cast_or_null<sec::PlaceStorageOp>(definition))
@@ -149,7 +162,7 @@ bool isAddressed(Value place, bool unpacked = false) {
   if (auto element = dyn_cast_or_null<sec::PlaceArrayElementOp>(definition))
     return isAddressed(element.getBase(), unpacked);
   if (auto payload = dyn_cast_or_null<sec::PlaceUnionPayloadOp>(definition))
-    return unpacked && isAddressed(payload.getBase(), true);
+    return payloadOffset(payload) ? isAddressed(payload.getBase(), unpacked) : unpacked && isAddressed(payload.getBase(), true);
   return false;
 }
 
@@ -368,8 +381,11 @@ public:
       Value offset = builder.create<LLVM::MulOp>(loc, carrier(projection.getIndex(), count, false), constant(stride));
       return replace(op, view(advance(address(projection.getBase()), offset), projection.getResult().getType()));
     }
-    if (auto payload = dyn_cast<sec::PlaceUnionPayloadOp>(op))
-      return replace(op, view(unpack(payload), payload.getResult().getType()));
+    if (auto payload = dyn_cast<sec::PlaceUnionPayloadOp>(op)) {
+      std::optional<int64_t> offset = payloadOffset(payload);
+      Value held = offset ? advance(address(payload.getBase()), constant(*offset)) : unpack(payload);
+      return replace(op, view(held, payload.getResult().getType()));
+    }
     if (auto bounds = dyn_cast<sec::PlaceArrayIndexInBoundsOp>(op)) {
       Type array = placeElement(bounds.getBase());
       while (auto named = dyn_cast<sec::NamedType>(array))

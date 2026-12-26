@@ -1,7 +1,9 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 
 	"sec/internal/diagnostics"
 	"sec/internal/linking"
@@ -93,6 +95,8 @@ func (r *diagnosticReporter) pipelineError(stage string, err error) {
 		}
 		r.record(occurrence, fmt.Sprintf("%s error [unsupported-lowering]: %s\n  help: %s\n", stage, message, occurrence.Help[0].Text))
 		return
+	case *fs.PathError:
+		// The operation and path are the message; the cause alone says less.
 	case interface{ Unwrap() []error }:
 		causes := failure.Unwrap()
 		if len(causes) != 0 {
@@ -117,7 +121,42 @@ func (r *diagnosticReporter) pipelineError(stage string, err error) {
 	}
 	message := r.userSourcePaths(err.Error())
 	occurrence := newOccurrence("", diagnostics.SeverityError, stage, message)
+	if stage == moduleABIStage {
+		// Two compiled modules disagree about a call: their objects cannot be
+		// linked, whatever each source means (generics_lowering.md § 8).
+		occurrence.Class = diagnostics.ClassLink
+	}
+	if internalStage(stage) && !fileFailure(err) {
+		occurrence.Class = diagnostics.ClassICE
+		occurrence.addHelp("The compiler broke one of its own invariants; the source is not at fault. Please report it with the source and the command.")
+		r.record(occurrence, fmt.Sprintf("%s error: %s\n  help: %s\n", stage, message, occurrence.Help[0].Text))
+		return
+	}
 	r.record(occurrence, fmt.Sprintf("%s error: %s\n", stage, message))
+}
+
+// moduleABIStage compares the call plans of separately built modules.
+// Rules: rules/platform/abi.md — § 33; rules/compiler/generics_lowering.md — § 8.
+const moduleABIStage = "module ABI compatibility"
+
+// internalStage names the stages that read verified compiler facts only, so an
+// error without an owner classification there is a broken invariant: neither a
+// source error, a missing capability nor a tool failure.
+// Rules: rules/compiler/compiler.md — §§ 55(4), 81, 94(14);
+// rules/compiler/generics_lowering.md — § 8.
+func internalStage(stage string) bool {
+	switch stage {
+	case "semantic IR", "semantic IR verification/serialization", "Sec MLIR lowering":
+		return true
+	}
+	return false
+}
+
+// fileFailure reports an error of the file system rather than of the compiler.
+// Rules: rules/compiler/compiler.md — § 94(14).
+func fileFailure(err error) bool {
+	var path *fs.PathError
+	return errors.As(err, &path)
 }
 
 // pipelineSemanticDiagnostic renders the same mandatory/advisory occurrence

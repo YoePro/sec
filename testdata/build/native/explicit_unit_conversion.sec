@@ -1,0 +1,209 @@
+// Explicit unit conversions apply the exact transform of the units: linear,
+// affine and logarithmic coordinates, with ConversionError when the exact
+// result does not fit the target (units.md sections 22.3, 22.5, 28 and 30).
+module main
+
+unit watt physical
+impl <watt> {
+    Dimension: [mass^1, length^2, time^-3]
+    Kind: UnitKind.Power
+}
+unit kilowatt physical
+impl <kilowatt> {
+    Dimension: [mass^1, length^2, time^-3]
+    Kind: UnitKind.Power
+    Scale: 1000
+}
+unit dBmw ratio
+impl <dBmw> {
+    Dimension: []
+    Kind: UnitKind.Ratio
+    Transform: UnitTransform.Logarithmic
+    LogBase: 10
+    LogFactor: 10
+    Reference: 0.001<watt>
+}
+unit dBwatt ratio
+impl <dBwatt> {
+    Dimension: []
+    Kind: UnitKind.Ratio
+    Transform: UnitTransform.Logarithmic
+    LogBase: 10
+    LogFactor: 10
+    Reference: 1<watt>
+}
+unit bitratio ratio
+impl <bitratio> {
+    Dimension: []
+    Kind: UnitKind.Ratio
+    Transform: UnitTransform.Logarithmic
+    LogBase: 2
+    LogFactor: 1
+}
+unit nibbleratio ratio
+impl <nibbleratio> {
+    Dimension: []
+    Kind: UnitKind.Ratio
+    Transform: UnitTransform.Logarithmic
+    LogBase: 16
+    LogFactor: 1
+}
+unit kelvin physical
+impl <kelvin> {
+    Dimension: [thermodynamic_temperature^1]
+    Kind: UnitKind.ThermodynamicTemperature
+    Origin: UnitOrigin.AbsoluteZero
+}
+unit celsius physical
+impl <celsius> {
+    Dimension: [thermodynamic_temperature^1]
+    Kind: UnitKind.ThermodynamicTemperature
+    Transform: UnitTransform.Affine
+    Scale: 1
+    Offset: 273.15
+    Origin: UnitOrigin.AbsoluteZero
+}
+
+fn Level(value: decimal<dBmw>) decimal<dBwatt> {
+    return decimal<dBwatt>(value)
+}
+
+fn WholeLevel(value: int32<dBmw>) Result[int32<dBwatt>, ConversionError] {
+    return Ok(try int32<dBwatt>(value))
+}
+
+fn Nibbles(value: decimal<bitratio>) decimal<nibbleratio> {
+    return decimal<nibbleratio>(value)
+}
+
+fn Kilowatts(value: int32<watt>) Result[int8<kilowatt>, ConversionError] {
+    return Ok(try int8<kilowatt>(value))
+}
+
+fn DecimalKilowatts(value: decimal<watt>) Result[int32<kilowatt>, ConversionError] {
+    return Ok(try int32<kilowatt>(value))
+}
+
+fn Watts(value: int32<kilowatt>) int64<watt> {
+    return int64<watt>(value)
+}
+
+fn Kelvin(value: decimal<celsius>) decimal128<kelvin> {
+    return decimal128<kelvin>(value)
+}
+
+fn Narrow(value: int64<watt>) Result[int8<watt>, ConversionError] {
+    return Ok(try int8(value))
+}
+
+fn Tag(value: int64) Result[uint8<watt>, ConversionError] {
+    return Ok(try uint8<watt>(value))
+}
+
+fn Code(result: Result[int8<kilowatt>, ConversionError]) int {
+    return match result {
+        Ok(value) => {
+            let three: int8<kilowatt> := 3<kilowatt>
+            if value == three {
+                return 1
+            }
+            return 0
+        }
+        Err(error) => match error {
+            OutOfRange => 2
+            PrecisionLoss => 3
+            _ => 4
+        }
+    }
+}
+
+fn LevelOr(result: Result[int32<dBwatt>, ConversionError], other: int32<dBwatt>) int32<dBwatt> {
+    return match result {
+        Ok(value) => value
+        Err(_) => other
+    }
+}
+
+fn PowerOr(result: Result[int32<kilowatt>, ConversionError], other: int32<kilowatt>) int32<kilowatt> {
+    return match result {
+        Ok(value) => value
+        Err(_) => other
+    }
+}
+
+fn main() int {
+    let zero: decimal<dBwatt> := 0<dBwatt>
+    if Level(30<dBmw>) != zero {
+        return 1
+    }
+    let low: decimal<dBwatt> := -32.5<dBwatt>
+    if Level(-2.5<dBmw>) != low {
+        return 2
+    }
+    let huge: decimal<dBwatt> := 99999999970<dBwatt>
+    if Level(100000000000<dBmw>) != huge {
+        return 3
+    }
+    let half: decimal<nibbleratio> := 1.5<nibbleratio>
+    if Nibbles(6<bitratio>) != half {
+        return 4
+    }
+    let ten: int32<dBwatt> := 10<dBwatt>
+    if LevelOr(WholeLevel(40<dBmw>), 0<dBwatt>) != ten {
+        return 5
+    }
+    let below := WholeLevel(int32<dBmw>(-2147483648))
+    if below is Ok {
+        return 6
+    }
+    if Code(Kilowatts(3000<watt>)) != 1 {
+        return 7
+    }
+    if Code(Kilowatts(3001<watt>)) != 3 {
+        return 8
+    }
+    if Code(Kilowatts(128000<watt>)) != 2 {
+        return 9
+    }
+    let two: int32<kilowatt> := 2<kilowatt>
+    if PowerOr(DecimalKilowatts(2000.00<watt>), 0<kilowatt>) != two {
+        return 10
+    }
+    if DecimalKilowatts(2000.01<watt>) is Ok {
+        return 11
+    }
+    let watts: int64<watt> := 5000000000<watt>
+    if Watts(5000000<kilowatt>) != watts {
+        return 12
+    }
+    let warm: decimal128<kelvin> := 293.65<kelvin>
+    if Kelvin(20.5<celsius>) != warm {
+        return 13
+    }
+    if Narrow(200<watt>) is Ok {
+        return 14
+    }
+    if Tag(-1) is Ok {
+        return 15
+    }
+    let one := decimal<watt>(30<dBmw>)
+    let expected: decimal<watt> := 1<watt>
+    if one != expected {
+        return 16
+    }
+    let sixty := int16<dBmw>(1<kilowatt>)
+    let level: int16<dBmw> := 60<dBmw>
+    if sixty != level {
+        return 17
+    }
+    let rounded := int32<dBwatt>(2<watt>, RoundingMode.Ceil)
+    let four: int32<dBwatt> := 4<dBwatt>
+    if rounded != four {
+        return 18
+    }
+    let hundred: float64<watt> := 100.0<watt>
+    if float64<watt>(20.0<dBwatt>) != hundred {
+        return 19
+    }
+    return 0
+}

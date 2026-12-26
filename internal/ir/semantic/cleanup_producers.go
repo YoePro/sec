@@ -618,7 +618,7 @@ func (fb *functionBuilder) ownedArgumentLowerable(argument ast.Expression) bool 
 			(plan.Site == sema.TransferSiteArgument || plan.Site == sema.TransferSiteConstruction || plan.Site == sema.TransferSiteReturn || plan.Site == sema.TransferSiteBranch)
 	case *ast.PrefixExpression:
 		return argument.Operator == "<-" && fb.ownedArgumentLowerable(argument.Right)
-	case *ast.CallExpression, *ast.NewExpression, *ast.StructLiteral, *ast.BlockExpression:
+	case *ast.CallExpression, *ast.NewExpression, *ast.StructLiteral, *ast.ArrayLiteral, *ast.BlockExpression:
 		// A block expression's result is a fresh value its result edges
 		// transferred into the merge parameter (grammar.md § 67A(6)).
 		return true
@@ -644,7 +644,7 @@ func (fb *functionBuilder) freshArgument(argument ast.Expression) bool {
 		return true
 	}
 	switch argument := argument.(type) {
-	case *ast.CallExpression, *ast.NewExpression, *ast.StructLiteral, *ast.BlockExpression:
+	case *ast.CallExpression, *ast.NewExpression, *ast.StructLiteral, *ast.ArrayLiteral, *ast.BlockExpression:
 		return true
 	case *ast.TryExpression:
 		return callsForValue(argument.Expression)

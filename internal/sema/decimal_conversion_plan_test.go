@@ -246,8 +246,8 @@ func TestResolvedDecimalConversionGuardBoundaries(t *testing.T) {
  fn F(value: decimal, speed: decimal<rpm>) void {
   let named := try Amount(value) {Err(_) => return}
   let rounded := try int<Hz>(speed, RoundingMode.Ceil) {Err(_) => return}
-  let carrier := float64(speed)
-  let changed := decimal<Hz>(speed)
+  let carrier := try float64(speed) {Err(_) => return}
+  let changed := try decimal<Hz>(speed) {Err(_) => return}
   let count := try Count(value, RoundingMode.Ceil) {Err(_) => return}
   discard named
   discard rounded
@@ -272,7 +272,7 @@ func TestResolvedDecimalConversionGuardBoundaries(t *testing.T) {
 	if !ok || !rounded.RuntimeCheck || rounded.ProvenExact || rounded.Factor.Cmp(big.NewRat(1, 60)) != 0 || !reflect.DeepEqual(rounded.Failures, []ConversionFailureKind{ConversionFailureOutOfRange}) {
 		t.Fatalf("dynamic rounded guard: %+v", rounded)
 	}
-	changed, ok := a.ResolvedDecimalConversionPlanOf(values["changed"])
+	changed, ok := a.ResolvedDecimalConversionPlanOf(values["changed"].(*ast.TryExpression).Expression)
 	if !ok || changed.Unavailable == "" || changed.ProvenExact || changed.Factor.Cmp(big.NewRat(1, 60)) != 0 {
 		t.Fatalf("missing coordinate guard became exact: %+v", changed)
 	}
@@ -281,7 +281,7 @@ func TestResolvedDecimalConversionGuardBoundaries(t *testing.T) {
 	if !ok || !count.ContractCheck || count.ProvenExact || count.Unavailable == "" {
 		t.Fatalf("rounded named contract bypass: %+v", count)
 	}
-	carrier, ok := a.ResolvedDecimalConversionPlanOf(values["carrier"])
+	carrier, ok := a.ResolvedDecimalConversionPlanOf(values["carrier"].(*ast.TryExpression).Expression)
 	if !ok || carrier.TargetType.Unit != carrier.SourceType.Unit || !carrier.TargetType.Dimension.Equal(carrier.SourceType.Dimension) {
 		t.Fatalf("carrier erased units: %+v", carrier)
 	}
@@ -292,7 +292,7 @@ func TestResolvedDecimalConversionGuardBoundaries(t *testing.T) {
 // obtain a successful conversion fact.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package21.md — §§23–26.
 func TestResolvedDecimalConversionRejectsInvalidAndLookalikeCalls(t *testing.T) {
-	for _, expression := range []string{"decimal(true)", "float32(0.1m)", "decimal(0.5m, RoundingMode.Ceil)", "int(1m, 0)"} {
+	for _, expression := range []string{"decimal(true)", "float32(0.1m)", "decimal(true, RoundingMode.Ceil)", "int(1m, 0)"} {
 		p := parser.New(lexer.New(roundingPrelude + "\nfn F() void {let x := " + expression + "\n discard x\n}"))
 		program := p.ParseProgram()
 		if len(p.Errors()) != 0 {

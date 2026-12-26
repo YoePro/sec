@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// CLI checking admits owned pack calls without pretending that IR already
-// represents their ownership/cleanup modes. Invalid moves stop before emission.
+// CLI checking admits owned pack calls, whose positions are owned parameters in
+// IR. Invalid moves stop before emission.
 // Rules: rules/declarations/functions.md §38A(3),(6),(9); rules/compiler/semantic_ir.md §27A.
 func TestOwnedTypePackCLI(t *testing.T) {
 	file := typePackCLIFixture(t, "owned_calls.sec")
@@ -23,7 +23,7 @@ func TestOwnedTypePackCLI(t *testing.T) {
 	}
 	file = typePackCLIFixture(t, "owned_cleanup_boundary.sec")
 	stdout, output, code := runCLIForDiagnostics(t, "emit-ir", file, "--target", "linux-amd64", "-o", "-")
-	if code != 4 || stdout != "" || !strings.Contains(output, "ownership-sensitive owned type-pack position") {
+	if code != 0 || !strings.Contains(stdout, "main::Count[...Types<main::Handle>](main::Handle)") {
 		t.Fatal(code, stdout, output)
 	}
 }

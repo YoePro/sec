@@ -21,13 +21,17 @@ func TestRawPointerFactHover(t *testing.T) {
 		{"let empty:", "Nullability: proven null", "Known origin:"},
 		{"let branch := input", "Nullability: proven null", "Known origin:"},
 		{"let outside := input", "Nullability: not established", "proven null"},
-		{"let unknown := mutable", "Nullability: not established", "proven null"},
+		{"let unknown := mutable", "Nullability: proven null", "Known origin:"},
 		{"let before := alias", "Known origin: `session`", "Origin no longer holds"},
 		{"let invalidated := alias", "Origin no longer holds a value", "proven null"},
 	} {
 		offset := strings.Index(text, tc.use) + len("let ")
 		hover, ok := hoverForSource(uri, text, offsetPosition(text, offset))
-		if !ok || !strings.Contains(hover.Contents.Value, tc.want) || strings.Contains(hover.Contents.Value, tc.absent) || !strings.Contains(hover.Contents.Value, "Address space, range, alignment and lifetime: not established") {
+		unknown := "Address space, range, alignment and lifetime: not established"
+		if strings.HasSuffix(tc.use, ":= alias") {
+			unknown = "Range: the whole variable\n\nAddress space, alignment and lifetime: not established"
+		}
+		if !ok || !strings.Contains(hover.Contents.Value, tc.want) || strings.Contains(hover.Contents.Value, tc.absent) || !strings.Contains(hover.Contents.Value, unknown) {
 			t.Fatalf("%s: %+v", tc.use, hover)
 		}
 	}

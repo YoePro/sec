@@ -16,7 +16,7 @@ impl StringBuilder {
 
     // Append a raw string literal or variable
     fn AppendStr(val: string) void {
-        let mut i := 0
+        let mut i: uint := 0
         while i < val.Len {
             // Check if buffer is full, flush if necessary
             if self.len == 512 {

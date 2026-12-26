@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"math/big"
 	"sort"
 
 	"sec/internal/diagnostics"
@@ -48,6 +49,48 @@ type ResolvedLifetimeFact struct {
 	Validity  ReferenceValidityPolicy
 	View      bool
 	EpochBits uint16
+	// Kind is the direct-reference category of the holder's type.
+	Kind   ReferenceKind
+	Bounds ReferenceBounds
+}
+
+// ReferenceBounds is what Sema knows about the extent a reference holder
+// reaches. Exact values are decimal text; an unknown one stays empty and is
+// never presented as proven. RangeChecked marks a slice whose range is tested
+// where it is created.
+// Rules: rules/memory/reference_model.md — § 79(1)-(3).
+type ReferenceBounds struct {
+	Length       string
+	Start, End   string
+	RangeChecked bool
+}
+
+// referenceHolderBounds projects the holder's fixed extent or the accepted
+// slice creation plan of its initializer; it proves nothing itself.
+// Rules: rules/memory/reference_model.md — § 79(1)-(3);
+// rules/mlir/packages/sec-mlir-dialect_package16.md — § 37.
+func (a *Analyzer) referenceHolderBounds(typ Type, value ast.Expression) ReferenceBounds {
+	if typ.Kind != ReferenceType || typ.Element == nil {
+		return ReferenceBounds{}
+	}
+	if length, fixed := exactFixedArrayLength(*typ.Element); fixed && typ.Element.Kind == ArrayType {
+		return ReferenceBounds{Length: length.String()}
+	}
+	ref, ok := value.(*ast.RefExpression)
+	if !ok || typ.Element.Kind != SliceType {
+		return ReferenceBounds{}
+	}
+	plan, ok := a.ResolvedSliceCreationPlanOf(ref)
+	if !ok {
+		return ReferenceBounds{}
+	}
+	bounds := ReferenceBounds{RangeChecked: plan.CheckKind == SliceRangeRuntimeCheck}
+	if plan.StaticRange != nil {
+		start, end := plan.StaticRange.Start, plan.StaticRange.EndExclusive
+		bounds.Start, bounds.End = start.String(), end.String()
+		bounds.Length = new(big.Int).Sub(end, start).String()
+	}
+	return bounds
 }
 
 // recordLifetimeBinding retains the lifetime fact of an accepted reference
@@ -88,10 +131,24 @@ func (a *Analyzer) recordLifetimeBinding(stmt *ast.LetStatement, errorsBefore in
 			}
 		}
 	}
+	fact.Kind, fact.Bounds = referenceHolderKind(typ), a.referenceHolderBounds(typ, value)
 	if a.lifetimeFacts == nil {
 		a.lifetimeFacts = map[sourceTokenKey]ResolvedLifetimeFact{}
 	}
 	a.lifetimeFacts[sourceTokenLocation(stmt.Name.Token)] = fact
+}
+
+// referenceHolderKind names the direct-reference category of a holder type; an
+// aggregate that merely carries references has none.
+// Rules: rules/memory/reference_model.md — § 79(2).
+func referenceHolderKind(typ Type) ReferenceKind {
+	switch {
+	case typ.Kind != ReferenceType:
+		return ""
+	case typ.ReferenceMutable:
+		return ReferenceMutableDirect
+	}
+	return ReferenceSharedDirect
 }
 
 // referenceHolderValidity classifies a direct reference or slice holder by the

@@ -2,7 +2,7 @@
 //
 // A !sec.unit_dimension value becomes the literal struct
 //   { ptr descriptor, i64 descriptor-bytes, i64 axis-count }
-// whose descriptor is an internal constant byte string holding the canonical
+// (layout.md § 20(10)) whose descriptor is an internal constant byte string holding the canonical
 // sorted axis mapping in a collision-free encoding: for every axis
 // "<identity-bytes>:<identity><exponent>;". The empty mapping has no
 // descriptor (null pointer, zero bytes). Equality compares the lengths and
@@ -17,15 +17,13 @@
 //   - rules/mlir/sec_mlir_lowering.md — staged lowering, no hidden fallback
 
 #include "sec/Conversion/SecToLLVM/Passes.h"
-#include "../SecToCore/ScalarContainers.h"
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
-#include "mlir/Dialect/Func/Transforms/FuncConversions.h"
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/IR/AttrTypeSubElements.h"
 #include "mlir/IR/BuiltinOps.h"
-#include "mlir/Transforms/DialectConversion.h"
 #include "sec/Dialect/Sec/SecOps.h"
 #include "sec/Dialect/Sec/SecTypes.h"
 #include "llvm/ADT/StringMap.h"
@@ -144,230 +142,211 @@ struct DimensionModule {
   }
 };
 
-class ConstantLowering
-    : public OpConversionPattern<sec::UnitDimensionConstantOp> {
-public:
-  ConstantLowering(const TypeConverter &converter, MLIRContext *context,
-                   DimensionModule &state)
-      : OpConversionPattern(converter, context), state(state) {}
-  LogicalResult
-  matchAndRewrite(sec::UnitDimensionConstantOp op, OpAdaptor,
-                  ConversionPatternRewriter &rewriter) const override {
+// Every !sec.unit_dimension becomes the value struct at once, in values, block
+// arguments, signatures, aggregate and storage types alike: the value has one
+// representation and owns nothing, so no consumer needs a case of its own. The
+// four dimension operations are then built over that struct.
+struct DimensionLowering {
+  DimensionModule &state;
+
+  Value constant(OpBuilder &builder, sec::UnitDimensionConstantOp op) {
     MLIRContext *context = op.getContext();
     Location location = op.getLoc();
     Type pointer = LLVM::LLVMPointerType::get(context);
     Type i64 = IntegerType::get(context, 64);
     std::string bytes = descriptorBytes(op.getAxes());
-    Value address;
-    if (bytes.empty()) {
-      address = rewriter.create<LLVM::ZeroOp>(location, pointer);
-    } else {
-      LLVM::GlobalOp global = state.descriptor(rewriter, location, bytes);
-      address = rewriter.create<LLVM::AddressOfOp>(location, global);
-    }
-    auto type = dimensionStruct(context);
-    Value value = rewriter.create<LLVM::UndefOp>(location, type);
-    value = rewriter.create<LLVM::InsertValueOp>(location, value, address, 0);
-    value = rewriter.create<LLVM::InsertValueOp>(
-        location, value,
-        rewriter.create<LLVM::ConstantOp>(location, i64, bytes.size()), 1);
-    value = rewriter.create<LLVM::InsertValueOp>(
-        location, value,
-        rewriter.create<LLVM::ConstantOp>(location, i64, op.getAxes().size()), 2);
-    rewriter.replaceOp(op, value);
-    return success();
+    Value address =
+        bytes.empty()
+            ? builder.create<LLVM::ZeroOp>(location, pointer).getResult()
+            : builder
+                  .create<LLVM::AddressOfOp>(
+                      location, state.descriptor(builder, location, bytes))
+                  .getResult();
+    Value value =
+        builder.create<LLVM::UndefOp>(location, dimensionStruct(context));
+    Value length = builder.create<LLVM::ConstantOp>(location, i64, bytes.size());
+    Value count =
+        builder.create<LLVM::ConstantOp>(location, i64, op.getAxes().size());
+    value = builder.create<LLVM::InsertValueOp>(location, value, address, 0);
+    value = builder.create<LLVM::InsertValueOp>(location, value, length, 1);
+    return builder.create<LLVM::InsertValueOp>(location, value, count, 2);
   }
 
-private:
-  DimensionModule &state;
-};
-
-class CompareLowering : public OpConversionPattern<sec::UnitDimensionCompareOp> {
-public:
-  CompareLowering(const TypeConverter &converter, MLIRContext *context,
-                  DimensionModule &state)
-      : OpConversionPattern(converter, context), state(state) {}
-  LogicalResult
-  matchAndRewrite(sec::UnitDimensionCompareOp op, OpAdaptor adaptor,
-                  ConversionPatternRewriter &rewriter) const override {
+  Value compare(OpBuilder &builder, sec::UnitDimensionCompareOp op) {
     Location location = op.getLoc();
-    LLVM::LLVMFuncOp helper = state.equalHelper(rewriter, location);
+    LLVM::LLVMFuncOp helper = state.equalHelper(builder, location);
     auto field = [&](Value value, int64_t index) -> Value {
-      return rewriter.create<LLVM::ExtractValueOp>(location, value, index);
+      return builder.create<LLVM::ExtractValueOp>(location, value, index);
     };
-    Value left = adaptor.getLeft(), right = adaptor.getRight();
-    Value equal =
-        rewriter
-            .create<LLVM::CallOp>(location, helper,
-                                  ValueRange{field(left, 0), field(left, 1),
-                                             field(right, 0), field(right, 1)})
-            .getResult();
+    Value left = op.getLeft(), right = op.getRight();
+    Value equal = builder
+                      .create<LLVM::CallOp>(
+                          location, helper,
+                          ValueRange{field(left, 0), field(left, 1),
+                                     field(right, 0), field(right, 1)})
+                      .getResult();
     if (op.getPredicate() == "ne") {
-      Value yes = rewriter.create<LLVM::ConstantOp>(
+      Value yes = builder.create<LLVM::ConstantOp>(
           location, IntegerType::get(op.getContext(), 1), 1);
-      equal = rewriter.create<LLVM::XOrOp>(location, equal, yes);
+      equal = builder.create<LLVM::XOrOp>(location, equal, yes);
     }
-    rewriter.replaceOp(op, equal);
-    return success();
+    return equal;
   }
 
-private:
-  DimensionModule &state;
-};
-
-// The count slot fits the plan's uint; a narrower uint is the truncation of
-// an already bounded small count.
-class AxisCountLowering
-    : public OpConversionPattern<sec::UnitDimensionAxisCountOp> {
-public:
-  using OpConversionPattern::OpConversionPattern;
-  LogicalResult
-  matchAndRewrite(sec::UnitDimensionAxisCountOp op, OpAdaptor adaptor,
-                  ConversionPatternRewriter &rewriter) const override {
+  // The count slot fits the plan's uint; a narrower uint is the truncation of
+  // an already bounded small count.
+  Value axisCount(OpBuilder &builder, sec::UnitDimensionAxisCountOp op) {
     Location location = op.getLoc();
     auto result = dyn_cast<IntegerType>(op.getResult().getType());
     if (!result)
-      return rewriter.notifyMatchFailure(op, "AxisCount needs a resolved uint");
+      return Value();
     Value count =
-        rewriter.create<LLVM::ExtractValueOp>(location, adaptor.getValue(), 2);
-    auto signless = IntegerType::get(op.getContext(), result.getWidth());
+        builder.create<LLVM::ExtractValueOp>(location, op.getValue(), 2);
     if (result.getWidth() < 64)
-      count = rewriter.create<LLVM::TruncOp>(location, signless, count);
+      count = builder.create<LLVM::TruncOp>(
+          location, IntegerType::get(op.getContext(), result.getWidth()), count);
     if (!result.isSignless())
-      count = rewriter.create<UnrealizedConversionCastOp>(location, result, count)
+      count = builder.create<UnrealizedConversionCastOp>(location, result, count)
                   .getResult(0);
-    rewriter.replaceOp(op, count);
-    return success();
+    return count;
   }
-};
 
-class IsDimensionlessLowering
-    : public OpConversionPattern<sec::UnitDimensionIsDimensionlessOp> {
-public:
-  using OpConversionPattern::OpConversionPattern;
-  LogicalResult
-  matchAndRewrite(sec::UnitDimensionIsDimensionlessOp op, OpAdaptor adaptor,
-                  ConversionPatternRewriter &rewriter) const override {
-    Location location = op.getLoc();
+  Value isDimensionless(OpBuilder &builder,
+                        sec::UnitDimensionIsDimensionlessOp op) {
     Value count =
-        rewriter.create<LLVM::ExtractValueOp>(location, adaptor.getValue(), 2);
-    Value zero = rewriter.create<LLVM::ConstantOp>(
-        location, IntegerType::get(op.getContext(), 64), 0);
-    rewriter.replaceOpWithNewOp<LLVM::ICmpOp>(op, LLVM::ICmpPredicate::eq,
-                                              count, zero);
-    return success();
+        builder.create<LLVM::ExtractValueOp>(op.getLoc(), op.getValue(), 2);
+    Value zero = builder.create<LLVM::ConstantOp>(
+        op.getLoc(), IntegerType::get(op.getContext(), 64), 0);
+    return builder.create<LLVM::ICmpOp>(op.getLoc(), LLVM::ICmpPredicate::eq,
+                                        count, zero);
   }
 };
 
-// Convert the complete CFG together with the signature, like the tagged
-// value lowering; the upstream function pattern converts only the entry.
-class DimensionFunctionLowering : public OpConversionPattern<func::FuncOp> {
-public:
-  using OpConversionPattern::OpConversionPattern;
-  LogicalResult
-  matchAndRewrite(func::FuncOp op, OpAdaptor,
-                  ConversionPatternRewriter &rewriter) const override {
-    TypeConverter::SignatureConversion signature(op.getNumArguments());
-    SmallVector<Type> results;
-    if (failed(getTypeConverter()->convertSignatureArgs(op.getArgumentTypes(),
-                                                        signature)) ||
-        failed(getTypeConverter()->convertTypes(op.getResultTypes(), results)))
-      return failure();
-    if (!op.getBody().empty() &&
-        failed(rewriter.convertRegionTypes(&op.getBody(), *getTypeConverter(),
-                                           &signature)))
-      return failure();
-    rewriter.modifyOpInPlace(op, [&] {
-      op.setType(FunctionType::get(rewriter.getContext(),
-                                   signature.getConvertedTypes(), results));
-    });
-    return success();
+bool isDimensionStorage(Type type) {
+  auto storage = dyn_cast<sec::StorageType>(type);
+  return storage &&
+         storage.getElementType() == dimensionStruct(type.getContext());
+}
+
+// The dimension leaves of a static initializer as {axis_count, bytes, literal}
+// over their descriptor globals; every other leaf is kept.
+Attribute resolveDimensionLeaves(DimensionModule &state, OpBuilder &builder,
+                                 Location location, Attribute tree) {
+  if (auto items = dyn_cast<ArrayAttr>(tree)) {
+    SmallVector<Attribute> resolved;
+    for (Attribute item : items)
+      resolved.push_back(resolveDimensionLeaves(state, builder, location, item));
+    return builder.getArrayAttr(resolved);
   }
-};
-
-bool isDimensionOperation(Operation *op) {
-  return isa<sec::UnitDimensionConstantOp, sec::UnitDimensionCompareOp,
-             sec::UnitDimensionAxisCountOp,
-             sec::UnitDimensionIsDimensionlessOp>(op);
+  auto leaf = dyn_cast<DictionaryAttr>(tree);
+  if (!leaf)
+    return tree;
+  NamedAttrList fields(leaf);
+  if (Attribute payload = leaf.get("payload")) {
+    fields.set("payload",
+               resolveDimensionLeaves(state, builder, location, payload));
+    return fields.getDictionary(tree.getContext());
+  }
+  auto axes = leaf.getAs<ArrayAttr>("dimension");
+  if (!axes)
+    return tree;
+  std::string bytes = descriptorBytes(axes);
+  NamedAttrList value;
+  value.set("axis_count", builder.getI64IntegerAttr(axes.size()));
+  value.set("bytes", builder.getI64IntegerAttr(bytes.size()));
+  if (!bytes.empty())
+    value.set("literal", FlatSymbolRefAttr::get(
+                             state.descriptor(builder, location, bytes)));
+  return value.getDictionary(tree.getContext());
 }
 
-// A dimension may flow only through its own operations, calls, returns,
-// branches and signatures here; storage, aggregates and other consumers wait
-// for their physical representation and are rejected, never erased.
-bool isDimensionCarrier(Operation *op) {
-  return isDimensionOperation(op) ||
-         isa<func::FuncOp, func::CallOp, func::ReturnOp, cf::BranchOp,
-             cf::CondBranchOp>(op);
-}
-
-bool mentionsDimension(Type type) {
-  bool found = false;
-  type.walk([&](Type nested) {
-    if (isa<sec::UnitDimensionType>(nested))
-      found = true;
+// A local whose whole value is one dimension is its stack slot; storage of an
+// aggregate keeps its identity until sec-lower-tagged-values.
+void lowerDimensionStorage(ModuleOp module) {
+  auto pointer = LLVM::LLVMPointerType::get(module.getContext());
+  Type element = dimensionStruct(module.getContext());
+  llvm::DenseMap<Value, Value> slots;
+  SmallVector<Operation *> accesses;
+  module.walk([&](Operation *op) {
+    if (auto declare = dyn_cast<sec::StorageDeclareOp>(op)) {
+      if (!isDimensionStorage(declare.getStorage().getType()))
+        return;
+      auto function = declare->getParentOfType<func::FuncOp>();
+      OpBuilder builder = OpBuilder::atBlockBegin(&function.getBody().front());
+      Value one = builder.create<LLVM::ConstantOp>(
+          op->getLoc(), builder.getI64Type(), builder.getI64IntegerAttr(1));
+      slots[declare.getStorage()] =
+          builder.create<LLVM::AllocaOp>(op->getLoc(), pointer, element, one);
+      accesses.push_back(op);
+    } else if (isa<sec::StorageInitOp, sec::StorageStoreOp, sec::StorageLoadOp>(op) &&
+               isDimensionStorage(op->getOperand(0).getType())) {
+      accesses.push_back(op);
+    }
   });
-  return found;
+  for (Operation *op : llvm::reverse(accesses)) {
+    OpBuilder builder(op);
+    if (auto load = dyn_cast<sec::StorageLoadOp>(op)) {
+      load.getResult().replaceAllUsesWith(builder.create<LLVM::LoadOp>(
+          op->getLoc(), element, slots.lookup(op->getOperand(0))));
+    } else if (!isa<sec::StorageDeclareOp>(op)) {
+      builder.create<LLVM::StoreOp>(op->getLoc(), op->getOperand(1),
+                                    slots.lookup(op->getOperand(0)));
+    } else if (!op->use_empty()) {
+      continue;
+    }
+    op->erase();
+  }
 }
 
 struct LowerUnitDimensionsPass
     : sec::impl::SecLowerUnitDimensionsBase<LowerUnitDimensionsPass> {
   void runOnOperation() override {
     ModuleOp module = getOperation();
-    MLIRContext *context = &getContext();
-    bool rejected = false;
-    module.walk([&](Operation *op) {
-      if (isDimensionCarrier(op))
-        return;
-      auto mentions = [](TypeRange types) {
-        return llvm::any_of(types, mentionsDimension);
-      };
-      if (mentions(op->getOperandTypes()) || mentions(op->getResultTypes())) {
-        op->emitError() << "[unsupported-lowering] the Sec MLIR -> LLVM track "
-                           "does not lower '"
-                        << op->getName() << "' over UnitDimension values yet";
-        rejected = true;
-      }
-    });
-    if (rejected)
-      return signalPassFailure();
-
-    DimensionModule state{module};
-    TypeConverter converter;
-    converter.addConversion([](Type type) { return type; });
-    converter.addConversion([](sec::UnitDimensionType type) -> Type {
+    AttrTypeReplacer replacer;
+    replacer.addReplacement([](sec::UnitDimensionType type) -> Type {
       return dimensionStruct(type.getContext());
     });
-    auto materialize = [](OpBuilder &builder, Type type, ValueRange inputs,
-                          Location location) -> Value {
-      if (inputs.size() != 1)
-        return Value();
-      return builder.create<UnrealizedConversionCastOp>(location, type, inputs)
-          .getResult(0);
-    };
-    converter.addSourceMaterialization(materialize);
-    converter.addTargetMaterialization(materialize);
-
-    ConversionTarget target(*context);
-    target.addLegalDialect<LLVM::LLVMDialect>();
-    target.addLegalOp<UnrealizedConversionCastOp>();
-    target.markUnknownOpDynamicallyLegal([&](Operation *op) {
-      return !isDimensionOperation(op) && converter.isLegal(op);
+    replacer.recursivelyReplaceElementsIn(module, /*replaceAttrs=*/true,
+                                          /*replaceLocs=*/false,
+                                          /*replaceTypes=*/true);
+    SmallVector<Operation *> operations;
+    module.walk([&](Operation *op) {
+      if (isa<sec::UnitDimensionConstantOp, sec::UnitDimensionCompareOp,
+              sec::UnitDimensionAxisCountOp,
+              sec::UnitDimensionIsDimensionlessOp>(op))
+        operations.push_back(op);
     });
-    target.addDynamicallyLegalOp<func::FuncOp>([&](func::FuncOp op) {
-      return converter.isSignatureLegal(op.getFunctionType()) &&
-             converter.isLegal(&op.getBody());
-    });
-
-    RewritePatternSet patterns(context);
-    patterns.add<ConstantLowering, CompareLowering>(converter, context, state);
-    patterns.add<AxisCountLowering, IsDimensionlessLowering,
-                 DimensionFunctionLowering>(converter, context);
-    populateCallOpTypeConversionPattern(patterns, converter);
-    populateReturnOpTypeConversionPattern(patterns, converter);
-    populateBranchOpInterfaceTypeConversionPattern(patterns, converter);
-    if (failed(applyPartialConversion(module, target, std::move(patterns))))
-      return signalPassFailure();
-    sec::convertLayoutTableTypes(module, converter);
+    DimensionModule state{module};
+    DimensionLowering lowering{state};
+    for (Operation *op : operations) {
+      OpBuilder builder(op);
+      Value value;
+      if (auto constant = dyn_cast<sec::UnitDimensionConstantOp>(op))
+        value = lowering.constant(builder, constant);
+      else if (auto compare = dyn_cast<sec::UnitDimensionCompareOp>(op))
+        value = lowering.compare(builder, compare);
+      else if (auto count = dyn_cast<sec::UnitDimensionAxisCountOp>(op))
+        value = lowering.axisCount(builder, count);
+      else
+        value = lowering.isDimensionless(
+            builder, cast<sec::UnitDimensionIsDimensionlessOp>(op));
+      if (!value) {
+        op->emitOpError("needs a resolved uint result");
+        return signalPassFailure();
+      }
+      op->getResult(0).replaceAllUsesWith(value);
+      op->erase();
+    }
+    SmallVector<sec::StaticGlobalOp> globals;
+    module.walk([&](sec::StaticGlobalOp op) { globals.push_back(op); });
+    for (sec::StaticGlobalOp global : globals)
+      if (Attribute tree = global->getAttr("sec.static_initializer")) {
+        OpBuilder builder(global);
+        global->setAttr(
+            "sec.static_initializer",
+            resolveDimensionLeaves(state, builder, global.getLoc(), tree));
+      }
+    lowerDimensionStorage(module);
   }
 };
 

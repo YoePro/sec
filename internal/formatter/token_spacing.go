@@ -80,7 +80,7 @@ func canonicalTokenGap(left, right cst.Element) (string, bool) {
 		return "", true
 	case left.HasRole(cst.UnitMetadataCompactToken) || right.HasRole(cst.UnitMetadataCompactToken):
 		return "", true
-	case right.HasRole(cst.LambdaCaptureListOpen):
+	case right.HasRole(cst.LambdaCaptureListOpen), right.HasRole(cst.PostfixDelimiterOpen):
 		return "", true
 	case right.HasRole(cst.CompactDelimiterClose) || right.HasRole(cst.SingleLineComma):
 		return "", true

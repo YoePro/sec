@@ -48,6 +48,10 @@ func (a *Analyzer) isolateDeferredFlowState() func() {
 		}
 	}
 	for name, symbol := range a.symbols.all() {
+		if symbol.Mutable && symbol.callables != nil && !a.currentStableBindings[name] {
+			symbol.callables = nil
+			a.symbols.set(name, symbol)
+		}
 		if symbol.Mutable && symbol.Type.Kind == FunctionType && !a.currentStableBindings[name] {
 			symbol.CallableIdentity, symbol.HasCallableIdentity = ResolvedCallableIdentity{}, false
 			symbol.callableTargets, symbol.hasCallableTargets = CallableTargetSet{}, false

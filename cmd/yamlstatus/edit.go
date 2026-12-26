@@ -27,11 +27,13 @@ var subcommands = map[string]func(args []string, out, errOut io.Writer) error{
 	"verify": runVerify,
 	"repath": runRepath,
 	"new":    runNew,
+	"lock":   runLock,
 }
 
 const editUsage = `Editing commands (flags precede positional arguments; nothing is written without -write):
   yamlstatus check
   yamlstatus fmt [-check] [-diff] [-fix-types] [-write] [file ...]
+  yamlstatus lock status|recover|release [-dir governance] [-json] [-write]
   yamlstatus set    [-write] ID KEY VALUE
   yamlstatus add    [-write] [-at N] ID KEY TEXT
   yamlstatus remove [-write] ID KEY N|TEXT

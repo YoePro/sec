@@ -1,0 +1,34 @@
+// Pack calls that become concrete inside other templates: a [T] body, a loop
+// over a pack, and a chain of both (functions.md § 38A(4), (9)).
+module main
+fn Two(a: ref int, b: ref int) uint {
+    if *a == *b { return 2 }
+    return 0
+}
+fn Fwd[...T](values: ...ref T) uint { return Two(values...) }
+fn Pair[T](v: ref T) uint { return Fwd(v, v) }
+fn Pairs[...T](values: ...ref T) uint {
+    let mut n: uint := 0
+    for v in values { n += Pair(v) }
+    return n
+}
+fn Count[...T](values: ...ref T) uint { return values.Len }
+fn Beside[...T](more: bool, values: ...ref T) uint {
+    if more { return Count(values...) + 1 }
+    return Count(values...)
+}
+fn Outer[T](v: ref T) uint { return Beside(true, v, v) }
+fn Each[...T](values: ...ref T) uint {
+    let mut n: uint := 0
+    for v in values { n += Outer(v) }
+    return n
+}
+fn main() int {
+    let a := 1
+    let b := 2
+    let s := "s"
+    if Pairs(ref a, ref b) != 4 { return 1 }
+    if Each(ref a, ref s, ref b) != 9 { return 2 }
+    if Each() != 0 { return 3 }
+    return 0
+}

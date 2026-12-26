@@ -38,7 +38,7 @@ func (a *Analyzer) referenceGetters(program *ast.Program) []referenceGetter {
 				continue
 			}
 			property, found := lookupPropertyByToken(target, declaration.Name.Value, declaration.Name.Token)
-			if found && property.GetterCallable != nil && typeContainsReference(property.Type, map[string]bool{}) {
+			if found && property.GetterCallable != nil && mayHoldBorrow(property.Type) {
 				getters = append(getters, referenceGetter{target: target, declaration: declaration, property: property})
 			}
 		}
@@ -73,11 +73,12 @@ func finishGetterSummaries(getters []referenceGetter, widen bool) {
 // Rules: rules/memory/lifetime_analysis.md — § 28.
 func (a *Analyzer) setGetterReferenceSummary(target Type, name string) {
 	property, ok := lookupProperty(target, name)
-	if !ok || property.GetterCallable == nil || !typeContainsReference(property.Type, map[string]bool{}) {
+	if !ok || property.GetterCallable == nil || !mayHoldBorrow(property.Type) {
 		return
 	}
-	property.GetterCallable.HasReturnOrigin = a.hasCurrentFunctionSummary
-	property.GetterCallable.ReturnOrigin = cloneLocalReferenceOrigin(a.currentFunctionSummary)
+	callable := property.GetterCallable
+	callable.ReturnOrigin = a.widenGrowingSummary(callable.Token, callable.ReturnOrigin, callable.HasReturnOrigin, cloneLocalReferenceOrigin(a.currentFunctionSummary))
+	callable.HasReturnOrigin = a.hasCurrentFunctionSummary
 }
 
 // recordPropertyReferenceOrigin instantiates the getter's summary over the
@@ -85,7 +86,7 @@ func (a *Analyzer) setGetterReferenceSummary(target Type, name string) {
 // reference result.
 // Rules: rules/memory/lifetime_analysis.md — § 28; rules/memory/borrowing.md — § 15.3.
 func (a *Analyzer) recordPropertyReferenceOrigin(expr ast.Expression, property Property) {
-	if !typeContainsReference(property.Type, map[string]bool{}) || property.GetterCallable == nil {
+	if !mayHoldBorrow(property.Type) || property.GetterCallable == nil {
 		return
 	}
 	delete(a.expressionReferenceOrigins, expr)

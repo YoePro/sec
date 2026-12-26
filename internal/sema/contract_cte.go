@@ -120,6 +120,9 @@ func (a *Analyzer) semanticCompileTimeConstantResolving(expr ast.Expression, vis
 		if typ, ok := a.ResolvedTypeOf(expr); ok && (typ.Kind == FloatType || typ.Kind == DecimalType) {
 			context = typ
 		}
+		if value, outcome, handled := a.staticQuantityConstant(expr, visiting, identifier, expression); handled {
+			return value, outcome
+		}
 	}
 
 	if _, invalid := expr.(*ast.InvalidExpression); invalid {
@@ -139,6 +142,9 @@ func (a *Analyzer) semanticCompileTimeConstantResolving(expr ast.Expression, vis
 	if member, ok := expr.(*ast.MemberExpression); ok {
 		if value, known := a.NumericUnitConstantOf(member); known {
 			return value, compileTimeEvaluated
+		}
+		if dimension, known := a.ResolvedUnitDimensionOf(member); known {
+			return unitDimensionConstant(dimension), compileTimeEvaluated
 		}
 		if value, known, query := a.sizeOfConstant(member, nil); query && known {
 			return value, compileTimeEvaluated
@@ -229,6 +235,14 @@ func (a *Analyzer) semanticCompileTimeConstantResolving(expr ast.Expression, vis
 		}
 		return value, outcome
 	case *ast.PrefixExpression:
+		if literal, signed := decimalLiteralValue(expr); signed && expr.Operator == "-" && context.Kind == DecimalType {
+			// The sign belongs to the exact value, so the least coefficient is
+			// reached without a positive value beyond the greatest
+			// (MD-066 § 3(2); layout.md § 19).
+			if exact, finite := decimalValueRat(literal); finite {
+				return a.prepareCompileTimeConstant(DefaultConstant{Kind: DecimalType, Exact: exact, Decimal: &literal}, context)
+			}
+		}
 		inner, outcome := a.semanticCompileTimeConstantResolving(expr.Right, visiting, context, identifier, expression)
 		if outcome != compileTimeEvaluated {
 			return DefaultConstant{}, outcome

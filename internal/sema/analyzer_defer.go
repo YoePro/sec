@@ -83,6 +83,9 @@ func (a *Analyzer) analyzeDeferStatement(stmt *ast.DeferStatement) {
 			previousBorrows[capture.Root] = append(previousBorrows[capture.Root], capture)
 		}
 		restoreDeferredFlow()
+		if a.arenaResetCallables[a.currentCallable] {
+			a.arenaResetCallables[previousCallable] = true
+		}
 		a.currentCallable = previousCallable
 		a.symbols = previousSymbols
 		a.constInts = previousConstInts

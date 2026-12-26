@@ -48,7 +48,14 @@ func (a *Analyzer) inferRawPointerReferenceConversion(member *ast.MemberExpressi
 	if a.rejectKnownRawOriginConflict(member, mutable) {
 		return Type{Kind: InvalidType}, invalid, true
 	}
+	if a.rejectMisalignedRawAddress(member, element) {
+		return Type{Kind: InvalidType}, invalid, true
+	}
+	if origin, known := a.knownRawPointerOrigin(member.Object); known && mutable && !origin.Mutable && a.checkBorrowCreationPlace(origin, true, member.Property.Token) {
+		return Type{Kind: InvalidType}, invalid, true
+	}
 	result := Type{Name: referenceTypeName(element, mutable), Kind: ReferenceType, Element: &element, ReferenceMutable: mutable}
+	a.recordRawReferenceOrigin(member, mutable, &result)
 	a.recordRawReferenceConversion(member, pointer, result)
 	return result, invalid, true
 }
@@ -78,37 +85,12 @@ func (a *Analyzer) formedFromRawPointer(value ast.Expression) bool {
 // rules/corrections/applied/md070-rawptr-safe-reference-conversions-correction-20261021.md §4(2),§5(3).
 func (a *Analyzer) recordRawPointerOriginBinding(name string, value ast.Expression) {
 	defer a.recordRawPointerBindingFact(name)
+	a.recordRawPointerKnowledgeBinding(name, value)
 	symbol, ok := a.symbols.lookup(name)
 	if ok && symbol.Type.Kind == ReferenceType && a.formedFromRawPointer(value) {
 		symbol.RawReference = true
 		a.symbols.set(name, symbol)
 	}
-	if !ok || symbol.Mutable || symbol.Volatile || symbol.Type.Kind != RawPtrType {
-		return
-	}
-	if identifier, copied := value.(*ast.Identifier); copied {
-		source, known := a.symbols.lookup(identifier.Value)
-		if known && source.Type.Kind == RawPtrType && !source.Mutable && !source.Volatile && source.RawPointerOrigin != nil {
-			origin := clonePlace(*source.RawPointerOrigin)
-			symbol.RawPointerOrigin = &origin
-			a.symbols.set(name, symbol)
-		}
-		return
-	}
-	member, isMember := value.(*ast.MemberExpression)
-	if !isMember || member.Property == nil || member.Property.Value != "Ptr" {
-		return
-	}
-	place, ok := a.resolvePlace(member.Object)
-	if !ok {
-		return
-	}
-	if place.Type.Kind == ReferenceType && place.Type.Element != nil {
-		place = a.canonicalDereferencePlace(member.Object, place, place.Type)
-	}
-	origin := clonePlace(place)
-	symbol.RawPointerOrigin = &origin
-	a.symbols.set(name, symbol)
 }
 
 // rejectKnownRawOriginConflict applies MD-070 § 5(3) where Sema knows the
@@ -120,15 +102,13 @@ func (a *Analyzer) recordRawPointerOriginBinding(name string, value ast.Expressi
 // Rules: rules/memory/raw_pointers.md — §§11–13,17(3–5),18(5),23(4),24(7),34;
 // rules/corrections/applied/md070-rawptr-safe-reference-conversions-correction-20261021.md — §5(3).
 func (a *Analyzer) rejectKnownRawOriginConflict(member *ast.MemberExpression, mutable bool) bool {
-	ident, ok := member.Object.(*ast.Identifier)
-	if !ok {
+	if a.rejectKnownRawAddressConflict(member) {
+		return true
+	}
+	origin, known := a.knownRawPointerOrigin(member.Object)
+	if !known {
 		return false
 	}
-	symbol, ok := a.symbols.lookup(ident.Value)
-	if !ok || symbol.Mutable || symbol.RawPointerOrigin == nil {
-		return false
-	}
-	origin := *symbol.RawPointerOrigin
 	if invalidatedAt, _, _, unavailable := a.unavailablePlace(origin); unavailable {
 		access := "form a reference to"
 		switch member.Property.Value {
@@ -139,7 +119,7 @@ func (a *Analyzer) rejectKnownRawOriginConflict(member *ast.MemberExpression, mu
 		}
 		a.reportRawPointerProvenInvalid(member.Property.Token, invalidatedAt, diagnostics.RawPointerDanglingOrigin, "originating value became unavailable here",
 			"Keep the originating storage live and owned for the complete access or reference lifetime, or obtain a new pointer from valid storage. Adding unsafe cannot restore a moved or destroyed value, and a raw pointer does not retain its owner.",
-			"RawPtr.%s through %s would %s %s, which no longer holds a value; unsafe does not make a known dangling address valid", member.Property.Value, ident.Value, access, origin.String())
+			"RawPtr.%s through %s would %s %s, which no longer holds a value; unsafe does not make a known dangling address valid", member.Property.Value, member.Object.String(), access, origin.String())
 		return true
 	}
 	action := "form a shared reference through RawPtr.AsRef to"

@@ -169,6 +169,12 @@ func (fb *functionBuilder) enterDeferArenaStates() func() {
 // function entry.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 87, 106, 113-115.
 func (fb *functionBuilder) arenaReceiverPlace(receiver ast.Expression, plan sema.ResolvedArenaOperationPlan, token lexer.Token) (builtValue, bool, error) {
+	if place, projected, err := fb.projectedArenaPlace(receiver); projected || err != nil {
+		if err == nil {
+			fb.startReceivedArenaState(plan.InvalidationDomain)
+		}
+		return place, err == nil, err
+	}
 	if plan.BackingKind != sema.ArenaBackingCallerSupplied {
 		if place, captured := fb.capturedArenaOwner(receiver); captured {
 			return place, true, nil
@@ -399,6 +405,13 @@ func (fb *functionBuilder) buildArenaRelease(call *ast.CallExpression, plan sema
 		known, backing, retained = true, sema.ArenaBackingReceived, 0
 		fb.startReceivedArenaState(plan.InvalidationDomain)
 	}
+	if !named {
+		if place, fieldKnown, err := fb.releasedArenaField(member.Object, plan); err != nil {
+			return builtValue{}, err
+		} else if fieldKnown && plan.DependencyProof != "" && known && plan.BackingKind == backing && plan.EpochBefore != 0 && plan.EpochAfter == 0 {
+			return fb.releaseArenaPlace(place, plan, backing, retained, token)
+		}
+	}
 	if plan.DependencyProof == "" || !named || !known || plan.BackingKind != backing || plan.EpochBefore == 0 || plan.EpochAfter != 0 {
 		return builtValue{}, fb.unsupported("Arena Release of an Arena neither created in this function nor received by value", token)
 	}
@@ -421,18 +434,28 @@ func (fb *functionBuilder) buildArenaRelease(call *ast.CallExpression, plan sema
 	if len(fb.owner.analyzer.ResolvedOwnedCleanupCancellationsAt(call.Token.File, call.Token.Line, call.Token.Column)) == 0 {
 		return builtValue{}, fb.unsupported("Arena Release without a resolved cleanup cancellation", token)
 	}
+	place := captured
+	if !inDefer {
+		place = fb.ownedStoragePlace(owned, token)
+	}
+	released, err := fb.releaseArenaPlace(place, plan, backing, retained, token)
+	if err != nil {
+		return builtValue{}, err
+	}
+	fb.emitAll(fb.ownedCancels(fact.ID, action, "released", false, location(token)))
+	return released, nil
+}
+
+// releaseArenaPlace moves an Arena out of its Place and ends its domain.
+// Rules: rules/memory/arena.md — §§ 43–46; rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 43–48, 116.
+func (fb *functionBuilder) releaseArenaPlace(place builtValue, plan sema.ResolvedArenaOperationPlan, backing string, retained uint32, token lexer.Token) (builtValue, error) {
 	stateBefore, stateAfter, numbered := fb.nextPlannedArenaState(plan)
 	if !numbered {
 		return builtValue{}, fb.unsupported("Arena Release without a numbered owner state", token)
 	}
 	loc := location(token)
-	place, arenaType := captured, captured.typ
-	if !inDefer {
-		place, arenaType = fb.ownedStoragePlace(owned, token), owned.typ
-	} else if typ, ok := fb.owner.module.Types.Lookup(arenaType); ok {
-		arenaType = typ.Element
-	}
-	arena := fb.newValue(arenaType, OwnershipOwned, loc)
+	arenaType, _ := fb.owner.module.Types.Lookup(place.typ)
+	arena := fb.newValue(arenaType.Element, OwnershipOwned, loc)
 	fb.emit(Operation{Kind: OpOwnMoveFromPlace, Operands: []ValueID{place.id}, Results: []Value{arena}, Ownership: &OwnershipFacts{}, Location: loc})
 	facts := arenaBackingFacts(plan, sema.BackingTransitionEndDomain)
 	if backing == "none" {
@@ -445,9 +468,51 @@ func (fb *functionBuilder) buildArenaRelease(call *ast.CallExpression, plan sema
 			RetainedBorrow: retained, DependencyProof: plan.DependencyProof, ProviderPlan: plan.ProviderPlan},
 		Backing: facts,
 	})
-	fb.emitAll(fb.ownedCancels(fact.ID, action, "released", false, loc))
 	void := fb.owner.module.Types.Intern(Type{Kind: TypeVoid})
 	return builtValue{typ: void}, nil
+}
+
+// releasedArenaField is the Place of an Arena that is a stored field of an
+// owned local. The move out of it leaves the rest to the owner's cleanup.
+// Rules: rules/memory/arena.md — § 43; rules/memory/destruction.md — § 12.
+func (fb *functionBuilder) releasedArenaField(receiver ast.Expression, plan sema.ResolvedArenaOperationPlan) (builtValue, bool, error) {
+	member, field := receiver.(*ast.MemberExpression)
+	if !field {
+		return builtValue{}, false, nil
+	}
+	root, chain := memberRoot(member)
+	if root == nil {
+		return builtValue{}, false, nil
+	}
+	owned, stored := fb.ownedStorageOf(root)
+	if !stored {
+		return builtValue{}, false, nil
+	}
+	place, err := fb.storedFieldPlace(owned, root, chain)
+	if err != nil {
+		return builtValue{}, false, err
+	}
+	fb.startReceivedArenaState(plan.InvalidationDomain)
+	return place, true, nil
+}
+
+// projectedArenaPlace is the writable Place of an Arena that is a field or an
+// element, or that a reference names: a stored one, or a local alias.
+// projected is false for the binding of an owner or of a parameter.
+// Rules: rules/memory/arena.md — §§ 4.2, 8, 44, 68; rules/memory/reference_model.md — § 13;
+// rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 87, 106.
+func (fb *functionBuilder) projectedArenaPlace(receiver ast.Expression) (place builtValue, projected bool, err error) {
+	if reference, typed := fb.owner.analyzer.ResolvedTypeOf(receiver); typed && reference.Kind == sema.ReferenceType {
+		place, err = fb.referentPlace(receiver)
+		return place, true, err
+	}
+	if name, named := receiver.(*ast.Identifier); named {
+		if _, implicit := fb.owner.analyzer.ResolvedImplicitReceiverOf(name); !implicit {
+			return builtValue{}, false, nil
+		}
+	}
+	place, _, err = fb.elementPathPlace(receiver, nil)
+	return place, true, err
 }
 
 // capturedArenaOwner is the writable capture Place through which a defer body

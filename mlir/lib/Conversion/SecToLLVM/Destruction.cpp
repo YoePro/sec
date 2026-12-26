@@ -24,6 +24,7 @@
 
 #include "Destruction.h"
 #include "DynamicArrays.h"
+#include "OwnedArenas.h"
 #include "References.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
@@ -116,6 +117,14 @@ bool expands(Operation *op, StringRef id) {
   llvm::StringSet<> visited;
   auto module = op->getParentOfType<ModuleOp>();
   return !sec::destructionNeedsNoCode(op, id) && expandable(module, id, visited);
+}
+
+// Whether the plan of an owned value of this type is written here: by the code
+// it runs, or, when it runs none (an open error whose concrete errors own
+// nothing), by removing the operation.
+// Rules: rules/memory/destruction.md — §§ 7, 14; rules/errors/errorhandling.md — § 15.
+bool settles(Operation *op, Value value, StringRef id) {
+  return expands(op, id) || (sec::destructionNeedsNoCode(op, id) && sec::isRepresentedPayloadType(value.getType()));
 }
 
 // A partially moved value is destroyed along struct fields only; a skipped
@@ -421,14 +430,14 @@ struct LowerDestructionPass : sec::impl::SecLowerDestructionBase<LowerDestructio
 
 bool sec::isExpandedDestruction(Operation *op) {
   if (auto destroy = dyn_cast<sec::OwnDestroyValueOp>(op))
-    return !isa<sec::ArenaType>(destroy.getValue().getType()) && expands(op, destroy.getDestructionPlan());
+    return !isa<sec::ArenaType>(destroy.getValue().getType()) && settles(op, destroy.getValue(), destroy.getDestructionPlan());
   if (auto discard = dyn_cast<sec::OwnDiscardOp>(op))
-    return discard.getDestructionPlan() && !discard.getIfOwned() && expands(op, *discard.getDestructionPlan());
+    return discard.getDestructionPlan() && !discard.getIfOwned() && settles(op, discard.getValue(), *discard.getDestructionPlan());
   if (auto destroy = dyn_cast<sec::OwnDestroyPlaceOp>(op))
     return !isa<sec::ArenaType>(placeElement(destroy.getPlace())) && !destroy.getIfOwned() && skipsFieldsOnly(destroy) &&
            (sec::isTakeablePlace(destroy.getPlace()) || sec::isReferencePlace(destroy.getPlace())) && expands(op, destroy.getDestructionPlan());
   if (auto replace = dyn_cast<sec::OwnReplacePlaceOp>(op))
-    return !replace.getIfOwned() && (sec::isOwnedPlace(replace.getPlace()) || sec::isReferencePlace(replace.getPlace())) &&
+    return !replace.getIfOwned() && (sec::isOwnedPlace(replace.getPlace()) || sec::isReferencePlace(replace.getPlace()) || sec::isArenaReferentPlace(replace.getPlace())) &&
            expands(op, replace.getDestructionPlan());
   if (auto clear = dyn_cast<sec::DynamicArrayClearOp>(op))
     return clear.getDestructionPlan() && sec::isOwnedArrayPlace(clear.getOwner()) && expands(op, *clear.getDestructionPlan());

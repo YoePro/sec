@@ -162,7 +162,13 @@ func (a *Analyzer) lambdaContainedOrigins(lambda *ast.LambdaExpression) map[stri
 			}
 			continue
 		}
-		holdInEnvironment("", localReferenceOrigin{Contained: a.containedReferenceOrigins(capture.Name)}, out)
+		contents := a.containedReferenceOrigins(capture.Name)
+		held := map[string]localReferenceOrigin{}
+		holdInEnvironment("", localReferenceOrigin{Contained: contents}, held)
+		if freesHeldReferences(symbol.Type, contents) {
+			held = markFreedEnvironment(held)
+		}
+		maps.Copy(out, held)
 	}
 	return out
 }

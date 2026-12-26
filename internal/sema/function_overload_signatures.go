@@ -14,7 +14,7 @@ func sameFunctionSignature(left Function, right Function) bool {
 		if left.Parameters[index].Ref != right.Parameters[index].Ref || left.Parameters[index].MutableRef != right.Parameters[index].MutableRef || left.Parameters[index].Variadic != right.Parameters[index].Variadic {
 			return false
 		}
-		if !sameConcreteType(leftTypes[index], rightTypes[index]) {
+		if leftTypes[index].Kind == InvalidType || !sameConcreteType(leftTypes[index], rightTypes[index]) {
 			return false
 		}
 	}

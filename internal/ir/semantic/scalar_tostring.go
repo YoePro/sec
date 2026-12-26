@@ -50,7 +50,7 @@ func (fb *functionBuilder) buildScalarToStringOf(call ast.Expression, object ast
 		return value, true, err
 	}
 	if id != "CKM-TOSTRING-BOOL" && id != "CKM-TOSTRING-SIGNED-INTEGER" && id != "CKM-TOSTRING-UNSIGNED-INTEGER" && id != "CKM-TOSTRING-FLOAT" && id != "CKM-TOSTRING-DECIMAL" && id != "CKM-TOSTRING-CHAR" && id != "CKM-TOSTRING-RUNE" &&
-		id != "CKM-TOSTRING-CHAR-SEQUENCE" && id != "CKM-TOSTRING-RUNE-SEQUENCE" {
+		id != "CKM-TOSTRING-CHAR-SEQUENCE" && id != "CKM-TOSTRING-RUNE-SEQUENCE" && id != formatterFromByteArray {
 		return builtValue{}, false, nil
 	}
 	loc := location(token)
@@ -90,7 +90,12 @@ func (fb *functionBuilder) buildScalarToStringOf(call ast.Expression, object ast
 		scalar = TypeRune
 	}
 	sequence := id == "CKM-TOSTRING-CHAR-SEQUENCE" || id == "CKM-TOSTRING-RUNE-SEQUENCE"
-	if sequence && !isFormattedSequence(fb.owner.module.Types, receiverType) {
+	if id == formatterFromByteArray {
+		sequence = true
+		if !isByteSequence(fb.owner.module.Types, receiverType) {
+			return builtValue{}, true, fb.unsupported("UTF-8 decoding of a "+receiverSema.Name+" value", token)
+		}
+	} else if sequence && !isFormattedSequence(fb.owner.module.Types, receiverType) {
 		return builtValue{}, true, fb.unsupported("ToString of a "+receiverSema.Name+" sequence receiver", token)
 	}
 	if !sequence && !typeHasKind(fb.owner.module.Types, receiverType, scalar) && !(scalar == TypeDecimal && typeHasKind(fb.owner.module.Types, receiverType, TypeDecimal128)) &&

@@ -104,6 +104,9 @@ func (a *Analyzer) integerInterval(expr ast.Expression) (*big.Int, *big.Int, boo
 		}
 		return productOrQuotientInterval(infix.Operator, leftMin, leftMax, rightMin, rightMax)
 	}
+	if minimum, maximum, ok := a.remainderInterval(expr); ok {
+		return minimum, maximum, true
+	}
 	typ, ok := a.expressionTypes[expr]
 	if !ok {
 		return nil, nil, false
@@ -622,4 +625,38 @@ func (a *Analyzer) scalarBoundConstant(expr ast.Expression) (*big.Int, bool) {
 		return nil, false
 	}
 	return a.constantConditionIntegerValue(expr)
+}
+
+// remainderInterval bounds `left % right` for a proven positive or negative
+// divisor interval: the magnitude is below the divisor's and never above the
+// dividend's, and the sign is the dividend's. Quantities may change
+// coordinates through a unit plan, so they keep their type's range.
+//
+// Rules: rules/foundations/operators.md — § 23(1), § 23(5);
+// rules/types/types.md — "Exact integer conversion proof".
+func (a *Analyzer) remainderInterval(expr ast.Expression) (*big.Int, *big.Int, bool) {
+	infix, ok := expr.(*ast.InfixExpression)
+	if !ok || infix.Operator != "%" || a.expressionTypes[infix.Left].Unit != "" || a.expressionTypes[infix.Right].Unit != "" {
+		return nil, nil, false
+	}
+	leftMin, leftMax, leftKnown := a.integerInterval(infix.Left)
+	rightMin, rightMax, rightKnown := a.integerInterval(infix.Right)
+	if !leftKnown || !rightKnown || rightMin.Sign() <= 0 && rightMax.Sign() >= 0 {
+		return nil, nil, false
+	}
+	largest := new(big.Int).Abs(rightMin)
+	if other := new(big.Int).Abs(rightMax); other.Cmp(largest) > 0 {
+		largest = other
+	}
+	largest.Sub(largest, big.NewInt(1))
+	minimum, maximum := new(big.Int), new(big.Int)
+	if leftMin.Sign() < 0 {
+		minimum.Neg(largest)
+		raiseMin(minimum, leftMin)
+	}
+	if leftMax.Sign() > 0 {
+		maximum.Set(largest)
+		lowerMax(maximum, leftMax)
+	}
+	return minimum, maximum, true
 }

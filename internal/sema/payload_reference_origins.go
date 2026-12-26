@@ -74,14 +74,25 @@ func (a *Analyzer) bindPayloadReferences(info matchPatternInfo) {
 	if info.Subject == nil || info.PayloadVariant == "" {
 		return
 	}
+	if !info.PayloadBorrow {
+		a.bindPayloadCallables(info.BindingName, info.Subject, "."+info.PayloadVariant)
+	}
+	for _, field := range info.FieldBindings {
+		if !field.Borrow {
+			a.bindPayloadCallables(field.Name, info.Subject, "."+info.PayloadVariant+"."+field.Field)
+		}
+	}
 	bind := func(name, path string, typ Type, payload Place, token lexer.Token) {
-		if name == "" || !typeContainsReference(typ, map[string]bool{}) {
+		if name == "" || !mayHoldBorrow(typ) {
 			return
+		}
+		origin, known := a.payloadOrigin(info.Subject, path)
+		if known {
+			a.bindArenaEpochs(name, origin)
 		}
 		if _, tracked := a.localRefContainers[name]; tracked && typeCarriesReferenceOrigin(typ) {
 			return
 		}
-		origin, known := a.payloadOrigin(info.Subject, path)
 		if !known && (payload.RootKind == PlaceRootParameter || payload.RootKind == PlaceRootReceiver || payload.RootKind == PlaceRootDeref) {
 			// The caller owns what a payload of its value refers to.
 			origin.Contained = map[string]localReferenceOrigin{}
@@ -108,12 +119,25 @@ func (a *Analyzer) bindPayloadReferences(info matchPatternInfo) {
 	}
 }
 
+// bindArenaEpochs lets a binding taken out of a larger value depend on the
+// epochs of the Arenas its reference was stored with.
+// Rules: rules/memory/arena.md — §§ 38(1)-(4), 44(1); rules/memory/lifetime_analysis.md — § 14.
+func (a *Analyzer) bindArenaEpochs(name string, origin localReferenceOrigin) {
+	symbol, known := a.symbols.lookup(name)
+	if !known || len(origin.Arena) == 0 || !typeCarriesReferenceOrigin(symbol.Type) {
+		return
+	}
+	symbol.Type = withArenaOrigins(symbol.Type, origin)
+	a.symbols.set(name, symbol)
+}
+
 // recordTryAggregateOrigin gives the aggregate a try unwraps the references
 // of the protected value's success payload and of every handler value.
 // Rules: rules/memory/lifetime_analysis.md — §§ 11, 14.7;
 // rules/errors/errorhandling.md — §§ 9, 21-22.
 func (a *Analyzer) recordTryAggregateOrigin(expr *ast.TryExpression, success Type) {
-	if a.statementTries[expr] || typeCarriesReferenceOrigin(success) || !typeContainsReference(success, map[string]bool{}) {
+	a.recordTryCallables(expr, success)
+	if a.statementTries[expr] || typeCarriesReferenceOrigin(success) || !mayHoldBorrow(success) {
 		return
 	}
 	delete(a.expressionReferenceOrigins, expr)
@@ -151,8 +175,9 @@ func (a *Analyzer) recordTryAggregateOrigin(expr *ast.TryExpression, success Typ
 // the bindings of the arm are in scope.
 // Rules: rules/memory/lifetime_analysis.md — § 11; rules/control-flow/flowcontrol_match.md — § 21.
 func (a *Analyzer) recordArmValueOrigin(arm *ast.MatchArm, value ast.Expression, typ Type) {
+	a.recordArmCallables(arm, value, typ)
 	delete(a.matchArmOrigins, arm)
-	if !typeContainsReference(typ, map[string]bool{}) {
+	if !mayHoldBorrow(typ) {
 		return
 	}
 	origin, known := a.payloadOrigin(value, "")
@@ -170,8 +195,9 @@ func (a *Analyzer) recordArmValueOrigin(arm *ast.MatchArm, value ast.Expression,
 // recordMatchValueOrigin joins what the values of the arms refer to.
 // Rules: rules/memory/lifetime_analysis.md — § 11; rules/control-flow/flowcontrol_match.md — § 21.
 func (a *Analyzer) recordMatchValueOrigin(expr *ast.MatchExpression, result Type) {
+	a.recordMatchCallables(expr, result)
 	delete(a.expressionReferenceOrigins, expr)
-	if !typeContainsReference(result, map[string]bool{}) {
+	if !mayHoldBorrow(result) {
 		return
 	}
 	var origins []localReferenceOrigin
@@ -192,10 +218,14 @@ func (a *Analyzer) recordMatchValueOrigin(expr *ast.MatchExpression, result Type
 func (a *Analyzer) bindElementReferences(stmt *ast.ForStatement) {
 	for _, binding := range stmt.Bindings {
 		symbol, known := a.symbols.lookup(binding.Name)
-		if binding.Discard || binding.Mode != ast.ForBindingValue || !known || !typeContainsReference(symbol.Type, map[string]bool{}) {
+		if binding.Discard || binding.Mode != ast.ForBindingValue || !known || !mayHoldBorrow(symbol.Type) {
 			continue
 		}
+		if typ := a.expressionTypes[stmt.Iterable]; typ.Kind == ArrayType && arrayShapeOf(typ) == ArrayShapeFixed {
+			a.bindPayloadCallables(binding.Name, stmt.Iterable, "[*]")
+		}
 		if origin, held := a.payloadOrigin(stmt.Iterable, "[*]"); held {
+			a.bindArenaEpochs(binding.Name, origin)
 			a.localRefContainers[binding.Name] = origin
 			a.registerBorrowFromReturnedOrigin(binding.Name, origin, binding.Token)
 		}

@@ -361,8 +361,8 @@ nanoseconds per unit. With a mode it rounds the exact count once (§ 5.6(3));
 without one its kind is `exact`, and a nonzero remainder is `PrecisionLoss`.
 When both can fail, `OutOfRange` is checked first, as for every checked
 numeric conversion. A bounded-domain proof has no failure edge. A
-binary-float quantity is not lowered yet (exact rational rounding of a binary
-float, MD-048).
+binary-float quantity uses `unit.round` (`sec.unit.round`) with the same factor
+and kind; NaN and the infinities fail first, with `NonFinite`.
 
 ### 5.8 Duration operators and arithmetic overflow
 

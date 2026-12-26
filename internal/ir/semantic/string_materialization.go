@@ -193,6 +193,12 @@ func verifyStringMaterialization(types *TypeTable, op Operation, values map[Valu
 		case sema.StringConcatRune:
 			expected = []TypeKind{TypeRune}
 		case sema.StringConcatBuiltinFormatted:
+			if formatter == formatterFromByteArray {
+				if len(facts.Segments) != 1 || facts.Failure != sema.StringMaterializationTry || !isByteSequence(types, values[op.Operands[index+1]].Type) {
+					return fmt.Errorf("string.materialize decodes UTF-8 only from one byte sequence under try")
+				}
+				continue
+			}
 			if operand := values[op.Operands[index+1]].Type; isFormattedSequence(types, operand) || isBorrowedSequence(types, operand) {
 				continue
 			}
@@ -331,6 +337,28 @@ func isFormattedSequence(types *TypeTable, id TypeID) bool {
 	switch typ.Kind {
 	case TypeArray, TypeSharedSlice, TypeMutableSlice, TypeDynamicArray:
 		return typeHasKind(types, typ.Element, TypeChar, TypeRune)
+	}
+	return false
+}
+
+// formatterFromByteArray copies one borrowed byte sequence as text after strict
+// UTF-8 validation; its Result alone can report InvalidUtf8(offset).
+const formatterFromByteArray = "CKM-STRING-FROMBYTEARRAY"
+
+// isByteSequence admits the borrowed byte sequences strict UTF-8 decoding
+// reads: fixed arrays, slices, and owning arrays by value or by Place.
+// Rules: rules/compiler/compiler_known_members.md — "Internal core string materialization" (MD-091);
+// rules/library/core-library.md — § 5.2.
+func isByteSequence(types *TypeTable, id TypeID) bool {
+	typ, ok := types.Lookup(id)
+	if !ok {
+		return false
+	}
+	switch typ.Kind {
+	case TypePlace:
+		return typeHasKind(types, typ.Element, TypeDynamicArray) && isByteSequence(types, typ.Element)
+	case TypeArray, TypeSharedSlice, TypeMutableSlice, TypeDynamicArray:
+		return typeHasKind(types, typ.Element, TypeByte)
 	}
 	return false
 }

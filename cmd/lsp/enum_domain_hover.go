@@ -70,6 +70,8 @@ func enumConversionHover(text string, program *ast.Program, analyzer *sema.Analy
 				basis = "the declared value classes of the closed enum"
 			case sema.IntegerConversionOpenEnumDomain:
 				basis = "the complete bit domain, including unnamed patterns"
+			case sema.IntegerConversionValueInterval:
+				basis = "the values the argument can hold here"
 			}
 			contents += "\n\nExact conversion proved from " + basis
 			if info.Proof.SourceMin != nil && info.Proof.SourceMax != nil {

@@ -8,9 +8,12 @@ package sema
 import (
 	"fmt"
 	"math/big"
+	"strings"
+
 	"sec/internal/ast"
 	"sec/internal/diagnostics"
 	"sec/internal/lexer"
+	"slices"
 )
 
 // Move all infer functions to this file to rerduce the size of analyzer.go
@@ -708,6 +711,11 @@ func (a *Analyzer) inferStructLiteral(expr *ast.StructLiteral) (Type, expression
 				field.Value = a.defaultExpression(DefaultValueOf(fieldType), fieldType, expr.Token)
 			}
 		}
+		// A default materialized here carries this literal's own token.
+		if literal, nested := field.Value.(*ast.StructLiteral); nested && literal.Token == expr.Token && a.lostSynthesizedType(literal, fieldType) {
+			field.Value = a.defaultExpression(DefaultValueOf(fieldType), fieldType, expr.Token)
+			a.recordSynthesizedDefaultTypes(field.Value, fieldType)
+		}
 		valueType, _ := a.inferOwningConstructionValue(field.Value, fieldType)
 		if a.rejectImplicitBorrow(fieldType, valueType, field.Value) {
 			planValid = false
@@ -1206,6 +1214,9 @@ func (a *Analyzer) inferArrayLiteralWithExpected(expr *ast.ArrayLiteral, expecte
 			elementIndex.Add(elementIndex, entry.Length)
 			continue
 		}
+		if entry.Kind != ArrayLiteralSpread && a.rejectImplicitBorrow(*expected.Element, elementType, source) {
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+		}
 		if !a.canInitialize(*expected.Element, elementType, source) {
 			a.addTypeMismatchError(expressionToken(source), *expected.Element, elementType, source, "array element %s must be %s, got %s", new(big.Int).Add(elementIndex, big.NewInt(1)).String(), typeDisplayName(*expected.Element), typeDisplayName(elementType))
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
@@ -1458,8 +1469,18 @@ func (a *Analyzer) inferConversionExpression(expr *ast.ConversionExpression) (re
 	if (hasUnitSemantics(targetType) || hasUnitSemantics(valueType)) && !a.validateExplicitUnitConversion(expr.Token, targetType, valueType) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
-	if converted, ok := numericCarrierConversionResult(targetType, valueType); ok {
-		return converted, expressionValue{Display: expr.String()}
+	converted, carrierOnly := numericCarrierConversionResult(targetType, valueType)
+	if !carrierOnly {
+		converted = targetType
+	}
+	if hasUnitSemantics(converted) {
+		handled, ok := a.resolveExplicitUnitConversion(expr, expr.Value, converted, valueType)
+		if !ok {
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+		}
+		if handled || carrierOnly {
+			return converted, expressionValue{Display: expr.String()}
+		}
 	}
 	if targetType.Kind == EnumType {
 		if a.checkNominalMembershipValue(targetType, expr.Value) {
@@ -1849,6 +1870,9 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 				ok = true
 			}
 		}
+	}
+	if (!ok || len(functions) == 0) && a.calleeNamesModuleType(expr) {
+		return a.inferCallAsConversion(expr)
 	}
 	if !ok || len(functions) == 0 {
 		if methodName, methodOK := a.methodCallName(expr); methodOK {
@@ -2271,7 +2295,11 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 			ambiguous = append(ambiguous, match.Function.Token)
 		}
 		a.bindDefinitions(callCalleeDefinitionToken(expr), ambiguous)
-		a.addErrorAtToken(expr.Token, "ambiguous call to %s", name)
+		// Overloads whose parameter types are already reported cannot be told
+		// apart; that is not a second finding.
+		if !slices.ContainsFunc(best, func(match overloadMatch) bool { return functionSignatureHasInvalidType(match.Function) }) {
+			a.addErrorAtToken(expr.Token, "ambiguous call to %s", name)
+		}
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	if constraintFailure != nil {
@@ -2737,7 +2765,11 @@ func (a *Analyzer) inferCallExpressionWithExpected(expr *ast.CallExpression, exp
 			ambiguous = append(ambiguous, match.Function.Token)
 		}
 		a.bindDefinitions(callCalleeDefinitionToken(expr), ambiguous)
-		a.addErrorAtToken(expr.Token, "ambiguous call to %s", name)
+		// Overloads whose parameter types are already reported cannot be told
+		// apart; that is not a second finding.
+		if !slices.ContainsFunc(best, func(match overloadMatch) bool { return functionSignatureHasInvalidType(match.Function) }) {
+			a.addErrorAtToken(expr.Token, "ambiguous call to %s", name)
+		}
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 	}
 	// Non-generic overloads are resolved by the main call path; a generic
@@ -2859,6 +2891,27 @@ func (a *Analyzer) inferRuntimeCallExpression(expr *ast.RuntimeCallExpression) (
 	}
 }
 
+// calleeNamesModuleType reports a call whose complete callee is a type written
+// through its module, `module.Type(value)`: a conversion, never a method call
+// on a value named like the module.
+// Rules: rules/types/types.md — § 25; rules/foundations/names_scopes_visibility.md — § 17.
+func (a *Analyzer) calleeNamesModuleType(expr *ast.CallExpression) bool {
+	member, ok := expr.Callee.(*ast.MemberExpression)
+	if !ok {
+		return false
+	}
+	path, ok := typePathFromExpression(member)
+	if !ok {
+		return false
+	}
+	root, _, _ := strings.Cut(path, ".")
+	if _, shadowed := a.symbols.lookup(root); shadowed {
+		return false
+	}
+	typ, exists := a.types[path]
+	return exists && typ.Module != "" && typ.Module != a.currentModule
+}
+
 func (a *Analyzer) inferCallAsConversion(expr *ast.CallExpression) (result Type, display expressionValue) {
 	defer func() { a.recordDecimalConversionPlan(expr, result) }()
 	name := callExpressionName(expr)
@@ -2944,8 +2997,18 @@ func (a *Analyzer) inferCallAsConversion(expr *ast.CallExpression) (result Type,
 	if (hasUnitSemantics(targetType) || hasUnitSemantics(valueType)) && !a.validateExplicitUnitConversion(expr.Token, targetType, valueType) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
-	if converted, ok := numericCarrierConversionResult(targetType, valueType); ok {
-		return converted, expressionValue{Display: expr.String()}
+	converted, carrierOnly := numericCarrierConversionResult(targetType, valueType)
+	if !carrierOnly {
+		converted = targetType
+	}
+	if hasUnitSemantics(converted) {
+		handled, ok := a.resolveExplicitUnitConversion(expr, expr.Arguments[0], converted, valueType)
+		if !ok {
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+		}
+		if handled || carrierOnly {
+			return converted, expressionValue{Display: expr.String()}
+		}
 	}
 	if targetType.Kind == EnumType {
 		if a.checkNominalMembershipValue(targetType, expr.Arguments[0]) {
@@ -3353,12 +3416,12 @@ func (a *Analyzer) inferInfixExpression(expr *ast.InfixExpression) (Type, expres
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	if isComparisonOperator(expr.Operator) && containsComparisonExpression(expr.Left) {
-		a.addErrorAtToken(expr.Token, "comparison chaining is not supported")
+		a.addComparisonChainError(expr.Token, "comparison chaining is not supported")
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	// MD-006 § 7.5: an ungrouped `is` test shares the equality level.
 	if isComparisonOperator(expr.Operator) && (ungroupedStateTest(expr.Left) || ungroupedStateTest(expr.Right)) {
-		a.addErrorAtToken(expr.Token, "comparison chaining is not supported; parenthesize the is state test before comparing it")
+		a.addComparisonChainError(expr.Token, "comparison chaining is not supported; parenthesize the is state test before comparing it")
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	a.adviseRedundantStateTestComparison(expr)
@@ -3379,6 +3442,7 @@ func (a *Analyzer) inferInfixExpression(expr *ast.InfixExpression) (Type, expres
 	if rightType.Kind == InvalidType {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
+	leftType, rightType = a.shapeUnitLiteralOperand(expr, leftType, rightType)
 	if expr.Operator == "x" {
 		return a.inferMatrixMultiplyExpression(expr, leftType, rightType)
 	}
@@ -3453,7 +3517,7 @@ func (a *Analyzer) inferInfixExpression(expr *ast.InfixExpression) (Type, expres
 
 	if isBitwiseOperator(expr.Operator) {
 		if !isIntegerType(leftType) || !isIntegerType(rightType) {
-			a.addErrorAtToken(expr.Token, "operator %s requires integer operands", expr.Operator)
+			a.addOperatorRequirementError(expr.Token, expr.Operator, "integer operands", leftType, rightType)
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
 		if expr.Operator == "<<" || expr.Operator == ">>" {
@@ -3484,6 +3548,9 @@ func (a *Analyzer) inferInfixExpression(expr *ast.InfixExpression) (Type, expres
 
 	leftType, rightType, valid := a.shapeIntegerLiteralOperand(expr, leftType, rightType)
 	if !valid {
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	}
+	if isIntegerType(leftType) && isIntegerType(rightType) && !a.validateIntegerDivisor(expr.Operator, expr.Right, expr.Token) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	// operators.md § 17(7): mixed widths of one plain numeric family widen
@@ -3527,6 +3594,9 @@ func (a *Analyzer) inferCompoundAssignmentType(operator string, target Type, val
 	if dereferenceType(target).Kind == DecimalType && !a.validateDecimalDivisor(operator, expr, expressionToken(expr)) {
 		return Type{Kind: InvalidType}, false
 	}
+	if isIntegerType(dereferenceType(target)) && isIntegerType(dereferenceType(value)) && !a.validateIntegerDivisor(operator, expr, expressionToken(expr)) {
+		return Type{Kind: InvalidType}, false
+	}
 	if operator == "+=" && (isTextConcatKind(target) || isTextConcatKind(value)) {
 		if target.Kind == StringType && !target.Named && isDirectTextConcatOperand(value) {
 			a.recordStringAppend(expr, false)
@@ -3556,7 +3626,7 @@ func (a *Analyzer) inferCompoundAssignmentType(operator string, target Type, val
 			if sameConcreteType(common, target) {
 				return common, true
 			}
-			a.addErrorAtToken(expressionToken(expr), "cannot %s %s to %s: compound result %s cannot be stored without an explicit conversion", assignmentVerb(operator), typeDisplayName(value), typeDisplayName(target), typeDisplayName(common))
+			a.addErrorAtTokenWithMetadata(expressionToken(expr), diagnostics.OperatorIncompatibleOperands, compoundOperandHelp(target), "cannot %s %s to %s: compound result %s cannot be stored without an explicit conversion", assignmentVerb(operator), typeDisplayName(value), typeDisplayName(target), typeDisplayName(common))
 			return Type{Kind: InvalidType}, false
 		}
 	}
@@ -3572,9 +3642,15 @@ func (a *Analyzer) inferCompoundAssignmentType(operator string, target Type, val
 		!hasUnitSemantics(target) && !hasUnitSemantics(value) && target.Dimension.IsZero() && value.Dimension.IsZero() {
 		return target, true
 	}
-	if !a.canInitialize(target, value, expr) {
-		a.addErrorAtToken(
+	scales, plain := compoundQuantityScaling(compoundAssignmentOperators[operator], target, value)
+	if plain {
+		return target, true
+	}
+	if scales && !value.Dimension.IsZero() || !a.canInitialize(target, value, expr) {
+		a.addErrorAtTokenWithMetadata(
 			expressionToken(expr),
+			diagnostics.OperatorIncompatibleOperands,
+			compoundOperandHelp(target),
 			"cannot %s %s to %s",
 			assignmentVerb(operator),
 			typeDisplayName(value),
@@ -3583,6 +3659,21 @@ func (a *Analyzer) inferCompoundAssignmentType(operator string, target Type, val
 		return Type{Kind: InvalidType}, false
 	}
 	return target, true
+}
+
+// compoundQuantityScaling reports whether `quantity op= value` multiplies or
+// divides a quantity, and whether value is a plain number that scales it within
+// its unit: one of the same carrier, or a built-in integer beside a decimal. A
+// value with a dimension gives another unit than the destination's.
+// Rules: rules/foundations/operators.md — §§ 17(9a), 84(3); rules/types/units.md — § 27.
+func compoundQuantityScaling(operator string, target, value Type) (scales, plain bool) {
+	if operator != "*" && operator != "/" || !isNumericType(target) || !isNumericType(value) || !hasUnitSemantics(target) {
+		return false, false
+	}
+	if hasUnitSemantics(value) || !value.Dimension.IsZero() || value.Named || len(value.Contracts) != 0 {
+		return true, false
+	}
+	return true, sameNumericCarrier(target, value) || target.Kind == DecimalType && plainBuiltinInteger(value)
 }
 
 func (a *Analyzer) inferScalarOperatorType(expr *ast.InfixExpression, left, right Type) (Type, expressionValue) {
@@ -3757,7 +3848,7 @@ func (a *Analyzer) inferRangeMembershipExpression(expr *ast.InfixExpression, ran
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
 		if !canRangeBoundType(leftType, startType, rangeExpr.Start) {
-			a.addErrorAtToken(expressionToken(rangeExpr.Start), "cannot test %s in range of %s", typeDisplayName(leftType), typeDisplayName(startType))
+			a.addErrorAtTokenWithMetadata(expressionToken(rangeExpr.Start), diagnostics.OperatorInvalidMembership, rangeBoundHelp(leftType), "cannot test %s in range of %s", typeDisplayName(leftType), typeDisplayName(startType))
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
 		a.contextualRangeBoundType(rangeExpr.Start, startType, leftType)
@@ -3772,7 +3863,7 @@ func (a *Analyzer) inferRangeMembershipExpression(expr *ast.InfixExpression, ran
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
 		if !canRangeBoundType(leftType, endType, rangeExpr.End) {
-			a.addErrorAtToken(expressionToken(rangeExpr.End), "cannot test %s in range of %s", typeDisplayName(leftType), typeDisplayName(endType))
+			a.addErrorAtTokenWithMetadata(expressionToken(rangeExpr.End), diagnostics.OperatorInvalidMembership, rangeBoundHelp(leftType), "cannot test %s in range of %s", typeDisplayName(leftType), typeDisplayName(endType))
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
 		a.contextualRangeBoundType(rangeExpr.End, endType, leftType)
@@ -3996,18 +4087,19 @@ func (a *Analyzer) inferPrefixExpression(expr *ast.PrefixExpression) (Type, expr
 		}
 	case "!":
 		if rightType.Kind != BoolType {
-			a.addErrorAtToken(expr.Token, "operator ! requires bool operand")
+			a.addOperatorRequirementError(expr.Token, "!", "bool operand", rightType)
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
 		return Type{Name: "bool", Kind: BoolType}, expressionValue{Display: expr.String()}
 	case "~":
 		if !isIntegerType(rightType) {
-			a.addErrorAtToken(expr.Token, "operator ~ requires integer operand")
+			a.addOperatorRequirementError(expr.Token, "~", "integer operand", rightType)
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
 		return rightType, expressionValue{Display: expr.String()}
 	}
 
+	a.addSignOperandError(expr, rightType)
 	return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 }
 

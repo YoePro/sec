@@ -150,3 +150,15 @@ func TestParseMatchArmBlockFinalValueStaysContextual(t *testing.T) {
 		})
 	}
 }
+
+// The subject is a complete Expression: an operator or a conversion with an
+// explicit unit does not end it.
+// Rules: rules/foundations/grammar.md — § 56 "Match expression".
+func TestParseMatchSubjectIsAnExpression(t *testing.T) {
+	for _, subject := range []string{"left + right", "int32<s>(value, RoundingMode.Floor)", "left == right"} {
+		finals := matchArmFinalStatements(t, "fn main() int {\n let picked := match "+subject+" { Ok(v) => { v } Err(_) => { 0 } }\n return picked\n}\n")
+		if len(finals) != 2 {
+			t.Errorf("match %s has %d arms, want 2", subject, len(finals))
+		}
+	}
+}

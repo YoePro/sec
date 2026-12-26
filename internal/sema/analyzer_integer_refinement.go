@@ -29,18 +29,6 @@ func (a *Analyzer) validateCompileTimeIntegerArithmetic(expr *ast.InfixExpressio
 	if !ok || representation.MinInteger == nil || representation.MaxInteger == nil {
 		return true
 	}
-	if (expr.Operator == "/" || expr.Operator == "%") && right.Sign() == 0 {
-		id := diagnostics.OperatorDivisionByZero
-		operation := "division"
-		help := "Use a non-zero divisor or guard the operation before evaluating it."
-		if expr.Operator == "%" {
-			id = diagnostics.OperatorRemainderByZero
-			operation = "remainder"
-			help = "Use a non-zero remainder divisor or guard the operation before evaluating it."
-		}
-		a.addErrorAtTokenWithMetadata(expr.Token, id, help, "constant integer %s by zero", operation)
-		return false
-	}
 	value := new(big.Int)
 	switch expr.Operator {
 	case "+":

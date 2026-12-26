@@ -186,6 +186,16 @@ type Analyzer struct {
 	// compiler-known ToString identity it spells (MD-051).
 	numericStringConversions     map[ast.Expression]string
 	rawPointerToolingFacts       map[sourceTokenKey]RawPointerFact
+	callableExpressions          map[ast.Expression]callableContents // what compound function values may be
+	callableArms                 map[*ast.MatchArm]callableContents
+	callableWrites               *callableWriteLog // stores of the current function
+	callableReceivers            map[string]bool   // bindings the current function calls a method on
+	declaredMethodNames          map[string]bool
+	currentReturnedCallables     *callableContents // joined over the returns of the current function
+	blockExitCallables           map[*ast.BlockStatement]map[string]callableExit
+	pendingFunctionValueCalls    []pendingFunctionValueCall
+	currentRawAddress            *rawAddressSummary // joined over the returns of the current function
+	rawAddressCalls              map[*ast.CallExpression]rawPointerKnowledge
 	rawReferenceConversions      map[*ast.MemberExpression]ResolvedRawReferenceConversion
 	rawAccessRequirements        map[sourceTokenKey][]rawAccessRequirement
 	ownerPayloadRequirements     map[sourceTokenKey][]ownerPayloadRequirement
@@ -268,10 +278,14 @@ type Analyzer struct {
 	genericConstraintCalls map[sourceTokenKey][]genericConstraintCall
 	// fallibleConversionRelations holds conversions whose type domains can
 	// fail even when a value proof makes them safe on this target.
-	fallibleConversionRelations    map[ast.Expression]ConversionFailureKind
-	resolvedForIterations          map[*ast.ForStatement]ResolvedForIteration
-	iteratorLoweringRequirements   map[*ast.ForStatement]*iteratorLoweringRequirement
-	iteratorLoweringProgram        *ast.Program
+	fallibleConversionRelations  map[ast.Expression]ConversionFailureKind
+	resolvedForIterations        map[*ast.ForStatement]ResolvedForIteration
+	iteratorLoweringRequirements map[*ast.ForStatement]*iteratorLoweringRequirement
+	iteratorLoweringProgram      *ast.Program
+	// completedProgram and completedErrors are set last, so an abandoned
+	// analysis never counts and a later query cannot change the result.
+	completedProgram               *ast.Program
+	completedErrors                []Error
 	interfaceConformanceFacts      []InterfaceConformanceFact
 	namedFunctionTypeIntroductions map[ast.Expression]namedFunctionTypeIntroduction
 	floatContractConstants         map[*ast.MemberExpression]DefaultConstant
@@ -347,6 +361,9 @@ type Analyzer struct {
 	// roundedConversions records explicit conversions with a RoundingMode
 	// (MD-047, rules/types/units.md "Explicit rounding").
 	roundedConversions map[ast.Expression]RoundedConversionPlan
+	// explicitUnitConversions records explicit conversions without one whose
+	// source or target is a quantity (rules/types/units.md § 40(4)).
+	explicitUnitConversions map[ast.Expression]ExplicitUnitConversionPlan
 	// synthesizedStructTypes holds the exact struct or union type of each
 	// struct-shaped literal that Sema materialized as a default, so a generic
 	// instance such as Box[int] is not re-resolved from its bare name.
@@ -606,6 +623,9 @@ type Analyzer struct {
 	localRefContainers         map[string]localReferenceOrigin
 	expressionReferenceOrigins map[ast.Expression]localReferenceOrigin
 	arenaGenerations           map[string]int
+	// arenaResetCallables are the bodies that end an Arena epoch
+	// (closure_arena_resets.go).
+	arenaResetCallables map[CallableID]bool
 	// arenaDomainJoins lists the domains a binding may own instead of the key
 	// after a conditional replacement (arena_owner_end.go).
 	arenaDomainJoins map[string][]string
@@ -630,6 +650,7 @@ type Analyzer struct {
 	currentTest               *ast.TestDeclaration
 	summaryPass               bool
 	referenceSummaryRound     map[sourceTokenKey]Function
+	referenceSummaryGrowth    map[sourceTokenKey]int
 	referenceSummaryPending   map[ast.Expression]bool
 	// resolvedPlaces, resolvedReferencePlans, resolvedReferenceUses and
 	// referenceLifetimeEnds are the P15 read-only Place/reference facts, and
@@ -1000,14 +1021,6 @@ func (f loopBreakFrame) breakAssigned() []map[string]bool {
 	return out
 }
 
-func (f loopBreakFrame) breakArenaGenerations() []map[string]int {
-	out := make([]map[string]int, 0, len(f.breaks))
-	for _, edge := range f.breaks {
-		out = append(out, edge.arenaGenerations)
-	}
-	return out
-}
-
 // captureLoopEdgeState snapshots ownership, borrows and lifecycle obligations
 // for a loop edge, retaining resolved creation obligations before facts expire.
 // Rules: rules/memory/ownership.md §§20–21; rules/concurrency/tasks.md §§4–5;
@@ -1190,6 +1203,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.analyzedContractNodes = map[ast.Contract]bool{}
 	a.errors = nil
 	a.rawPointerToolingFacts = nil
+	a.rawAddressCalls = nil
 	a.rawReferenceConversions = map[*ast.MemberExpression]ResolvedRawReferenceConversion{}
 	a.rawAccessRequirements = map[sourceTokenKey][]rawAccessRequirement{}
 	a.ownerPayloadRequirements = map[sourceTokenKey][]ownerPayloadRequirement{}
@@ -1266,6 +1280,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.resolvedForIterations = map[*ast.ForStatement]ResolvedForIteration{}
 	a.iteratorLoweringRequirements = map[*ast.ForStatement]*iteratorLoweringRequirement{}
 	a.iteratorLoweringProgram = nil
+	a.completedProgram, a.completedErrors = nil, nil
 	a.interfaceConformanceFacts = nil
 	a.namedFunctionTypeIntroductions = nil
 	a.floatContractConstants = nil
@@ -1300,6 +1315,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.unitConversionPlans = map[ast.Expression]UnitConversionPlan{}
 	a.durationConversions = map[ast.Expression]DurationConversionPlan{}
 	a.roundedConversions = map[ast.Expression]RoundedConversionPlan{}
+	a.explicitUnitConversions = map[ast.Expression]ExplicitUnitConversionPlan{}
 	a.synthesizedStructTypes = map[*ast.StructLiteral]Type{}
 	a.synthesizedArenaDiscriminators = map[*ast.StructLiteral]string{}
 	a.synthesizedArenaOrdinals = map[sourceTokenKey]int{}
@@ -1366,6 +1382,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.spawnResults = map[sourceTokenKey]ResolvedSpawnResult{}
 	a.spawnTransfers = map[sourceTokenKey]SpawnTransferFact{}
 	a.resolvedCallableIdentities = map[ast.Expression]ResolvedCallableIdentity{}
+	a.callableExpressions, a.callableArms, a.pendingFunctionValueCalls, a.declaredMethodNames = nil, nil, nil, nil
 	a.resolvedCallableTargets = map[ast.Expression]resolvedCallableTargets{}
 	a.resolvedClosureCreations = map[*ast.LambdaExpression]ClosureCreationSummary{}
 	a.resolvedArrayLiteralPlans = map[*ast.ArrayLiteral]ResolvedArrayLiteralPlan{}
@@ -1583,6 +1600,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	// other identity, so they never renumber existing facts.
 	a.allocateHolderReadIdentities()
 	a.freezeUnionConstructionPreparations()
+	a.completedProgram, a.completedErrors = program, cloneSemanticErrors(a.errors)
 
 	return cloneSemanticErrors(a.errors)
 }
@@ -3887,7 +3905,9 @@ func (a *Analyzer) registerFunctionDeclarationBody(fn *ast.FunctionDeclaration, 
 
 		paramType, ok := a.resolveType(param.Type)
 		if !ok {
-			continue
+			// The reported parameter keeps its name and position, so neither its
+			// uses nor calls of the function add follow-on errors.
+			paramType = Type{Kind: InvalidType}
 		}
 		if paramType.Kind == VoidType {
 			a.addErrorAtToken(param.Type.Token, "parameter %q cannot have type void; void is only valid as a function result or in an explicitly permitted type argument", param.Name.Value)
@@ -4550,8 +4570,10 @@ func (a *Analyzer) setFunctionReferenceSummary(function Function) {
 		if overloads[index].Token.Line != function.Token.Line || overloads[index].Token.Column != function.Token.Column {
 			continue
 		}
+		overloads[index].ReturnOrigin = a.widenGrowingSummary(function.Token, overloads[index].ReturnOrigin, overloads[index].HasReturnOrigin, cloneLocalReferenceOrigin(a.currentFunctionSummary))
 		overloads[index].HasReturnOrigin = a.hasCurrentFunctionSummary
-		overloads[index].ReturnOrigin = cloneLocalReferenceOrigin(a.currentFunctionSummary)
+		overloads[index].rawAddress = a.currentRawAddress
+		overloads[index].returnedCallables = a.returnedCallables()
 		overloads[index].ArenaParameterResets = sortedArenaParameterResets(a.currentArenaParameterResets)
 		overloads[index].ArenaPlaceResets = sortedArenaPlaceResets(a.currentArenaPlaceResets)
 		overloads[index].EnvironmentStores = sortedEnvironmentStores(a.currentEnvironmentStores)
@@ -4640,6 +4662,9 @@ func (a *Analyzer) directReferenceOrigin(expr ast.Expression) (localReferenceOri
 		Mutable:     typ.ReferenceMutable,
 		Arena:       arenaOriginAlternatives(typ),
 	}
+	if known, tracked := a.trackedReferenceOrigin(expr); tracked && !origin.Local && known.Local {
+		origin.Name, origin.Token, origin.Local = known.Name, known.Token, true
+	}
 	if a.referencePlaceOriginIsAmbiguous(expr) {
 		origin.Unknown = true
 		origin.Ambiguous = true
@@ -4652,10 +4677,25 @@ func (a *Analyzer) directReferenceOrigin(expr ast.Expression) (localReferenceOri
 		// place is still a stable compile-time provenance root.
 		origin = localOriginWithPlaces(origin, placeOriginAlternatives(place))
 	}
-	if !origin.Local && !origin.MatchScoped && len(localOriginPlaces(origin)) == 0 {
+	if !origin.Local && !origin.MatchScoped && len(localOriginPlaces(origin)) == 0 && len(origin.Arena) == 0 {
 		return localReferenceOrigin{}, false
 	}
 	return origin, true
+}
+
+// trackedReferenceOrigin reads the origin kept for a produced reference or for
+// the binding that holds one. A type alone does not say that the reference a
+// call returned refers to storage of this function.
+// Rules: rules/memory/lifetime_analysis.md — §§ 14.7, 28; rules/memory/references.md — § 7.
+func (a *Analyzer) trackedReferenceOrigin(expr ast.Expression) (localReferenceOrigin, bool) {
+	if origin, produced := a.expressionReferenceOrigins[expr]; produced {
+		return origin, true
+	}
+	if name, named := expr.(*ast.Identifier); named {
+		origin, held := a.localRefContainers[name.Value]
+		return origin, held
+	}
+	return a.producedPartOrigin(expr)
 }
 
 func (a *Analyzer) localReferenceOriginForExpression(value ast.Expression) (localReferenceOrigin, bool) {
@@ -5008,7 +5048,7 @@ func uniquePlaces(places []Place) []Place {
 
 func (a *Analyzer) localReferenceOriginInExpression(expr ast.Expression) (string, lexer.Token, bool) {
 	switch expr := expr.(type) {
-	case *ast.TryExpression:
+	case *ast.TryExpression, *ast.MatchExpression:
 		if origin, ok := a.expressionReferenceOrigins[expr]; ok && origin.Local {
 			return origin.Name, origin.Token, true
 		}
@@ -5046,8 +5086,8 @@ func (a *Analyzer) localReferenceOriginInExpression(expr ast.Expression) (string
 			return origin.Name, origin.Token, true
 		}
 	case *ast.MemberExpression:
-		if origin, ok := a.expressionReferenceOrigins[expr]; ok && origin.Local {
-			return origin.Name, origin.Token, true
+		if origin, ok := a.expressionReferenceOrigins[expr]; ok {
+			return origin.Name, origin.Token, origin.Local
 		}
 		if origin, ok := a.containedOriginForAccess(expr); ok {
 			if origin.Local {
@@ -5416,14 +5456,6 @@ func loopBackedgeReferenceState(entry map[string]localReferenceOrigin, loop map[
 	return mergeReferenceOriginStates(states...)
 }
 
-func mergeLoopReferenceState(entry map[string]localReferenceOrigin, loop map[string]localReferenceOrigin, frame loopBreakFrame) map[string]localReferenceOrigin {
-	states := []map[string]localReferenceOrigin{entry, loop}
-	for _, edge := range frame.edges() {
-		states = append(states, edge.localRefContainers)
-	}
-	return mergeReferenceOriginStates(states...)
-}
-
 func mergeReferenceOriginStates(states ...map[string]localReferenceOrigin) map[string]localReferenceOrigin {
 	merged := map[string]localReferenceOrigin{}
 	names := map[string]bool{}
@@ -5576,11 +5608,8 @@ func (a *Analyzer) checkLoopBackedgeFixedPoint(
 	headerMoved map[string]lexer.Token,
 	headerReasons placeAvailabilityStates,
 	headerClosedResources resourceLifecycleStates,
-	headerBorrows map[string][]borrowRecord,
-	headerLocalRefContainers map[string]localReferenceOrigin,
-	headerArenaGenerations map[string]int,
-	headerReferenceOrigins map[string]Type,
-) {
+	header loopHeader,
+) (loopEdgeState, loopBreakFrame, bool) {
 	previousDependencyProbe := a.iterationDependencyProbe
 	a.iterationDependencyProbe = true
 	defer func() { a.iterationDependencyProbe = previousDependencyProbe }()
@@ -5590,8 +5619,8 @@ func (a *Analyzer) checkLoopBackedgeFixedPoint(
 			backedgePlaces[place] = true
 		}
 	}
-	if len(backedgePlaces) == 0 && resourceLifecycleStatesEqual(entry.closedResources, headerClosedResources) && borrowStatesEqual(entry.borrows, headerBorrows) && referenceOriginStatesEqual(entry.localRefContainers, headerLocalRefContainers) && arenaGenerationStatesEqual(entry.arenaGenerations, headerArenaGenerations) && len(headerReferenceOrigins) == 0 {
-		return
+	if len(backedgePlaces) == 0 && resourceLifecycleStatesEqual(entry.closedResources, headerClosedResources) && borrowStatesEqual(entry.borrows, header.borrows) && referenceOriginStatesEqual(entry.localRefContainers, header.containers) && arenaGenerationStatesEqual(entry.arenaGenerations, header.generations) && len(header.origins) == 0 {
+		return loopEdgeState{}, loopBreakFrame{}, false
 	}
 
 	previousSymbols := a.symbols
@@ -5612,7 +5641,7 @@ func (a *Analyzer) checkLoopBackedgeFixedPoint(
 	previousWarningCount := len(a.warnings)
 
 	a.symbols = entry.symbols.child()
-	for name, origin := range headerReferenceOrigins {
+	for name, origin := range header.origins {
 		if symbol, ok := a.symbols.lookup(name); ok {
 			symbol.Type = referenceTypeWithOrigin(symbol.Type, origin)
 			a.symbols.set(name, symbol)
@@ -5624,10 +5653,10 @@ func (a *Analyzer) checkLoopBackedgeFixedPoint(
 	a.moved = copyMoved(headerMoved)
 	a.availabilityStates = copyAvailabilityStates(headerReasons)
 	a.closedResources = copyResourceLifecycleStates(headerClosedResources)
-	a.borrows = copyBorrows(headerBorrows)
-	a.localRefContainers = copyLocalRefContainers(headerLocalRefContainers)
+	a.borrows = copyBorrows(header.borrows)
+	a.localRefContainers = copyLocalRefContainers(header.containers)
 	a.forgetIterationBounds(a.borrows, a.localRefContainers)
-	a.arenaGenerations = copyArenaGenerations(headerArenaGenerations)
+	a.arenaGenerations = copyArenaGenerations(header.generations)
 	a.scopeDepth = entry.scopeDepth
 	a.loopBackedgePlaces = backedgePlaces
 	a.callGraph = previousCallGraph.clone()
@@ -5642,7 +5671,8 @@ func (a *Analyzer) checkLoopBackedgeFixedPoint(
 		a.refineConditionAvailability(condition, true)
 		a.analyzeBlockStatements(body)
 	}
-	a.popLoopBreakFrame(frame)
+	end := a.captureLoopEdgeState()
+	edges := a.popLoopBreakFrame(frame)
 
 	a.symbols = previousSymbols
 	a.completionSymbols = previousCompletionSymbols
@@ -5660,6 +5690,7 @@ func (a *Analyzer) checkLoopBackedgeFixedPoint(
 	a.callGraph = previousCallGraph
 	a.callGraphPathReachable = previousCallGraphPathReachable
 	a.warnings = a.warnings[:previousWarningCount]
+	return end, edges, true
 }
 
 func borrowStatesEqual(left, right map[string][]borrowRecord) bool {
@@ -7266,7 +7297,7 @@ func (a *Analyzer) analyzeImplBody(stmt *ast.ImplStatement) {
 			})
 		case *ast.PropertyDeclaration:
 			registeredProperty, ok := lookupPropertyByToken(target, member.Name.Value, member.Name.Token)
-			if !ok || a.summaryPass && (member.Getter == nil || !typeContainsReference(registeredProperty.Type, map[string]bool{})) {
+			if !ok || a.summaryPass && (member.Getter == nil || !mayHoldBorrow(registeredProperty.Type)) {
 				continue
 			}
 
@@ -7400,6 +7431,7 @@ func (a *Analyzer) analyzeAssignmentStatement(stmt *ast.AssignmentStatement, all
 		a.invalidateAssignmentProofFacts(stmt)
 		if len(a.errors) == errorsBefore {
 			a.recordAssignedVariant(stmt)
+			a.storeCallables(stmt)
 			// lambda-functions.md § 25: storing a closure into a place that
 			// outlives the frame is an escape that may allocate.
 			if (stmt.Operator == "=" || stmt.Operator == "<-") && a.placeOutlivesFrame(stmt.Target) {
@@ -7504,7 +7536,7 @@ func (a *Analyzer) analyzeAssignmentStatement(stmt *ast.AssignmentStatement, all
 		return
 	}
 
-	exprType, _ := a.inferExpressionWithExpected(stmt.Value, symbol.Type)
+	exprType, _ := a.inferExpressionWithExpected(stmt.Value, assignedOperandType(stmt, symbol.Type))
 	if exprType.Kind == InvalidType {
 		return
 	}
@@ -7536,6 +7568,9 @@ func (a *Analyzer) analyzeAssignmentStatement(stmt *ast.AssignmentStatement, all
 	assignmentType := exprType
 	if stmt.Operator != "=" {
 		var valid bool
+		if !a.checkCompoundOperandFamily(stmt.Operator, symbol.Type, exprType, stmt.Value) {
+			return
+		}
 		assignmentType, valid = a.inferCompoundAssignmentType(stmt.Operator, symbol.Type, exprType, stmt.Value)
 		if !valid {
 			return
@@ -7973,7 +8008,7 @@ func (a *Analyzer) analyzeMemberAssignmentStatement(stmt *ast.AssignmentStatemen
 		}
 	}
 
-	valueType, _ := a.inferExpressionWithExpected(stmt.Value, targetType)
+	valueType, _ := a.inferExpressionWithExpected(stmt.Value, assignedOperandType(stmt, targetType))
 	if valueType.Kind == InvalidType {
 		return
 	}
@@ -8011,13 +8046,16 @@ func (a *Analyzer) analyzeMemberAssignmentStatement(stmt *ast.AssignmentStatemen
 		}
 	}
 
-	if !registerWrite && a.checkCompileTimeContractExpression(targetType, stmt.Value) {
+	if !registerWrite && stmt.Operator == "=" && a.checkCompileTimeContractExpression(targetType, stmt.Value) {
 		return
 	}
 
 	assignmentType := valueType
 	if stmt.Operator != "=" {
 		var valid bool
+		if !registerWrite && !registerFieldOK && !a.checkCompoundOperandFamily(stmt.Operator, targetType, valueType, stmt.Value) {
+			return
+		}
 		assignmentType, valid = a.inferCompoundAssignmentType(stmt.Operator, targetType, valueType, stmt.Value)
 		if !valid {
 			return
@@ -9236,22 +9274,23 @@ func eventTypeFromStorage(storage Type) Type {
 
 // validateExplicitUnitConversion covers compiler-known fixed transformations;
 // unlike implicit conversion it may cross Kind, but currency needs the runtime
-// factor form and logarithmic conversion needs a specialized operation.
+// factor form.
 // explicitUnitConversionProven reports, without diagnostics, that the
 // explicit conversion Target(value) between two unit quantities is valid under
 // the same rules validateExplicitUnitConversion enforces: equal normalized
-// dimension, matching point/difference role and compatible origin, no
-// cross-identity logarithmic conversion, and no currency conversion, which
-// would need an explicit factor.
+// dimension, matching point/difference role and compatible origin, or for a
+// logarithmic unit compatible linear quantity domains, and no currency
+// conversion, which would need an explicit factor.
 func explicitUnitConversionProven(target, source Type) bool {
 	if !hasUnitSemantics(target) || !hasUnitSemantics(source) {
 		return false
 	}
 	to, from := effectiveUnitSemantics(target), effectiveUnitSemantics(source)
-	if !target.Dimension.Equal(source.Dimension) || !unitRoleCompatible(to, from) || !unitOriginCompatible(to, from) {
-		return false
-	}
 	if (to.Transform == LogarithmicUnitTransform || from.Transform == LogarithmicUnitTransform) && to.Named != from.Named {
+		if reason, _ := logarithmicDomainMismatch(to, from, target.Dimension, source.Dimension); reason != "" {
+			return false
+		}
+	} else if !target.Dimension.Equal(source.Dimension) || !unitRoleCompatible(to, from) || !unitOriginCompatible(to, from) {
 		return false
 	}
 	if to.Categories[CurrencyUnit] || from.Categories[CurrencyUnit] {
@@ -9272,15 +9311,17 @@ func (a *Analyzer) validateExplicitUnitConversion(token lexer.Token, target, sou
 	if !hasUnitSemantics(target) && hasUnitSemantics(source) && target.Dimension.IsZero() {
 		return true
 	}
-	if !target.Dimension.Equal(source.Dimension) || !unitRoleCompatible(to, from) || !unitOriginCompatible(to, from) {
-		a.addErrorAtToken(token, "cannot convert incompatible unit quantity %s to %s", typeDisplayName(source), typeDisplayName(target))
-		return false
-	}
-	if to.Transform == LogarithmicUnitTransform || from.Transform == LogarithmicUnitTransform {
-		if to.Named != from.Named {
-			a.addErrorAtToken(token, "logarithmic unit conversion requires a specialized conversion operation")
+	if (to.Transform == LogarithmicUnitTransform || from.Transform == LogarithmicUnitTransform) && to.Named != from.Named {
+		// § 22.2(3)-(4): the linear quantity domains decide; the coordinate
+		// unit of a level is dimensionless whatever its Reference measures.
+		if reason, help := logarithmicDomainMismatch(to, from, target.Dimension, source.Dimension); reason != "" {
+			a.addErrorAtTokenWithMetadata(token, "", help, "cannot convert %s to %s: %s", typeDisplayName(source), typeDisplayName(target), reason)
 			return false
 		}
+	} else if !target.Dimension.Equal(source.Dimension) || !unitRoleCompatible(to, from) || !unitOriginCompatible(to, from) {
+		reason, help := linearConversionMismatch(to, from, target.Dimension, source.Dimension)
+		a.addErrorAtTokenWithMetadata(token, "", help, "cannot convert incompatible unit quantity %s to %s: %s", typeDisplayName(source), typeDisplayName(target), reason)
+		return false
 	}
 	if to.Categories[CurrencyUnit] && from.Categories[CurrencyUnit] && to.Named != from.Named {
 		a.addErrorAtToken(token, "currency conversion from %s to %s requires an explicit factor", typeDisplayName(source), typeDisplayName(target))
@@ -9777,17 +9818,22 @@ func (a *Analyzer) genericFunctionConstraintFailure(function Function, substitut
 			continue
 		}
 		required := substituteGenericType(constraint.Interface, substitution)
-		if genericArgumentGuaranteesConstraint(argument, required) {
+		arguments := []Type{argument}
+		if argument.Kind == GenericTypePackType && len(argument.GenericConstraints) == 0 {
+			// Every element of a resolved pack satisfies the constraint on its
+			// own (rules/declarations/generics.md — §16A(4)).
+			arguments = argument.TypeArgs
+		}
+		for _, argument := range arguments {
 			// A forwarded template parameter satisfies the constraint its own
 			// declaration guarantees; each concrete specialization was checked
 			// at its call (rules/declarations/generics.md — §14).
-			continue
-		}
-		if !a.satisfiesGenericConstraint(argument, required) {
-			return &GenericConstraintFailure{
-				Parameter: constraint.Parameter,
-				Argument:  argument,
-				Interface: required,
+			if !genericArgumentGuaranteesConstraint(argument, required) && !a.satisfiesGenericConstraint(argument, required) {
+				return &GenericConstraintFailure{
+					Parameter: constraint.Parameter,
+					Argument:  argument,
+					Interface: required,
+				}
 			}
 		}
 	}
@@ -9799,7 +9845,7 @@ func (a *Analyzer) genericFunctionConstraintFailure(function Function, substitut
 // its own declared constraints or the interfaces they inherit.
 // Rules: rules/declarations/generics.md — § 14; rules/declarations/interfaces.md — § 5.
 func genericArgumentGuaranteesConstraint(argument, required Type) bool {
-	if argument.Kind != GenericType {
+	if argument.Kind != GenericType && argument.Kind != GenericTypePackType {
 		return false
 	}
 	for _, constraint := range argument.GenericConstraints {
@@ -10917,6 +10963,7 @@ func (a *Analyzer) analyzeMatch(expr *ast.MatchExpression, valueContext bool) Ty
 		joinVariants = append(joinVariants, beforeVariants)
 		branches = append(branches, branchAnalysis{assigned: beforeAssigned, moved: beforeMoved, availabilityStates: beforeMoveReasons, closedResources: beforeClosedResources, borrows: beforeBorrows, localRefContainers: beforeLocalRefContainers, arenaGenerations: beforeArenaGenerations, continues: true})
 	}
+	branches = a.relateBranchEpochs(beforeArenaGenerations, branches...)
 	a.assigned = mergeContinuingAssigned(beforeAssigned, branches...)
 	a.moved, a.availabilityStates = mergeContinuingMoveState(beforeMoved, beforeMoveReasons, branches...)
 	a.closedResources = mergeContinuingClosedResources(beforeClosedResources, branches...)
@@ -11724,27 +11771,6 @@ func (a *Analyzer) addInvalidConcatOperandError(token lexer.Token, left Type, ri
 	)
 }
 
-func compatiblePlainNumericAlias(left Type, right Type) bool {
-	if !isNumericType(left) || !isNumericType(right) || left.Kind != right.Kind {
-		return false
-	}
-	if isNominal(left) || isNominal(right) {
-		return false
-	}
-	if !left.Named && !right.Named {
-		return false
-	}
-	leftBase := left.Underlying
-	if leftBase == "" {
-		leftBase = left.Name
-	}
-	rightBase := right.Underlying
-	if rightBase == "" {
-		rightBase = right.Name
-	}
-	return leftBase == rightBase
-}
-
 // unitArithmeticCarrier enforces the ordinary numeric operator contract before
 // applying rules/types/units.md unit algebra.
 func unitArithmeticCarrier(left, right Type, operator string) (Type, bool) {
@@ -11906,7 +11932,10 @@ func canCompareOrdered(left Type, right Type) bool {
 	if !left.Dimension.IsZero() || !right.Dimension.IsZero() {
 		return left.Dimension.Equal(right.Dimension)
 	}
-	return true
+	if left.Named || right.Named {
+		return sameConcreteType(left, right)
+	}
+	return comparableNumericFamilies(left, right)
 }
 
 func (a *Analyzer) validateShiftExpression(expr *ast.InfixExpression, leftType Type) bool {

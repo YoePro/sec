@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"math/big"
 	"sort"
 	"strings"
 
@@ -20,6 +21,11 @@ type RawPointerFact struct {
 	ProvenNonNull bool
 	Origin        string
 	InvalidatedAt lexer.Token
+	// Element places the address in storage of known extent ("2 of 4"),
+	// Address is a constant numeric address, Alignment what it is a multiple
+	// of for the pointee, and Epoch the state of the Arena storage. Each is
+	// empty when nothing is established.
+	Element, Address, Alignment, Epoch string
 }
 
 // recordRawPointerExpressionFact freezes proofs at an identifier use rather
@@ -59,8 +65,11 @@ func (a *Analyzer) recordRawPointerFact(name string, source lexer.Token) {
 	fact := RawPointerFact{Source: source, Type: typeDisplayName(symbol.Type)}
 	_, fact.ProvenNull = a.provenNullRawPointerBinding(name)
 	_, fact.ProvenNonNull = a.provenNonNullRawPointerBinding(name)
-	if !symbol.Mutable && !symbol.Volatile && symbol.RawPointerOrigin != nil {
-		origin := *symbol.RawPointerOrigin
+	if known := symbol.RawPointer; known != nil && a.rawPointerBindingKeepsFacts(symbol) {
+		a.describeRawPointerKnowledge(&fact, *known, compilerKnownRawPointerElement(dereferenceType(symbol.Type)))
+	}
+	if known := symbol.RawPointer; known != nil && known.Origin != nil && a.rawPointerBindingKeepsFacts(symbol) {
+		origin := *known.Origin
 		fact.Origin = origin.String()
 		if invalidated, _, _, unavailable := a.unavailablePlace(origin); unavailable {
 			fact.InvalidatedAt = invalidated
@@ -70,6 +79,36 @@ func (a *Analyzer) recordRawPointerFact(name string, source lexer.Token) {
 		a.rawPointerToolingFacts = map[sourceTokenKey]RawPointerFact{}
 	}
 	a.rawPointerToolingFacts[sourceTokenLocation(source)] = fact
+}
+
+// describeRawPointerKnowledge words the range, address, alignment and Arena
+// epoch facts the mandatory checks use.
+// Rules: rules/memory/raw_pointers.md §§ 24(3)-(4), 32, 35(4).
+func (a *Analyzer) describeRawPointerKnowledge(fact *RawPointerFact, known rawPointerKnowledge, pointee Type) {
+	if known.Count != nil && known.Index != nil {
+		fact.Element = "element " + known.Index.String() + " of " + known.Count.String()
+		if known.outsideStorage() {
+			fact.Element += ", outside the storage"
+		} else if known.Count.Cmp(big.NewInt(1)) == 0 {
+			fact.Element = "the whole variable"
+		}
+	}
+	required, settled := a.declaredAlignment(pointee, map[string]bool{})
+	settled = settled && required.Sign() > 0
+	if known.Address != nil && known.Address.Sign() != 0 {
+		fact.Address = known.Address.String()
+		if settled && new(big.Int).Mod(known.Address, required).Sign() != 0 {
+			fact.Alignment = "not a multiple of the required " + required.String() + " bytes"
+		} else if settled {
+			fact.Alignment = "a multiple of the required " + required.String() + " bytes"
+		}
+	}
+	if known.Arena != nil {
+		fact.Epoch = "Arena storage of the current epoch"
+		if !a.arenaGenerationCurrent(known.Arena.Name, known.Arena.Generation) {
+			fact.Epoch = "ended; the Arena was reset or released"
+		}
+	}
 }
 
 // RawPointerFacts returns deterministic detached facts, safe for CLI/LSP
@@ -125,6 +164,17 @@ func (fact RawPointerFact) Display() string {
 	if fact.InvalidatedAt.Line > 0 {
 		lines = append(lines, fmt.Sprintf("Origin no longer holds a value after %s:%d:%d", fact.InvalidatedAt.File, fact.InvalidatedAt.Line, fact.InvalidatedAt.Column))
 	}
-	lines = append(lines, "Address space, range, alignment and lifetime: not established")
+	unknown := []string{"Address space"}
+	for _, part := range []struct{ name, text string }{{"range", fact.Element}, {"address", fact.Address}, {"alignment", fact.Alignment}, {"lifetime", fact.Epoch}} {
+		if part.text != "" {
+			lines = append(lines, strings.ToUpper(part.name[:1])+part.name[1:]+": "+part.text)
+		} else if part.name != "address" {
+			unknown = append(unknown, part.name)
+		}
+	}
+	if last := len(unknown) - 1; last > 0 {
+		unknown = append(unknown[:last-1], unknown[last-1]+" and "+unknown[last])
+	}
+	lines = append(lines, strings.Join(unknown, ", ")+": not established")
 	return strings.Join(lines, "\n\n")
 }

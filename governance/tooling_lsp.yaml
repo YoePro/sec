@@ -278,6 +278,8 @@ integrations:
       - cmd/lsp/string_operator_tooling.go
       - cmd/lsp/pitfall_actions.go
       - cmd/lsp/rename.go
+      - cmd/lsp/rename_imports.go
+      - cmd/lsp/rename_files.go
       - cmd/lsp/unit_actions.go
       - cmd/lsp/test_discovery.go
       - cmd/lsp/main.go
@@ -528,7 +530,7 @@ integrations:
     area: tooling-lsp
     status: partial
     integrated: "2026-10-03"
-    revised: "2026-11-20"
+    revised: "2026-12-26"
     summary: >-
       Implements semantic textDocument/prepareRename and textDocument/rename
       over the Sema-resolved reference model used by find-references, with
@@ -542,6 +544,7 @@ integrations:
       - cmd/lsp/main.go
     tests:
       - cmd/lsp/rename_test.go
+      - cmd/lsp/rename_imports_test.go
     implemented:
       - initialize advertises renameProvider with prepareProvider
       - prepare-rename resolves the exact symbol through Sema and rejects non-identifiers and keywords, positions without exactly one declaration, compiler-known members, and declarations in read-only trusted core sources other than the edited document
@@ -549,10 +552,10 @@ integrations:
       - the new name must be exactly one identifier, not reserved by the language, and keep the visibility prefix (leading underscores) of the old name
       - the renamed program is re-analyzed and the rename is rejected when it would introduce an error such as a collision, forbidden shadowing, or a confusable name
       - "2026-12-25: rename resolves names through the shared Linker, tracked with frontend.modules (declarations.yaml); TestNavigationFollowsModuleIdentity"
+      - "Import bindings and module directories (closed 2026-12-26; modules.md §§ 3-4, 9-11, 23, lsp.md §§ 6.6, 15): renaming an alias or a default qualifier changes only the file's local binding, with every use in types, calls and interpolated strings, and adds an alias when the import has none. workspace/willRenameFiles updates the module declarations and import paths of a moved module directory and the modules below it, and keeps each importer's qualifier through an alias. Both are checked by analyzing the result (cmd/lsp/rename_imports.go, rename_files.go; TestRenameImportBinding, TestRenameModuleDirectory)."
     remaining:
       - update documentation-comment links where supported; blocked on MD-145 defining symbol-link syntax and resolution (lsp.md §15(2), lexical_structure.md §5.4)
       - honor generated and dependency read-only sources once the shared workspace index exposes them
-      - rename module and import aliases and file operations
     verification:
       - command: go test ./cmd/lsp -run 'TestRename' -count=1
         result: passed on 2026-10-03 for parameter and function renames with untouched equal spellings, prepare-rename rejections of keywords, compiler-known members, and non-identifiers, invalid, keyword, reserved, visibility-changing, and colliding names, and a two-file module rename

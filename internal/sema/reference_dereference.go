@@ -78,6 +78,7 @@ func (a *Analyzer) inferDereferenceExpression(expr *ast.PrefixExpression) (Type,
 				expr.Right.String(),
 				typeDisplayName(referent),
 			)
+			a.explainAuthority(diagnostics.ImplicitMoveDisallowed, expr.Token, expr.Right)
 			return Type{Kind: InvalidType}, invalid
 		}
 	}
@@ -98,6 +99,7 @@ func (a *Analyzer) rejectDereferenceMove(mode ast.OwnershipMode, value ast.Expre
 		"cannot move out of borrowed referent *%s",
 		prefix.Right.String(),
 	)
+	a.explainAuthority(diagnostics.ImplicitMoveDisallowed, prefix.Token, prefix.Right)
 	return true
 }
 
@@ -122,6 +124,7 @@ func (a *Analyzer) reportSharedReferenceWrite(token lexer.Token, reference ast.E
 		reference.String(),
 		typeDisplayName(typ),
 	)
+	a.explainAuthority(diagnostics.BorrowMutableAuthority, token, reference)
 }
 
 // referenceValueRoot finds the reference value a field or element path starts
@@ -192,7 +195,7 @@ func (a *Analyzer) analyzeDereferenceAssignmentStatement(stmt *ast.AssignmentSta
 	if !a.validateMoveAssignmentTarget(stmt) {
 		return
 	}
-	valueType, _ := a.inferExpressionWithExpected(stmt.Value, referent)
+	valueType, _ := a.inferExpressionWithExpected(stmt.Value, assignedOperandType(stmt, referent))
 	if valueType.Kind == InvalidType {
 		return
 	}
@@ -202,12 +205,15 @@ func (a *Analyzer) analyzeDereferenceAssignmentStatement(stmt *ast.AssignmentSta
 	if a.checkAssignmentEscapesLocalReference(stmt.Target, stmt.Value) {
 		return
 	}
-	if a.checkCompileTimeContractExpression(referent, stmt.Value) {
+	if stmt.Operator == "=" && a.checkCompileTimeContractExpression(referent, stmt.Value) {
 		return
 	}
 	assignmentType := valueType
 	if stmt.Operator != "=" {
 		var valid bool
+		if !a.checkCompoundOperandFamily(stmt.Operator, referent, valueType, stmt.Value) {
+			return
+		}
 		assignmentType, valid = a.inferCompoundAssignmentType(stmt.Operator, referent, valueType, stmt.Value)
 		if !valid {
 			return

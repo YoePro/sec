@@ -1,0 +1,208 @@
+// Owned elements of a heterogeneous type pack: each expanded position has one
+// owner in the callee, is destroyed once on every exit, survives a failing
+// argument and moves on only with the whole pack (functions.md § 38A(6)-(7)).
+module main
+type H struct { id: int }
+static let mut Freed: int := 0
+impl H { free { Freed = Freed * 10 + id }
+  fn Id() int { return id } }
+fn TakeOwn[...T](values: ...T) uint { if Freed != 0 { return 99 }
+  return values.Len }
+fn CaseOwn() int { let h := H { id: 1 }
+  if TakeOwn(<-h, 4, H { id: 2 }, "s") != 4 { return 1 }
+  if Freed != 21 && Freed != 12 { return Freed }
+  return 0 }
+enum EOwnfail error { Bad }
+fn MakeOwnfail(n: int) Result[H, EOwnfail] { if n < 0 { return Err(EOwnfail.Bad) }
+  return Ok(H { id: n }) }
+fn TakeOwnfail[...T](values: ...T) uint { return values.Len }
+fn TryOwnfail(n: int) Result[uint, EOwnfail] { let a := H { id: 7 }
+  return Ok(TakeOwnfail(<-a, 1, try MakeOwnfail(3), try MakeOwnfail(n))) }
+fn CaseOwnfail() int { match TryOwnfail(-1) { Ok(_) => { return 1 }
+    Err(_) => {} }
+  if Freed != 37 { return 2 }
+  Freed = 0
+  match TryOwnfail(4) { Ok(n) => { if n != 4 { return 3 } }
+    Err(_) => { return 4 } }
+  if Freed != 743 && Freed != 437 && Freed != 734 && Freed != 347 { return Freed % 200 }
+  return 0 }
+// conditional consumption, early return, panic-free error exit, nested forwarding
+enum EO1 error { Bad }
+fn TakeO1[...T](values: ...T) uint { return values.Len }
+fn MaybeO1[...T](c: bool, values: ...T) uint { if c { return TakeO1(<-values...) }
+  return 0 }
+fn MaybeJoinO1[...T](c: bool, values: ...T) uint { let mut n: uint := 0
+  if c { n = TakeO1(<-values...) }
+  return n }
+fn FailsO1[...T](c: bool, values: ...T) Result[uint, EO1] { if c { return Err(EO1.Bad) }
+  return Ok(TakeO1(<-values...)) }
+fn AO1[...T](values: ...T) uint { return BO1(<-values...) }
+fn BO1[...T](values: ...T) uint { return TakeO1(<-values...) }
+fn CaseO1() int {
+  if MaybeO1(true, H { id: 1 }, 5) != 2 || Freed != 1 { return 1 }
+  if MaybeO1(false, H { id: 2 }, 5) != 0 || Freed != 12 { return 2 }
+  if MaybeJoinO1(true, H { id: 3 }) != 1 || Freed != 123 { return 3 }
+  if MaybeJoinO1(false, H { id: 4 }) != 0 || Freed != 1234 { return 4 }
+  match FailsO1(true, H { id: 5 }) { Ok(_) => { return 5 }
+     Err(_) => {} }
+  if Freed != 12345 { return 6 }
+  match FailsO1(false, H { id: 6 }) { Ok(_) => {}
+     Err(_) => { return 7 } }
+  if Freed != 123456 { return 8 }
+  Freed = 0
+  if AO1(H { id: 1 }, true, H { id: 2 }) != 3 { return 9 }
+  if Freed != 21 && Freed != 12 { return 10 }
+  return 0 }
+// element uses: fields through for ref, borrow by index, methods, arrays, strings, options, dynamic arrays
+type BoxO2 struct { h: H, name: string }
+fn PeekO2(h: ref H) int { return h.id }
+fn FirstO2[...T](h: ref H, values: ...T) int { discard values.Len
+  return PeekO2(h) }
+fn CountO2[...T](values: ...T) uint { let mut n: uint := 0
+  for ref v in values { discard v
+     n += 1 }
+  return n }
+fn CaseO2() int {
+  let h := H { id: 9 }
+  let mut d: int[] := []
+  discard d.Append(4)
+  if FirstO2(ref h, BoxO2 { h: H { id: 1 }, name: "a" }, Some(H { id: 2 }), <-d) != 9 { return 1 }
+  if Freed != 21 { return 2 }
+  Freed = 0
+  if CountO2([H { id: 1 }, H { id: 2 }], "x", H { id: 3 }) != 3 { return 3 }
+  if Freed == 0 { return 4 }
+  return 0 }
+// commit: a failing ordinary argument beside the pack keeps the pack
+enum EO3 error { Bad }
+fn MakeO3(n: int) Result[int, EO3] { if n < 0 { return Err(EO3.Bad) }
+  return Ok(n) }
+fn TakeO3[...T](x: int, values: ...T) int { if values.Len != 2 { return 0 }
+  return x + 2 }
+fn GoO3[...T](n: int, values: ...T) Result[int, EO3] { return Ok(TakeO3(try MakeO3(n), <-values...)) }
+fn CaseO3() int {
+  match GoO3(-1, H { id: 1 }, H { id: 2 }) { Ok(_) => { return 1 }
+    Err(_) => {} }
+  if Freed != 21 { return 2 }
+  Freed = 0
+  match GoO3(5, H { id: 1 }, H { id: 2 }) { Ok(v) => { if v != 7 { return 3 } }
+    Err(_) => { return 4 } }
+  if Freed != 21 { return 5 }
+  return 0 }
+// owned packs of methods, statics and generic owners
+type CO4 struct { n: int }
+impl CO4 { fn Keep[...T](values: ...T) uint { n += 1
+     return values.Len }
+  static fn S[...T](values: ...T) uint { return values.Len } }
+type GO4[U] struct { u: U }
+impl GO4[U] { fn K[...T](values: ...T) uint { return values.Len } }
+fn CaseO4() int { let mut c := CO4 { n: 0 }
+  if c.Keep(H { id: 1 }, 2) != 2 || Freed != 1 { return 1 }
+  if CO4.S(H { id: 2 }) != 1 || Freed != 12 { return 2 }
+  let g := GO4[int] { u: 1 }
+  if g.K(H { id: 3 }, "s") != 2 || Freed != 123 { return 3 }
+  return 0 }
+fn SumR1(n: int, values: ...H) int { let mut t := n
+  for i in 0..1 { t += values[i].id }
+  return t }
+fn IntoR1[...T](values: ...T) int { let r := SumR1(10, <-values...)
+  if Freed == 0 { return 90 }
+  return r }
+fn CaseR1() int {
+  if IntoR1(H { id: 1 }, H { id: 2 }) != 13 { return 1 }
+  if Freed != 21 && Freed != 12 { return 2 }
+  return 0 }
+// owned elements in a defer, a loop with try, panic-free break, element borrowed by constant index
+enum ER2 error { Bad }
+fn PeekR2(h: ref H) Result[int, ER2] { if h.id > 5 { return Err(ER2.Bad) }
+  return Ok(h.id) }
+fn EachR2[...T](k: int, values: ...T) Result[uint, ER2] { let mut n: uint := 0
+  for ref v in values { let x := H { id: k }
+    n += 1
+    discard v
+    if n == 2 { break }
+    discard try PeekR2(ref x) }
+  return Ok(n) }
+fn CaseR2() int {
+  match EachR2(3, H { id: 1 }, H { id: 2 }, "s") { Ok(n) => { if n != 2 { return 1 } }
+     Err(_) => { return 2 } }
+  if Freed != 3321 { return 3 }
+  Freed = 0
+  match EachR2(7, H { id: 1 }, H { id: 2 }) { Ok(_) => { return 4 }
+     Err(_) => {} }
+  if Freed != 721 { return 5 }
+  return 0 }
+fn PeekR3(h: ref H) int { return h.id }
+fn TwoR3[T, ...R](a: T, rest: ...R) uint { discard a
+  if Freed == 0 { return 90 }
+  return rest.Len }
+fn OuterR3[...T](values: ...T) uint { let mut t: uint := 0
+  for ref a in values { for ref b in values { discard a
+     discard b
+     t += 1 } }
+  return t }
+fn CaseR3() int {
+  if TwoR3(H { id: 1 }, H { id: 2 }) != 1 || Freed != 12 { return 1 }
+  Freed = 0
+  if OuterR3(H { id: 1 }, 2, H { id: 3 }) != 9 || Freed != 31 { return 2 }
+  return 0 }
+fn EachOwnloop[...T](values: ...T) uint { let mut t: uint := 0
+  for ref v in values { discard v
+    t += 1 }
+  if Freed != 0 { return 90 }
+  return t }
+fn CaseOwnloop() int { 
+  if EachOwnloop(H { id: 1 }, 47, H { id: 2 }) == 90 { return 1 }
+  if Freed != 21 && Freed != 12 { return 2 }
+  return 0 }
+fn TakeQ4[...T](values: ...T) uint { return values.Len }
+fn CaseQ4() int { let a: H[2] := [H { id: 1 }, H { id: 2 }]
+  let o: Option[H] := Some(H { id: 3 })
+  let r: Result[H, ArithmeticError] := Ok(H { id: 4 })
+  if TakeQ4(<-a, <-o, <-r) != 3 { return 1 }
+  if Freed != 4321 { return 2 }
+  return 0 }
+enum EQ6 error { Bad }
+fn MakeQ6(n: int) Result[H, EQ6] { if n < 0 { return Err(EQ6.Bad) }
+  return Ok(H { id: n }) }
+fn AQ6(v: H[2], n: H) int { return v[0].id + n.id }
+fn GoQ6(a: int, b: int) Result[int, EQ6] { return Ok(AQ6([H { id: 1 }, try MakeQ6(a)], try MakeQ6(b))) }
+fn CaseQ6() int {
+  match GoQ6(-1, 3) { Ok(_) => { return 1 }
+    Err(_) => {} }
+  if Freed != 1 { return 2 }
+  Freed = 0
+  match GoQ6(2, -1) { Ok(_) => { return 3 }
+    Err(_) => {} }
+  if Freed != 21 && Freed != 12 { return 4 }
+  Freed = 0
+  match GoQ6(2, 3) { Ok(v) => { if v != 4 { return 5 } }
+    Err(_) => { return 6 } }
+  if Freed != 321 && Freed != 312 { return 7 }
+  return 0 }
+fn main() int {
+    Freed = 0
+    if CaseOwn() != 0 { return 1 }
+    Freed = 0
+    if CaseOwnfail() != 0 { return 2 }
+    Freed = 0
+    if CaseO1() != 0 { return 3 }
+    Freed = 0
+    if CaseO2() != 0 { return 4 }
+    Freed = 0
+    if CaseO3() != 0 { return 5 }
+    Freed = 0
+    if CaseO4() != 0 { return 6 }
+    Freed = 0
+    if CaseR1() != 0 { return 7 }
+    Freed = 0
+    if CaseR2() != 0 { return 8 }
+    Freed = 0
+    if CaseR3() != 0 { return 9 }
+    Freed = 0
+    if CaseOwnloop() != 0 { return 10 }
+    Freed = 0
+    if CaseQ4() != 0 { return 11 }
+    Freed = 0
+    if CaseQ6() != 0 { return 12 }
+    return 0
+}

@@ -1,0 +1,20 @@
+schema_version: 2
+purpose: Example registry
+status_values:
+  implemented: Completed work.
+  partial: Work with a usable implemented part.
+  planned: Work not yet implemented.
+legacy_migration:
+  completed: "2024-02-29"
+  policy: Preserve the original migration provenance.
+default_target_version: "0.1.1"
+fragments:
+  - path: core.yaml
+    owns: Core work
+    point_prefix: CORE
+    next_point_id: 2
+  - path: stdlib.yaml
+    owns: Library work
+    implementation_scope: library
+    point_prefix: STDLIB
+    next_point_id: 1

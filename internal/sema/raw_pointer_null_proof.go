@@ -14,11 +14,13 @@ func (a *Analyzer) recordRawPointerNullBinding(name string, value ast.Expression
 	if !ok || symbol.Mutable || symbol.Volatile || !isNullablePointerType(symbol.Type) {
 		return
 	}
-	proven := a.isNullSentinel(value)
+	address, constant := a.rawPointerKnowledgeOf(value)
+	constant = constant && address.Address != nil
+	proven := a.isNullSentinel(value) || constant && address.Address.Sign() == 0
 	if source, identifier := value.(*ast.Identifier); !proven && identifier {
 		_, proven = a.provenNullRawPointerBinding(source.Value)
 	}
-	nonNull := isForeignCallback(value)
+	nonNull := isForeignCallback(value) || constant && address.Address.Sign() != 0
 	if source, identifier := value.(*ast.Identifier); identifier {
 		_, nonNull = a.provenNonNullRawPointerBinding(source.Value)
 	}
@@ -39,6 +41,9 @@ func (a *Analyzer) provenNullRawPointerBinding(name string) (Symbol, bool) {
 	if !ok || symbol.Volatile || !isNullablePointerType(dereferenceType(symbol.Type)) {
 		return Symbol{}, false
 	}
+	if known := symbol.RawPointer; known != nil && known.Address != nil && known.Address.Sign() == 0 && a.rawPointerBindingKeepsFacts(symbol) {
+		return symbol, true
+	}
 	return symbol, symbol.RawPointerNull && !symbol.Mutable || a.currentStableBindings[name] && a.activeFactsProveNull(name)
 }
 
@@ -55,12 +60,14 @@ func (a *Analyzer) provenNullRawPointerBinding(name string) (Symbol, bool) {
 //   - rules/memory/raw_pointers.md — § 7(6)-(8), § 34(2)-(4) "null dereference known statically"
 //   - rules/memory/unsafe.md — § 8(6), § 21(2), § 50(2) "unsafe.raw-pointer-null"
 func (a *Analyzer) rejectProvenNullDereference(member *ast.MemberExpression, operation string) bool {
-	ident, ok := member.Object.(*ast.Identifier)
-	if !ok {
-		return false
-	}
-	symbol, proven := a.provenNullRawPointerBinding(ident.Value)
-	if !proven {
+	cause := expressionToken(member.Object)
+	if ident, ok := member.Object.(*ast.Identifier); ok {
+		symbol, proven := a.provenNullRawPointerBinding(ident.Value)
+		if !proven {
+			return false
+		}
+		cause = symbol.Token
+	} else if known, ok := a.rawPointerKnowledgeOf(member.Object); !ok || known.Address == nil || known.Address.Sign() != 0 {
 		return false
 	}
 	access := "read"
@@ -70,9 +77,9 @@ func (a *Analyzer) rejectProvenNullDereference(member *ast.MemberExpression, ope
 	if operation == "AsRef" || operation == "AsRefMut" {
 		access = "reference formation"
 	}
-	a.reportRawPointerProvenInvalid(member.Property.Token, symbol.Token, diagnostics.RawPointerNullDereference, "raw-pointer binding",
+	a.reportRawPointerProvenInvalid(member.Property.Token, cause, diagnostics.RawPointerNullDereference, "raw-pointer binding",
 		"unsafe can accept obligations that the compiler cannot prove, but it does not make a proven null dereference or reference formation valid. Use valid live storage, or take only a non-null control-flow path before accessing it; a check cannot make an always-null pointer usable.",
-		"this raw-pointer %s through %s is known to use a null address (RawPtr.%s)", access, ident.Value, operation)
+		"this raw-pointer %s through %s is known to use a null address (RawPtr.%s)", access, member.Object.String(), operation)
 	return true
 }
 

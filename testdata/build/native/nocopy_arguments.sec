@@ -1,0 +1,13 @@
+// A @noCopy value without a destruction obligation passes by value, as a fresh
+// value, as an explicit move and through a type pack (copy_move.md § 3).
+module main
+@noCopy
+type Handle struct { Code: int }
+fn One(h: Handle) int { return h.Code }
+fn Two[...T](values: ...T) uint { return values.Len }
+fn Three[...T](values: ...T) uint { return Two(<-values...) }
+fn main() int { let k := Handle { Code: 3 }
+  let j := Handle { Code: 3 }
+  if One(Handle { Code: 1 }) + One(<-k) != 4 { return 1 }
+  if Three(Handle { Code: 1 }, <-j, 2) != 3 { return 2 }
+  return 0 }

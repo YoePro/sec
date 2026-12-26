@@ -11,7 +11,7 @@ import (
 // reassigned when a later read executes, so the read observes the closed
 // join of every assigned target: a panicking target reached only through one
 // branch still violates @noPanic, two safe targets keep the proof, a write
-// inside a loop makes the binding unknown, and straight-line rebinding stays
+// inside a loop adds its target to every read, and straight-line rebinding stays
 // exact.
 //
 // Rules:
@@ -82,16 +82,27 @@ fn Branch(flag: bool, value: int) int {
 	}
 	return operation(value)
 }`},
-		{name: "loop write is unknown", wantError: "may-panic-unknown-callee", body: `
+		{name: "loop write joins every target", wantError: "via Looping -> Risky", body: `
 @noPanic
 fn Looping(limit: int, value: int) int {
 	let mut operation: fn(int) int := Safe
-	let mut index := 0
 	let mut total := 0
-	while index < limit {
+	for index in 0..<limit {
+		discard index
+		total = operation(value)
+		operation = Risky
+	}
+	return total
+}`},
+		{name: "safe loop write", body: `
+@noPanic
+fn Looping(limit: int, value: int) int {
+	let mut operation: fn(int) int := Safe
+	let mut total := 0
+	for index in 0..<limit {
+		discard index
 		total = operation(value)
 		operation = AlsoSafe
-		index += 1
 	}
 	return total
 }`},

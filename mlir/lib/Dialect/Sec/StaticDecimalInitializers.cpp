@@ -26,8 +26,8 @@ unsigned sec::staticDecimalBits(Type type) {
 // Check the exact typed pair, including the asymmetric signed minimum, before
 // any APInt narrowing. No decimal parsing through floating-point or scale powers.
 // Rules: sec_mlir_dialect.md §44(3); layout.md §19; compile_time_evaluation.md §32.
-LogicalResult sec::verifyStaticDecimalInitializer(Operation *op, Type type,
-                                                   Attribute value) {
+LogicalResult sec::verifyStaticDecimalPair(Operation *op, Attribute value,
+                                           unsigned width) {
   auto outer = dyn_cast_or_null<DictionaryAttr>(value);
   auto pair = outer ? outer.getAs<DictionaryAttr>("decimal") : DictionaryAttr{};
   auto coefficient = pair ? pair.getAs<StringAttr>("coefficient") : StringAttr{};
@@ -41,10 +41,14 @@ LogicalResult sec::verifyStaticDecimalInitializer(Operation *op, Type type,
       (digits.size() > 1 && digits.front() == '0') || (negative && digits == "0"))
     return op->emitOpError("decimal static coefficient must be a canonical signed decimal integer");
   APInt magnitude(std::max(1u, APInt::getBitsNeeded(digits, 10)), digits, 10);
-  unsigned width = staticDecimalBits(type);
   unsigned active = magnitude.getActiveBits();
   if (!width || (negative ? !(active < width || (active == width && magnitude.isPowerOf2()))
                           : active >= width))
     return op->emitOpError("decimal static coefficient exceeds its signed carrier width");
   return success();
+}
+
+LogicalResult sec::verifyStaticDecimalInitializer(Operation *op, Type type,
+                                                   Attribute value) {
+  return verifyStaticDecimalPair(op, value, staticDecimalBits(type));
 }

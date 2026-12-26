@@ -1801,7 +1801,7 @@ func (a *Analyzer) recordResolvedOperator(expr ast.Expression, result Type) {
 			resolved = ResolvedOperator{Kind: ResolvedBoolNot, LeftType: operand, ResultType: result, FailureBehavior: OperatorDoesNotFail}
 			break
 		}
-		if ok && (isBuiltinFloatOperatorType(operand) || isNamedFloatOperatorType(operand)) && (expression.Operator == "+" || expression.Operator == "-") {
+		if ok && (isBuiltinFloatOperatorType(operand) || isNamedFloatOperatorType(operand) || operand.Kind == FloatType && isPlainQuantityType(operand)) && (expression.Operator == "+" || expression.Operator == "-") {
 			kind := ResolvedFloatUnaryPlus
 			if expression.Operator == "-" {
 				kind = ResolvedFloatNegate
@@ -1825,7 +1825,7 @@ func (a *Analyzer) recordResolvedOperator(expr ast.Expression, result Type) {
 				break
 			}
 		}
-		if !ok || !isBuiltinIntegerOperatorType(operand) && !isNamedIntegerOperatorType(operand) {
+		if !ok || !isBuiltinIntegerOperatorType(operand) && !isNamedIntegerOperatorType(operand) && !(isIntegerType(operand) && isPlainQuantityType(operand) && expression.Operator != "~") {
 			return
 		}
 		resolved = ResolvedOperator{LeftType: operand, ResultType: result, FailureBehavior: OperatorDoesNotFail}
@@ -1856,6 +1856,7 @@ func (a *Analyzer) recordResolvedOperator(expr ast.Expression, result Type) {
 			widenedFrom = &[2]Type{left, right}
 			left, right = wide, wide
 		}
+		right = a.convertedQuantityOperand(expression.Operator, left, right, expression.Right)
 		resolved = ResolvedOperator{LeftType: left, RightType: &right, ResultType: result, FailureBehavior: OperatorDoesNotFail}
 		switch expression.Operator {
 		case "in":
@@ -2023,7 +2024,7 @@ func resolvedIntegerInfixOperator(operator string, left Type, right Type, result
 	shift := (operator == "<<" || operator == ">>") &&
 		(isBuiltinIntegerOperatorType(left) || isNamedIntegerOperatorType(left)) &&
 		(isBuiltinIntegerOperatorType(right) || isNamedIntegerComparableType(right))
-	if !builtin && !named && !shift {
+	if !builtin && !named && !shift && !(isIntegerType(left) && (quantityArithmeticOperands(operator, left, right) || quantityComparisonOperands(operator, left, right))) {
 		return ResolvedOperator{}, false
 	}
 	resolved := ResolvedOperator{LeftType: left, RightType: &right, ResultType: result, FailureBehavior: OperatorDoesNotFail}
@@ -2127,7 +2128,8 @@ func resolvedFloatInfixOperator(operator string, left Type, right Type, result T
 	named := isNamedFloatOperatorType(left) && isNamedFloatOperatorType(right) ||
 		isComparisonOperator(operator) && isNamedFloatComparableType(left) && isNamedFloatComparableType(right) ||
 		isComparisonOperator(operator) && isFloatQuantityComparableType(left) && isFloatQuantityComparableType(right)
-	if !builtin && !named || !sameConcreteType(left, right) {
+	quantity := left.Kind == FloatType && (quantityArithmeticOperands(operator, left, right) || quantityComparisonOperands(operator, left, right))
+	if (!builtin && !named || !sameConcreteType(left, right)) && !quantity {
 		return ResolvedOperator{}, false
 	}
 	kind, ok := map[string]ResolvedOperatorKind{

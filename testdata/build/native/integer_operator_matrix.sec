@@ -1,0 +1,1578 @@
+// Every arithmetic, bitwise, shift and comparison operator over every integer
+// width and signedness: values, compound forms and each failure as a typed
+// ArithmeticError (operators.md sections 15-27, 35-41, 84-87). A non-zero exit
+// status is the number of the type whose check failed.
+module main
+
+type Rank int
+
+fn Int8Values(a: int8, b: int8, one: int8) bool {
+    let mut ok := true
+    let e0: int8 := -4
+    ok = ok && a + b == e0
+    let mut c0 := a
+    c0 += b
+    ok = ok && c0 == e0
+    let e1: int8 := -21
+    ok = ok && a * b == e1
+    let mut c1 := a
+    c1 *= b
+    ok = ok && c1 == e1
+    let e2: int8 := -2
+    ok = ok && a / b == e2
+    let mut c2 := a
+    c2 /= b
+    ok = ok && c2 == e2
+    let e3: int8 := -1
+    ok = ok && a % b == e3
+    let mut c3 := a
+    c3 %= b
+    ok = ok && c3 == e3
+    let e4: int8 := 1
+    ok = ok && (a & b) == e4
+    let mut c4 := a
+    c4 &= b
+    ok = ok && c4 == e4
+    let e5: int8 := -5
+    ok = ok && (a | b) == e5
+    let mut c5 := a
+    c5 |= b
+    ok = ok && c5 == e5
+    let e6: int8 := -6
+    ok = ok && (a ^ b) == e6
+    let mut c6 := a
+    c6 ^= b
+    ok = ok && c6 == e6
+    let e7: int8 := -4
+    ok = ok && a >> one == e7
+    let mut c7 := a
+    c7 >>= one
+    ok = ok && c7 == e7
+    let e8: int8 := -10
+    ok = ok && a - b == e8
+    let mut c8 := a
+    c8 -= b
+    ok = ok && c8 == e8
+    let shifted:  int8 := 6
+    let inverted: int8 := -4
+    ok = ok && b << one == shifted && ~b == inverted && +a == a
+    let negated: int8 := 7
+    ok = ok && -a == negated
+    ok = ok && a < b && a <= b && !(a > b) && !(a >= b) && a != b
+    return ok
+}
+
+fn Int8Add(a: int8, b: int8) Result[int8, ArithmeticError] {
+    return Ok(try a + b)
+}
+
+fn Int8Subtract(a: int8, b: int8) Result[int8, ArithmeticError] {
+    return Ok(try a - b)
+}
+
+fn Int8Multiply(a: int8, b: int8) Result[int8, ArithmeticError] {
+    return Ok(try a * b)
+}
+
+fn Int8Divide(a: int8, b: int8) Result[int8, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn Int8Remainder(a: int8, b: int8) Result[int8, ArithmeticError] {
+    return Ok(try a % b)
+}
+
+fn Int8Shift(a: int8, b: int8) Result[int8, ArithmeticError] {
+    return Ok(try a << b)
+}
+
+fn Int8Min(a: int8, b: int8) Result[int8, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn Int8Failures() int {
+    match Int8Add(127, 1) {
+        Ok(_) => {
+            return 1
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 1
+            }
+        }
+    }
+    match Int8Subtract(-128, 1) {
+        Ok(_) => {
+            return 2
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 2
+            }
+        }
+    }
+    match Int8Multiply(127, 2) {
+        Ok(_) => {
+            return 3
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 3
+            }
+        }
+    }
+    match Int8Divide(5, 0) {
+        Ok(_) => {
+            return 4
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 4
+            }
+        }
+    }
+    match Int8Remainder(5, 0) {
+        Ok(_) => {
+            return 5
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 5
+            }
+        }
+    }
+    match Int8Shift(1, 8) {
+        Ok(_) => {
+            return 6
+        }
+        Err(e) => {
+            if e != ArithmeticError.InvalidShift {
+                return 6
+            }
+        }
+    }
+    match Int8Min(-128, -1) {
+        Ok(_) => {
+            return 7
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 7
+            }
+        }
+    }
+    return 0
+}
+
+fn Int16Values(a: int16, b: int16, one: int16) bool {
+    let mut ok := true
+    let e0: int16 := -4
+    ok = ok && a + b == e0
+    let mut c0 := a
+    c0 += b
+    ok = ok && c0 == e0
+    let e1: int16 := -21
+    ok = ok && a * b == e1
+    let mut c1 := a
+    c1 *= b
+    ok = ok && c1 == e1
+    let e2: int16 := -2
+    ok = ok && a / b == e2
+    let mut c2 := a
+    c2 /= b
+    ok = ok && c2 == e2
+    let e3: int16 := -1
+    ok = ok && a % b == e3
+    let mut c3 := a
+    c3 %= b
+    ok = ok && c3 == e3
+    let e4: int16 := 1
+    ok = ok && (a & b) == e4
+    let mut c4 := a
+    c4 &= b
+    ok = ok && c4 == e4
+    let e5: int16 := -5
+    ok = ok && (a | b) == e5
+    let mut c5 := a
+    c5 |= b
+    ok = ok && c5 == e5
+    let e6: int16 := -6
+    ok = ok && (a ^ b) == e6
+    let mut c6 := a
+    c6 ^= b
+    ok = ok && c6 == e6
+    let e7: int16 := -4
+    ok = ok && a >> one == e7
+    let mut c7 := a
+    c7 >>= one
+    ok = ok && c7 == e7
+    let e8: int16 := -10
+    ok = ok && a - b == e8
+    let mut c8 := a
+    c8 -= b
+    ok = ok && c8 == e8
+    let shifted:  int16 := 6
+    let inverted: int16 := -4
+    ok = ok && b << one == shifted && ~b == inverted && +a == a
+    let negated: int16 := 7
+    ok = ok && -a == negated
+    ok = ok && a < b && a <= b && !(a > b) && !(a >= b) && a != b
+    return ok
+}
+
+fn Int16Add(a: int16, b: int16) Result[int16, ArithmeticError] {
+    return Ok(try a + b)
+}
+
+fn Int16Subtract(a: int16, b: int16) Result[int16, ArithmeticError] {
+    return Ok(try a - b)
+}
+
+fn Int16Multiply(a: int16, b: int16) Result[int16, ArithmeticError] {
+    return Ok(try a * b)
+}
+
+fn Int16Divide(a: int16, b: int16) Result[int16, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn Int16Remainder(a: int16, b: int16) Result[int16, ArithmeticError] {
+    return Ok(try a % b)
+}
+
+fn Int16Shift(a: int16, b: int16) Result[int16, ArithmeticError] {
+    return Ok(try a << b)
+}
+
+fn Int16Min(a: int16, b: int16) Result[int16, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn Int16Failures() int {
+    match Int16Add(32767, 1) {
+        Ok(_) => {
+            return 1
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 1
+            }
+        }
+    }
+    match Int16Subtract(-32768, 1) {
+        Ok(_) => {
+            return 2
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 2
+            }
+        }
+    }
+    match Int16Multiply(32767, 2) {
+        Ok(_) => {
+            return 3
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 3
+            }
+        }
+    }
+    match Int16Divide(5, 0) {
+        Ok(_) => {
+            return 4
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 4
+            }
+        }
+    }
+    match Int16Remainder(5, 0) {
+        Ok(_) => {
+            return 5
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 5
+            }
+        }
+    }
+    match Int16Shift(1, 16) {
+        Ok(_) => {
+            return 6
+        }
+        Err(e) => {
+            if e != ArithmeticError.InvalidShift {
+                return 6
+            }
+        }
+    }
+    match Int16Min(-32768, -1) {
+        Ok(_) => {
+            return 7
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 7
+            }
+        }
+    }
+    return 0
+}
+
+fn Int32Values(a: int32, b: int32, one: int32) bool {
+    let mut ok := true
+    let e0: int32 := -4
+    ok = ok && a + b == e0
+    let mut c0 := a
+    c0 += b
+    ok = ok && c0 == e0
+    let e1: int32 := -21
+    ok = ok && a * b == e1
+    let mut c1 := a
+    c1 *= b
+    ok = ok && c1 == e1
+    let e2: int32 := -2
+    ok = ok && a / b == e2
+    let mut c2 := a
+    c2 /= b
+    ok = ok && c2 == e2
+    let e3: int32 := -1
+    ok = ok && a % b == e3
+    let mut c3 := a
+    c3 %= b
+    ok = ok && c3 == e3
+    let e4: int32 := 1
+    ok = ok && (a & b) == e4
+    let mut c4 := a
+    c4 &= b
+    ok = ok && c4 == e4
+    let e5: int32 := -5
+    ok = ok && (a | b) == e5
+    let mut c5 := a
+    c5 |= b
+    ok = ok && c5 == e5
+    let e6: int32 := -6
+    ok = ok && (a ^ b) == e6
+    let mut c6 := a
+    c6 ^= b
+    ok = ok && c6 == e6
+    let e7: int32 := -4
+    ok = ok && a >> one == e7
+    let mut c7 := a
+    c7 >>= one
+    ok = ok && c7 == e7
+    let e8: int32 := -10
+    ok = ok && a - b == e8
+    let mut c8 := a
+    c8 -= b
+    ok = ok && c8 == e8
+    let shifted:  int32 := 6
+    let inverted: int32 := -4
+    ok = ok && b << one == shifted && ~b == inverted && +a == a
+    let negated: int32 := 7
+    ok = ok && -a == negated
+    ok = ok && a < b && a <= b && !(a > b) && !(a >= b) && a != b
+    return ok
+}
+
+fn Int32Add(a: int32, b: int32) Result[int32, ArithmeticError] {
+    return Ok(try a + b)
+}
+
+fn Int32Subtract(a: int32, b: int32) Result[int32, ArithmeticError] {
+    return Ok(try a - b)
+}
+
+fn Int32Multiply(a: int32, b: int32) Result[int32, ArithmeticError] {
+    return Ok(try a * b)
+}
+
+fn Int32Divide(a: int32, b: int32) Result[int32, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn Int32Remainder(a: int32, b: int32) Result[int32, ArithmeticError] {
+    return Ok(try a % b)
+}
+
+fn Int32Shift(a: int32, b: int32) Result[int32, ArithmeticError] {
+    return Ok(try a << b)
+}
+
+fn Int32Min(a: int32, b: int32) Result[int32, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn Int32Failures() int {
+    match Int32Add(2147483647, 1) {
+        Ok(_) => {
+            return 1
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 1
+            }
+        }
+    }
+    match Int32Subtract(-2147483648, 1) {
+        Ok(_) => {
+            return 2
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 2
+            }
+        }
+    }
+    match Int32Multiply(2147483647, 2) {
+        Ok(_) => {
+            return 3
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 3
+            }
+        }
+    }
+    match Int32Divide(5, 0) {
+        Ok(_) => {
+            return 4
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 4
+            }
+        }
+    }
+    match Int32Remainder(5, 0) {
+        Ok(_) => {
+            return 5
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 5
+            }
+        }
+    }
+    match Int32Shift(1, 32) {
+        Ok(_) => {
+            return 6
+        }
+        Err(e) => {
+            if e != ArithmeticError.InvalidShift {
+                return 6
+            }
+        }
+    }
+    match Int32Min(-2147483648, -1) {
+        Ok(_) => {
+            return 7
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 7
+            }
+        }
+    }
+    return 0
+}
+
+fn Int64Values(a: int64, b: int64, one: int64) bool {
+    let mut ok := true
+    let e0: int64 := -4
+    ok = ok && a + b == e0
+    let mut c0 := a
+    c0 += b
+    ok = ok && c0 == e0
+    let e1: int64 := -21
+    ok = ok && a * b == e1
+    let mut c1 := a
+    c1 *= b
+    ok = ok && c1 == e1
+    let e2: int64 := -2
+    ok = ok && a / b == e2
+    let mut c2 := a
+    c2 /= b
+    ok = ok && c2 == e2
+    let e3: int64 := -1
+    ok = ok && a % b == e3
+    let mut c3 := a
+    c3 %= b
+    ok = ok && c3 == e3
+    let e4: int64 := 1
+    ok = ok && (a & b) == e4
+    let mut c4 := a
+    c4 &= b
+    ok = ok && c4 == e4
+    let e5: int64 := -5
+    ok = ok && (a | b) == e5
+    let mut c5 := a
+    c5 |= b
+    ok = ok && c5 == e5
+    let e6: int64 := -6
+    ok = ok && (a ^ b) == e6
+    let mut c6 := a
+    c6 ^= b
+    ok = ok && c6 == e6
+    let e7: int64 := -4
+    ok = ok && a >> one == e7
+    let mut c7 := a
+    c7 >>= one
+    ok = ok && c7 == e7
+    let e8: int64 := -10
+    ok = ok && a - b == e8
+    let mut c8 := a
+    c8 -= b
+    ok = ok && c8 == e8
+    let shifted:  int64 := 6
+    let inverted: int64 := -4
+    ok = ok && b << one == shifted && ~b == inverted && +a == a
+    let negated: int64 := 7
+    ok = ok && -a == negated
+    ok = ok && a < b && a <= b && !(a > b) && !(a >= b) && a != b
+    return ok
+}
+
+fn Int64Add(a: int64, b: int64) Result[int64, ArithmeticError] {
+    return Ok(try a + b)
+}
+
+fn Int64Subtract(a: int64, b: int64) Result[int64, ArithmeticError] {
+    return Ok(try a - b)
+}
+
+fn Int64Multiply(a: int64, b: int64) Result[int64, ArithmeticError] {
+    return Ok(try a * b)
+}
+
+fn Int64Divide(a: int64, b: int64) Result[int64, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn Int64Remainder(a: int64, b: int64) Result[int64, ArithmeticError] {
+    return Ok(try a % b)
+}
+
+fn Int64Shift(a: int64, b: int64) Result[int64, ArithmeticError] {
+    return Ok(try a << b)
+}
+
+fn Int64Min(a: int64, b: int64) Result[int64, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn Int64Failures() int {
+    match Int64Add(9223372036854775807, 1) {
+        Ok(_) => {
+            return 1
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 1
+            }
+        }
+    }
+    match Int64Subtract(-9223372036854775808, 1) {
+        Ok(_) => {
+            return 2
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 2
+            }
+        }
+    }
+    match Int64Multiply(9223372036854775807, 2) {
+        Ok(_) => {
+            return 3
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 3
+            }
+        }
+    }
+    match Int64Divide(5, 0) {
+        Ok(_) => {
+            return 4
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 4
+            }
+        }
+    }
+    match Int64Remainder(5, 0) {
+        Ok(_) => {
+            return 5
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 5
+            }
+        }
+    }
+    match Int64Shift(1, 64) {
+        Ok(_) => {
+            return 6
+        }
+        Err(e) => {
+            if e != ArithmeticError.InvalidShift {
+                return 6
+            }
+        }
+    }
+    match Int64Min(-9223372036854775808, -1) {
+        Ok(_) => {
+            return 7
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 7
+            }
+        }
+    }
+    return 0
+}
+
+fn Uint8Values(a: uint8, b: uint8, one: uint8) bool {
+    let mut ok := true
+    let e0: uint8 := 10
+    ok = ok && a + b == e0
+    let mut c0 := a
+    c0 += b
+    ok = ok && c0 == e0
+    let e1: uint8 := 21
+    ok = ok && a * b == e1
+    let mut c1 := a
+    c1 *= b
+    ok = ok && c1 == e1
+    let e2: uint8 := 2
+    ok = ok && a / b == e2
+    let mut c2 := a
+    c2 /= b
+    ok = ok && c2 == e2
+    let e3: uint8 := 1
+    ok = ok && a % b == e3
+    let mut c3 := a
+    c3 %= b
+    ok = ok && c3 == e3
+    let e4: uint8 := 3
+    ok = ok && (a & b) == e4
+    let mut c4 := a
+    c4 &= b
+    ok = ok && c4 == e4
+    let e5: uint8 := 7
+    ok = ok && (a | b) == e5
+    let mut c5 := a
+    c5 |= b
+    ok = ok && c5 == e5
+    let e6: uint8 := 4
+    ok = ok && (a ^ b) == e6
+    let mut c6 := a
+    c6 ^= b
+    ok = ok && c6 == e6
+    let e7: uint8 := 3
+    ok = ok && a >> one == e7
+    let mut c7 := a
+    c7 >>= one
+    ok = ok && c7 == e7
+    let e8: uint8 := 4
+    ok = ok && a - b == e8
+    let mut c8 := a
+    c8 -= b
+    ok = ok && c8 == e8
+    let shifted:  uint8 := 6
+    let inverted: uint8 := 252
+    ok = ok && b << one == shifted && ~b == inverted && +a == a
+    ok = ok && a > b && a >= b && !(a < b) && !(a <= b) && a != b
+    return ok
+}
+
+fn Uint8Add(a: uint8, b: uint8) Result[uint8, ArithmeticError] {
+    return Ok(try a + b)
+}
+
+fn Uint8Subtract(a: uint8, b: uint8) Result[uint8, ArithmeticError] {
+    return Ok(try a - b)
+}
+
+fn Uint8Multiply(a: uint8, b: uint8) Result[uint8, ArithmeticError] {
+    return Ok(try a * b)
+}
+
+fn Uint8Divide(a: uint8, b: uint8) Result[uint8, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn Uint8Remainder(a: uint8, b: uint8) Result[uint8, ArithmeticError] {
+    return Ok(try a % b)
+}
+
+fn Uint8Shift(a: uint8, b: uint8) Result[uint8, ArithmeticError] {
+    return Ok(try a << b)
+}
+
+fn Uint8Failures() int {
+    match Uint8Add(255, 1) {
+        Ok(_) => {
+            return 1
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 1
+            }
+        }
+    }
+    match Uint8Subtract(0, 1) {
+        Ok(_) => {
+            return 2
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 2
+            }
+        }
+    }
+    match Uint8Multiply(255, 2) {
+        Ok(_) => {
+            return 3
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 3
+            }
+        }
+    }
+    match Uint8Divide(5, 0) {
+        Ok(_) => {
+            return 4
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 4
+            }
+        }
+    }
+    match Uint8Remainder(5, 0) {
+        Ok(_) => {
+            return 5
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 5
+            }
+        }
+    }
+    match Uint8Shift(1, 8) {
+        Ok(_) => {
+            return 6
+        }
+        Err(e) => {
+            if e != ArithmeticError.InvalidShift {
+                return 6
+            }
+        }
+    }
+    return 0
+}
+
+fn Uint16Values(a: uint16, b: uint16, one: uint16) bool {
+    let mut ok := true
+    let e0: uint16 := 10
+    ok = ok && a + b == e0
+    let mut c0 := a
+    c0 += b
+    ok = ok && c0 == e0
+    let e1: uint16 := 21
+    ok = ok && a * b == e1
+    let mut c1 := a
+    c1 *= b
+    ok = ok && c1 == e1
+    let e2: uint16 := 2
+    ok = ok && a / b == e2
+    let mut c2 := a
+    c2 /= b
+    ok = ok && c2 == e2
+    let e3: uint16 := 1
+    ok = ok && a % b == e3
+    let mut c3 := a
+    c3 %= b
+    ok = ok && c3 == e3
+    let e4: uint16 := 3
+    ok = ok && (a & b) == e4
+    let mut c4 := a
+    c4 &= b
+    ok = ok && c4 == e4
+    let e5: uint16 := 7
+    ok = ok && (a | b) == e5
+    let mut c5 := a
+    c5 |= b
+    ok = ok && c5 == e5
+    let e6: uint16 := 4
+    ok = ok && (a ^ b) == e6
+    let mut c6 := a
+    c6 ^= b
+    ok = ok && c6 == e6
+    let e7: uint16 := 3
+    ok = ok && a >> one == e7
+    let mut c7 := a
+    c7 >>= one
+    ok = ok && c7 == e7
+    let e8: uint16 := 4
+    ok = ok && a - b == e8
+    let mut c8 := a
+    c8 -= b
+    ok = ok && c8 == e8
+    let shifted:  uint16 := 6
+    let inverted: uint16 := 65532
+    ok = ok && b << one == shifted && ~b == inverted && +a == a
+    ok = ok && a > b && a >= b && !(a < b) && !(a <= b) && a != b
+    return ok
+}
+
+fn Uint16Add(a: uint16, b: uint16) Result[uint16, ArithmeticError] {
+    return Ok(try a + b)
+}
+
+fn Uint16Subtract(a: uint16, b: uint16) Result[uint16, ArithmeticError] {
+    return Ok(try a - b)
+}
+
+fn Uint16Multiply(a: uint16, b: uint16) Result[uint16, ArithmeticError] {
+    return Ok(try a * b)
+}
+
+fn Uint16Divide(a: uint16, b: uint16) Result[uint16, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn Uint16Remainder(a: uint16, b: uint16) Result[uint16, ArithmeticError] {
+    return Ok(try a % b)
+}
+
+fn Uint16Shift(a: uint16, b: uint16) Result[uint16, ArithmeticError] {
+    return Ok(try a << b)
+}
+
+fn Uint16Failures() int {
+    match Uint16Add(65535, 1) {
+        Ok(_) => {
+            return 1
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 1
+            }
+        }
+    }
+    match Uint16Subtract(0, 1) {
+        Ok(_) => {
+            return 2
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 2
+            }
+        }
+    }
+    match Uint16Multiply(65535, 2) {
+        Ok(_) => {
+            return 3
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 3
+            }
+        }
+    }
+    match Uint16Divide(5, 0) {
+        Ok(_) => {
+            return 4
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 4
+            }
+        }
+    }
+    match Uint16Remainder(5, 0) {
+        Ok(_) => {
+            return 5
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 5
+            }
+        }
+    }
+    match Uint16Shift(1, 16) {
+        Ok(_) => {
+            return 6
+        }
+        Err(e) => {
+            if e != ArithmeticError.InvalidShift {
+                return 6
+            }
+        }
+    }
+    return 0
+}
+
+fn Uint32Values(a: uint32, b: uint32, one: uint32) bool {
+    let mut ok := true
+    let e0: uint32 := 10
+    ok = ok && a + b == e0
+    let mut c0 := a
+    c0 += b
+    ok = ok && c0 == e0
+    let e1: uint32 := 21
+    ok = ok && a * b == e1
+    let mut c1 := a
+    c1 *= b
+    ok = ok && c1 == e1
+    let e2: uint32 := 2
+    ok = ok && a / b == e2
+    let mut c2 := a
+    c2 /= b
+    ok = ok && c2 == e2
+    let e3: uint32 := 1
+    ok = ok && a % b == e3
+    let mut c3 := a
+    c3 %= b
+    ok = ok && c3 == e3
+    let e4: uint32 := 3
+    ok = ok && (a & b) == e4
+    let mut c4 := a
+    c4 &= b
+    ok = ok && c4 == e4
+    let e5: uint32 := 7
+    ok = ok && (a | b) == e5
+    let mut c5 := a
+    c5 |= b
+    ok = ok && c5 == e5
+    let e6: uint32 := 4
+    ok = ok && (a ^ b) == e6
+    let mut c6 := a
+    c6 ^= b
+    ok = ok && c6 == e6
+    let e7: uint32 := 3
+    ok = ok && a >> one == e7
+    let mut c7 := a
+    c7 >>= one
+    ok = ok && c7 == e7
+    let e8: uint32 := 4
+    ok = ok && a - b == e8
+    let mut c8 := a
+    c8 -= b
+    ok = ok && c8 == e8
+    let shifted:  uint32 := 6
+    let inverted: uint32 := 4294967292
+    ok = ok && b << one == shifted && ~b == inverted && +a == a
+    ok = ok && a > b && a >= b && !(a < b) && !(a <= b) && a != b
+    return ok
+}
+
+fn Uint32Add(a: uint32, b: uint32) Result[uint32, ArithmeticError] {
+    return Ok(try a + b)
+}
+
+fn Uint32Subtract(a: uint32, b: uint32) Result[uint32, ArithmeticError] {
+    return Ok(try a - b)
+}
+
+fn Uint32Multiply(a: uint32, b: uint32) Result[uint32, ArithmeticError] {
+    return Ok(try a * b)
+}
+
+fn Uint32Divide(a: uint32, b: uint32) Result[uint32, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn Uint32Remainder(a: uint32, b: uint32) Result[uint32, ArithmeticError] {
+    return Ok(try a % b)
+}
+
+fn Uint32Shift(a: uint32, b: uint32) Result[uint32, ArithmeticError] {
+    return Ok(try a << b)
+}
+
+fn Uint32Failures() int {
+    match Uint32Add(4294967295, 1) {
+        Ok(_) => {
+            return 1
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 1
+            }
+        }
+    }
+    match Uint32Subtract(0, 1) {
+        Ok(_) => {
+            return 2
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 2
+            }
+        }
+    }
+    match Uint32Multiply(4294967295, 2) {
+        Ok(_) => {
+            return 3
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 3
+            }
+        }
+    }
+    match Uint32Divide(5, 0) {
+        Ok(_) => {
+            return 4
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 4
+            }
+        }
+    }
+    match Uint32Remainder(5, 0) {
+        Ok(_) => {
+            return 5
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 5
+            }
+        }
+    }
+    match Uint32Shift(1, 32) {
+        Ok(_) => {
+            return 6
+        }
+        Err(e) => {
+            if e != ArithmeticError.InvalidShift {
+                return 6
+            }
+        }
+    }
+    return 0
+}
+
+fn Uint64Values(a: uint64, b: uint64, one: uint64) bool {
+    let mut ok := true
+    let e0: uint64 := 10
+    ok = ok && a + b == e0
+    let mut c0 := a
+    c0 += b
+    ok = ok && c0 == e0
+    let e1: uint64 := 21
+    ok = ok && a * b == e1
+    let mut c1 := a
+    c1 *= b
+    ok = ok && c1 == e1
+    let e2: uint64 := 2
+    ok = ok && a / b == e2
+    let mut c2 := a
+    c2 /= b
+    ok = ok && c2 == e2
+    let e3: uint64 := 1
+    ok = ok && a % b == e3
+    let mut c3 := a
+    c3 %= b
+    ok = ok && c3 == e3
+    let e4: uint64 := 3
+    ok = ok && (a & b) == e4
+    let mut c4 := a
+    c4 &= b
+    ok = ok && c4 == e4
+    let e5: uint64 := 7
+    ok = ok && (a | b) == e5
+    let mut c5 := a
+    c5 |= b
+    ok = ok && c5 == e5
+    let e6: uint64 := 4
+    ok = ok && (a ^ b) == e6
+    let mut c6 := a
+    c6 ^= b
+    ok = ok && c6 == e6
+    let e7: uint64 := 3
+    ok = ok && a >> one == e7
+    let mut c7 := a
+    c7 >>= one
+    ok = ok && c7 == e7
+    let e8: uint64 := 4
+    ok = ok && a - b == e8
+    let mut c8 := a
+    c8 -= b
+    ok = ok && c8 == e8
+    let shifted:  uint64 := 6
+    let inverted: uint64 := 18446744073709551612
+    ok = ok && b << one == shifted && ~b == inverted && +a == a
+    ok = ok && a > b && a >= b && !(a < b) && !(a <= b) && a != b
+    return ok
+}
+
+fn Uint64Add(a: uint64, b: uint64) Result[uint64, ArithmeticError] {
+    return Ok(try a + b)
+}
+
+fn Uint64Subtract(a: uint64, b: uint64) Result[uint64, ArithmeticError] {
+    return Ok(try a - b)
+}
+
+fn Uint64Multiply(a: uint64, b: uint64) Result[uint64, ArithmeticError] {
+    return Ok(try a * b)
+}
+
+fn Uint64Divide(a: uint64, b: uint64) Result[uint64, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn Uint64Remainder(a: uint64, b: uint64) Result[uint64, ArithmeticError] {
+    return Ok(try a % b)
+}
+
+fn Uint64Shift(a: uint64, b: uint64) Result[uint64, ArithmeticError] {
+    return Ok(try a << b)
+}
+
+fn Uint64Failures() int {
+    match Uint64Add(18446744073709551615, 1) {
+        Ok(_) => {
+            return 1
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 1
+            }
+        }
+    }
+    match Uint64Subtract(0, 1) {
+        Ok(_) => {
+            return 2
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 2
+            }
+        }
+    }
+    match Uint64Multiply(18446744073709551615, 2) {
+        Ok(_) => {
+            return 3
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 3
+            }
+        }
+    }
+    match Uint64Divide(5, 0) {
+        Ok(_) => {
+            return 4
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 4
+            }
+        }
+    }
+    match Uint64Remainder(5, 0) {
+        Ok(_) => {
+            return 5
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 5
+            }
+        }
+    }
+    match Uint64Shift(1, 64) {
+        Ok(_) => {
+            return 6
+        }
+        Err(e) => {
+            if e != ArithmeticError.InvalidShift {
+                return 6
+            }
+        }
+    }
+    return 0
+}
+
+fn IntValues(a: int, b: int, one: int) bool {
+    let mut ok := true
+    let e0: int := -4
+    ok = ok && a + b == e0
+    let mut c0 := a
+    c0 += b
+    ok = ok && c0 == e0
+    let e1: int := -21
+    ok = ok && a * b == e1
+    let mut c1 := a
+    c1 *= b
+    ok = ok && c1 == e1
+    let e2: int := -2
+    ok = ok && a / b == e2
+    let mut c2 := a
+    c2 /= b
+    ok = ok && c2 == e2
+    let e3: int := -1
+    ok = ok && a % b == e3
+    let mut c3 := a
+    c3 %= b
+    ok = ok && c3 == e3
+    let e4: int := 1
+    ok = ok && (a & b) == e4
+    let mut c4 := a
+    c4 &= b
+    ok = ok && c4 == e4
+    let e5: int := -5
+    ok = ok && (a | b) == e5
+    let mut c5 := a
+    c5 |= b
+    ok = ok && c5 == e5
+    let e6: int := -6
+    ok = ok && (a ^ b) == e6
+    let mut c6 := a
+    c6 ^= b
+    ok = ok && c6 == e6
+    let e7: int := -4
+    ok = ok && a >> one == e7
+    let mut c7 := a
+    c7 >>= one
+    ok = ok && c7 == e7
+    let e8: int := -10
+    ok = ok && a - b == e8
+    let mut c8 := a
+    c8 -= b
+    ok = ok && c8 == e8
+    let shifted:  int := 6
+    let inverted: int := -4
+    ok = ok && b << one == shifted && ~b == inverted && +a == a
+    let negated: int := 7
+    ok = ok && -a == negated
+    ok = ok && a < b && a <= b && !(a > b) && !(a >= b) && a != b
+    return ok
+}
+
+fn IntAdd(a: int, b: int) Result[int, ArithmeticError] {
+    return Ok(try a + b)
+}
+
+fn IntSubtract(a: int, b: int) Result[int, ArithmeticError] {
+    return Ok(try a - b)
+}
+
+fn IntMultiply(a: int, b: int) Result[int, ArithmeticError] {
+    return Ok(try a * b)
+}
+
+fn IntDivide(a: int, b: int) Result[int, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn IntRemainder(a: int, b: int) Result[int, ArithmeticError] {
+    return Ok(try a % b)
+}
+
+fn IntShift(a: int, b: int) Result[int, ArithmeticError] {
+    return Ok(try a << b)
+}
+
+fn IntMin(a: int, b: int) Result[int, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn IntFailures() int {
+    match IntAdd(9223372036854775807, 1) {
+        Ok(_) => {
+            return 1
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 1
+            }
+        }
+    }
+    match IntSubtract(-9223372036854775808, 1) {
+        Ok(_) => {
+            return 2
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 2
+            }
+        }
+    }
+    match IntMultiply(9223372036854775807, 2) {
+        Ok(_) => {
+            return 3
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 3
+            }
+        }
+    }
+    match IntDivide(5, 0) {
+        Ok(_) => {
+            return 4
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 4
+            }
+        }
+    }
+    match IntRemainder(5, 0) {
+        Ok(_) => {
+            return 5
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 5
+            }
+        }
+    }
+    match IntShift(1, 64) {
+        Ok(_) => {
+            return 6
+        }
+        Err(e) => {
+            if e != ArithmeticError.InvalidShift {
+                return 6
+            }
+        }
+    }
+    match IntMin(-9223372036854775808, -1) {
+        Ok(_) => {
+            return 7
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 7
+            }
+        }
+    }
+    return 0
+}
+
+fn UintValues(a: uint, b: uint, one: uint) bool {
+    let mut ok := true
+    let e0: uint := 10
+    ok = ok && a + b == e0
+    let mut c0 := a
+    c0 += b
+    ok = ok && c0 == e0
+    let e1: uint := 21
+    ok = ok && a * b == e1
+    let mut c1 := a
+    c1 *= b
+    ok = ok && c1 == e1
+    let e2: uint := 2
+    ok = ok && a / b == e2
+    let mut c2 := a
+    c2 /= b
+    ok = ok && c2 == e2
+    let e3: uint := 1
+    ok = ok && a % b == e3
+    let mut c3 := a
+    c3 %= b
+    ok = ok && c3 == e3
+    let e4: uint := 3
+    ok = ok && (a & b) == e4
+    let mut c4 := a
+    c4 &= b
+    ok = ok && c4 == e4
+    let e5: uint := 7
+    ok = ok && (a | b) == e5
+    let mut c5 := a
+    c5 |= b
+    ok = ok && c5 == e5
+    let e6: uint := 4
+    ok = ok && (a ^ b) == e6
+    let mut c6 := a
+    c6 ^= b
+    ok = ok && c6 == e6
+    let e7: uint := 3
+    ok = ok && a >> one == e7
+    let mut c7 := a
+    c7 >>= one
+    ok = ok && c7 == e7
+    let e8: uint := 4
+    ok = ok && a - b == e8
+    let mut c8 := a
+    c8 -= b
+    ok = ok && c8 == e8
+    let shifted:  uint := 6
+    let inverted: uint := 18446744073709551612
+    ok = ok && b << one == shifted && ~b == inverted && +a == a
+    ok = ok && a > b && a >= b && !(a < b) && !(a <= b) && a != b
+    return ok
+}
+
+fn UintAdd(a: uint, b: uint) Result[uint, ArithmeticError] {
+    return Ok(try a + b)
+}
+
+fn UintSubtract(a: uint, b: uint) Result[uint, ArithmeticError] {
+    return Ok(try a - b)
+}
+
+fn UintMultiply(a: uint, b: uint) Result[uint, ArithmeticError] {
+    return Ok(try a * b)
+}
+
+fn UintDivide(a: uint, b: uint) Result[uint, ArithmeticError] {
+    return Ok(try a / b)
+}
+
+fn UintRemainder(a: uint, b: uint) Result[uint, ArithmeticError] {
+    return Ok(try a % b)
+}
+
+fn UintShift(a: uint, b: uint) Result[uint, ArithmeticError] {
+    return Ok(try a << b)
+}
+
+fn UintFailures() int {
+    match UintAdd(18446744073709551615, 1) {
+        Ok(_) => {
+            return 1
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 1
+            }
+        }
+    }
+    match UintSubtract(0, 1) {
+        Ok(_) => {
+            return 2
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 2
+            }
+        }
+    }
+    match UintMultiply(18446744073709551615, 2) {
+        Ok(_) => {
+            return 3
+        }
+        Err(e) => {
+            if e != ArithmeticError.Overflow {
+                return 3
+            }
+        }
+    }
+    match UintDivide(5, 0) {
+        Ok(_) => {
+            return 4
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 4
+            }
+        }
+    }
+    match UintRemainder(5, 0) {
+        Ok(_) => {
+            return 5
+        }
+        Err(e) => {
+            if e != ArithmeticError.DivisionByZero {
+                return 5
+            }
+        }
+    }
+    match UintShift(1, 64) {
+        Ok(_) => {
+            return 6
+        }
+        Err(e) => {
+            if e != ArithmeticError.InvalidShift {
+                return 6
+            }
+        }
+    }
+    return 0
+}
+
+fn Ranks(left: Rank, right: Rank, sum: Rank) bool {
+    return left + right == sum && left > right && left != right
+}
+
+fn main() int {
+    if !Int8Values(-7, 3, 1) {
+        return 1
+    }
+    if Int8Failures() != 0 {
+        return 21
+    }
+    if !Int16Values(-7, 3, 1) {
+        return 2
+    }
+    if Int16Failures() != 0 {
+        return 22
+    }
+    if !Int32Values(-7, 3, 1) {
+        return 3
+    }
+    if Int32Failures() != 0 {
+        return 23
+    }
+    if !Int64Values(-7, 3, 1) {
+        return 4
+    }
+    if Int64Failures() != 0 {
+        return 24
+    }
+    if !Uint8Values(7, 3, 1) {
+        return 5
+    }
+    if Uint8Failures() != 0 {
+        return 25
+    }
+    if !Uint16Values(7, 3, 1) {
+        return 6
+    }
+    if Uint16Failures() != 0 {
+        return 26
+    }
+    if !Uint32Values(7, 3, 1) {
+        return 7
+    }
+    if Uint32Failures() != 0 {
+        return 27
+    }
+    if !Uint64Values(7, 3, 1) {
+        return 8
+    }
+    if Uint64Failures() != 0 {
+        return 28
+    }
+    if !IntValues(-7, 3, 1) {
+        return 9
+    }
+    if IntFailures() != 0 {
+        return 29
+    }
+    if !UintValues(7, 3, 1) {
+        return 10
+    }
+    if UintFailures() != 0 {
+        return 30
+    }
+    if !Ranks(6, 4, 10) {
+        return 40
+    }
+    return 0
+}

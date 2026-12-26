@@ -214,7 +214,7 @@ fn Read(value: ref int) void {
 }
 
 fn Slice(values: ref int[]) ref int[] {
-    return values[1..<3]
+    return ref values[1..<3]
 }
 
 fn Forward(value: ref int) void {

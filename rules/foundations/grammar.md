@@ -631,6 +631,10 @@ establishes the values. Expression parsing of a bound stops at the range
 operator, which is not an infix operator. An upper bound starts on the line of
 the range operator and is never `default` or a following contract word, which
 keeps an open-ended range unambiguous (MD-011; `rules/corrections/applied/missing-decisions-md010-md014-correction-20261003.md` § 3).
+Likewise `in` after a complete argument outside delimiters starts a
+`MembershipContract` (`scale 2 in [1.00, 2.00]`): contracts are sequential
+(§ 17(1)) and no contract argument is a `bool`, so the membership operator
+cannot be meant there.
 
 **§ 17(4)** `regex` is a reserved contract spelling (`rules/foundations/lexical_structure.md`
 § 7.3) that is lexed identifier-like and resolved in contract position; it has

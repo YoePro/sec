@@ -95,6 +95,9 @@ type ClosureCreationSummary struct {
 //   - rules/analysis/closure_analysis.md — "Named functions"
 //   - rules/analysis/closure_analysis.md — "Exact target sets"
 func (a *Analyzer) recordNamedCallableIdentity(expression ast.Expression, function Function) {
+	if a != nil && expression != nil {
+		a.keepCallables(expression, callableContents{Parts: map[string]callableFlow{"": {Bodies: []CallableBodyID{callableBodyID(function)}}}})
+	}
 	if a == nil || expression == nil || a.summaryPass {
 		return
 	}
@@ -176,24 +179,9 @@ func (a *Analyzer) recordFunctionValueCall(call *ast.CallExpression, calleeType 
 		if contract == nil {
 			return
 		}
-		a.callGraph.addTargetSetCall(a.currentCallable, a.openFunctionValueTargets(call.Callee, contract), call.Token, CallDispatchFunctionValue, execution)
-		// rules/foundations/attributes.md § 68(8): a named function type's
-		// declared effect guarantees describe invocation through it; every
-		// introduced value proved them (validateNamedFunctionTypeIntroductions).
-		if sameStackExecution(execution) && len(calleeType.FunctionEffectGuarantees) > 0 {
-			a.recordInterfaceInvocationEffects(a.currentCallable, calleeType.FunctionEffectGuarantees, call.Token)
-			return
-		}
-		// rules/errors/panic.md § 21(3)–(4): an unknown target's panic
-		// behavior is unknown, which is never positive @noPanic proof.
-		if sameStackExecution(execution) {
-			a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: EffectMayPanicUnknownCallee, Source: call.Token})
-			// rules/memory/allocation.md § 24(6): its allocation behavior is
-			// unknown as well.
-			a.callGraph.addArenaEffect(a.currentCallable, ArenaEffectSite{Kind: ArenaEffectUnknownCallee, Source: call.Token, UnknownAllocation: true, OpenDispatch: true})
-			// rules/concurrency/blocking.md "Call graph analysis": and its
-			// blocking behavior.
-			a.recordUnknownBlockingCallee(call.Token)
+		open := a.openFunctionValueTargets(call.Callee, contract)
+		if !a.deferFunctionValueCall(call, calleeType, open, execution) {
+			a.recordOpenFunctionValueCall(call.Token, calleeType, open, execution)
 		}
 		return
 	}

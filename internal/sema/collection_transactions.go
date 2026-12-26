@@ -45,6 +45,9 @@ func (a *Analyzer) inferTransactionalInsertion(expr *ast.CallExpression, index i
 	if valueType.Kind == InvalidType {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 	}
+	if a.rejectImplicitBorrow(elementType, valueType, explicitMoveSource(argument)) {
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+	}
 	if !a.canInitialize(elementType, valueType, explicitMoveSource(argument)) {
 		a.addErrorAtToken(expressionToken(argument), "%s value must be %s, got %s", member.Name, typeDisplayName(elementType), typeDisplayName(valueType))
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true

@@ -390,5 +390,5 @@ func verifyCheckedConversionCandidates(fn *Function, dom map[BlockID]map[BlockID
 // (candidate, failed, reason...).
 // Rules: rules/mlir/packages/sec-mlir-dialect_package21.md — §§ 28, 39.
 func checkedDecimalConversion(op Operation) bool {
-	return (op.Kind == OpDecimalConvert || op.Kind == OpDecimalToInteger || op.Kind == OpDecimalToFloat) && len(op.Results) >= 3
+	return (op.Kind == OpDecimalConvert || op.Kind == OpDecimalToInteger || op.Kind == OpDecimalToFloat || op.Kind == OpUnitRound) && len(op.Results) >= 3
 }

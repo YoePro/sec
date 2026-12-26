@@ -43,6 +43,9 @@ func TestAllocationCapabilitiesDriveMaterialization(t *testing.T) {
 				if wantBacking := map[bool]int{true: 0, false: 3}[profile == "hosted"]; arenaBacking != wantBacking {
 					t.Fatal(profile, "default Arena backing errors", arenaBacking, "want", wantBacking)
 				}
+				if profile == "embedded-arena" {
+					errors = withoutOwnedArenaProviderErrors(errors)
+				}
 				expected := 0
 				if !want.HasActiveArenaContext() {
 					expected = 2

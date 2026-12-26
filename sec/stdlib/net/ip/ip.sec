@@ -99,7 +99,7 @@ fn ParseIpPacket(buffer: ref byte[]) Result[IpPacket, NetError] {
     if version == 4 {
         // Extract IHL via bitmask
         let ihl: uint8 := uint8(firstByte & 0x0F)
-        let headerBytes: int := int(ihl) * 4
+        let headerBytes: uint := uint(ihl) * 4
 
         if buffer.Len < headerBytes {
             return Err(NetError.BufferTooSmall)
@@ -109,7 +109,7 @@ fn ParseIpPacket(buffer: ref byte[]) Result[IpPacket, NetError] {
         // endian-aware primitive. Do not invent a runtime-only binary API.
         return Err(NetError.InvalidPacketStructure)
     } else if version == 6 {
-        let headerBytes: int := 40 // IPv6 header is always 40 bytes
+        let headerBytes: uint := 40 // IPv6 header is always 40 bytes
 
         if buffer.Len < headerBytes {
             return Err(NetError.BufferTooSmall)

@@ -48,7 +48,7 @@ func (a *Analyzer) inferRawPointerCall(expr *ast.CallExpression) (Type, expressi
 			a.reportInvalidRawPointerOperation(member.Property.Token, rawPointerTypedHelp, "RawPtr[void].Read cannot materialize a value; select a concrete pointee type")
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
-		if !a.validateRawAccessElement(expr, element, "Read", true) {
+		if !a.validateRawAccessElement(expr, element, "Read", true) || a.rejectMisalignedRawAddress(member, element) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
 		if known {
@@ -77,7 +77,7 @@ func (a *Analyzer) inferRawPointerCall(expr *ast.CallExpression) (Type, expressi
 			a.reportInvalidRawPointerOperation(expressionToken(expr.Arguments[0]), rawPointerArgumentHelp, "RawPtr.Write value must be %s, got %s", typeDisplayName(element), typeDisplayName(valueType))
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
-		if valueType.Kind == InvalidType || !a.validateRawAccessElement(expr, element, "Write", false) {
+		if valueType.Kind == InvalidType || !a.validateRawAccessElement(expr, element, "Write", false) || a.rejectMisalignedRawAddress(member, element) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
 		function := Function{Name: "RawPtr.Write", Parameters: knownMember.Parameters, ReturnType: a.types["void"]}
@@ -103,7 +103,7 @@ func (a *Analyzer) inferRawPointerCall(expr *ast.CallExpression) (Type, expressi
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
 		element := compilerKnownRawPointerElement(receiverType)
-		if !a.checkRawPointerVolatilePointee(element, "VolatileRead", member.Property.Token) {
+		if !a.checkRawPointerVolatilePointee(element, "VolatileRead", member.Property.Token) || a.rejectMisalignedRawAddress(member, element) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
 		if known {
@@ -122,7 +122,7 @@ func (a *Analyzer) inferRawPointerCall(expr *ast.CallExpression) (Type, expressi
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
 		element := compilerKnownRawPointerElement(receiverType)
-		if !a.checkRawPointerVolatilePointee(element, "VolatileWrite", member.Property.Token) {
+		if !a.checkRawPointerVolatilePointee(element, "VolatileWrite", member.Property.Token) || a.rejectMisalignedRawAddress(member, element) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
 		valueType, _ := a.inferExpressionWithExpected(expr.Arguments[0], element)
@@ -147,7 +147,7 @@ func (a *Analyzer) inferRawPointerCall(expr *ast.CallExpression) (Type, expressi
 			a.reportInvalidRawPointerOperation(member.Property.Token, rawPointerTypedHelp, "RawPtr.Offset requires a typed element pointer, got RawPtr[void]")
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
-		if !a.rawPointerArgumentIsInt(expr.Arguments[0], "RawPtr.Offset") {
+		if !a.rawPointerArgumentIsInt(expr.Arguments[0], "RawPtr.Offset") || a.rejectRawPointerOverflow(expr, member, receiverType) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
 		return receiverType, expressionValue{Display: expr.String()}, true
@@ -164,7 +164,7 @@ func (a *Analyzer) inferRawPointerCall(expr *ast.CallExpression) (Type, expressi
 			a.reportInvalidRawPointerOperation(member.Property.Token, "Use AddBytes only on RawPtr[byte]; use Offset with an int element count for another concrete pointee type.", "RawPtr.AddBytes requires RawPtr[byte], got %s", typeDisplayName(receiverType))
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
-		if !a.rawPointerArgumentIsInt(expr.Arguments[0], "RawPtr.AddBytes") {
+		if !a.rawPointerArgumentIsInt(expr.Arguments[0], "RawPtr.AddBytes") || a.rejectRawPointerOverflow(expr, member, receiverType) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
 		return receiverType, expressionValue{Display: expr.String()}, true

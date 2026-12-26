@@ -1,0 +1,103 @@
+module main
+
+// MD-049 § 15(3): runtime conversions into fixed-scale decimals beyond the
+// generated oracle (TestFixedScaleConversionsMatchOracleNatively).
+type Amount decimal scale 2 range 0..1000
+type Hundreds decimal scale -2
+type Tiny decimal scale 2147483647
+type Vast decimal scale -2147483648
+type Pick decimal scale 1 in [0.5, 2, 7.5]
+
+fn OfFloat(v: float64) Result[Amount, ConversionError] {
+    return Ok(try Amount(v))
+}
+
+fn FloatCode(v: float64) int {
+    match OfFloat(v) {
+        Ok(a) => {
+            discard a
+            return 0
+        }
+        Err(ConversionError.NonFinite) => { return 1 }
+        Err(ConversionError.PrecisionLoss) => { return 2 }
+        Err(ConversionError.OutOfRange) => { return 3 }
+        Err(ConversionError.Contract(_)) => { return 4 }
+        Err(_) => { return 5 }
+    }
+}
+
+fn OfPlain(v: float) Pick {
+    return try Pick(v) { Err(_) => 2 }
+}
+
+fn OfUnsigned(v: uint256) Hundreds {
+    return try Hundreds(v) { Err(_) => -100 }
+}
+
+fn ToVast(v: int256) Vast {
+    return try Vast(v) { Err(_) => 0 }
+}
+
+fn TinyFloat(v: float32) int {
+    match TinyResult(v) {
+        Ok(a) => {
+            discard a
+            return 0
+        }
+        Err(ConversionError.OutOfRange) => { return 3 }
+        Err(_) => { return 5 }
+    }
+}
+
+fn TinyResult(v: float32) Result[Tiny, ConversionError] {
+    return Ok(try Tiny(v))
+}
+
+// Without try the conversion checks the same conditions and panics.
+fn Untried(v: decimal) Amount {
+    return Amount(v)
+}
+
+fn UntriedFloat(v: float64) Pick {
+    return Pick(v)
+}
+
+type Account struct {
+    balance: Amount,
+}
+
+fn Store(account: ref mut Account, v: decimal) Result[int, ConversionError] {
+    account.balance = try Amount(v)
+    return Ok(1)
+}
+
+fn main() int {
+    let zero: float64 := 0.0
+    if FloatCode(2.5) != 0 { return 1 }
+    if FloatCode(1.0 / zero) != 1 || FloatCode(zero / zero) != 1 { return 2 }
+    if FloatCode(0.125) != 2 || FloatCode(0.1) != 2 { return 3 }
+    if FloatCode(1e18) != 3 || FloatCode(-1e300) != 3 { return 4 }
+    if FloatCode(1000.25) != 4 || FloatCode(-0.5) != 4 { return 5 }
+    if OfPlain(7.5) != Pick(7.5m) || OfPlain(1.5) != Pick(2m) || OfPlain(0.25) != Pick(2m) { return 6 }
+    if OfUnsigned(70000000000000000000000) != Hundreds(-100m) { return 7 }
+    if OfUnsigned(700000000000000000000) != Hundreds(700000000000000000000m) { return 8 }
+    if OfUnsigned(150) != Hundreds(-100m) { return 9 }
+    if ToVast(100).Scale != -2147483648 { return 10 }
+    if TinyFloat(0.0) != 0 || TinyFloat(1.0) != 3 { return 11 }
+    if Untried(12.5m) != Amount(12.50m) { return 12 }
+    if UntriedFloat(0.5) != Pick(0.5m) { return 13 }
+    let mut account := Account { balance: 5 }
+    for v in [5000m, 0.001m, 100000000000000000m, -1m] {
+        match Store(ref mut account, v) {
+            Ok(_) => { return 14 }
+            Err(_) => {}
+        }
+        if account.balance != Amount(5m) { return 15 }
+    }
+    match Store(ref mut account, 7.25m) {
+        Ok(_) => {}
+        Err(_) => { return 16 }
+    }
+    if account.balance != Amount(7.25m) || account.balance.Scale != 2 { return 17 }
+    return 0
+}

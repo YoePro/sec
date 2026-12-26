@@ -95,6 +95,12 @@ func (a *Analyzer) bindBorrowHoldersFromExpression(expr ast.Expression, holder s
 			a.registerBorrowFromReturnedOrigin(holder, origin, expressionToken(expr))
 			return
 		}
+		if origin, ok := a.containedOriginForAccess(expr); ok && typeCarriesReferenceOrigin(a.expressionTypes[expr]) {
+			// A reference read out of a field or an element borrows what the
+			// field borrowed, also after the aggregate's last use.
+			a.registerBorrowFromReturnedOrigin(holder, origin, expressionToken(expr))
+			return
+		}
 		// A copied or moved part of an aggregate keeps what that part held.
 		for _, part := range a.containedReferenceOrigins(expr) {
 			a.registerBorrowFromReturnedOrigin(holder, part, expressionToken(expr))

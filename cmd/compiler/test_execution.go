@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
 	"math/big"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -185,43 +187,41 @@ func buildTestPlanArtifact(units []testPlanUnit, definition TargetDefinition, pl
 		}
 		return testexec.Artifact{}, nil, failures, nil
 	}
+	program := testPlanModules{units: units, owners: map[string]int{}, modules: map[string]*semantic.Module{}, demands: map[string]map[semantic.FunctionID]bool{}}
 	tests := map[int]*semantic.Module{}
-	modules := map[string]*semantic.Module{}
 	for index, unit := range units {
 		if len(unit.selected) == 0 {
 			continue
 		}
-		chosen := map[string]bool{}
-		for _, metadata := range unit.selected {
-			chosen[testIdentityKey(metadata.Identity)] = true
+		name := unit.selected[0].Identity.Module
+		if _, taken := program.owners[name]; taken {
+			failures[index] = fmt.Errorf("test module %s is selected by more than one test compilation", name)
+			continue
 		}
-		built, err := semantic.Build(unit.program, unit.analyzer, semantic.BuildOptions{
-			RequestedModule: unit.selected[0].Identity.Module, SourceFiles: unit.files, MaxPackage: nativeTrackMaxPackage, NativeStringMaterialization: true, NativeDefer: true, NativeOwnedArena: true, NativeDynamicArrays: true,
-			Tests: true, Exported: true, TestIDBase: unit.base,
-			TestSelection: func(identity sema.TestIdentity) bool { return chosen[testIdentityKey(identity)] },
-		})
+		program.owners[name] = index
+		built, err := program.build(index, name, nil)
 		if err != nil {
+			delete(program.owners, name)
 			failures[index] = fmt.Errorf("the native track cannot build this test module yet: %v", err)
 			continue
 		}
-		if modules[built.Identity] != nil {
-			failures[index] = fmt.Errorf("test module %s is selected by more than one test compilation", built.Identity)
-			continue
-		}
+		program.modules[name] = built
 		tests[index] = built
-		modules[built.Identity] = built
 	}
 	// Imported modules are built after every test module, so a module that
 	// is itself tested in this plan is linked once, as its test module.
-	for index, unit := range units {
-		built := tests[index]
-		if built == nil {
+	for index := range units {
+		if tests[index] == nil {
 			continue
 		}
-		if err := buildImportedTestModules(unit, built, modules); err != nil {
+		if err := program.buildImports(index, tests[index].Identity); err != nil {
 			failures[index] = fmt.Errorf("the native track cannot build an imported module yet: %v", err)
 			delete(tests, index)
 		}
+	}
+	modules := program.modules
+	for index, built := range tests {
+		tests[index] = modules[built.Identity]
 	}
 	ordered := make([]*semantic.Module, 0, len(modules))
 	for _, module := range modules {
@@ -322,33 +322,78 @@ func buildTestPlanArtifact(units []testPlanUnit, definition TargetDefinition, pl
 	return testexec.Artifact{Path: executable, PlanID: plan.Fingerprints().Plan, Plan: plan, Tests: artifactTests}, included, failures, nil
 }
 
-// buildImportedTestModules builds every module a test module imports
-// functions from, transitively and in canonical identity order, as the build
-// route does (linking.md § 15), into modules; a module already there (built
-// for another unit or tested in this plan) is reused. Nothing is compiled
-// yet, so the artifact's retention can be decided over the whole plan first.
-func buildImportedTestModules(unit testPlanUnit, entry *semantic.Module, modules map[string]*semantic.Module) error {
-	visited := map[string]bool{entry.Identity: true}
-	pending := importedModulesOf(entry, visited)
+// testPlanModules holds the Semantic IR modules of one test plan. Each module
+// is limited to what the selected tests reach: a test module to its selected
+// tests and the functions other modules call in it, an imported module to its
+// demanded functions, like the build route's demandedModuleUnits.
+// Rules: rules/tooling/testing.md — § 28.7; rules/compiler/linking.md — §§ 13, 15, 35.
+type testPlanModules struct {
+	units   []testPlanUnit
+	owners  map[string]int // test module -> the unit that tests it
+	modules map[string]*semantic.Module
+	demands map[string]map[semantic.FunctionID]bool
+}
+
+// build builds module name with the demanded functions; the module a unit
+// tests also gets that unit's selected test entries.
+// Rules: rules/tooling/testing.md — §§ 28.7, 33.1; rules/compiler/linking.md — §§ 13, 35.
+func (p *testPlanModules) build(index int, name string, demanded map[semantic.FunctionID]bool) (*semantic.Module, error) {
+	owner, tested := p.owners[name]
+	if tested {
+		index = owner
+	}
+	unit := p.units[index]
+	options := semantic.BuildOptions{
+		RequestedModule: name, SourceFiles: unit.files, MaxPackage: nativeTrackMaxPackage, Exported: true,
+		Demanded:                    func(id semantic.FunctionID) bool { return demanded[id] },
+		NativeStringMaterialization: true, NativeDefer: true, NativeOwnedArena: true, NativeDynamicArrays: true,
+	}
+	if tested {
+		chosen := map[string]bool{}
+		for _, metadata := range unit.selected {
+			chosen[testIdentityKey(metadata.Identity)] = true
+		}
+		options.Tests, options.TestIDBase = true, unit.base
+		options.TestSelection = func(identity sema.TestIdentity) bool { return chosen[testIdentityKey(identity)] }
+	}
+	return semantic.Build(unit.program, unit.analyzer, options)
+}
+
+// buildImports builds every module that root reaches through imported calls,
+// until no module demands more of another. A failure leaves the plan as it
+// was, so the units that already built keep their modules.
+// Rules: rules/tooling/testing.md — § 28.7; rules/compiler/linking.md — §§ 13, 15, 35, 40.
+func (p *testPlanModules) buildImports(index int, root string) error {
+	modules, demands := maps.Clone(p.modules), map[string]map[semantic.FunctionID]bool{}
+	for name, wanted := range p.demands {
+		demands[name] = maps.Clone(wanted)
+	}
+	pending := []string{root}
 	for len(pending) > 0 {
-		sort.Strings(pending)
 		name := pending[0]
 		pending = pending[1:]
-		if visited[name] {
-			continue
+		grown := map[string]bool{}
+		for _, function := range modules[name].Functions {
+			target := function.DefiningModule
+			if !function.Imported || target == "" || target == name || demands[target][function.ID] {
+				continue
+			}
+			if demands[target] == nil {
+				demands[target] = map[semantic.FunctionID]bool{}
+			}
+			demands[target][function.ID] = true
+			grown[target] = true
 		}
-		visited[name] = true
-		module := modules[name]
-		if module == nil {
-			built, err := semantic.Build(unit.program, unit.analyzer, semantic.BuildOptions{RequestedModule: name, SourceFiles: unit.files, MaxPackage: nativeTrackMaxPackage, Exported: true, NativeStringMaterialization: true, NativeDefer: true, NativeOwnedArena: true, NativeDynamicArrays: true})
+		for _, target := range slices.Sorted(maps.Keys(grown)) {
+			built, err := p.build(index, target, demands[target])
 			if err != nil {
 				return err
 			}
-			module = built
-			modules[name] = module
+			modules[target] = built
+			pending = append(pending, target)
 		}
-		pending = append(pending, importedModulesOf(module, visited)...)
 	}
+	p.modules, p.demands = modules, demands
 	return nil
 }
 

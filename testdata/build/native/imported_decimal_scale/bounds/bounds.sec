@@ -1,0 +1,7 @@
+module bounds
+
+// The product keeps the scale of its factors: (2400, 3).
+let Least: decimal := 1.20m * 2.0m
+let Count := 3
+
+type Price decimal scale 2 range 1..10 in [1.50, 2, 9.99]

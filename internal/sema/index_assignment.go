@@ -41,13 +41,16 @@ func (a *Analyzer) analyzeIndexAssignmentStatement(stmt *ast.AssignmentStatement
 	if place, ok := a.resolvePlace(index); ok && a.checkAssignedMutation(stmt, targetType, func() bool { return a.checkBorrowedMutationPlace(place, expressionToken(index)) }) {
 		return
 	}
-	exprType, _ := a.inferExpressionWithExpected(stmt.Value, targetType)
+	exprType, _ := a.inferExpressionWithExpected(stmt.Value, assignedOperandType(stmt, targetType))
 	if exprType.Kind == InvalidType {
 		return
 	}
 	assignmentType := exprType
 	if stmt.Operator != "=" {
 		var valid bool
+		if !a.checkCompoundOperandFamily(stmt.Operator, targetType, exprType, stmt.Value) {
+			return
+		}
 		assignmentType, valid = a.inferCompoundAssignmentType(stmt.Operator, targetType, exprType, stmt.Value)
 		if !valid {
 			return

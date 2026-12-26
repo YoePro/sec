@@ -1,0 +1,107 @@
+// UnitDimension values in locals, fields, elements, payloads and statics, and
+// the unit-bearing Reference of a logarithmic unit.
+// Rules: rules/types/units.md § 18(8)-(13); rules/memory/layout.md § 20(10).
+module main
+
+type Info struct {
+    Dim:   UnitDimension,
+    Count: int,
+}
+
+let Axis: UnitDimension := <m>.Dimension
+
+type Card struct {
+    Dim:   UnitDimension,
+    Count: int,
+}
+let Note: Card := Card { Dim: <s>.Dimension, Count: 2 }
+
+unit W decimal physical
+impl <W> {
+    Dimension: [mass^1, length^2, time^-3]
+    Kind: power
+    Scale: 1
+}
+unit dB decimal ratio
+impl <dB> {
+    Transform: logarithmic
+    LogBase: 10
+    LogFactor: 10
+    Reference: 1
+}
+unit dBm decimal ratio
+impl <dBm> {
+    Transform: logarithmic
+    LogBase: 10
+    LogFactor: 10
+    Reference: 0.001<W>
+}
+
+fn stored() int {
+    let mut d: UnitDimension := <m>.Dimension
+    if d != <m>.Dimension {
+        return 1
+    }
+    d = <s>.Dimension
+    if d == <m>.Dimension {
+        return 2
+    }
+    let info := Info { Dim: <m>.Dimension, Count: 3 }
+    if info.Dim != <m>.Dimension || info.Count != 3 {
+        return 3
+    }
+    let all: UnitDimension[2] := [<m>.Dimension, <s>.Dimension]
+    if all[1] != <s>.Dimension {
+        return 4
+    }
+    let some: Option[UnitDimension] := Some(<m>.Dimension)
+    match some {
+        Some(v) => {
+            if v != <m>.Dimension {
+                return 5
+            }
+        }
+        None => {
+            return 6
+        }
+    }
+    return 0
+}
+
+fn fixed() int {
+    if Axis != <m>.Dimension || Axis.AxisCount != 1 {
+        return 1
+    }
+    if Note.Dim == Axis {
+        return 2
+    }
+    return 0
+}
+
+fn metadata() int {
+    let reference: decimal := <dB>.Reference
+    if reference != 1.0 {
+        return 1
+    }
+    let power: decimal<W> := <dBm>.Reference
+    if power != 0.001<W> {
+        return 2
+    }
+    if power * 2.0 != 0.002<W> {
+        return 3
+    }
+    return 0
+}
+
+fn main() int {
+    if stored() != 0 {
+        return 1
+    }
+    if fixed() != 0 {
+        return 2
+    }
+    if metadata() != 0 {
+        return 3
+    }
+    return 0
+}

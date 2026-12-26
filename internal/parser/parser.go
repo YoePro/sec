@@ -126,10 +126,22 @@ type Parser struct {
 	hasEpisodePrimary bool
 	lexerDiagnostics  int
 
+	// unclosedParameters is the token where a parameter list without its `)`
+	// was closed; a missing return type there is the same finding.
+	unclosedParameters lexer.Token
+	// openGroups counts the parenthesized groups and calls being parsed, which
+	// own the next unmatched `)`.
+	openGroups int
+
 	curToken  lexer.Token
 	peekToken lexer.Token
 
 	stopBeforeBrace bool
+
+	// contractArgument is set while a type-contract argument is parsed outside
+	// any delimiter: a following `in` starts the next contract
+	// (`scale 2 in [1.00, 2.00]`), since no contract takes a bool argument.
+	contractArgument bool
 
 	// lastGroupOpen and lastGroupClose delimit the most recently closed grouped
 
@@ -1436,7 +1448,7 @@ func (p *Parser) parseIfStatement() ast.Statement {
 		// complete if condition; elsewhere Sema reports it.
 		if binding, ok := stmt.Condition.(*ast.OptionBindingTestExpression); ok && !binding.Negated && binding.Group == nil {
 			stmt.Condition = binding.Subject
-			stmt.OptionBinding = &ast.OptionIfBinding{Token: binding.SomeToken, Subject: binding.Subject, Binding: binding.Binding}
+			stmt.OptionBinding = &ast.OptionIfBinding{Token: binding.SomeToken, IsToken: binding.Token, Subject: binding.Subject, Binding: binding.Binding}
 		}
 		if parenthesized && p.currentTokenClosesGroup(stmt.ConditionOpen) {
 			stmt.ConditionClose = p.curToken
@@ -2515,9 +2527,17 @@ func (p *Parser) parseImportGroup() []ast.Statement {
 	defer p.withRecoveryContext(RecoveryContextImport)()
 	importToken := p.curToken
 	p.nextToken()
+	open := p.curToken
 	imports := []ast.Statement{}
 
 	for {
+		if p.peekStartsEnclosingDeclaration(open) {
+			next := p.peekToken
+			p.addDiagnostic(compilerdiagnostics.ParserUnterminatedDelimiter, next, []lexer.TokenType{lexer.RPAREN}, &next,
+				"missing ')' to close the import group opened at %d:%d", open.Line, open.Column)
+			p.endRecoveryEpisode()
+			return imports
+		}
 		p.nextToken()
 		for p.curToken.Type == lexer.COMMENT {
 			p.nextToken()
@@ -2535,11 +2555,13 @@ func (p *Parser) parseImportGroup() []ast.Statement {
 			stmt.AliasToken = p.curToken
 			stmt.Alias = p.curToken.Lexeme
 			if !p.expectPeek(lexer.STRING) {
-				return imports
+				p.skipImportEntry()
+				continue
 			}
 		} else if p.curToken.Type != lexer.STRING {
 			p.addError("expected import path or alias, got %q at %d:%d", p.curToken.Lexeme, p.curToken.Line, p.curToken.Column)
-			return imports
+			p.skipImportEntry()
+			continue
 		}
 		stmt.PathToken = p.curToken
 		stmt.Path = trimStringQuotes(p.curToken.Lexeme)
@@ -3098,7 +3120,7 @@ func (p *Parser) parseEnumBody(enum *ast.EnumDeclaration) *ast.EnumDeclaration {
 	enum.BodyOpen = p.curToken
 
 	seenValue := false
-	for p.peekToken.Type != lexer.RBRACE && p.peekToken.Type != lexer.EOF {
+	for p.peekToken.Type != lexer.RBRACE && p.peekToken.Type != lexer.EOF && !p.peekStartsEnclosingDeclaration(p.curToken) {
 		p.nextToken()
 		var documentation []lexer.Token
 		if p.curToken.Type == lexer.COMMENT {
@@ -3189,10 +3211,10 @@ func (p *Parser) parseEnumBody(enum *ast.EnumDeclaration) *ast.EnumDeclaration {
 		p.addError("enum %s must declare at least one value", enum.Name.Value)
 	}
 
-	if !p.expectPeek(lexer.RBRACE) {
-		return enum
+	p.closeDeclarationBody(enum.BodyOpen, "enum")
+	if p.curToken.Type == lexer.RBRACE {
+		enum.BodyClose = p.curToken
 	}
-	enum.BodyClose = p.curToken
 
 	return enum
 }
@@ -3419,6 +3441,10 @@ func (p *Parser) parseRequiredFunctionReturnType(fn *ast.FunctionDeclaration) {
 	defer p.withRecoveryContext(RecoveryContextType)()
 	if p.isMissingFunctionReturnTypeBoundary() {
 		unexpected := p.peekToken
+		if p.unclosedParametersEndAt(unexpected) {
+			fn.ReturnType = p.invalidTypeReference(unexpected, "")
+			return
+		}
 		p.addDiagnostic(
 			compilerdiagnostics.ParserInvalidTypeReference,
 			unexpected,
@@ -3501,7 +3527,7 @@ func (p *Parser) skipGenericParameterList() RecoveryEvent {
 				end = p.curToken
 				skipped++
 				return p.recordSkippedRecovery(start, end, skipped, RecoveryProbable)
-			case lexer.LBRACE, lexer.LPAREN, lexer.IMPLEMENTS, lexer.DEFAULT:
+			case lexer.LBRACE, lexer.LPAREN, lexer.IMPLEMENTS, lexer.DEFAULT, lexer.STRUCT:
 				return p.recordSkippedRecovery(start, end, skipped, RecoveryProbable)
 			}
 			if p.isContractStart(p.peekToken) {
@@ -3562,6 +3588,7 @@ func (p *Parser) parseCVariadicMarker() *lexer.Token {
 // Rules: rules/platform/ffi.md — §§ 26, 51; rules/foundations/grammar.md § 33.
 func (p *Parser) parseSignatureParameters(allowVariadic bool, cVariadic **lexer.Token) []*ast.Parameter {
 	defer p.withRecoveryContext(RecoveryContextParameters)()
+	open := p.curToken
 	parameters := []*ast.Parameter{}
 
 	// Comments between parameters are trivia owned by the lossless CST and
@@ -3722,7 +3749,18 @@ func (p *Parser) parseSignatureParameters(allowVariadic bool, cVariadic **lexer.
 				}
 				continue
 			default:
-				return nil
+				if !p.skipToParameterBoundary() {
+					return nil
+				}
+				parameter.Type = p.invalidTypeReference(p.curToken, "")
+				parameter.Variadic = variadic
+				parameters = append(parameters, parameter)
+				p.nextToken()
+				p.endRecoveryEpisode()
+				if p.curToken.Type == lexer.RPAREN {
+					return parameters
+				}
+				continue
 			}
 		}
 		parameter.Type = p.parseTypeReference()
@@ -3779,6 +3817,9 @@ func (p *Parser) parseSignatureParameters(allowVariadic bool, cVariadic **lexer.
 			if p.looksLikeNextParameter(parameterEnd) {
 				p.recoverMissingSeparator(parameterEnd, p.peekToken, ")", "parameter")
 				continue
+			}
+			if p.closeParameterList(open) {
+				return parameters
 			}
 			p.addError("expected ',' or ')' after parameter at %d:%d", p.peekToken.Line, p.peekToken.Column)
 			return nil
@@ -4010,12 +4051,9 @@ func (p *Parser) parseStructType() *ast.StructType {
 		return nil
 	}
 
+	open := p.curToken
 	structType.Fields = p.parseStructFields()
-
-	if !p.expectPeek(lexer.RBRACE) {
-		return structType
-	}
-
+	p.closeDeclarationBody(open, "struct")
 	return structType
 }
 
@@ -4034,7 +4072,7 @@ func (p *Parser) parseRegisterFields() []*ast.RegisterField {
 		return fields
 	}
 
-	for p.peekToken.Type != lexer.RBRACE && p.peekToken.Type != lexer.EOF {
+	for p.peekToken.Type != lexer.RBRACE && p.peekToken.Type != lexer.EOF && !p.peekStartsEnclosingDeclaration(p.curToken) {
 		p.nextToken()
 		var documentation []lexer.Token
 		if p.curToken.Type == lexer.COMMENT {
@@ -4048,73 +4086,14 @@ func (p *Parser) parseRegisterFields() []*ast.RegisterField {
 		}
 		if p.curToken.Type != lexer.IDENT && p.curToken.Type != lexer.UNDERSCORE {
 			p.addError("expected register field name, got %q", p.curToken.Lexeme)
-			return fields
+			p.skipRegisterField()
+			continue
 		}
 
-		field := &ast.RegisterField{
-			Token:  p.curToken,
-			Name:   &ast.Identifier{Token: p.curToken, Value: p.curToken.Lexeme},
-			Access: ast.RegisterReadWrite,
-		}
-		if p.peekToken.Type != lexer.COLON {
-			p.addError("missing ':' after register field name %q at %d:%d", field.Name.Value, field.Name.Token.Line, field.Name.Token.Column)
-			if p.skipMalformedStructField() {
-				continue
-			}
-			return fields
-		}
-		p.nextToken()
-
-		if !p.expectPeek(lexer.IDENT) {
-			return fields
-		}
-		if p.curToken.Lexeme == contextualBit {
-			field.Width = 1
-			if p.peekToken.Type == lexer.LBRACKET {
-				p.nextToken()
-				widthExpression, width, ok := p.parseRegisterWidthExpression("bit field width")
-				field.WidthExpression = widthExpression
-				if !ok {
-					field.Width = 0
-					if p.peekToken.Type != lexer.RBRACKET {
-						return fields
-					}
-					p.nextToken()
-				} else {
-					field.Width = width
-					if !p.expectPeek(lexer.RBRACKET) {
-						return fields
-					}
-				}
-			}
-			if p.peekToken.Type == lexer.LT {
-				p.nextToken()
-				field.Unit, field.UnitExpression = p.parseUnit()
-			}
-		} else {
-			field.Type = p.parseTypeReference()
-		}
-		if isRegisterFieldAccessPrefix(p.peekToken) {
-			field.Access = p.parseRegisterFieldAccessModifier()
-			if isRegisterFieldAccessPrefix(p.peekToken) {
-				p.addError("register field %s has more than one access modifier at %d:%d", field.Name.Value, p.peekToken.Line, p.peekToken.Column)
-				return fields
-			}
-		}
-		// A contextual modifier may span whitespace, but `shadow:` or
-		// `noshadow:` proves the next field, not a modifier of this one.
-		// Rules: rules/foundations/grammar.md §46(3); rules/declarations/registers.md §11.5.
-		for isRegisterShadowModifier(p.peekToken) && p.tokenAfterPeek() != lexer.COLON {
-			p.nextToken()
-			if field.Shadow != "" {
-				p.reportShadowModifierConflict("register field "+field.Name.Value, field.Shadow, p.curToken)
-				return fields
-			}
-			field.Shadow = p.curToken.Lexeme
-			if isRegisterFieldAccessPrefix(p.peekToken) {
-				p.addError("register field %s: the access modifier precedes the shadow modifier at %d:%d", field.Name.Value, p.peekToken.Line, p.peekToken.Column)
-				return fields
-			}
+		field, complete := p.parseRegisterField()
+		if !complete {
+			p.skipRegisterField()
+			continue
 		}
 
 		fields = append(fields, field)
@@ -4131,18 +4110,88 @@ func (p *Parser) parseRegisterFields() []*ast.RegisterField {
 		case lexer.RBRACE:
 			return fields
 		default:
+			if p.peekStartsEnclosingDeclaration(p.curToken) {
+				return fields
+			}
 			if (p.peekToken.Type == lexer.IDENT || p.peekToken.Type == lexer.UNDERSCORE) && allowsGrammarLayout(layoutRegisterItem, p.curToken, p.peekToken) {
 				continue
 			}
 			p.addError("expected ',' or '}' after register field at %d:%d", p.peekToken.Line, p.peekToken.Column)
-			for p.peekToken.Type != lexer.RBRACE && p.peekToken.Type != lexer.EOF {
-				p.nextToken()
-			}
-			return fields
+			p.skipRegisterField()
 		}
 	}
 
 	return fields
+}
+
+// parseRegisterField parses the field whose name is the current token and
+// reports whether it is complete.
+// Rules: rules/declarations/registers.md — § 11.5; rules/foundations/grammar.md — § 46;
+// rules/compiler/parser_recovery.md — §§ 7.2, 14.
+func (p *Parser) parseRegisterField() (*ast.RegisterField, bool) {
+	field := &ast.RegisterField{
+		Token:  p.curToken,
+		Name:   &ast.Identifier{Token: p.curToken, Value: p.curToken.Lexeme},
+		Access: ast.RegisterReadWrite,
+	}
+	if p.peekToken.Type != lexer.COLON {
+		p.addError("missing ':' after register field name %q at %d:%d", field.Name.Value, field.Name.Token.Line, field.Name.Token.Column)
+		return field, false
+	}
+	p.nextToken()
+
+	if !p.expectPeek(lexer.IDENT) {
+		return field, false
+	}
+	if p.curToken.Lexeme == contextualBit {
+		field.Width = 1
+		if p.peekToken.Type == lexer.LBRACKET {
+			p.nextToken()
+			widthExpression, width, ok := p.parseRegisterWidthExpression("bit field width")
+			field.WidthExpression = widthExpression
+			if !ok {
+				field.Width = 0
+				if p.peekToken.Type != lexer.RBRACKET {
+					return field, false
+				}
+				p.nextToken()
+			} else {
+				field.Width = width
+				if !p.expectPeek(lexer.RBRACKET) {
+					return field, false
+				}
+			}
+		}
+		if p.peekToken.Type == lexer.LT {
+			p.nextToken()
+			field.Unit, field.UnitExpression = p.parseUnit()
+		}
+	} else {
+		field.Type = p.parseTypeReference()
+	}
+	if isRegisterFieldAccessPrefix(p.peekToken) {
+		field.Access = p.parseRegisterFieldAccessModifier()
+		if isRegisterFieldAccessPrefix(p.peekToken) {
+			p.addError("register field %s has more than one access modifier at %d:%d", field.Name.Value, p.peekToken.Line, p.peekToken.Column)
+			return field, false
+		}
+	}
+	// A contextual modifier may span whitespace, but `shadow:` or
+	// `noshadow:` proves the next field, not a modifier of this one.
+	// Rules: rules/foundations/grammar.md §46(3); rules/declarations/registers.md §11.5.
+	for isRegisterShadowModifier(p.peekToken) && p.tokenAfterPeek() != lexer.COLON {
+		p.nextToken()
+		if field.Shadow != "" {
+			p.reportShadowModifierConflict("register field "+field.Name.Value, field.Shadow, p.curToken)
+			return field, false
+		}
+		field.Shadow = p.curToken.Lexeme
+		if isRegisterFieldAccessPrefix(p.peekToken) {
+			p.addError("register field %s: the access modifier precedes the shadow modifier at %d:%d", field.Name.Value, p.peekToken.Line, p.peekToken.Column)
+			return field, false
+		}
+	}
+	return field, true
 }
 
 func isRegisterFieldAccessPrefix(token lexer.Token) bool {
@@ -4279,9 +4328,10 @@ func parserRegisterLiteralWidth(expression ast.Expression) (int64, bool) {
 
 func (p *Parser) parseUnionType() []*ast.UnionVariant {
 	defer p.withRecoveryContext(RecoveryContextUnion)()
+	open := p.curToken
 	variants := []*ast.UnionVariant{}
 
-	for p.peekToken.Type != lexer.RBRACE && p.peekToken.Type != lexer.EOF {
+	for p.peekToken.Type != lexer.RBRACE && p.peekToken.Type != lexer.EOF && !p.peekStartsEnclosingDeclaration(p.curToken) {
 		p.nextToken()
 		var documentation []lexer.Token
 		if p.curToken.Type == lexer.COMMENT {
@@ -4327,9 +4377,7 @@ func (p *Parser) parseUnionType() []*ast.UnionVariant {
 		}
 	}
 
-	if !p.expectPeek(lexer.RBRACE) {
-		return variants
-	}
+	p.closeDeclarationBody(open, "union")
 	return variants
 }
 
@@ -4341,7 +4389,7 @@ func (p *Parser) parseStructFields() []*ast.StructField {
 		return fields
 	}
 
-	for p.peekToken.Type != lexer.RBRACE && p.peekToken.Type != lexer.EOF {
+	for p.peekToken.Type != lexer.RBRACE && p.peekToken.Type != lexer.EOF && !p.peekStartsEnclosingDeclaration(p.curToken) {
 		p.nextToken()
 		var documentation []lexer.Token
 
@@ -4720,6 +4768,7 @@ func (p *Parser) parseEventDeclaration() *ast.EventDeclaration {
 			p.nextToken()
 		}
 		p.addError("event %s must specify storage with using at %d:%d", event.Name.Value, p.curToken.Line, p.curToken.Column)
+		p.skipEventRemainder()
 		return event
 	}
 	p.nextToken()
@@ -4728,6 +4777,7 @@ func (p *Parser) parseEventDeclaration() *ast.EventDeclaration {
 			p.nextToken()
 		}
 		p.addError("event %s using missing storage field at %d:%d", event.Name.Value, p.curToken.Line, p.curToken.Column)
+		p.skipEventRemainder()
 		return event
 	}
 	p.nextToken()
@@ -5521,9 +5571,10 @@ func (p *unitSyntaxParser) parseAtom() (*ast.UnitExpression, error) {
 //   - rules/compiler/parser_recovery.md — "Generic argument recovery"
 func (p *Parser) parseTypeArgs() []*ast.TypeReference {
 	defer p.withRecoveryContext(RecoveryContextGenericArguments)()
+	open := p.curToken
 	typeArgs := []*ast.TypeReference{}
 
-	for p.peekToken.Type != lexer.EOF {
+	for p.peekToken.Type != lexer.EOF && !p.peekStartsEnclosingDeclaration(open) {
 		if p.peekToken.Type == lexer.RBRACKET {
 			if len(typeArgs) == 0 {
 				unexpected := p.peekToken
@@ -6889,6 +6940,9 @@ func (p *Parser) parseLetDeclarator(token lexer.Token, mutable bool, inheritedTy
 		return nil
 	}
 
+	if stmt.Value != nil && sameSourceLine(p.curToken, p.peekToken) {
+		stmt.Value = p.rejectMisplacedOperator(stmt.Value)
+	}
 	if p.peekToken.Type == lexer.ASSIGN {
 		p.addError(
 			"let initializer must use ':=', got '=' at %d:%d",

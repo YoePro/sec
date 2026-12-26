@@ -43,7 +43,7 @@ func TestSelectLoweringBoundary(t *testing.T) {
 		// Same source positions are not proof that the new AST was analyzed.
 		other := parser.New(lexer.NewWithFile(source, "select-boundary.sec")).ParseProgram()
 		module, err = Build(other, a, BuildOptions{RequestedModule: "main", MaxPackage: 20})
-		var stale *sema.IteratorLoweringReadinessError
+		var stale *sema.AnalysisIncompleteError
 		if module != nil || !errors.As(err, &stale) {
 			t.Fatalf("stale snapshot reached representation: %v, %v", module, err)
 		}

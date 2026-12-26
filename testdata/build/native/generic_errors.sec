@@ -1,0 +1,95 @@
+module main
+
+// MD-120 § 11(5): one template specialized for closed error unions, for error
+// payloads that own a value and for the open error root. Each specialization
+// moves its error once and destroys it exactly once.
+let mut Freed: int := 0
+
+type Handle struct { id: int }
+
+impl Handle {
+    free { Freed += id }
+}
+
+type LoadError union error {
+    Missing
+    Held(Handle)
+}
+
+enum ParseError error {
+    Empty
+    Digit
+}
+
+type Outcome[T, E: error] union {
+    Done(T)
+    Failed(E)
+}
+
+fn Pass[T, E: error](r: Result[T, E]) Result[T, E] {
+    return Ok(try r)
+}
+
+fn Twice[T, E: error](r: Result[T, E]) Result[T, E] {
+    return Pass(Pass(<-r))
+}
+
+fn Hold[E: error](e: E) Outcome[int, E] {
+    return Outcome[int, E].Failed(<-e)
+}
+
+fn Load(id: int) Result[int, LoadError] {
+    if id == 0 { return Err(LoadError.Missing) }
+    if id < 10 { return Err(LoadError.Held(Handle { id: id })) }
+    return Ok(id)
+}
+
+fn Open(id: int) Result[int, error] {
+    if id < 0 { return Err(ParseError.Digit) }
+    return Ok(try Load(id))
+}
+
+fn OpenCode(id: int) int {
+    return match Twice[int, error](Open(id)) {
+        Ok(v) => v
+        Err(LoadError.Held(h)) => h.id + 100
+        Err(LoadError.Missing) => 200
+        Err(ParseError.Digit) => 300
+        Err(_) => 400
+    }
+}
+
+fn Dropped(id: int) int {
+    match Pass[int, error](Open(id)) {
+        Ok(v) => { return v }
+        Err(cause) => {
+            discard cause
+            return 1
+        }
+    }
+}
+
+fn main() int {
+    match Twice(Load(5)) {
+        Ok(_) => { return 1 }
+        Err(LoadError.Held(h)) => { if h.id != 5 || Freed != 0 { return 2 } }
+        Err(_) => { return 3 }
+    }
+    if Freed != 5 { return 4 }
+    if OpenCode(7) != 107 || Freed != 12 { return 5 }
+    if OpenCode(0) != 200 || OpenCode(-1) != 300 || OpenCode(42) != 42 || Freed != 12 { return 6 }
+    if Dropped(3) != 1 || Freed != 15 { return 7 }
+    if Dropped(-1) != 1 || Dropped(0) != 1 || Dropped(11) != 11 || Freed != 15 { return 8 }
+    let held := Hold(LoadError.Held(Handle { id: 20 }))
+    if Freed != 15 { return 9 }
+    match held {
+        Outcome.Done(_) => { return 10 }
+        Outcome.Failed(e) => { discard e }
+    }
+    if Freed != 35 { return 11 }
+    match Hold(ParseError.Empty) {
+        Outcome.Done(_) => { return 12 }
+        Outcome.Failed(e) => { if e != ParseError.Empty { return 13 } }
+    }
+    return 0
+}

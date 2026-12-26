@@ -38,12 +38,17 @@ func TestAllocationPhysicalStorageSeparation(t *testing.T) {
 					t.Fatal(p.Errors())
 				}
 				a := NewAnalyzerWithScalarPlanAndDepth(layout.ResolvedScalarPlan{Profile: profile, PointerWidthBits: 32}, depth)
-				if errors := analyzeWithHardwareTestTarget(a, program); len(errors) != 0 {
+				if errors := analyzeWithHardwareTestTarget(a, program); len(withoutOwnedArenaProviderErrors(errors)) != 0 || (len(errors) != 0) != (profile == "embedded-arena") {
 					t.Fatal(errors)
 				}
 				symbol := a.symbols.get("device")
 				if !symbol.Addressed || !symbol.Volatile || symbol.Storage != StorageOriginUnknown || symbol.AddressStability != AddressStabilityFixed || symbol.Type.ArenaDomainID != "" {
 					t.Fatal("physical storage became owned allocation", symbol)
+				}
+				if profile == "embedded-arena" {
+					// Arena.WithCapacity has no provider there (arena.md § 12(7)),
+					// and a rejected source has no complete allocation facts.
+					return
 				}
 				graph := a.CallGraph()
 				for _, node := range graph.Nodes() {

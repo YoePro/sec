@@ -13,7 +13,7 @@ func.func @float_intermediate(%a: !sec.decimal) -> f64 {
 
 // § 33: decimal128 identity is lost only through decimal.widen/convert.
 func.func @kind_change(%a: !sec.decimal128) -> !sec.decimal {
-  // expected-error@+1 {{changes the decimal kind; only decimal.widen or decimal.convert may}}
+  // expected-error@+1 {{changes the decimal kind; only decimal.widen, decimal.convert or unit.round may}}
   %n = builtin.unrealized_conversion_cast %a : !sec.decimal128 to !sec.decimal
   return %n : !sec.decimal
 }

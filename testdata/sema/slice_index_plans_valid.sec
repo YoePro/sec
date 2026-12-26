@@ -32,9 +32,9 @@ fn Ranged(values: int[4], index: Slot) int {
     return view[index]
 }
 
-fn Guarded(values: int[4], index: int128) int {
+fn Guarded(values: int[4], index: uint128) int {
     let view := ref values[..]
-    if index >= 0 && index < view.Len {
+    if index < view.Len {
         return view[index]
     }
     return 0

@@ -49,8 +49,11 @@ func TestLoopArenaGenerationEdges(t *testing.T) {
 		continues: []loopEdgeState{{arenaGenerations: continued}},
 		breaks:    []loopEdgeState{{arenaGenerations: map[string]int{"arena": 99}}},
 	}
+	epochs := func(frame loopBreakFrame, fallsThrough bool) map[string]int {
+		return joinedLoopEpochs(append(backedges(loopEdgeState{arenaGenerations: body}, frame, fallsThrough), loopEdgeState{arenaGenerations: entry}))
+	}
 	for _, fallsThrough := range []bool{false, true} {
-		header := loopBackedgeArenaGenerationState(entry, body, frame, fallsThrough)
+		header := epochs(frame, fallsThrough)
 		if header["arena"] != 3 {
 			t.Fatalf("wrong next-iteration generation: %v", header)
 		}
@@ -59,7 +62,7 @@ func TestLoopArenaGenerationEdges(t *testing.T) {
 			t.Fatal("join mutated an edge snapshot")
 		}
 	}
-	if header := loopBackedgeArenaGenerationState(entry, body, loopBreakFrame{breaks: frame.breaks}, false); header["arena"] != 0 {
+	if header := epochs(loopBreakFrame{breaks: frame.breaks}, false); header["arena"] != 0 {
 		t.Fatal("break created a backedge", header)
 	}
 	if arenaGenerationStatesEqual(entry, body) {

@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"fmt"
+	"slices"
 
 	"sec/internal/ast"
 	"sec/internal/lexer"
@@ -67,9 +68,12 @@ func (fb *functionBuilder) buildBlockExpression(expr *ast.BlockExpression, expec
 	parameter := fb.newValue(resultType, ownership, location(expr.Token))
 	merge.Parameters = []Value{parameter}
 	id := BlockExpressionID(len(fb.fn.BlockExpressions) + 1)
-	fb.fn.BlockExpressions = append(fb.fn.BlockExpressions, BlockExpressionRecord{
-		ID: id, MergeBlock: merge.ID, ResultType: resultType, Unsafe: expr.Unsafe.Type != "", Location: location(expr.Token),
-	})
+	record := BlockExpressionRecord{ID: id, MergeBlock: merge.ID, ResultType: resultType, Location: location(expr.Token)}
+	if expr.Unsafe.Type != "" {
+		marker := location(expr.Unsafe)
+		record.Unsafe, record.UnsafeMarker = true, &marker
+	}
+	fb.fn.BlockExpressions = append(fb.fn.BlockExpressions, record)
 	temporaries, prepared, armTemporaries, armDepth := fb.temporaries, fb.prepared, fb.armTemporaries, fb.armTemporaryDepth
 	active := &activeBlockExpression{id: id, open: expr.Open, merge: merge, resultType: resultType,
 		outerTemporaries: temporaries, outerPrepared: prepared, outerArm: armTemporaries}
@@ -77,7 +81,7 @@ func (fb *functionBuilder) buildBlockExpression(expr *ast.BlockExpression, expec
 	fb.temporaries, fb.prepared, fb.armTemporaries, fb.armTemporaryDepth = nil, nil, nil, 0
 	unsafeScopes := fb.unsafeScopes
 	if expr.Unsafe.Type != "" {
-		fb.unsafeScopes = append(append([]Location(nil), unsafeScopes...), location(expr.Unsafe))
+		fb.enterUnsafeScope(expr.Unsafe, expr.Body)
 	}
 	fb.blockExpressions = append(fb.blockExpressions, active)
 
@@ -246,6 +250,13 @@ func verifyBlockExpressionRecords(fn *Function, blocks map[BlockID]*Block, value
 		}
 		records[record.ID] = record
 		merges[record.MergeBlock] = record.ID
+	}
+	for _, record := range fn.BlockExpressions {
+		if record.Unsafe && !slices.ContainsFunc(fn.UnsafeScopes, func(scope UnsafeScope) bool {
+			return record.UnsafeMarker != nil && scope.Marker == *record.UnsafeMarker && scope.contains(record.Location)
+		}) {
+			return fmt.Errorf("unsafe block expression @%d lost its lexical unsafe scope", record.ID)
+		}
 	}
 	edges := map[BlockExpressionID]int{}
 	for _, block := range fn.Blocks {

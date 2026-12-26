@@ -19,7 +19,8 @@ type typeToken struct {
 //   - Go-style prefix slices `[]byte` and `[][]byte` become `byte[]` and
 //     `byte[][]` (§ 27(9));
 //   - angle-bracket generic arguments `Result<string, Error>` become
-//     `Result[string, Error]` (§ 27(10));
+//     `Result[string, Error]` (§ 27(10)), while a possible quantity type such as
+//     `int<rpm>` stays;
 //   - `Parser::Parse::<Token>(input)` becomes `Parser.Parse[Token](input)`
 //     (§ 27(11)).
 //
@@ -104,6 +105,9 @@ func foreignTypeSyntaxEdits(text string, parsed cst.ParsedDocument) []formatterR
 			continue
 		}
 		first, last := elements[run[0]], elements[run[len(run)-1]]
+		if rewritten == text[first.Span.Start:last.Span.End] {
+			continue
+		}
 		replacements = append(replacements, formatterReplacement{start: first.Span.Start, end: last.Span.End, text: rewritten})
 	}
 	return replacements
@@ -209,12 +213,18 @@ func parseForeignType(tokens []typeToken, at int) (string, int, bool) {
 		if tokens[at].kind == lexer.LBRACKET {
 			closing = lexer.RBRACKET
 		}
-		arguments, next, ok := parseForeignTypeList(tokens, at+1, closing)
-		if !ok {
-			return "", at, false
+		if closing == lexer.GT && at+2 < len(tokens) && tokens[at+1].kind == lexer.IDENT && tokens[at+2].kind == lexer.GT &&
+			mayBeUnitAnnotation(out.String(), tokens[at+1].text) {
+			out.WriteString("<" + tokens[at+1].text + ">")
+			at += 3
+		} else {
+			arguments, next, ok := parseForeignTypeList(tokens, at+1, closing)
+			if !ok {
+				return "", at, false
+			}
+			out.WriteString("[" + arguments + "]")
+			at = next
 		}
-		out.WriteString("[" + arguments + "]")
-		at = next
 	}
 	for at+1 < len(tokens) && tokens[at].kind == lexer.LBRACKET {
 		switch {
@@ -230,6 +240,34 @@ func parseForeignType(tokens []typeToken, at int) (string, int, bool) {
 	}
 	out.WriteString(strings.Repeat("[]", prefixes))
 	return out.String(), at, true
+}
+
+// mayBeUnitAnnotation reports whether `base<name>` can be a quantity type such
+// as `int<rpm>` or `Level<rpm>`, which is canonical Sec. Only a built-in
+// generic owner or a built-in type argument proves a foreign generic list.
+// Rules: rules/tooling/formatter.md — § 27(10); rules/types/units.md — § 14.
+func mayBeUnitAnnotation(base string, name string) bool {
+	switch base {
+	case "Result", "Option", "list", "map", "set", "List", "Map", "Set", "Channel":
+		return false
+	}
+	if builtinNumericNames[base] {
+		return true
+	}
+	switch name {
+	case "string", "bool", "char", "rune":
+		return false
+	}
+	return !builtinNumericNames[name]
+}
+
+// builtinNumericNames are the built-in carriers of a quantity.
+// Rules: rules/types/units.md — § 14.
+var builtinNumericNames = map[string]bool{
+	"int": true, "int8": true, "int16": true, "int32": true, "int64": true,
+	"uint": true, "uint8": true, "uint16": true, "uint32": true, "uint64": true, "byte": true,
+	"float": true, "float32": true, "float64": true,
+	"decimal": true, "decimal32": true, "decimal64": true, "decimal128": true,
 }
 
 // parseForeignTypeList parses `Type, ...` up to and including closing.

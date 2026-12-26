@@ -1,0 +1,23 @@
+module main
+
+// `ref owner` of an owning array for a `ref T[]` parameter views every element,
+// like `ref owner[..]` (types.md § 30(4), (7)).
+type Box struct { Items: int[] }
+fn Sum(v: ref int[]) int { let mut t := 0
+  for x in v { t += x }
+  return t }
+fn Bump(v: ref mut int[]) void { for i in 0..<2 { v[i] = v[i] + 1 } }
+fn Through(v: ref int[]) int { return Sum(v) }
+fn main() int {
+  let empty: int[] := []
+  if Sum(ref empty) != 0 { return 1 }
+  let mut b: int[]
+  match b.Append(4) { Ok(_) => {} Err(_) => { return 9 } }
+  match b.Append(5) { Ok(_) => {} Err(_) => { return 9 } }
+  Bump(ref mut b)
+  if Through(ref b) != 11 { return 2 }
+  match b.Append(6) { Ok(_) => {} Err(_) => { return 9 } }
+  if Sum(ref b) != 17 { return 3 }
+  let box := Box { Items: <-b }
+  if Sum(ref box.Items) != 17 { return 4 }
+  return 0 }

@@ -1,6 +1,9 @@
 package sema
 
-import "sec/internal/ast"
+import (
+	"sec/internal/ast"
+	"sec/internal/diagnostics"
+)
 
 // inferPlainArithmeticExpression checks ordinary numeric compatibility and
 // contextual literals, retaining the existing text-concatenation and explicit
@@ -24,15 +27,15 @@ func (a *Analyzer) inferPlainArithmeticExpression(expr *ast.InfixExpression, lef
 			help = referenceOperandHelp(leftType, rightType, expr.Left, expr.Right)
 		}
 		if help != "" {
-			a.addErrorAtTokenWithMetadata(expr.Token, "", help, "operator %s requires numeric operands", expr.Operator)
+			a.addErrorAtTokenWithMetadata(expr.Token, diagnostics.OperatorIncompatibleOperands, help, "operator %s requires numeric operands", expr.Operator)
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
 		if isCoreDurationType(leftType) || isCoreDurationType(rightType) {
 			// Owner decision 2026-11-08: duration has comparisons only.
-			a.addErrorAtTokenWithMetadata(expr.Token, "", "duration supports ==, !=, <, <=, > and >= only; arithmetic on durations is not part of Sec 0.1.", "operator %s is not defined for duration", expr.Operator)
+			a.addErrorAtTokenWithMetadata(expr.Token, diagnostics.OperatorIncompatibleOperands, "duration supports ==, !=, <, <=, > and >= only; arithmetic on durations is not part of Sec 0.1.", "operator %s is not defined for duration", expr.Operator)
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
-		a.addErrorAtToken(expr.Token, "operator %s requires numeric operands", expr.Operator)
+		a.addOperatorRequirementError(expr.Token, expr.Operator, "numeric operands", leftType, rightType)
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	var valid bool
@@ -46,19 +49,6 @@ func (a *Analyzer) inferPlainArithmeticExpression(expr *ast.InfixExpression, lef
 	}
 
 	if sameConcreteType(leftType, rightType) {
-		if !a.validateCompileTimeIntegerArithmetic(expr, leftType) {
-			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
-		}
-		return leftType, expressionValue{Display: expr.String()}
-	}
-
-	if compatiblePlainNumericAlias(leftType, rightType) {
-		if leftType.Named {
-			if !a.validateCompileTimeIntegerArithmetic(expr, rightType) {
-				return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
-			}
-			return rightType, expressionValue{Display: expr.String()}
-		}
 		if !a.validateCompileTimeIntegerArithmetic(expr, leftType) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}

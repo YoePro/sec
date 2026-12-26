@@ -108,6 +108,7 @@ func (a *Analyzer) analyzeIfStatement(stmt *ast.IfStatement) {
 	var thenBranch branchAnalysis
 	siblings := a.startConstantBranches()
 	defer func() { siblings.finishFirstIteration(a, stmt.Alternative == nil) }()
+	callableStart := a.startCallableBranches()
 	siblings.enter(a)
 	if optionBindingValid {
 		thenBranch = a.analyzeOptionBindingBranchWithCallGraphReachability(stmt, optionBinding, thenReachable)
@@ -175,6 +176,8 @@ func (a *Analyzer) analyzeIfStatement(stmt *ast.IfStatement) {
 		}
 		defer a.mergeBranchExitConstants(joinConstants)
 		a.recordResolvedIfFlow(stmt, thenReachable, elseReachable, thenBranch, elseBranch)
+		related := a.relateBranchEpochs(beforeArenaGenerations, thenBranch, elseBranch)
+		thenBranch, elseBranch = related[0], related[1]
 		a.assigned = mergeContinuingAssigned(before, thenBranch, elseBranch)
 		a.moved, a.availabilityStates = mergeContinuingMoveState(beforeMoved, beforeMoveReasons, thenBranch, elseBranch)
 		a.closedResources = mergeContinuingClosedResources(beforeClosedResources, thenBranch, elseBranch)
@@ -182,6 +185,14 @@ func (a *Analyzer) analyzeIfStatement(stmt *ast.IfStatement) {
 		a.localRefContainers = mergeContinuingLocalRefContainers(beforeLocalRefContainers, thenBranch, elseBranch)
 		a.arenaGenerations = mergeContinuingArenaGenerations(beforeArenaGenerations, thenBranch, elseBranch)
 		a.mergeContinuingReferenceOrigins(thenBranch, elseBranch)
+		var continuing []*ast.BlockStatement
+		if thenBranch.continues {
+			continuing = append(continuing, stmt.Consequence)
+		}
+		if elseBranch.continues {
+			continuing = append(continuing, stmt.Alternative)
+		}
+		a.joinBranchCallables(callableStart, continuing...)
 		return
 	}
 
@@ -232,6 +243,8 @@ func (a *Analyzer) analyzeIfStatement(stmt *ast.IfStatement) {
 	}
 	defer a.mergeBranchExitConstants(joinConstants)
 	a.recordResolvedIfFlow(stmt, thenReachable, elseReachable, thenBranch, fallthroughBranch)
+	related := a.relateBranchEpochs(beforeArenaGenerations, thenBranch, fallthroughBranch)
+	thenBranch, fallthroughBranch = related[0], related[1]
 	a.assigned = mergeContinuingAssigned(before, thenBranch, fallthroughBranch)
 	a.moved, a.availabilityStates = mergeContinuingMoveState(beforeMoved, beforeMoveReasons, thenBranch, fallthroughBranch)
 	a.closedResources = mergeContinuingClosedResources(beforeClosedResources, thenBranch, fallthroughBranch)
@@ -239,4 +252,12 @@ func (a *Analyzer) analyzeIfStatement(stmt *ast.IfStatement) {
 	a.localRefContainers = mergeContinuingLocalRefContainers(beforeLocalRefContainers, thenBranch, fallthroughBranch)
 	a.arenaGenerations = mergeContinuingArenaGenerations(beforeArenaGenerations, thenBranch, fallthroughBranch)
 	a.mergeContinuingReferenceOrigins(thenBranch, fallthroughBranch)
+	var continuing []*ast.BlockStatement
+	if thenBranch.continues {
+		continuing = append(continuing, stmt.Consequence)
+	}
+	if fallthroughBranch.continues {
+		continuing = append(continuing, nil)
+	}
+	a.joinBranchCallables(callableStart, continuing...)
 }

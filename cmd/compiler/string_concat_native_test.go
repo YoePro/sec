@@ -32,19 +32,6 @@ func TestStringConcatenationRuns(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		return
 	}
-	dir := t.TempDir()
-	shim := filepath.Join(dir, "oom.c")
-	shimSource := "#define _GNU_SOURCE\n#include <dlfcn.h>\n#include <stdlib.h>\n" +
-		"void *malloc(size_t n) { static void *(*next)(size_t); if (!next) next = dlsym(RTLD_NEXT, \"malloc\");" +
-		" if (n >= 65536) return NULL; return next(n); }\n"
-	if err := os.WriteFile(shim, []byte(shimSource), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	library := filepath.Join(dir, "oom.so")
-	if out, err := exec.Command("clang", "-shared", "-fPIC", "-o", library, shim, "-ldl").CombinedOutput(); err != nil {
-		t.Skipf("malloc shim unavailable: %v %s", err, out)
-	}
-	source := filepath.Join(dir, "oom.sec")
 	program := `module main
 
 fn join(a: string, b: string) Result[string, StringError] {
@@ -73,6 +60,29 @@ fn main() int {
     }
 }
 `
+	if err := runWithRefusedArenaChunk(t, program); err != nil {
+		t.Fatalf("refused Arena chunk: status = %v, want 0 (1 Ok, 2 other AllocationError, 3 other StringError)", err)
+	}
+}
+
+// runWithRefusedArenaChunk builds program and runs it with a malloc that
+// refuses every Arena chunk.
+// Rules: rules/platform/target_profiles.md — § 41A(7).
+func runWithRefusedArenaChunk(t *testing.T, program string) error {
+	t.Helper()
+	dir := t.TempDir()
+	shim := filepath.Join(dir, "oom.c")
+	shimSource := "#define _GNU_SOURCE\n#include <dlfcn.h>\n#include <stdlib.h>\n" +
+		"void *malloc(size_t n) { static void *(*next)(size_t); if (!next) next = dlsym(RTLD_NEXT, \"malloc\");" +
+		" if (n >= 65536) return NULL; return next(n); }\n"
+	if err := os.WriteFile(shim, []byte(shimSource), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	library := filepath.Join(dir, "oom.so")
+	if out, err := exec.Command("clang", "-shared", "-fPIC", "-o", library, shim, "-ldl").CombinedOutput(); err != nil {
+		t.Skipf("malloc shim unavailable: %v %s", err, out)
+	}
+	source := filepath.Join(dir, "oom.sec")
 	if err := os.WriteFile(source, []byte(program), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -84,9 +94,7 @@ fn main() int {
 	defer cancel()
 	run := exec.CommandContext(ctx, binary)
 	run.Env = append(os.Environ(), "LD_PRELOAD="+library)
-	if err := run.Run(); err != nil {
-		t.Fatalf("refused Arena chunk: status = %v, want 0 (1 Ok, 2 other AllocationError, 3 other StringError)", err)
-	}
+	return run.Run()
 }
 
 // TestScalarToStringRuns builds and runs the compiler-known no-argument

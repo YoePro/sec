@@ -1,0 +1,159 @@
+# Merge-only supplement for governance/core.yaml.
+# Match integrations[].id == compiler.compiler-known-surfaces.
+# Append/deduplicate rules and remaining entries; retain existing evidence,
+# code/test lists, status, unrelated remaining work and owner assignments.
+# This is a schema_version 1 fragment, not a replacement governance file.
+# MD016-000001... are stable work-item labels inside the v1 remaining strings.
+# Use the applied correction path when integration actually moves it there.
+schema_version: 1
+area: core
+purpose: >-
+  Synchronize the non-shaped MD-016 declaration-authority audit into the existing
+  compiler-known surfaces integration without redefining current language semantics
+  or claiming unverified implementation completion.
+integrations:
+  - id: compiler.compiler-known-surfaces
+    area: compiler-known-types-members-interfaces-platform-identities
+    status: partial
+    revised: "2026-12-26"
+    repository_baseline: d97ea8fb67f9d09ef7c29f1af589be365b96ca11
+    rules:
+      - rules/corrections/MD-016-non-shaped-compiler-known-declarations-correction-20261226.md
+      - rules/corrections/applied/compiler-known-fundamentals-cross-rulebook-correction-20260907.md
+      - rules/corrections/applied/md016-shaped-public-surface-closure-20261021.md
+      - rules/compiler/compiler_known_members.md
+      - rules/library/core-library.md
+      - rules/collections/collections.md
+      - rules/memory/raw_pointers.md
+      - rules/memory/arena.md
+      - rules/memory/allocation.md
+      - rules/memory/owner.md
+      - rules/control-flow/flowcontrol_for.md
+      - rules/declarations/interfaces.md
+    remaining:
+      - >-
+        MD016-000001 (correction §§ 1, 9.1-9.2): add or reconcile explicit A/B
+        declaration-authority metadata and owner references for the non-shaped
+        registry inventory, per canonical receiver/overload rather than spelling.
+        Preserve semantic authority categories, existing IDs, real core declarations
+        and compiler-only structural contracts. Verify no synthetic source
+        declaration overrides an A declaration and no fake bodyless declaration
+        creates a B member; verify source or generated definition presentation as
+        appropriate. No new source grammar or runtime enum is required.
+      - >-
+        MD016-000002 (correction § 2.1-2.2, compiler_known_members.md §§ 23-48):
+        record B for Ptr, value/type SizeOf, Len, collection IsEmpty and len.
+        Preserve addressability, unsafe, layout versus payload, exact nominal
+        type, target, effects and receiver eligibility. Verify positive and
+        negative category matrices and matching semantic/tooling facts, including
+        existing shaped/pack/view constraints without changing them.
+      - >-
+        MD016-000003 (correction § 2.3): synchronize global len's already-locked
+        uint result and equal logical count with .Len for strings, fixed arrays,
+        owning arrays, slices, list/map/set and their bounded variants. Reconcile
+        outdated int references (compiler_known_members.md §§ 9, 102;
+        core-library.md § 5.2) and incomplete receiver descriptions
+        (compiler_known_members.md §§ 41-42, core-library.md § 1.4,
+        collections.md § 3.1). Reuse CKF-LEN and existing Sema checks; verify
+        inferred result/receiver eligibility, exact unsigned lowering, one
+        evaluation, no allocation/consumption, no user overload or signed
+        conversion. Implement only genuinely missing paths.
+      - >-
+        MD016-000004 (correction § 2.4): reconcile string.IsEmpty as A, the actual
+        get-only bool property in module core, sec/core/string.sec. Update stale
+        method examples/signatures in core-library.md and tooling as needed;
+        retain the existing StringType exception to the B collection IsEmpty
+        registry. Verify actual core source definition and property access;
+        do not change the distinct MD-126 StringView API.
+      - >-
+        MD016-000005 (correction § 3.1, 3.4): inventory A source-owned ToString
+        declarations/overloads for string, bool, char, rune and existing numeric
+        core impls, and real StringError/FormatError in sec/core/error.sec.
+        Record exact complete source signatures, owning files, comments and
+        identity, including uniform Result[string, StringError], existing
+        overloads, precedence and S1100. Record existing semantic AllocationError/CollectionError authority and
+        variant sets, without adding duplicate errors or assuming a migration.
+        Preserve MD-147 and independently tracked format implementation work.
+      - >-
+        MD016-000006 (correction § 3.2): mark source-owned string.FromByteArray,
+        FromRuneArray, ToByteArray, ToCharArray and ToRuneArray as A, with module
+        core and sec/core/string.sec as authoritative owner. Verify existing
+        declarations and synchronize registry metadata; integrate ToCharArray's
+        missing source-owned contract through its existing MD-073/P23 owner
+        while retaining any named executable lowering boundary. Test strict
+        UTF-8, independent results, borrowed source retention, byte-preserving
+        char materialization and errors. Do not duplicate MD-109 or claim
+        completion of unrelated allocation/string lowering.
+      - >-
+        MD016-000007 (correction § 3.3): record B for the universal/generic
+        ToString fallback and compiler-known array/slice ToString (including
+        byte/char/rune) and preserve MD-126's existing structural StringView
+        materialization. Verify fallback vs A/source-owned replacement selection,
+        exact uniform result, dynamic byte[] summary independent of content, no
+        implicit UTF-8 decode and unchanged fixed/borrowed byte and char/rune
+        semantics; retain distinct IDs and existing error/ownership effects.
+      - >-
+        MD016-000008 (correction § 4): record B for applicable associated Min,
+        Max, Bits, Epsilon, Infinity, NegativeInfinity, NaN and Unit; decimal
+        instance Scale; and MD-150 float instance properties Abs, Floor,
+        Ceiling, Truncate, Round, IsFinite, IsInfinite, IsNaN, IsNormal,
+        IsSubnormal and methods Min, Max, Clamp. Correct stale lowercase examples
+        without adding aliases; verify associated versus instance lookup,
+        exact resolved type/unit/contracts, checked getters, nonfinite
+        unavailability, canonical Unit and Scale setter/fixed-scale restrictions.
+        Preserve P20/MD-049/MD-066/MD-150 semantics and independent lowering work.
+      - >-
+        MD016-000009 (correction § 5): record B for compiler-known collection
+        method identities and contextual fill, and the MD-058 Capacity,
+        Reserve and WithCapacity surface. Retain exact per-receiver availability,
+        type/passing/error/effect contracts, separate fill and Fill, bounded
+        versus dynamic capacity and transactional allocation behavior. Cross-check
+        collections.md §§ 5-7, 12-15 and registry §§ 50, 97.3-97.4.
+        Verify no capacity members or methods are synthesized for ineligible
+        receivers, and existing collection operation identities remain stable.
+      - >-
+        MD016-000010 (correction § 6): record B for RawPtr Read, Write,
+        VolatileRead, VolatileWrite, Offset, AddBytes, Difference,
+        AsRef and AsRefMut. Synchronize § 97.7 with already-decided MD-070
+        properties and existing raw_pointers.md/volatile contracts. Verify
+        unsafe, typed/void eligibility, exact ref authority, target-domain
+        arithmetic and distinct ordered volatile effects; no new user impl.
+      - >-
+        MD016-000011 (correction § 7): explicitly record Arena and its existing
+        builtin operations as B per arena.md § 5; synchronize
+        compiler_known_members.md §§ 76, 97.8 with HasResetHeadroom
+        (arena.md § 132) and NewOwner, PrepareOwner, AbandonPrepared (§ 133,
+        owner.md § 9). Reuse existing Sema plans and identities; verify exact
+        signatures, allocation/provider, dependency, epoch and ownership effects.
+        Retain existing governance/memory.yaml and allocation.yaml work for
+        borrowed fixed Arena, Alloc/MD-167, Owner lowering and composition and
+        provider boundaries without marking them complete.
+      - >-
+        MD016-000012 (correction § 8): record B for intrinsic Iterator[T] and
+        the Next interface requirement; preserve ordinary concrete Next methods
+        and explicit conformance. Reconcile the stale static-only description
+        in compiler_known_members.md § 97.9 with flowcontrol_for.md §§ 37-37.1
+        and interfaces.md § 7.1: concrete/constrained generic static dispatch and
+        legal mutable borrowed-view runtime dispatch. Verify conformance, source
+        evaluation, owned Some/None yield, receiver authority and both resolution
+        paths. Do not redefine or close MD-108.
+      - >-
+        MD016-000013 (correction §§ 9, 10.1-10.3): run or extend the
+        conformance/regression matrix F1-F2, T1-T3, N1, C1, R1, A1, I1, G1
+        through the existing Sema, Semantic IR, Sec MLIR, compiler, LSP,
+        traceability and appropriate native test selections. Record actual
+        commands, commit, results and any independently tracked failing or
+        unsupported boundaries. Validate rulebook/registry/source agreement,
+        including no new duplicate authority and unchanged shaped closure.
+      - >-
+        MD016-000014 (correction § 10.4): complete the non-shaped inventory
+        audit against the actual integration tree, reconcile all referenced
+        normative owners while preserving paragraph IDs and earlier applied
+        corrections, record applied provenance and governance evidence, and
+        remove MD-016 from missing-decisions.yaml only when all required contracts
+        and synchronization are verified. Preserve independent implementation
+        tasks and unrelated MDs; if genuinely undecided residual declarations
+        remain, report them for owner approval rather than inventing semantics
+        or claiming closure. Move the correction to rules/corrections/applied
+        when applied and update path references. Run the current yamlstatus
+        validation; merge into the existing integration, never create a duplicate.

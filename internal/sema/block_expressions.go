@@ -433,6 +433,10 @@ func (a *Analyzer) analyzeBlockExpressionReturn(stmt *ast.ReturnStatement) {
 	if valueType.Kind == InvalidType {
 		return
 	}
+	if frame.expected != nil && a.rejectImplicitBorrow(*frame.expected, valueType, stmt.Value) ||
+		frame.resolved && a.rejectImplicitBorrow(frame.result, valueType, stmt.Value) {
+		return
+	}
 	if !frame.resolved {
 		if frame.expected != nil && a.canInitialize(*frame.expected, valueType, stmt.Value) {
 			frame.result = *frame.expected

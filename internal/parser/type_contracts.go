@@ -60,6 +60,18 @@ func (p *Parser) parseCurrentContract() ast.Contract {
 	return nil
 }
 
+// parseContractArgument parses one contract argument. `in` after a complete
+// argument is the head of a membership contract, not the membership operator;
+// inside parentheses, calls and indexes it keeps its operator meaning.
+// Rules: rules/foundations/grammar.md — §§ 17(1), 17(3); rules/types/contracts.md — § 7.
+func (p *Parser) parseContractArgument() ast.Expression {
+	previous := p.contractArgument
+	p.contractArgument = true
+	argument := p.parseExpression(LOWEST)
+	p.contractArgument = previous
+	return argument
+}
+
 // parseRegexContract parses `regex Pattern`, retaining the pattern as an
 // ordinary constant expression. Whether it is a compile-time string is a Sema
 // decision; the parser does not interpret the regular-expression syntax.
@@ -85,7 +97,7 @@ func (p *Parser) parseRegexContract() ast.Contract {
 		return contract
 	}
 	p.nextToken()
-	contract.Pattern = p.parseExpression(LOWEST)
+	contract.Pattern = p.parseContractArgument()
 	if contract.Pattern == nil {
 		return nil
 	}
@@ -150,7 +162,7 @@ func (p *Parser) parseScaleContract() ast.Contract {
 		return contract
 	}
 	p.nextToken()
-	contract.Value = p.parseExpression(LOWEST)
+	contract.Value = p.parseContractArgument()
 	if contract.Value == nil {
 		return nil
 	}
@@ -175,7 +187,7 @@ func (p *Parser) parseValueContract(name string) ast.Contract {
 		return contract
 	}
 	p.nextToken()
-	contract.Value = p.parseExpression(LOWEST)
+	contract.Value = p.parseContractArgument()
 	if contract.Value == nil {
 		return nil
 	}
@@ -207,7 +219,7 @@ func (p *Parser) parseRangeContract() ast.Contract {
 
 	if !p.peekStartsEnclosingDeclaration(contract.Token) && p.isRangeContractBoundStart(p.peekToken) {
 		p.nextToken()
-		contract.Min = p.parseExpression(LOWEST)
+		contract.Min = p.parseContractArgument()
 		if contract.Min == nil {
 			return nil
 		}
@@ -226,7 +238,7 @@ func (p *Parser) parseRangeContract() ast.Contract {
 
 	if !p.isAtTypeDeclEnd() && allowsGrammarLayout(layoutRangeUpperBound, p.curToken, p.peekToken) && p.isRangeContractBoundStart(p.peekToken) {
 		p.nextToken()
-		contract.Max = p.parseExpression(LOWEST)
+		contract.Max = p.parseContractArgument()
 		if contract.Max == nil {
 			return nil
 		}

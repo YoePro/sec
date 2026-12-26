@@ -20,8 +20,16 @@ type RoundedConversionPlan struct {
 	Source, Target Type
 	Mode           string
 	Factor, Offset *big.Rat
-	// Constant is the rounded result of a compile-time constant source.
-	Constant *big.Int
+	// Logarithmic is the exact transform when it is not affine; Factor and
+	// Offset are then nil (units.md §§ 22.3, 22.5(2)).
+	Logarithmic *LogarithmicConversion
+	// Constant is the rounded result of a compile-time constant source for an
+	// integer target, Decimal the (coefficient, scale) of a decimal one and
+	// Value the exact value of a binary-float one, -0.0 with NegativeZero.
+	Constant     *big.Int
+	Decimal      *DecimalValue
+	Value        *big.Rat
+	NegativeZero bool
 	// Minimum and Maximum bound a proven integer-domain conversion.
 	Minimum, Maximum *big.Int
 	Checked          bool
@@ -53,9 +61,28 @@ func (a *Analyzer) isRoundingModeArgument(expr ast.Expression) bool {
 }
 
 // inferRoundedConversion implements `T(value, RoundingMode.M)` and
-// `T<U>(value, RoundingMode.M)` for an integer target carrier; expr is the
-// call or conversion node that keys the plan.
+// `T<U>(value, RoundingMode.M)`; expr is the call or conversion node that keys
+// the plan. Contracts of the target follow the rounding and range check.
+// Rules: rules/types/units.md — § 30; rules/types/contracts.md — §§ 12–13.
 func (a *Analyzer) inferRoundedConversion(expr ast.Expression, valueExpr, modeExpr ast.Expression, target Type) (Type, expressionValue) {
+	if call, ok := expr.(*ast.CallExpression); ok {
+		delete(a.resolvedNamedContractConversions, call)
+	}
+	if _, fixed := fixedDecimalScaleContract(target); fixed && target.Kind == DecimalType {
+		a.reportRoundedContractGap(expr, target)
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	}
+	result, display := a.planRoundedConversion(expr, valueExpr, modeExpr, target)
+	if result.Kind != InvalidType && !a.finishRoundedContracts(expr, valueExpr, result) {
+		return Type{Kind: InvalidType}, display
+	}
+	return result, display
+}
+
+// planRoundedConversion resolves the unit transform, the single rounding and
+// the intrinsic failures of a rounded conversion.
+// Rules: rules/types/units.md — §§ 22.5, 30.
+func (a *Analyzer) planRoundedConversion(expr ast.Expression, valueExpr, modeExpr ast.Expression, target Type) (Type, expressionValue) {
 	display := expressionValue{Display: expr.String()}
 	invalid := Type{Kind: InvalidType}
 	delete(a.roundedConversions, expr)
@@ -74,22 +101,34 @@ func (a *Analyzer) inferRoundedConversion(expr ast.Expression, valueExpr, modeEx
 	if (hasUnitSemantics(target) || hasUnitSemantics(source)) && !a.validateExplicitUnitConversion(token, target, source) {
 		return invalid, display
 	}
-	if !isIntegerType(target) {
-		a.reportCapabilityUnavailable(token,
-			"This compiler applies an explicit RoundingMode to integer target carriers; rounding to a decimal or binary floating carrier is not implemented yet.",
-			"rounded conversion to %s is not implemented yet", typeDisplayName(target))
-		return invalid, display
-	}
 	factor, offset := big.NewRat(1, 1), big.NewRat(0, 1)
 	if hasUnitSemantics(target) && hasUnitSemantics(source) {
-		f, o, coordinates := unitConversionCoordinates(effectiveUnitSemantics(source), effectiveUnitSemantics(target))
+		transform, coordinates := explicitUnitTransform(effectiveUnitSemantics(source), effectiveUnitSemantics(target))
 		if !coordinates {
-			a.addErrorAtToken(token, "cannot convert %s to %s: the units have no fixed linear relation", typeDisplayName(source), typeDisplayName(target))
+			a.addErrorAtToken(token, "cannot convert %s to %s: the units have no fixed relation", typeDisplayName(source), typeDisplayName(target))
 			return invalid, display
 		}
-		factor, offset = f, o
+		if transform.logarithmic != nil && !isIntegerType(target) {
+			a.reportCapabilityUnavailable(token,
+				"This compiler rounds a conversion through a logarithm or exponential to integer target carriers.",
+				"rounded logarithmic conversion to %s is not implemented yet", typeDisplayName(target))
+			return invalid, display
+		}
+		if transform.logarithmic != nil {
+			if !a.resolveRoundedLogarithm(expr, valueExpr, transform, target, source, mode) {
+				return invalid, display
+			}
+			return target, display
+		}
+		factor, offset = transform.factor, transform.offset
 	}
 	plan := RoundedConversionPlan{Source: source, Target: target, Mode: mode, Factor: factor, Offset: offset}
+	if !isIntegerType(target) {
+		if !a.resolveRoundedCarrier(expr, valueExpr, plan) {
+			return invalid, display
+		}
+		return target, display
+	}
 	low, high, bounded := scalarIntegerDomain(target)
 	convert := func(value *big.Rat) *big.Int {
 		rounded, _ := roundRat(new(big.Rat).Add(new(big.Rat).Mul(value, factor), offset), mode)
@@ -171,4 +210,64 @@ func (a *Analyzer) inferRoundedConversion(expr ast.Expression, valueExpr, modeEx
 		delete(a.fallibleConversionRelations, expr)
 	}
 	return target, display
+}
+
+// resolveRoundedLogarithm plans `T<U>(value, RoundingMode.M)` through a log or
+// exp: the exact mathematical result is rounded once to the integer target. A
+// constant is decided by certified enclosures; otherwise the conversion keeps
+// the failures its value interval does not exclude.
+//
+// Rules: rules/types/units.md — §§ 22.3, 22.5(2)–(3), 22.5(11), 30(4)–(5).
+func (a *Analyzer) resolveRoundedLogarithm(expr, valueExpr ast.Expression, transform unitTransform, target, source Type, mode string) bool {
+	token := expressionToken(expr)
+	plan := RoundedConversionPlan{Source: source, Target: target, Mode: mode, Logarithmic: transform.logarithmic}
+	if value, constant := a.constantCoordinate(valueExpr, source); constant {
+		if !transform.inDomain(value) {
+			a.reportLogarithmDomain(expr, valueExpr.String()+" is "+ratDisplay(value), target, source)
+			return false
+		}
+		result, known := transform.nearest(value, mode)
+		for _, width := range a.conversionWidths() {
+			if !known || finiteRangeExceeded(portableDomainType(target, width), result) {
+				text := "a value"
+				if known {
+					text = ratDisplay(result)
+				}
+				a.addErrorAtTokenWithMetadata(token, "", "Use a wider numeric carrier or a larger target unit.",
+					"%s rounds to %s, which is outside %s (%s)", valueExpr.String(), text, typeDisplayName(target), ConversionFailureOutOfRange)
+				return false
+			}
+		}
+		plan.Constant = new(big.Int).Set(result.Num())
+		a.roundedConversions[expr] = plan
+		return true
+	}
+	if a.provenOutsideLogarithm(expr, valueExpr, transform, target, source) {
+		return false
+	}
+	found := map[ConversionFailureKind]bool{}
+	relation := map[ConversionFailureKind]bool{}
+	for _, width := range a.conversionWidths() {
+		targetAt, sourceAt := portableDomainType(target, width), portableDomainType(source, width)
+		var low, high *big.Int
+		if isIntegerType(source) {
+			low, high, _ = a.scalarValueInterval(valueExpr, sourceAt)
+		}
+		for _, failure := range logarithmicConversionFailures(transform, targetAt, sourceAt, low, high, mode) {
+			found[failure] = true
+		}
+		low, high, _ = scalarIntegerDomain(sourceAt)
+		for _, failure := range logarithmicConversionFailures(transform, targetAt, sourceAt, low, high, mode) {
+			relation[failure] = true
+		}
+	}
+	if failures := orderedConversionFailures(found); len(failures) != 0 {
+		plan.Checked = true
+		a.checkedConversions[expr] = checkedConversion{source: source, target: target, failure: failures[0], failures: failures}
+	}
+	if failures := orderedConversionFailures(relation); len(failures) != 0 {
+		a.fallibleConversionRelations[expr] = failures[0]
+	}
+	a.roundedConversions[expr] = plan
+	return true
 }

@@ -1,0 +1,206 @@
+// A borrow of an active payload that owns storage names the payload in place:
+// writes through it stay, and the value is destroyed once.
+// Rules: rules/declarations/unions.md; rules/memory/borrowing.md; rules/memory/layout.md — § 15;
+// rules/memory/destruction.md — §§ 13, 15.5.
+module main
+
+let mut freed: int := 0
+enum Fault error {
+    Bad,
+}
+type Item struct {
+    id: int,
+}
+impl Item {
+    free {
+        freed = freed * 10 + self.id
+    }
+}
+type Box struct {
+    items: int[],
+    n: int,
+}
+type Parcel union {
+    Named { box: Box, tag: int },
+    Plain(Box),
+    Empty,
+}
+fn New(v: int) Box {
+    let mut xs: int[] := []
+    discard xs.Append(v)
+    return Box { items: <-xs, n: v }
+}
+fn Try(v: int) Result[Box, Fault] {
+    if v == 0 {
+        return Err(Fault.Bad)
+    }
+    return Ok(New(v))
+}
+fn Bump(b: ref mut Box) void {
+    b.n += 1
+    discard b.items.Append(5)
+}
+
+fn CaseAppend() int {
+    let mut h := Some(New(4))
+    match h {
+        Some(ref mut m) => {
+            Bump(ref mut m)
+            discard m.items.Append(9)
+        }
+        None => {
+            return 1
+        }
+    }
+    match h {
+        Some(ref m) => {
+            return m.items[1] * 10 + m.n
+        }
+        None => {
+            return 2
+        }
+    }
+}
+
+fn CaseResult() int {
+    let mut r := Try(3)
+    match r {
+        Ok(ref mut b) => {
+            b.n = 8
+        }
+        Err(_) => {
+            return 1
+        }
+    }
+    match r {
+        Ok(b) => {
+            return b.n + b.items[0]
+        }
+        Err(_) => {
+            return 5
+        }
+    }
+}
+
+fn CaseNested() int {
+    let mut h := Some(Some(New(4)))
+    match h {
+        Some(ref mut inner) => {
+            match inner {
+                Some(ref mut m) => {
+                    m.n = 6
+                }
+                None => {
+                    return 1
+                }
+            }
+        }
+        None => {
+            return 2
+        }
+    }
+    match h {
+        Some(ref o) => {
+            match o {
+                Some(ref m) => {
+                    return m.n
+                }
+                None => {
+                    return 4
+                }
+            }
+        }
+        None => {
+            return 3
+        }
+    }
+}
+
+fn CaseNamed() int {
+    let mut s := Parcel.Named { box: New(3), tag: 2 }
+    match s {
+        Named { box: ref mut b, tag } => {
+            b.n = 7
+            return b.n + tag
+        }
+        Plain(_) => {
+            return 1
+        }
+        Empty => {
+            return 2
+        }
+    }
+}
+
+fn CasePlain() int {
+    let mut s := Parcel.Plain(New(3))
+    match s {
+        Plain(ref mut b) => {
+            b.items[0] = 8
+            return b.items[0]
+        }
+        Named { box: ref b, tag } => {
+            return b.n + tag
+        }
+        Empty => {
+            return 2
+        }
+    }
+}
+
+fn CaseFreeonce() int {
+    if freed == 0 {
+        let mut h := Some(Item { id: 1 })
+        match h {
+            Some(ref mut m) => {
+                m.id = 2
+            }
+            None => {
+                return 1
+            }
+        }
+    }
+    return freed
+}
+
+fn CaseReplpay() int {
+    if freed == 0 {
+        let mut h := Some(Item { id: 1 })
+        match h {
+            Some(ref mut m) => {
+                *m = Item { id: 3 }
+            }
+            None => {
+                return 1
+            }
+        }
+    }
+    return freed
+}
+
+fn main() int {
+    if CaseAppend() != 55 {
+        return 1
+    }
+    if CaseResult() != 11 {
+        return 2
+    }
+    if CaseNested() != 6 {
+        return 3
+    }
+    if CaseNamed() != 9 {
+        return 4
+    }
+    if CasePlain() != 8 {
+        return 5
+    }
+    freed = 0
+    if CaseFreeonce() != 2 {
+        return 6
+    }
+    freed = 0
+    if CaseReplpay() != 13 {
+        return 7
+    }
+    return 0
+}

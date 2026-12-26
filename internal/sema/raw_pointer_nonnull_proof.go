@@ -72,12 +72,10 @@ func (a *Analyzer) rawReferenceFacts(member *ast.MemberExpression, reference Typ
 	if reference.ReferenceMutable {
 		facts.Kind = ReferenceMutableDirect
 	}
-	if ident, ok := member.Object.(*ast.Identifier); ok {
-		if symbol, found := a.symbols.lookup(ident.Value); found && !symbol.Mutable && symbol.RawPointerOrigin != nil {
-			// Only the unsafe caller ties the address to this Place, so it is
-			// no proven origin storage.
-			facts.OriginPlaces = []Place{clonePlace(*symbol.RawPointerOrigin)}
-		}
+	if origin, known := a.knownRawPointerOrigin(member.Object); known {
+		// Only the unsafe caller ties the address to this Place, so it is
+		// no proven origin storage.
+		facts.OriginPlaces = []Place{origin}
 	}
 	return facts
 }

@@ -133,10 +133,10 @@ impl Res {
     let taken := handles[i]
     return 0
 }`, "cannot copy non-copyable element handles[*] out of a runtime index"},
-		{"explicit indexed extraction", `fn F(handles: Res[], i: uint) int {
+		{"cannot be moved out by indexing", `fn F(handles: Res[], i: uint) int {
     let taken :<- handles[i]
     return 0
-}`, "explicit indexed extraction is not implemented"},
+}`, "an element cannot be moved out by indexing"},
 		{"append across element borrow", `fn F() Result[void, CollectionError] {
     let mut values: int[]
     try values.Append(1)

@@ -436,11 +436,11 @@ func (a *Analyzer) admitEmptyMatchArm(expr *ast.MatchExpression, arm *ast.MatchA
 //   - rules/foundations/operators.md — "Non-chainable comparisons"
 func (a *Analyzer) rejectChainedStateTestSubject(subject ast.Expression, isToken lexer.Token) bool {
 	if infix, ok := subject.(*ast.InfixExpression); ok && isComparisonOperator(infix.Operator) {
-		a.addErrorAtToken(isToken, "comparison chaining is not supported; an is state test cannot test the result of %s, parenthesize or split the comparison", infix.Operator)
+		a.addComparisonChainError(isToken, "comparison chaining is not supported; an is state test cannot test the result of %s, parenthesize or split the comparison", infix.Operator)
 		return true
 	}
 	if _, _, group, ok := ast.StateTestOf(subject); ok && group == nil {
-		a.addErrorAtToken(isToken, "comparison chaining is not supported; is state tests cannot be chained")
+		a.addComparisonChainError(isToken, "comparison chaining is not supported; is state tests cannot be chained")
 		return true
 	}
 	return false

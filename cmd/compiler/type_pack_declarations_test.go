@@ -98,7 +98,7 @@ func typePackCLIFixture(t *testing.T, name string) string {
 }
 
 // Imported pack templates preserve their parameter scope during source-module
-// qualification; the call-side IR boundary also refuses external pack targets.
+// qualification, and the using module builds the concrete specializations.
 // Rules: rules/projects/modules.md §§9,13; rules/declarations/functions.md §38A(9).
 func TestImportedSharedTypePackCLI(t *testing.T) {
 	main := typePackCLIFixture(t, "imported_pack/main.sec")
@@ -114,7 +114,7 @@ func TestImportedSharedTypePackCLI(t *testing.T) {
 		t.Fatal(code, diagnostics)
 	}
 	stdout, diagnostics, code := runCLIForDiagnostics(t, "emit-ir", main, "--target", "linux-amd64", "-o", "-")
-	if code != 4 || stdout != "" || !strings.Contains(diagnostics, "heterogeneous type-pack callable expansion") {
+	if code != 0 || !strings.Contains(stdout, "[...Types<") {
 		t.Fatal(code, stdout, diagnostics)
 	}
 }

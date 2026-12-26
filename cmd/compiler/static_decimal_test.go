@@ -50,14 +50,17 @@ func TestDecimalStaticsRun(t *testing.T) {
 	}
 }
 
-// TestDecimalAggregateStaticNativeBoundary keeps aggregate static physical
-// storage explicitly unsupported while dialect transport is already verified.
-// Rules: rules/compiler/semantic_ir.md — §102; rules/mlir/sec_mlir_lowering.md — single track.
-func TestDecimalAggregateStaticNativeBoundary(t *testing.T) {
+// TestDecimalAggregateStaticLowersToLLVM gives the exact pairs of an aggregate
+// static their physical carriers in one constant LLVM global.
+// Rules: rules/compiler/semantic_ir.md — §102; rules/memory/layout.md — §19.
+func TestDecimalAggregateStaticLowersToLLVM(t *testing.T) {
 	testsupport.RequireSecMLIROptPath(t)
 	out, stderr, code := runCLIForDiagnostics(t, "emit-mlir", "../../testdata/semantic_ir/decimal_statics/array.sec", "-o", "-")
-	if code == 0 || out != "" || !strings.Contains(stderr, "does not lower static storage of") {
-		t.Fatal("missing physical static boundary", code, out, stderr)
+	if code != 0 || !strings.Contains(out, "!llvm.array<2 x struct<(i64, i32)>>") || !strings.Contains(out, "llvm.mlir.constant(120 : i64)") {
+		t.Fatal("missing aggregate decimal global", code, out, stderr)
+	}
+	if strings.Contains(out, `"sec.static.`) || strings.Contains(out, "!sec.decimal") {
+		t.Fatal("undischarged decimal static", out)
 	}
 }
 

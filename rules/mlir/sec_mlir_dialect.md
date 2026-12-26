@@ -2090,7 +2090,9 @@ The schema-11 integer admission of `sec.numeric.convert_exact` and
 ```
 
 The closed basis set is `constant`, `source-domain`,
-`closed-enum-domain`, `open-enum-domain` and `compiler-widening`.
+`closed-enum-domain`, `open-enum-domain`, `compiler-widening`, `identity` and
+`value-interval`. The last is the proven value interval of the operand at this
+conversion (`rules/types/types.md` § 25(7)).
 The dictionary contains exactly these two fields. A zero plan width denotes
 a plan-independent proof. A nonzero width is 32 or 64 and must equal the
 selected module's explicit index data-layout width. Missing, malformed,
@@ -3039,9 +3041,19 @@ obligations are established before emission, not inferred from the symbol name.
 Physical scalar static lowering uses the § 19 layout.md carrier, with ordinary
 target padding/alignment, and a constant LLVM initializer region. Mutable stores
 replace the whole pair; local statics initialize once. Accesses must resolve to
-an existing same-type static, and stores require mutable storage. This transport
-does not authorize address-taken/reference-dependent statics, unit-quantity
-representations or physical aggregate/variant static lowering; unsupported
+an existing same-type static, and stores require mutable storage.
+
+Since 2026-12-26 a static struct, fixed array, Result or union with decimal
+leaves is lowered as well: `sec-lower-decimals` gives the global, its loads and
+its stores the carrier type of each decimal and leaves the exact pairs in the
+initializer tree, and `sec-lower-tagged-values` writes them into the constant
+global of the aggregate's plan layout. A static quantity is the static of its
+carrier: its unit has no bits. A static `UnitDimension` is
+`initial = "dimension"` with the leaf `{dimension = axes}`, the canonical axis
+list of `sec.unit_dimension.constant`; `sec-lower-unit-dimensions` gives every
+stored dimension its value struct (`rules/memory/layout.md` § 20(10)) and the
+leaf `{axis_count, bytes, literal}` over the descriptor global. This transport does not authorize a
+reference-dependent scalar decimal static; unsupported
 physical forms fail closed on the single track.
 
 # Schema versions 13–18 — normative module incorporation
@@ -3118,5 +3130,37 @@ Read the incorporated v18 module with package22 and `rules/types/contracts.md`
 - Schemas 11–17 keep lowering a Semantic IR contract check through a block
   argument and a validated construction through `sec.named.convert`.
 
+## UTC wall clock (2026-12-26)
+
+`sec.clock.read_utc` is the MLIR form of the Semantic IR operation
+`clock.read-utc`, one evaluation of the core-only `_now` value
+(`rules/types/temporal.md` § 3). It has no operands and two results: the epoch
+day (`si32`) and the nanoseconds since that UTC midnight (`ui64`). It is
+admitted from schema 11.
+
+- It both reads and writes memory, so no pass may fold, remove or merge it.
+- `sec-lower-clock` lowers it for hosted 64-bit Linux, macOS, FreeBSD and OpenBSD to
+  `clock_gettime(CLOCK_REALTIME)`; a refused read traps.
+- Any other plan stops at the support check. The compiler host's clock never
+  takes its place.
+
 No specification installation selects physical aggregate/reference/Arena layout,
 an allocator, a new source conversion, schema emission or an executable ABI.
+
+## Unit transform into another carrier (2026-12-26)
+
+`sec.unit.round` is the MLIR form of the Semantic IR operation `unit.round`
+(`rules/types/units.md` § 30): `value * factor + offset`, computed exactly and
+rounded once.
+
+- `factor` is an exact nonzero rational and `offset` an exact rational. `mode`
+  is one of the six rounding kinds, or `exact`.
+- The candidate is a plain decimal or binary float. From a binary float it may
+  also be a builtin integer.
+- `failures = []` states that the conversion was proven; the candidate is then
+  the only result. Otherwise the results are the candidate, `failed`, and one
+  flag for each reason, in this order: `NonFinite` (a binary float to another
+  kind of carrier), `OutOfRange` (not for an `exact` decimal candidate),
+  `PrecisionLoss` (`exact` only).
+- `sec-lower-decimals` lowers it to integer arithmetic wide enough for the exact
+  quotient. No floating-point operation computes the candidate.

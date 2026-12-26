@@ -140,6 +140,23 @@ func (a *Analyzer) exactQuantityValue(expr ast.Expression) (*big.Rat, bool) {
 			value = new(big.Rat).Neg(value)
 		}
 		return value, true
+	case *ast.CallExpression, *ast.ConversionExpression:
+		// The recorded result is already in the target coordinates.
+		if plan, ok := a.explicitUnitConversions[node]; ok && plan.Constant != nil {
+			return new(big.Rat).Set(plan.Constant), true
+		}
+		if plan, ok := a.roundedConversions[node]; ok && plan.Constant != nil {
+			return new(big.Rat).SetInt(plan.Constant), true
+		} else if ok && plan.Decimal != nil {
+			return decimalValueRat(*plan.Decimal)
+		} else if ok && plan.Value != nil {
+			return new(big.Rat).Set(plan.Value), true
+		}
+		// `int32<W>(1500)` constructs the coordinate its literal spells.
+		if operand := conversionOperand(node); operand != nil && isUntypedNumericExpression(operand) && isNumericType(a.expressionTypes[node]) && a.isUnitOrTypeConversion(node) {
+			return a.exactQuantityValue(operand)
+		}
+		return nil, false
 	case *ast.Identifier:
 		symbol, ok := a.symbols.lookup(node.Value)
 		if !ok || symbol.Mutable || symbol.Volatile || symbol.QuantityConstant == nil {
@@ -318,7 +335,11 @@ func (a *Analyzer) inferDurationConversion(expr *ast.CallExpression, target Type
 	if plan.Proof == DurationConversionChecked {
 		// Runtime priority (CheckedConversionFailuresOf): the range check
 		// first, then a fractional count without a rounding mode.
+		// NaN and the infinities have no nanosecond count (MD-048 § 22.5(2)).
 		failures := []ConversionFailureKind{ConversionFailureOutOfRange}
+		if source.Kind == FloatType {
+			failures = []ConversionFailureKind{ConversionFailureNonFinite, ConversionFailureOutOfRange}
+		}
 		if plan.Failure == ConversionFailurePrecisionLoss {
 			failures = append(failures, ConversionFailurePrecisionLoss)
 		}

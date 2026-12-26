@@ -99,9 +99,7 @@ func (a *Analyzer) storeInCollection(call *ast.CallExpression) bool {
 		if !known || !declared || !symbol.Local || typeCarriesReferenceOrigin(symbol.Type) {
 			continue
 		}
-		if carries {
-			a.storeContainedOrigins(root, path+"[*]", value)
-		}
+		a.storeContainedOrigins(root, path+"[*]", value)
 		a.bindBorrowHoldersFromExpression(value, root)
 	}
 	return false

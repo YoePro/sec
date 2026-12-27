@@ -1,0 +1,101 @@
+module main
+
+// Every argument of a pack call runs once, in source order, whatever part of
+// the call selects the overload or fixes the pack types.
+type Kit struct {
+    N: int,
+}
+
+impl Kit {
+    fn Use[...Types](values: ...Types) uint {
+        discard N
+        return values.Len
+    }
+}
+
+let mut Hits := 0
+
+fn Next() int {
+    Hits += 1
+    return Hits
+}
+
+fn Two[T, ...Types](first: T, values: ...Types) uint {
+    discard first
+    return values.Len
+}
+
+fn Rising[...Types](first: int, second: int, values: ...Types) bool {
+    if values.Len != 1 {
+        return false
+    }
+    return first < second
+}
+
+fn Look[...Types](values: ...ref Types) uint {
+    return values.Len
+}
+
+fn Count[...Types](values: ...Types) uint {
+    return values.Len
+}
+
+fn Over(first: string) uint {
+    discard first
+    return 90u
+}
+
+fn Over[...Types](first: int, values: ...Types) uint {
+    discard first
+    return values.Len
+}
+
+fn Over[...Types](first: bool, values: ...Types) uint {
+    discard first
+    return values.Len + 50
+}
+
+fn main() int {
+    if Two(Next(), Next(), Next()) != 2u {
+        return 1
+    }
+    if Hits != 3 {
+        return 2
+    }
+    if Over(Next(), Next(), true) != 2u {
+        return 3
+    }
+    if Over(true, Next()) != 51u {
+        return 4
+    }
+    if Over("a") != 90u {
+        return 5
+    }
+    if Hits != 6 {
+        return 6
+    }
+    let kit := Kit { N: Next() }
+    if kit.Use(Next(), "a", Next()) != 3u {
+        return 7
+    }
+    if Look(Next(), Next()) != 2u {
+        return 8
+    }
+    if Hits != 11 {
+        return 9
+    }
+    let pair := [Next(), Next()]
+    if Count(pair..., Next()) != 3u {
+        return 10
+    }
+    if Hits != 14 {
+        return 11
+    }
+    if !Rising(Next(), Next(), Next()) {
+        return 12
+    }
+    if Hits != 17 {
+        return 13
+    }
+    return 0
+}

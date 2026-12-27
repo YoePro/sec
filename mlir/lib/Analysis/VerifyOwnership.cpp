@@ -3,6 +3,7 @@
 // Borrow validity stays with P15 (section 117); the shared ordering check
 // consumes its explicit loan/end facts before destruction. This pass follows
 // who owns a value, including which subobjects remain.
+#include "AvailabilityTest.h"
 #include "DestructionFacts.h"
 #include "ReferenceFlow.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
@@ -32,6 +33,8 @@ enum : uint8_t {
   Pending = 1 << 2,    // Needs destruction and nothing is responsible for it yet.
   Registered = 1 << 3, // A cleanup registration is responsible for it.
   Empty = 1 << 4,      // Compiler-known union initialization state, never moved-from.
+  Fresh = 1 << 5,      // Storage that held no value on any path here.
+  Building = 1 << 6,   // An instance an `init` body fills field by field.
 };
 
 // A subobject is its root plus a path in the destruction `skipped` spelling; the
@@ -105,9 +108,20 @@ Value ownedPlaceOperand(Operation &op) {
   return Value();
 }
 
+// Tracked is the owner an automatic cleanup registration answers for.
+struct Tracked {
+  Value root;
+  std::string path;
+  uint32_t scope = 0;
+};
+
 class Verifier {
 public:
   Verifier(Region &region, sec::DestructionFacts &facts) : region(region), facts(facts) {}
+  // A defer body starts with what its captures hold where it registers, and
+  // may cancel or restore the registrations `outer` of those captures.
+  Verifier(Region &region, sec::DestructionFacts &facts, State initial, llvm::DenseMap<int32_t, Tracked> outer)
+      : region(region), facts(facts), initial(std::move(initial)), registrations(std::move(outer)) {}
 
   LogicalResult run() {
     if (region.empty())
@@ -122,12 +136,15 @@ public:
         // authority. Replacement has its own operation and remains valid.
         if (isa<sec::OwnMoveFromPlaceOp, sec::OwnDestroyPlaceOp>(op)) {
           Subobject target = resolve(ownedPlaceOperand(op));
-          if (target.root.getDefiningOp<sec::PlaceStaticOp>())
+          // The generated shutdown function is that authority (static.md § 20).
+          auto destroy = dyn_cast<sec::OwnDestroyPlaceOp>(op);
+          bool teardown = region.getParentOp()->hasAttr("sec.static_teardown") && destroy && destroy.getCause() == "static-teardown";
+          if (target.root.getDefiningOp<sec::PlaceStaticOp>() && !teardown)
             return op.emitOpError("cannot extract or discard an owned value from static storage");
         }
       }
     collect();
-    entry[&region.front()] = State{};
+    entry[&region.front()] = initial;
     bool changed = true;
     while (changed) {
       changed = false;
@@ -177,17 +194,43 @@ private:
       }
   }
 
-  // A defer body is its own isolated region whose captures start available.
+  // A defer body is its own isolated region: each capture enters it with the
+  // state of the Place it names, so the body answers for every use itself.
+  // Rules: rules/control-flow/defer.md sections 9-11, 25.
   LogicalResult nested() {
-    for (Block &block : region)
-      for (Operation &op : block)
-        if (auto defer = dyn_cast<sec::CleanupDeferRegisterOp>(op))
-          if (failed(Verifier(defer.getBody(), facts).run()))
+    for (Block &block : region) {
+      auto found = entry.find(&block);
+      if (found == entry.end())
+        continue;
+      State state = found->second;
+      enter(block, state);
+      for (Operation &op : block) {
+        if (auto defer = dyn_cast<sec::CleanupDeferRegisterOp>(op)) {
+          State start;
+          llvm::DenseMap<int32_t, Tracked> outer;
+          for (auto [argument, capture] : llvm::zip(defer.getBody().getArguments(), defer.getCaptures())) {
+            Subobject target = resolve(capture);
+            if (target.element || target.borrowed)
+              continue;
+            void *key = argument.getAsOpaquePointer();
+            start[{key, ""}] = flagsAt(state, target.root, target.path);
+            forDescendants(state, target.root, target.path, [&](const std::string &path, uint8_t flags) {
+              start[{key, target.path.empty() ? path : path.substr(target.path.size() + 1)}] = flags;
+            });
+            for (auto &[action, tracked] : registrations)
+              if (tracked.root == target.root && tracked.path == target.path)
+                outer[action] = {argument, "", 0};
+          }
+          if (failed(Verifier(defer.getBody(), facts, std::move(start), std::move(outer)).run()))
             return failure();
+        }
+        apply(op, state);
+      }
+    }
     return success();
   }
 
-  uint8_t defaultFlags(Value root) const { return managedStorage.contains(root) ? uint8_t(Gone) : uint8_t(Available); }
+  uint8_t defaultFlags(Value root) const { return managedStorage.contains(root) ? uint8_t(Gone | Fresh) : uint8_t(Available); }
 
   // flagsAt is the explicit state of the subobject or its nearest explicit ancestor.
   uint8_t flagsAt(const State &state, Value root, const std::string &path) const {
@@ -218,6 +261,29 @@ private:
     return gone;
   }
 
+  // opensInstance reports the first field stored into storage that never held a
+  // value, as an `init` body builds its instance field by field.
+  // Rules: rules/declarations/impl.md section 18; rules/memory/destruction.md section 14.3.
+  bool opensInstance(const State &state, const Subobject &target) const {
+    StringRef path = target.path;
+    if (!path.starts_with("field#") || path.contains('.') || target.element || target.borrowed ||
+        !(flagsAt(state, target.root, "") & Fresh))
+      return false;
+    return isa<sec::StructType>(sec::stripNominal(cast<sec::StorageType>(target.root.getType()).getElementType()));
+  }
+
+  // openInstance makes that storage an instance none of whose fields has a
+  // value yet, so a whole use still needs every field.
+  void openInstance(State &state, const Subobject &target) const {
+    if (!opensInstance(state, target))
+      return;
+    void *root = target.root.getAsOpaquePointer();
+    auto shape = cast<sec::StructType>(sec::stripNominal(cast<sec::StorageType>(target.root.getType()).getElementType()));
+    state[{root, ""}] = Available | Building;
+    for (size_t field = 0; field != shape.getFields().size(); ++field)
+      state[{root, "field#" + std::to_string(field)}] = Gone;
+  }
+
   bool allGone(const State &state, Value root, const std::string &path) const {
     bool available = flagsAt(state, root, path) & Available;
     forDescendants(state, root, path, [&](const std::string &, uint8_t flags) { available |= (flags & Available) != 0; });
@@ -236,14 +302,15 @@ private:
 
   void define(Value value, State &state) {
     if (managedStorage.contains(value))
-      set(state, value, "", Gone);
+      set(state, value, "", Gone | Fresh);
     else
       set(state, value, "", freshFlags(value.getType()));
   }
 
   void enter(Block &block, State &state) {
     for (BlockArgument argument : block.getArguments())
-      define(argument, state);
+      if (!initial.count({argument.getAsOpaquePointer(), ""}))
+        define(argument, state);
   }
 
   // transferAction is how an operation takes its operand: "" for a read, otherwise
@@ -285,9 +352,26 @@ private:
     if (isa<func::ReturnOp, sec::ResultOkOp, sec::ResultErrOp>(op))
       return facts.needsDestruction(op.getOperand(index).getType()) ? StringRef("move") : StringRef();
     // Projecting a payload that needs destruction takes the whole container.
+    if (isPayloadProjection(op) && isObserved(op.getOperand(index)))
+      return "";
     if (isPayloadProjection(op))
       return facts.needsDestruction(op.getResult(0).getType()) ? StringRef("move") : StringRef();
     return "";
+  }
+
+  // isObserved reports an element or field that is only looked at, or a part of one.
+  // Rules: rules/foundations/operators.md section 51(5); rules/memory/copy_move.md section 4.5.
+  static bool isObserved(Value value) {
+    while (Operation *definer = value.getDefiningOp()) {
+      if (auto extract = dyn_cast<sec::ArrayExtractOp>(definer); extract && extract.getAction() == "observe")
+        return true;
+      if (auto extract = dyn_cast<sec::StructExtractOp>(definer); extract && extract.getAction() == "observe")
+        return true;
+      if (!isPayloadProjection(*definer) && !isa<sec::StructExtractOp>(definer))
+        return false;
+      value = definer->getOperand(0);
+    }
+    return false;
   }
 
   static bool isPayloadProjection(Operation &op) {
@@ -301,11 +385,12 @@ private:
         set(state, operand, "", Gone);
     }
     // On its proven path a whole-payload projection saw all the container holds,
-    // so one that needs no destruction ends an owner no registration still covers.
+    // so after one that needs no destruction nothing has to end the container; a
+    // conservative owner such as an open error may still be destroyed.
     // A field projection sees one field of several and ends nothing.
     if (isPayloadProjection(op) && !isa<sec::UnionUnwrapFieldOp>(op) && facts.needsDestruction(op.getOperand(0).getType()) &&
         !(flagsAt(state, op.getOperand(0), "") & Registered))
-      set(state, op.getOperand(0), "", Gone);
+      state[{op.getOperand(0).getAsOpaquePointer(), ""}] = flagsAt(state, op.getOperand(0), "") & ~uint8_t(Pending);
     if (auto move = dyn_cast<sec::OwnMoveOp>(op))
       set(state, move.getSource(), "", Gone);
     else if (auto discard = dyn_cast<sec::OwnDiscardOp>(op))
@@ -333,6 +418,7 @@ private:
       set(state, target.root, target.path, Gone | kept);
     } else if (auto initialize = dyn_cast<sec::OwnInitializePlaceOp>(op)) {
       Subobject target = resolve(initialize.getPlace());
+      openInstance(state, target);
       // A reinitialized subobject joins its owner, whose terminal action covers it;
       // a whole owner whose registration was kept is covered by it again (MD-125).
       uint8_t kept = flagsAt(state, target.root, target.path) & Registered;
@@ -355,8 +441,10 @@ private:
         set(state, store.getStorage(), "", Available);
     } else if (auto write = dyn_cast<sec::PlaceWriteOp>(op)) {
       Subobject target = resolve(write.getPlace());
-      if (!target.element)
-        set(state, target.root, target.path, flagsAt(state, target.root, target.path) | Available);
+      if (!target.element) {
+        openInstance(state, target);
+        set(state, target.root, target.path, (flagsAt(state, target.root, target.path) & ~uint8_t(Gone | Fresh | Empty)) | Available);
+      }
     } else if (auto track = dyn_cast<sec::CleanupTrackOwnedOp>(op)) {
       Subobject target = resolve(track.getTracked());
       uint8_t flags = flagsAt(state, target.root, target.path);
@@ -371,6 +459,13 @@ private:
           flags |= Pending;
         state[{root.getAsOpaquePointer(), found->second.path}] = flags;
       }
+    } else if (auto restore = dyn_cast<sec::CleanupRestoreOp>(op)) {
+      auto found = registrations.find(restore.getCleanupActionId());
+      if (found != registrations.end()) {
+        Value root = found->second.root;
+        uint8_t flags = flagsAt(state, root, found->second.path);
+        state[{root.getAsOpaquePointer(), found->second.path}] = (flags & ~uint8_t(Pending)) | Registered;
+      }
     } else if (auto scope = dyn_cast<sec::CleanupRunScopeOp>(op)) {
       for (auto &[action, registration] : registrations)
         if (llvm::is_contained(scope.getScopeIds(), registration.scope) &&
@@ -379,9 +474,59 @@ private:
     }
     for (Value result : op.getResults())
       define(result, state);
+    // So does an observed array element and every part of it.
+    if (op.getNumResults() == 1 && isObserved(op.getResult(0)))
+      set(state, op.getResult(0), "", Available);
     // An observing read owns nothing.
     if (auto read = dyn_cast<sec::PlaceReadOp>(op); read && read.getAction() != "copy-trivial")
       set(state, read.getResult(), "", Available);
+  }
+
+  // refineAvailability narrows a state to what a run-time availability test
+  // proved. A present value is whole, and no owner around it ended as a unit; an
+  // absent one ended at its only possible cause. It reports
+  // false on an edge no path takes.
+  // Rules: rules/memory/ownership.md sections 21.1, 21.3.
+  bool refineAvailability(const sec::detail::AvailabilityEdge &proof, State &state) const {
+    if (!proof.place)
+      return true;
+    Subobject target = resolve(proof.place);
+    if (target.borrowed || target.element)
+      return true;
+    void *root = target.root.getAsOpaquePointer();
+    uint8_t whole = flagsAt(state, target.root, target.path);
+    SmallVector<std::string> parts;
+    forDescendants(state, target.root, target.path, [&](const std::string &path, uint8_t) { parts.push_back(path); });
+    if (!proof.available) {
+      // Of several possible causes none is proven; a single one is gone.
+      SmallVector<std::string> causes;
+      for (const std::string &part : parts)
+        if (state[{root, part}] & Gone)
+          causes.push_back(part);
+      for (std::string path = target.path;;) {
+        if (auto found = state.find({root, path}); found != state.end() && (found->second & Gone))
+          causes.push_back(path);
+        if (path.empty())
+          break;
+        size_t dot = path.rfind('.');
+        path = dot == std::string::npos ? std::string() : path.substr(0, dot);
+      }
+      if (causes.size() == 1)
+        state[{root, causes.front()}] = Gone;
+      return !causes.empty();
+    }
+    if (!(whole & Available))
+      return false;
+    state[{root, target.path}] = whole & ~uint8_t(Gone);
+    for (const std::string &part : parts)
+      state[{root, part}] &= ~uint8_t(Gone);
+    for (std::string path = target.path; !path.empty();) {
+      size_t dot = path.rfind('.');
+      path = dot == std::string::npos ? std::string() : path.substr(0, dot);
+      if (auto found = state.find({root, path}); found != state.end() && (found->second & Available))
+        found->second &= ~uint8_t(Gone);
+    }
+    return true;
   }
 
   // P19 §§ 111-112: a checked owned-Arena creation yields its candidate only
@@ -414,6 +559,8 @@ private:
         continue;
       if (!refineEmptyStorageEdge(block, index, edge))
         continue;
+      if (!refineAvailability(sec::detail::availabilityEdge(block, index), edge))
+        continue;
       refineCheckedCreationEdge(block, index, edge);
       if (branch)
         for (Value operand : branch.getSuccessorOperands(index).getForwardedOperands())
@@ -436,9 +583,19 @@ private:
     auto argument = branch ? dyn_cast<BlockArgument>(branch.getCondition()) : BlockArgument();
     if (!argument || argument.getOwner() != &block)
       return std::nullopt;
-    bool wanted = successor == 0;
+    llvm::SmallPtrSet<Block *, 4> visited;
     bool sawIncoming = false;
+    std::optional<State> joined = stateWhere(block, argument, successor == 0, sawIncoming, visited);
+    impossible = !joined && sawIncoming;
+    return joined;
+  }
+
+  // stateWhere is the state at the end of block on the paths where its bool
+  // argument has the wanted value. A bool merged again in a predecessor that
+  // only forwards it is followed there.
+  std::optional<State> stateWhere(Block &block, BlockArgument argument, bool wanted, bool &sawIncoming, llvm::SmallPtrSet<Block *, 4> &visited) {
     std::optional<State> joined;
+    visited.insert(&block);
     for (Block *predecessor : block.getPredecessors()) {
       Operation *terminator = predecessor->getTerminator();
       auto incoming = dyn_cast<BranchOpInterface>(terminator);
@@ -455,21 +612,25 @@ private:
           continue;
         sawIncoming = true;
         Value value = forwarded[argument.getArgNumber()];
-        std::optional<bool> known;
-        if (auto constant = value.getDefiningOp<sec::ConstBoolOp>())
-          known = constant.getValue();
-        else if (auto constant = value.getDefiningOp<arith::ConstantOp>())
-          if (auto integer = dyn_cast<IntegerAttr>(constant.getValue()); integer && integer.getType().isInteger(1))
-            known = integer.getValue().isOne();
-        if (known && *known != wanted)
+        if (std::optional<bool> known = sec::detail::forwardedTruth(terminator, index, value); known && *known != wanted)
           continue;
-        joinIncomingState(joined, found->second);
+        State arriving = found->second;
+        if (auto inner = dyn_cast<BlockArgument>(value); inner && inner.getOwner() == predecessor && isa<cf::BranchOp>(terminator) && !visited.contains(predecessor)) {
+          bool seen = false;
+          std::optional<State> nested = stateWhere(*predecessor, inner, wanted, seen, visited);
+          if (!nested && seen)
+            continue;
+          if (nested)
+            arriving = *nested;
+        } else if (!refineAvailability(sec::detail::availabilityWhen(*predecessor, value, wanted), arriving)) {
+          continue;
+        }
+        joinIncomingState(joined, arriving);
       }
     }
-    if (!joined) {
-      impossible = sawIncoming;
+    visited.erase(&block);
+    if (!joined)
       return std::nullopt;
-    }
     enter(block, *joined);
     for (Operation &op : block)
       apply(op, *joined);
@@ -581,29 +742,36 @@ private:
       joined = incoming;
       return;
     }
+    joined = combine(*joined, incoming);
+  }
+
+  // combine is the state after two paths meet. Storage is fresh only where it
+  // is on both; an instance one path began to build is one without any field
+  // on a path that built nothing yet.
+  State combine(const State &left, const State &right) const {
     State combined;
-    const State *sides[] = {&*joined, &incoming};
+    const State *sides[] = {&left, &right};
+    auto of = [&](const State &side, const State &other, Value root, const std::string &path) {
+      uint8_t flags = flagsAt(side, root, path);
+      auto begun = other.find({root.getAsOpaquePointer(), "field#0"});
+      if ((flags & Fresh) && begun != other.end() && !(flagsAt(other, root, "") & (Gone | Fresh)))
+        return path.empty() ? uint8_t(Available | Building) : uint8_t(Gone);
+      return flags;
+    };
     for (const State *side : sides)
       for (auto &[key, unused] : *side) {
         Value root = Value::getFromOpaquePointer(key.first);
-        combined[key] = flagsAt(*joined, root, key.second) | flagsAt(incoming, root, key.second);
+        uint8_t one = of(left, right, root, key.second), two = of(right, left, root, key.second);
+        combined[key] = (one | two) & ~uint8_t((one ^ two) & Fresh);
       }
-    joined = std::move(combined);
+    return combined;
   }
 
   bool merge(Block *block, const State &incoming) {
     auto [slot, inserted] = entry.try_emplace(block, incoming);
     if (inserted)
       return true;
-    State joined;
-    auto add = [&](const State &side) {
-      for (auto &[key, unused] : side) {
-        Value root = Value::getFromOpaquePointer(key.first);
-        joined[key] = flagsAt(slot->second, root, key.second) | flagsAt(incoming, root, key.second);
-      }
-    };
-    add(slot->second);
-    add(incoming);
+    State joined = combine(slot->second, incoming);
     bool changed = joined != slot->second;
     slot->second = std::move(joined);
     return changed;
@@ -664,13 +832,17 @@ private:
     return success();
   }
 
-  LogicalResult checkMoveFromPlace(Operation &op, const Subobject &target) {
-    if (target.borrowed)
+  LogicalResult checkMoveFromPlace(Operation &op, const State &state, const Subobject &target) {
+    // An exclusive borrow may empty a field it fills again before the function
+    // returns (check of func.return).
+    if (target.borrowed && (target.path.empty() || !isa<sec::RefMutType>(target.root.getType())))
       return op.emitOpError("moves out of a borrowed referent");
     if (target.element)
       return op.emitOpError("moves out of an array element, which has no partial state in this package");
     // A custom free relies on complete fields (destruction.md section 10.3).
-    if (!target.path.empty())
+    // An instance under construction has no owner yet whose free could run.
+    bool building = flagsAt(state, target.root, "") & Building;
+    if (!target.path.empty() && !building)
       for (Value place = cast<sec::OwnMoveFromPlaceOp>(op).getPlace();;) {
         Operation *def = place.getDefiningOp();
         Value base;
@@ -742,12 +914,15 @@ private:
       if (facts.needsDestruction(read.getResult().getType()))
         return op.emitOpError("copies a value that needs destruction");
     }
-    if (auto extract = dyn_cast<sec::StructExtractOp>(op))
+    if (auto extract = dyn_cast<sec::ArrayExtractOp>(op); extract && extract.getAction() != "observe")
+      if (failed(checkCopy(op, extract.getResult().getType())))
+        return failure();
+    if (auto extract = dyn_cast<sec::StructExtractOp>(op); extract && !isObserved(extract.getResult()))
       if (failed(checkCopy(op, extract.getResult().getType())))
         return failure();
     if (auto initialize = dyn_cast<sec::OwnInitializePlaceOp>(op)) {
       Subobject target = resolve(initialize.getPlace());
-      if (!target.path.empty()) {
+      if (!target.path.empty() && !opensInstance(state, target)) {
         size_t dot = target.path.rfind('.');
         if (flagsAt(state, target.root, dot == std::string::npos ? std::string() : target.path.substr(0, dot)) & (Gone | Empty))
           return op.emitOpError("initializes a subobject of an unavailable value");
@@ -762,7 +937,7 @@ private:
     }
     if (auto move = dyn_cast<sec::OwnMoveFromPlaceOp>(op)) {
       Subobject target = resolve(move.getPlace());
-      if (failed(checkMoveFromPlace(op, target)) || failed(requireAvailable(op, state, target.root, target.path)))
+      if (failed(checkMoveFromPlace(op, state, target)) || failed(requireAvailable(op, state, target.root, target.path)))
         return failure();
     }
     if (auto destroy = dyn_cast<sec::OwnDestroyPlaceOp>(op); destroy && !destroy.getIfOwned()) {
@@ -773,6 +948,13 @@ private:
     for (auto [index, operand] : llvm::enumerate(op.getOperands())) {
       if (isa<sec::OwnInitializePlaceOp, sec::OwnReplacePlaceOp, sec::OwnMoveFromPlaceOp, sec::OwnDestroyPlaceOp,
               sec::PlaceWriteOp, sec::StorageInitOp, sec::StorageStoreOp>(op) && index == 0)
+        continue;
+      // An availability test asks about the value; it does not read it.
+      if (isa<sec::OwnIsAvailableOp>(op))
+        continue;
+      // Registering a defer reads nothing; its body is checked with the state
+      // its captures have here (nested).
+      if (isa<sec::CleanupDeferRegisterOp>(op) && isa<sec::PlaceType>(operand.getType()))
         continue;
       // The empty union state is an initialization state, not a value: setting
       // or testing it reads nothing (default_values.md section 33(5)).
@@ -810,6 +992,10 @@ private:
             return failure();
         }
       }
+    if (isa<func::ReturnOp>(op))
+      for (auto &[key, flags] : state)
+        if ((flags & Gone) && !key.second.empty() && isa<sec::RefMutType>(Value::getFromOpaquePointer(key.first).getType()))
+          return op.emitOpError("returns while a borrowed referent is missing a value moved out of it");
     if (isa<func::ReturnOp, sec::CleanupDeferYieldOp>(op)) {
       State after = state;
       for (auto [index, operand] : llvm::enumerate(op.getOperands()))
@@ -822,15 +1008,10 @@ private:
     return success();
   }
 
-  struct Tracked {
-    Value root;
-    std::string path;
-    int32_t scope = 0;
-  };
-
   Region &region;
   sec::DestructionFacts &facts;
   llvm::DenseSet<Value> managedStorage;
+  State initial;
   llvm::DenseMap<int32_t, Tracked> registrations;
   llvm::DenseMap<Block *, State> entry;
   // edges keys successor index as well as predecessor: true/false may both

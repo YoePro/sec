@@ -1,0 +1,62 @@
+// Volatile reads and writes are one machine access each, never merged, dropped
+// or moved out of a loop, and their snapshots are ordinary values.
+// Rules: rules/platform/volatile.md §§ 9, 14-16, 20-25, 33, 35.
+module main
+
+type Reading uint32
+type Level int range 0..100
+type Mode enum: byte { Off = 0, On = 1 }
+
+fn Poll(status: RawPtr[uint32], limit: int) int {
+    let mut seen := 0
+    for _ in 1..limit {
+        let value := unsafe status.VolatileRead()
+        unsafe { status.VolatileWrite(value + uint32(1)) }
+        if value > uint32(2) { seen += 1 }
+    }
+    return seen
+}
+
+fn Reset(command: RawPtr[byte]) void {
+    unsafe {
+        command.VolatileWrite(byte(1u))
+        command.VolatileWrite(byte(1u))
+        discard command.VolatileRead()
+    }
+}
+
+fn main() int {
+    let mut status := uint32(0)
+    let mut command := byte(0u)
+    let mut word := uint16(7)
+    let mut wide := uint64(9)
+    let mut ratio: float := 1.5
+    let mut count := 3u
+    let mut signed := int8(-4)
+    let mut reading: Reading := Reading(5)
+    let mut flag := false
+    let mut level: Level := Level(1)
+    let mut mode := Mode.Off
+    unsafe {
+        if Poll(status.Ptr, 5) != 2 { return 1 }
+    }
+    if status != uint32(5) { return 2 }
+    unsafe { Reset(command.Ptr) }
+    if command != byte(1u) { return 3 }
+    unsafe {
+        let mut address := status.Ptr
+        word.Ptr.VolatileWrite(word.Ptr.VolatileRead() + uint16(1))
+        wide.Ptr.VolatileWrite(wide.Ptr.VolatileRead() + uint64(1))
+        ratio.Ptr.VolatileWrite(ratio.Ptr.VolatileRead() + 1.0)
+        count.Ptr.VolatileWrite(count.Ptr.VolatileRead() * 2u)
+        signed.Ptr.VolatileWrite(signed.Ptr.VolatileRead() - int8(1))
+        if reading.Ptr.VolatileRead() != Reading(5) { return 4 }
+        flag.Ptr.VolatileWrite(true)
+        level.Ptr.VolatileWrite(Level(42))
+        mode.Ptr.VolatileWrite(Mode.On)
+        if address.Ptr.VolatileRead().VolatileRead() != uint32(5) { return 5 }
+    }
+    if word != uint16(8) || wide != uint64(10) || ratio != 2.5 || count != 6u { return 6 }
+    if signed != int8(-5) || !flag || level != Level(42) || mode != Mode.On { return 7 }
+    return 0
+}

@@ -27,6 +27,10 @@ func (a *Analyzer) recordNamedConversion(call *ast.CallExpression, target, sourc
 	if a.recordLiteralConversion(call, target, source) || !target.Named && !source.Named {
 		return
 	}
+	if namedAggregateConversion(target, source) {
+		a.publishNamedConversion(call, ResolvedNamedConversion{SourceType: source, TargetType: target})
+		return
+	}
 	// Leaving a constrained named type can never violate a contract, so a
 	// constrained source shares the identity-only conversion; a constrained
 	// target needs the checked conversion (named_contract_conversion.go).
@@ -42,7 +46,10 @@ func (a *Analyzer) recordNamedConversion(call *ast.CallExpression, target, sourc
 	if !sameConcreteType(targetCarrier, sourceCarrier) {
 		// An integer constant shapes directly into the carrier; the explicit
 		// conversion already validated that it fits (operators.md "Named types").
-		if _, constant := a.integerConstantValue(call.Arguments[0]); !constant || source.Named || !isIntegerType(targetCarrier) {
+		// A character literal shapes into a named char or rune the same way.
+		_, constant := a.integerConstantValue(call.Arguments[0])
+		_, character := a.shapeCharacterLiteral(call.Arguments[0], targetCarrier)
+		if !character && (!constant || source.Named || !isIntegerType(targetCarrier)) {
 			return
 		}
 		source = targetCarrier
@@ -69,6 +76,26 @@ func (a *Analyzer) recordLiteralConversion(call *ast.CallExpression, target, sou
 	}
 	a.publishNamedConversion(call, ResolvedNamedConversion{SourceType: carrier, TargetType: target})
 	return true
+}
+
+// namedAggregateConversion reports a conversion between a struct, union or fixed
+// array and a type that names it, or between two types naming the same one. The value is
+// copied, so both must be copied and destroyed trivially.
+// Rules: rules/types/types.md — §§ 22.1, 25; rules/memory/layout.md — § 18.
+func namedAggregateConversion(target, source Type) bool {
+	_, fixed := FixedArrayLength(target)
+	if target.Kind != source.Kind || target.Kind != StructType && target.Kind != UnionType && !fixed || sameConcreteType(target, source) || len(target.Contracts) != 0 {
+		return false
+	}
+	carrier := func(typ Type) Type {
+		for typ.Named && typ.NamedBase != nil {
+			typ = *typ.NamedBase
+		}
+		return typ
+	}
+	return sameConcreteType(carrier(target), carrier(source)) &&
+		CopyClassificationOf(source) == CopyTrivial && TriviallyDestructible(source) &&
+		CopyClassificationOf(target) == CopyTrivial && TriviallyDestructible(target)
 }
 
 // publishNamedConversion records one resolved plan.

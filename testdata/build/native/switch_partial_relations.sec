@@ -9,7 +9,6 @@ fn Pick(value: int) int {
     case < 50:
         return 3
     }
-    return 4
 }
 
 fn main() int {

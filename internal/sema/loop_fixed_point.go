@@ -8,7 +8,6 @@ import (
 	"slices"
 
 	"sec/internal/ast"
-	"sec/internal/lexer"
 )
 
 // loopRoundLimit bounds how many iterations are followed before a holder of
@@ -20,7 +19,6 @@ type loopFlow struct {
 	condition    ast.Expression
 	body         *ast.BlockStatement
 	entry        loopIterationAnalysisState
-	moved        map[string]lexer.Token
 	reasons      placeAvailabilityStates
 	closed       resourceLifecycleStates
 	end          loopEdgeState
@@ -55,11 +53,29 @@ func (flow loopFlow) joinLoopHeader(generations map[string]int, edges []loopEdge
 	related := relateLoopEdges(generations, append([]loopEdgeState{flow.entry.loopEdgeState}, edges...))
 	entry, next := related[0], loopBreakFrame{continues: related[1:]}
 	return loopHeader{
-		borrows:     loopBackedgeBorrowState(entry.borrows, nil, next, false),
+		borrows:     flow.withoutEarlierDefers(loopBackedgeBorrowState(entry.borrows, nil, next, false)),
 		containers:  loopBackedgeReferenceState(entry.localRefContainers, nil, next, false),
 		generations: generations,
 		origins:     loopHeaderReferenceOrigins(flow.entry.symbols, entry.referenceOrigins, next),
 	}
+}
+
+// withoutEarlierDefers drops what defers of earlier iterations read of the
+// bindings the body declares: every iteration has its own instances of them.
+// Rules: rules/control-flow/defer.md — § 13; rules/memory/lifetime_analysis.md — §§ 11.3, 17.1.
+func (flow loopFlow) withoutEarlierDefers(borrows map[string][]borrowRecord) map[string][]borrowRecord {
+	for root, records := range borrows {
+		if _, outer := flow.entry.symbols.lookup(root); outer {
+			continue
+		}
+		records = slices.DeleteFunc(slices.Clone(records), func(record borrowRecord) bool { return isDeferredUseKind(record.Kind) })
+		if len(records) == 0 {
+			delete(borrows, root)
+		} else {
+			borrows[root] = records
+		}
+	}
+	return borrows
 }
 
 // settles reports whether another iteration adds nothing to the header.
@@ -90,7 +106,7 @@ func (a *Analyzer) settleLoop(flow loopFlow) []loopEdgeState {
 	exits := first
 	for round := 1; ; round++ {
 		errorsBefore := len(a.errors)
-		end, frame, analysed := a.checkLoopBackedgeFixedPoint(flow.condition, flow.body, flow.entry, flow.moved, flow.reasons, flow.closed, header)
+		end, frame, analysed := a.checkLoopBackedgeFixedPoint(flow.condition, flow.body, flow.entry, flow.reasons, flow.closed, header)
 		if !analysed {
 			return exits
 		}

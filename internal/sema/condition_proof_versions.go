@@ -52,6 +52,15 @@ func (a *Analyzer) assertionFactValid(active activeConditionFact) bool {
 	return true
 }
 
+// boundsFactValid reports whether a comparison still bounds an index or an
+// arithmetic operand: no assignment or length change came after it, and no call
+// that may have written what it reads.
+// Rules: rules/errors/panic.md — §15.8(1);
+// rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 40-41.
+func (a *Analyzer) boundsFactValid(active activeConditionFact) bool {
+	return active.epoch == a.arrayIndexMutationEpoch && (!active.proofTracked || a.assertionFactValid(active))
+}
+
 // invalidateAssignmentProofFacts invalidates the written scalar binding.
 // Reference/member/index writes and effectful RHS calls remain full barriers:
 // a setter or alias can affect other reads, so no independence is guessed.
@@ -159,6 +168,13 @@ func (a *Analyzer) callIndependentCondition(condition ast.Expression) bool {
 			return true
 		}
 		return false
+	case *ast.MemberExpression:
+		// The length of an array, slice or string the body holds itself.
+		if condition == nil || condition.Property == nil || condition.Property.Value != "Len" {
+			return false
+		}
+		symbol, private := a.callPrivateBinding(condition.Object)
+		return private && (symbol.Type.Kind == ArrayType || symbol.Type.Kind == SliceType || symbol.Type.Kind == StringType)
 	case *ast.PrefixExpression:
 		return condition != nil && condition.Operator != "&" && condition.Operator != "*" && a.callIndependentCondition(condition.Right)
 	case *ast.InfixExpression:

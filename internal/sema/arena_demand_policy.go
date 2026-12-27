@@ -2,21 +2,33 @@ package sema
 
 import (
 	"fmt"
+	"math/big"
 
 	"sec/internal/diagnostics"
 	"sec/internal/layout"
 )
 
-// UpperBoundExceedsBacking compares the represented reservation upper bound
-// and known backing extent without asserting a minimum demand or a guarantee.
-// Rules: rules/memory/arena.md §114A(2)-(3); P19 §§79–82.
+// arenaRecordOverheadBytes is the most a known backing loses to its
+// ArenaDomain record: eight epoch bytes and up to seven to align them.
+// Rules: rules/memory/layout.md §21(8); rules/memory/arena.md §114A(4), (10).
+const arenaRecordOverheadBytes = 15
+
+// UpperBoundExceedsBacking compares the represented reservation upper bound,
+// with the domain record a used backing holds, and the known backing extent
+// without asserting a minimum demand or a guarantee. An Arena without demand
+// needs no room for the record.
+// Rules: rules/memory/arena.md §114A(2)-(3), (10); P19 §§79–82.
 func (s ArenaDemandSummary) UpperBoundExceedsBacking() bool {
-	return s.Bytes != nil && s.CapacityBytes != nil && s.Bytes.Cmp(s.CapacityBytes) > 0
+	if s.Bytes == nil || s.CapacityBytes == nil || s.Bytes.Sign() == 0 {
+		return false
+	}
+	needed := new(big.Int).Add(s.Bytes, big.NewInt(arenaRecordOverheadBytes))
+	return needed.Cmp(s.CapacityBytes) > 0
 }
 
 // reportArenaDemandPolicy reports obstacles already established by the demand
-// and backing facts. A finite bound within the extent still needs a complete
-// capacity proof, including metadata and any shared-pool obligations.
+// and backing facts. A finite bound with its metadata within the extent still
+// needs a complete capacity proof, including any shared-pool obligations.
 // Rules: rules/memory/arena.md §114A(1)-(8), (10)-(11); P19 §82.
 func (a *Analyzer) reportArenaDemandPolicy(callable string, summary ArenaDemandSummary) {
 	facts := a.BoundedMemoryFacts().WithDefault()
@@ -37,7 +49,7 @@ func (a *Analyzer) reportArenaDemandPolicy(callable string, summary ArenaDemandS
 		case summary.CapacityBytes == nil:
 			reason = "the analysis has no known backing extent"
 		case summary.UpperBoundExceedsBacking():
-			reason = "the upper bound exceeds the backing extent, so fit is unproven"
+			reason = fmt.Sprintf("the upper bound and up to %d bytes for the Arena's domain record exceed the backing extent, so fit is unproven", arenaRecordOverheadBytes)
 		default:
 			return
 		}

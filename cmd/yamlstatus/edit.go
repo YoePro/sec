@@ -28,10 +28,14 @@ var subcommands = map[string]func(args []string, out, errOut io.Writer) error{
 	"repath": runRepath,
 	"new":    runNew,
 	"lock":   runLock,
+	"md":     runMD,
 }
 
 const editUsage = `Editing commands (flags precede positional arguments; nothing is written without -write):
-  yamlstatus check
+  yamlstatus md list|show|add|edit|refs|check (md --help for flags)
+  yamlstatus md init-archive [-dir governance] [-json] [-write]
+  yamlstatus md close [-dir governance] [-json] [-write] -resolved -synchronized MD-NNN
+  yamlstatus check [-bugs|-decisions] [-json]
   yamlstatus fmt [-check] [-diff] [-fix-types] [-write] [file ...]
   yamlstatus lock status|recover|release [-dir governance] [-json] [-write]
   yamlstatus set    [-write] ID KEY VALUE

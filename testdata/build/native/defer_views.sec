@@ -1,0 +1,66 @@
+// Views stored in values that a defer reads, also after replacement.
+// Rules: rules/control-flow/defer.md §§ 8, 9, 11.
+module main
+
+let mut trace: int := 0
+
+type Handle struct {
+    id: int,
+}
+
+impl Handle {
+    free {
+        trace = trace * 10 + self.id
+    }
+}
+
+type View struct {
+    items: ref int[],
+}
+
+fn Take(->h: Handle) int {
+    return h.id
+}
+
+fn Run(flag: bool) int {
+    if flag {
+        let h := Handle { id: 1 }
+        defer {
+            trace = trace * 10 + h.id + 4
+        }
+    }
+    let h := Handle { id: 2 }
+    return Take(<-h)
+}
+
+fn Viewed(flag: bool) void {
+    let mut other: int[] := []
+    discard other.Append(9)
+    if flag {
+        let mut inner: int[] := []
+        discard inner.Append(3)
+        let mut second: int[] := []
+        discard second.Append(6)
+        let mut view := View { items: ref inner[..] }
+        defer {
+            trace = trace * 10 + view.items[0]
+        }
+        view = View { items: ref second[..] }
+    }
+    let mut filler: int[] := []
+    discard filler.Append(7)
+    trace = trace * 10 + filler[0]
+}
+
+fn main() int {
+    let got := Run(true)
+    if got != 2 || trace != 251 {
+        return 1
+    }
+    trace = 0
+    Viewed(true)
+    if trace != 76 {
+        return 2
+    }
+    return 0
+}

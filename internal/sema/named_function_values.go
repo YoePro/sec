@@ -1,6 +1,10 @@
 package sema
 
-import "sec/internal/ast"
+import (
+	"fmt"
+
+	"sec/internal/ast"
+)
 
 // namedFunctionValues returns the accessible declarations a function name in
 // value position can mean, with the name itself: `Name` in its own module, or
@@ -37,7 +41,8 @@ func (a *Analyzer) namedFunctionValues(expr ast.Expression) (*ast.Identifier, []
 }
 
 // inferNamedFunctionValue types a function name used as a value.
-// Rules: rules/declarations/functions.md — Function values.
+// Rules: rules/declarations/functions.md — § 25 Function values;
+// rules/declarations/generics.md — § 28.
 func (a *Analyzer) inferNamedFunctionValue(expr ast.Expression) (Type, bool) {
 	name, functions := a.namedFunctionValues(expr)
 	switch len(functions) {
@@ -48,6 +53,12 @@ func (a *Analyzer) inferNamedFunctionValue(expr ast.Expression) (Type, bool) {
 		return Type{}, false
 	case 1:
 		a.bindDefinition(name.Token, functions[0].Token)
+		if (len(functions[0].GenericParameters) > 0 || functions[0].GenericTypePack != "") && len(functions[0].GenericSubstitution) == 0 {
+			a.addErrorAtTokenWithMetadata(name.Token, "",
+				fmt.Sprintf("Write %s[...] with a type for every parameter, or call it.", name.Value),
+				"generic function %s is not one value: its type parameters have no arguments here", name.Value)
+			return Type{Kind: InvalidType}, true
+		}
 		if a.rejectUnsafeFunctionValue(name, functions[0]) {
 			return Type{Kind: InvalidType}, true
 		}

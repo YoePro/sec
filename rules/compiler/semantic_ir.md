@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-03
-- Last updated: 2026-12-13 (P20 float amendment in §§ 58–59, 124); 2026-12-03 (§ 126.17 fallible element replacement, MD-124); 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-30 (§ 28(7) MD-130 static storage ownership); 2026-11-30 (Amendment block-expression result continuation); 2026-11-30 (§ 127(MD-135) Append transaction facts); 2026-11-25 (§ 51(6)–(8) Arena Reset exhaustion, MD-140); 2026-11-24 (§ 123B atomic capability evidence, MD-095); 2026-11-19 (§ 20(5)–(6) affine and logarithmic conversion plans, MD-048); 2026-11-18 (§ 127 owning dynamic arrays, P18 sync § 22); 2026-11-01 (§ 27A(7)–(9) pack forwarding, generic owners and returned references, MD-117; § 25 generic error channels, MD-120); 2026-10-31 (§ 27A(5) pack loops; § 21(11) hardware binding roots; § 21(12) hardware variants and operations); 2026-10-30 (§ 21(9) MD-113 shadow knowledge; § 21(8) MD-112 specialized hardware write requests); 2026-10-28 (§ 71(6) error-pattern plans, reachable-state proofs and Some construction, MD-029/MD-042/MD-102; §§ 58(6)–58(7) decimal plans and ArithmeticError, MD-066/MD-067); 2026-10-27 (§ 27A MD-117 heterogeneous variadic type packs; §§ 10(12), 28(6), 45(12a), 126.22(1) MD-115/MD-116 static roots and returned range origins; § 21(7) MD-114 register serialization); 2026-10-19 (§ 126 slice semantic values and § 106(5) version distinction; P16-05)
+- Last updated: 2026-12-27 (§ 38(5) run-time availability tests; § 44(4a) `cleanup.restore`); 2026-12-13 (P20 float amendment in §§ 58–59, 124); 2026-12-03 (§ 126.17 fallible element replacement, MD-124); 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-30 (§ 28(7) MD-130 static storage ownership); 2026-11-30 (Amendment block-expression result continuation); 2026-11-30 (§ 127(MD-135) Append transaction facts); 2026-11-25 (§ 51(6)–(8) Arena Reset exhaustion, MD-140); 2026-11-24 (§ 123B atomic capability evidence, MD-095); 2026-11-19 (§ 20(5)–(6) affine and logarithmic conversion plans, MD-048); 2026-11-18 (§ 127 owning dynamic arrays, P18 sync § 22); 2026-11-01 (§ 27A(7)–(9) pack forwarding, generic owners and returned references, MD-117; § 25 generic error channels, MD-120); 2026-10-31 (§ 27A(5) pack loops; § 21(11) hardware binding roots; § 21(12) hardware variants and operations); 2026-10-30 (§ 21(9) MD-113 shadow knowledge; § 21(8) MD-112 specialized hardware write requests); 2026-10-28 (§ 71(6) error-pattern plans, reachable-state proofs and Some construction, MD-029/MD-042/MD-102; §§ 58(6)–58(7) decimal plans and ArithmeticError, MD-066/MD-067); 2026-10-27 (§ 27A MD-117 heterogeneous variadic type packs; §§ 10(12), 28(6), 45(12a), 126.22(1) MD-115/MD-116 static roots and returned range origins; § 21(7) MD-114 register serialization); 2026-10-19 (§ 126 slice semantic values and § 106(5) version distinction; P16-05)
 - Document revision: 2.0
 - Sec language version: 0.1.1
 - Canonical path: `rules/compiler/semantic_ir.md`
@@ -1048,6 +1048,8 @@ source location
 
 § 38(4) A target/profile that forbids dynamic availability bookkeeping may reject an unprovable source program before lowering.
 
+§ 38(5) `own.is-available` is an availability test that control flow does not decide (2026-12-27; `ownership.md` § 21.3). Its leading operands are `bool` states, one for each part of the Place that some continuing path ends, and the result is their conjunction. When the tested value needs destruction, a last operand names its Place or value for verification only. A test that control flow decides is a constant and creates no state. The states are compiler temporaries of the function; they never change a public type or ABI layout.
+
 ---
 
 ## § 39 Discard
@@ -1197,6 +1199,8 @@ borrows/lifetimes
 § 44(3) Deferred cleanup and automatic destruction participate in the common registration-time LIFO order defined by `defer`/destruction rules.
 
 § 44(4) A defer inside a lambda belongs to that lambda invocation.
+
+§ 44(4a) A defer body may end an outer owner that it captures and assign that owner again. `cleanup.restore` names the owner's existing registration and makes it responsible for the new value, in its original position (2026-12-27; `defer.md` § 10, `destruction.md` § 13). It is valid only in a defer body and only for a registration of the enclosing invocation; it never registers a second cleanup.
 
 § 44(5) `free` cannot contain defer in Sec 0.1; such IR must not be generated.
 

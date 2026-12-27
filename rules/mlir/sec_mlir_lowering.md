@@ -1310,9 +1310,21 @@ Added 2026-10-30 (`rules/memory/layout.md` §§ 15–16; dialect v11.41.4). `sec
 - **Representation.** An LLVM literal struct: the discriminator, then one slot per payload position in declaration order (`Result`: `i1` with Err set, Ok slot, Err slot; union: `i32` declaration-order variant index, then each single payload and each named field). Slots do not overlap and no niche or tag elision is used. Inactive slots are undefined and never read (layout.md § 15(5)–(6)), because every projection stays on its verified guard edge.
 - **Stability.** This selection is an internal compiler representation. It is neither a source-visible size nor an FFI or module ABI; a later layout may overlap payloads or use a proven niche under layout.md § 15(8) and § 16(4).
 - **Transport.** Construction, tests, projections, direct calls, returns, branches, merge arguments and function signatures convert together. `sec-lower-integer-enums` first resolves enums nested in payloads to their integer representation.
-- **Storage.** A mutable binding is one `llvm.alloca` in the function's entry block, so a declaration inside a loop does not grow the stack. Whole values are copied by `llvm.load` / `llvm.store`.
+- **Storage.** A mutable binding is one `llvm.alloca` in the function's entry block, so a declaration inside a loop does not grow the stack. The exception is a binding that a defer registered in that loop reads (`rules/control-flow/defer.md` § 13): every execution then has its own `llvm.alloca` at the declaration, marked `sec.frame_instance`, which lives until the function returns. Whole values are copied by `llvm.load` / `llvm.store`.
 - **Boundaries.** `Result[void, E]` stays unrepresented (`sec.result` requires non-void payloads). Place-based borrowed projection (`sec.place.union_payload`), ownership-sensitive payloads and destruction stay outside this slice.
 - **Inheritance.** Schema 12 inherits this section unchanged.
+
+## v11.34 Native registration of deferred cleanup
+
+Added 2026-12-27 (`rules/control-flow/defer.md` §§ 6–8 and 13; `rules/memory/destruction.md` § 6). `sec-lower-cleanups` selects one of two forms for each registration.
+
+- **Flag.** A registration that is live at most once, and whose captured values dominate every exit that runs it, is an `i1` flag, or nothing at all when its state is known on every path.
+- **Record.** Every other registration, such as a `defer` in a loop or an owner that such a `defer` reads, makes one record per execution: the previous record, the registration's index and the addresses it captured. The records form one list per invocation, newest first.
+- **Order.** An exit runs the list from its newest record. A flagged registration stores the list head it saw, so records registered after it run before it. Together the two forms give exact reverse registration order.
+- **Storage.** Records and the binding instances they capture are frame storage that lives until the function returns; no heap allocation is made. Stack use therefore grows with the number of registrations.
+- **Reference holders.** A captured reference with a runtime epoch is stored in a slot of the same frame, and the record holds the slot's address. The body reads the reference back and validates its epoch when it runs.
+- **Ended owners.** When a later operation ends an owner that has a record, such as `Release` or a consuming call, the record is marked ended and an exit skips it. A part moved out of the owner sets a flag that belongs to that iteration's instance, and the exit destroys the remaining parts.
+- **Values available at the exit.** A captured value that already dominates every exit that runs the registration is formed again there and takes no space in the record.
 
 ---
 

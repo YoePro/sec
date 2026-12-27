@@ -1914,7 +1914,7 @@ func (a *Analyzer) recordResolvedOperator(expr ast.Expression, result Type) {
 			}
 			break
 		}
-		if (left.Kind == CharType || left.Kind == RuneType) && !left.Named && sameConcreteType(left, right) {
+		if (left.Kind == CharType || left.Kind == RuneType) && sameConcreteType(left, right) {
 			kind, ok := map[string]ResolvedOperatorKind{"==": ResolvedCharacterCompareEQ, "!=": ResolvedCharacterCompareNE, "<": ResolvedCharacterCompareLT, "<=": ResolvedCharacterCompareLE, ">": ResolvedCharacterCompareGT, ">=": ResolvedCharacterCompareGE}[expression.Operator]
 			if !ok {
 				return

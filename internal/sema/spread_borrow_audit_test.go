@@ -36,7 +36,7 @@ func TestSpreadBorrowAudit(t *testing.T) {
 						assertSemaErrors(t, errors, nil)
 						return
 					}
-					ids := []string{diagnostics.BorrowOwnerReadConflict, diagnostics.CompilerCapabilityUnavailable, diagnostics.CompilerCapabilityUnavailable, diagnostics.CompilerCapabilityUnavailable, diagnostics.BorrowOwnerReadConflict, diagnostics.BorrowOwnerReadConflict, diagnostics.CompilerCapabilityUnavailable, diagnostics.CompilerCapabilityUnavailable}
+					ids := []string{diagnostics.BorrowOwnerReadConflict, diagnostics.BorrowExplicitRefRequired, diagnostics.BorrowOwnerReadConflict, diagnostics.BorrowOwnerReadConflict}
 					if len(errors) != len(ids) {
 						t.Fatalf("diagnostics: %+v", errors)
 					}
@@ -45,10 +45,9 @@ func TestSpreadBorrowAudit(t *testing.T) {
 							t.Fatalf("lost diagnostic identity or help: %+v", e)
 						}
 						if e.IsImplementationCapability() {
-							if e.ProofState != "" || !strings.Contains(e.Message, "provenance") {
-								t.Fatalf("capability represented as validity proof: %+v", e)
-							}
-						} else if e.PreviousLine != e.Line || e.PreviousColumn >= e.Column || !strings.Contains(e.RelatedLabel, "argument 1") {
+							t.Fatalf("source error reported as a capability: %+v", e)
+						}
+						if e.ID == diagnostics.BorrowOwnerReadConflict && (e.PreviousLine != e.Line || e.PreviousColumn >= e.Column || !strings.Contains(e.RelatedLabel, "argument 1")) {
 							t.Fatalf("lost earlier borrow reservation: %+v", e)
 						}
 					}
@@ -60,5 +59,30 @@ func TestSpreadBorrowAudit(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// An expanded element that holds a reference or a callable has the origin of
+// the same element written out, also when its position is known only at run time.
+// Rules: rules/declarations/spread.md §§3,4; rules/memory/lifetime_analysis.md §§14,28.
+func TestSpreadElementOrigins(t *testing.T) {
+	source, err := os.ReadFile("../../testdata/sema/spread_element_origins_invalid.sec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"Stored": true, "Computed": true, "References": true, "Callable": true, "AfterRuntime": true, "RuntimeIndex": true, "WholeElement": true}
+	errors := analyzeSourceRaw(t, string(source))
+	if len(errors) != len(want)+1 {
+		t.Fatalf("diagnostics: %+v", errors)
+	}
+	for _, e := range errors[:len(want)] {
+		name := strings.Fields(e.Message)[1]
+		if e.ID != "S1128" || !want[name] {
+			t.Fatalf("unexpected origin diagnostic: %+v", e)
+		}
+		delete(want, name)
+	}
+	if errors[len(errors)-1].ID != diagnostics.BorrowMutationConflict {
+		t.Fatalf("returned element does not keep its referent borrowed: %+v", errors[len(errors)-1])
 	}
 }

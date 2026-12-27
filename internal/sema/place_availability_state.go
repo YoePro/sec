@@ -8,7 +8,7 @@ import (
 )
 
 // placeAvailability separates continuing-path certainty from why ownership
-// ended. This sparse map accompanies moved Places; available/uninitialized
+// ended. This sparse map is the only record of ended Places; available/uninitialized
 // roots and partial aggregates retain the existing assigned/projection model.
 // Reasons are diagnostic provenance and never encode an availability state.
 // Rules: rules/memory/ownership.md §§5–6,20–21; rules/memory/destruction.md §11.1.
@@ -21,6 +21,8 @@ const (
 )
 
 type unavailablePlaceState struct {
+	// Source is where ownership ended, or the first of several ends.
+	Source       lexer.Token
 	Availability placeAvailability
 	Reasons      string
 	Origins      []AvailabilityOrigin
@@ -41,8 +43,17 @@ func joinPlaceAvailability(left, right placeAvailability) placeAvailability {
 
 // unavailableState records a definite ownership end independently of its cause.
 // Rules: rules/memory/ownership.md §§5.5,6.
-func unavailableState(reasons string) unavailablePlaceState {
-	return unavailablePlaceState{Availability: availabilityUnavailable, Reasons: reasons}
+func unavailableState(reasons string, source lexer.Token) unavailablePlaceState {
+	return unavailablePlaceState{Source: source, Availability: availabilityUnavailable, Reasons: reasons}
+}
+
+// renameAvailabilityEnd states the cause of the end a move of name has just
+// recorded; where it ended stays.
+// Rules: rules/memory/ownership.md §6.
+func (a *Analyzer) renameAvailabilityEnd(name, reason string) {
+	if state, ended := a.availabilityStates[name]; ended {
+		a.availabilityStates[name] = unavailableState(reason, state.Source)
+	}
 }
 
 // isConditionallyUnavailable tests the availability dimension, never prose.
@@ -66,8 +77,7 @@ func copyAvailabilityStates(in placeAvailabilityStates) placeAvailabilityStates 
 // joins certainty. Non-continuing paths cannot make a continuing Place
 // conditional; conditional input stays conditional through nested joins.
 // Rules: rules/memory/ownership.md §§5–6,20–21.
-func mergeContinuingMoveState(beforeMoved map[string]lexer.Token, beforeStates placeAvailabilityStates, branches ...branchAnalysis) (map[string]lexer.Token, placeAvailabilityStates) {
-	moved := map[string]lexer.Token{}
+func mergeContinuingMoveState(beforeStates placeAvailabilityStates, branches ...branchAnalysis) placeAvailabilityStates {
 	states := placeAvailabilityStates{}
 	keys := map[string]bool{}
 	paths := []branchAnalysis{}
@@ -76,12 +86,12 @@ func mergeContinuingMoveState(beforeMoved map[string]lexer.Token, beforeStates p
 			continue
 		}
 		paths = append(paths, branch)
-		for key := range branch.moved {
+		for key := range branch.availabilityStates {
 			keys[key] = true
 		}
 	}
 	if len(paths) == 0 {
-		return copyMoved(beforeMoved), copyAvailabilityStates(beforeStates)
+		return copyAvailabilityStates(beforeStates)
 	}
 	ordered := make([]string, 0, len(keys))
 	for key := range keys {
@@ -112,10 +122,9 @@ func mergeContinuingMoveState(beforeMoved map[string]lexer.Token, beforeStates p
 		if len(origins) > 0 {
 			token = origins[0].Source
 		}
-		moved[key] = token
-		states[key] = unavailablePlaceState{Availability: certainty, Reasons: joinAvailabilityReasons(reasons), Origins: origins}
+		states[key] = unavailablePlaceState{Source: token, Availability: certainty, Reasons: joinAvailabilityReasons(reasons), Origins: origins}
 	}
-	return moved, states
+	return states
 }
 
 // currentPlaceAvailability projects stored certainty for an ownership query.
@@ -158,7 +167,7 @@ func (a *Analyzer) refineConditionAvailability(condition ast.Expression, holds b
 		if !recorded || (condition.Operator == "&&") != holds {
 			return false
 		}
-		a.moved, a.availabilityStates, a.assigned = copyMoved(state.moved), copyAvailabilityStates(state.availabilityStates), copyAssigned(state.assigned)
+		a.availabilityStates, a.assigned = copyAvailabilityStates(state.availabilityStates), copyAssigned(state.assigned)
 		a.refineConditionAvailability(condition.Right, holds)
 		return true
 	}
@@ -187,11 +196,11 @@ func testsAvailability(condition ast.Expression) bool {
 // Rules:
 //   - rules/memory/ownership.md — §§20–21 control-flow merge and refinement
 func (a *Analyzer) analyzeConditionBranch(block *ast.BlockStatement, condition ast.Expression, holds bool, reachable bool) branchAnalysis {
-	previousMoved, previousReasons, previousAssigned := a.moved, a.availabilityStates, a.assigned
-	a.moved, a.availabilityStates, a.assigned = copyMoved(previousMoved), copyAvailabilityStates(previousReasons), copyAssigned(previousAssigned)
+	previousReasons, previousAssigned := a.availabilityStates, a.assigned
+	a.availabilityStates, a.assigned = copyAvailabilityStates(previousReasons), copyAssigned(previousAssigned)
 	a.refineConditionAvailability(condition, holds)
 	branch := a.analyzeBranchBlockWithCallGraphReachability(block, reachable)
-	a.moved, a.availabilityStates, a.assigned = previousMoved, previousReasons, previousAssigned
+	a.availabilityStates, a.assigned = previousReasons, previousAssigned
 	return branch
 }
 
@@ -199,11 +208,11 @@ func (a *Analyzer) analyzeConditionBranch(block *ast.BlockStatement, condition a
 // and restores the caller's flow state after capturing the result.
 // Rules: rules/memory/ownership.md §§20–21.
 func (a *Analyzer) refinedAvailabilityFallthrough(branch branchAnalysis, condition ast.Expression, holds bool) branchAnalysis {
-	previousMoved, previousReasons, previousAssigned := a.moved, a.availabilityStates, a.assigned
-	a.moved, a.availabilityStates, a.assigned = copyMoved(branch.moved), copyAvailabilityStates(branch.availabilityStates), copyAssigned(branch.assigned)
+	previousReasons, previousAssigned := a.availabilityStates, a.assigned
+	a.availabilityStates, a.assigned = copyAvailabilityStates(branch.availabilityStates), copyAssigned(branch.assigned)
 	a.refineConditionAvailability(condition, holds)
-	branch.moved, branch.availabilityStates, branch.assigned = a.moved, a.availabilityStates, a.assigned
-	a.moved, a.availabilityStates, a.assigned = previousMoved, previousReasons, previousAssigned
+	branch.availabilityStates, branch.assigned = a.availabilityStates, a.assigned
+	a.availabilityStates, a.assigned = previousReasons, previousAssigned
 	return branch
 }
 
@@ -218,8 +227,7 @@ func (a *Analyzer) applyAvailabilityRefinement(place Place, available bool) {
 			if !isConditionallyUnavailable(reason) {
 				continue
 			}
-			if movedKey == key || strings.HasPrefix(key, movedKey+".") || strings.HasPrefix(key, movedKey+"[") || strings.HasPrefix(movedKey, key+".") || strings.HasPrefix(movedKey, key+"[") {
-				delete(a.moved, movedKey)
+			if placeKeysOverlap(movedKey, key) {
 				delete(a.availabilityStates, movedKey)
 			}
 		}
@@ -228,10 +236,30 @@ func (a *Analyzer) applyAvailabilityRefinement(place Place, available bool) {
 		}
 		return
 	}
-	for movedKey, reason := range a.availabilityStates {
-		if isConditionallyUnavailable(reason) && (movedKey == place.String() || strings.HasPrefix(movedKey, place.String()+".") || strings.HasPrefix(movedKey, place.String()+"[")) {
-			reason.Availability = availabilityUnavailable
-			a.availabilityStates[movedKey] = reason
+	// Something the Place needs is gone. Only a single possible cause is proven;
+	// of several, each may still hold its value (§ 21.1).
+	key, cause := place.String(), ""
+	for movedKey, state := range a.availabilityStates {
+		if !placeKeysOverlap(movedKey, key) {
+			continue
 		}
+		if cause != "" || !isConditionallyUnavailable(state) {
+			return
+		}
+		cause = movedKey
 	}
+	if cause != "" {
+		state := a.availabilityStates[cause]
+		state.Availability = availabilityUnavailable
+		a.availabilityStates[cause] = state
+	}
+}
+
+// placeKeysOverlap reports that one of two Place spellings contains the other.
+// Rules: rules/memory/ownership.md — § 4.
+func placeKeysOverlap(left, right string) bool {
+	within := func(inner, outer string) bool {
+		return inner == outer || strings.HasPrefix(inner, outer+".") || strings.HasPrefix(inner, outer+"[")
+	}
+	return within(left, right) || within(right, left)
 }

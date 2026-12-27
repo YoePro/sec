@@ -295,7 +295,7 @@ func (a *Analyzer) rejectUnavailableTypePackCall(function Function, call *ast.Ca
 	// A fixed-array spread has a static count and element type, so its
 	// indexed copies infer pack positions exactly like separate arguments
 	// (spread.md §§ 4.1-4.3; functions.md § 38A(4)(2)); the ordinary prepared
-	// spread ownership and borrow checks then apply, including S1239 for a
+	// spread ownership and borrow checks then apply, including S1169 for a
 	// borrowed pack position. Other prepared spreads remain unavailable here.
 	hasSpread := false
 	for _, spread := range prepared {
@@ -393,4 +393,24 @@ func (a *Analyzer) reportRuntimeSpreadIntoTypePack(functions []Function, call *a
 		return true
 	}
 	return false
+}
+
+// reportUninferredGenericCall names the argument that fixes no concrete type,
+// when there is one: a None or an empty literal has a type only from context.
+// Rules: rules/declarations/functions.md — § 38A(4)(2), (10)(1);
+// rules/declarations/generics.md — §§ 14, 18.
+func (a *Analyzer) reportUninferredGenericCall(call *ast.CallExpression, name string) {
+	for index, argument := range call.Arguments {
+		untyped := a.isBareNoneArgument(argument)
+		if literal, ok := argument.(*ast.ArrayLiteral); ok {
+			untyped = len(literal.Elements) == 0
+		}
+		if untyped {
+			a.addErrorAtTokenWithMetadata(expressionToken(argument), "",
+				"Bind the value to a name with a declared type and pass that name.",
+				"cannot infer generic arguments for %s: argument %d, %s, has no concrete type of its own", name, index+1, argument.String())
+			return
+		}
+	}
+	a.addErrorAtToken(call.Token, "cannot infer generic arguments for %s", name)
 }

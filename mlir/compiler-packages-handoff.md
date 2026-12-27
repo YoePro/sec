@@ -23,60 +23,6 @@ compiles (helpers prefixed), TestResolvedDecimalConversionGuardBoundaries expect
 the available named fixed-scale plan, TestDecimalCoreMemberBoundaries follows
 runtime RoundingMode, and the aggregate decimal case is BUG-000082 (fixed).
 
-### Codex release — parser recovery-aware Sema traversal (2026-12-18)
-
-Closed the intact `frontend.parser-long-term` Sema admission requirement.
-`parser.yaml`: remaining 4→3, implemented 129→130, partial unchanged at 2;
-owner: remaining 2→1 (user-deferred fuzz campaign), partial unchanged at 2.
-`Program.RecoveredSyntax` now carries committed diagnosed production identities
-through virtual delimiters, speculative rollback, parse-cache cloning and
-CLI/LSP module assembly. Shared Sema admission prevents invalid operations from
-committing ownership/borrow/call/allocation/unsafe/cleanup or validated flow;
-stable invalid names retain ErrorType symbols, not overloads. Valid overloads
-and independent later code survive; lexer/parser primaries are not duplicated.
-
-Complete changed-file inventory and scope: `governance/parser-sema-recovery-audit.md`.
-Touches AST/parser, specialized Sema admission hooks, CLI/LSP source assembly
-and recovery tests; preserves concurrent Sema changes. Broader parser/CST/
-formatter passes; final full Sema/traceability 53.101s/0.457s, full LSP source
-server, final focused race (LSP 52.573s), vet and all ledger/fmt/104-path/diff
-checks pass. Three obsolete Sema duplicate-diagnostic expectations were corrected;
-unattributed-AST storage-contract fallback remains covered. No full compiler/
-LSP/native or fuzz campaign claim. No MD/rulebook/baseline/Sec/MLIR/package
-changes or manual temporary files/commit. Latest Claude P24-41/42/57 claim read
-and left untouched. All files in this claim are released.
-
-### Codex release — compiler pipeline analysis graph integration (2026-12-18)
-
-Closed the intact graph-scheduling point in `frontend.compiler-pipeline`:
-compiler.yaml remaining114->113, implemented145->146, partial5 unchanged;
-owner remaining6->5, implemented5->6, still partial. The domain scheduler stays
-under `analysis.compiler-analysis`; no parallel scheduler or new sliced points.
-Production registrations are exposed through private semanticAnalysisPasses;
-validated graph edges are detached so callbacks cannot mutate later consumers'
-prerequisite provenance. Tests permute the actual production graph, reject an
-invalid graph before callbacks, verify recursive parameter-demand facts at all
-depths through CLI/LSP, and retain source rejection before IR emission.
-
-Complete changed files: internal/sema/{analysis_schedule.go,
-analyzer_analysis_pipeline.go,analysis_schedule_test.go,analysis-scheduling.md},
-cmd/compiler/analysis_graph_test.go, cmd/lsp/analysis_graph_test.go,
-governance/compiler.yaml and this handoff. Removed three absent integrated-date
-null placeholders in compiler.yaml; no dates invented. Latest Claude native
-io.Println claim reread and preserved; no IR/MLIR/native_pipeline.go/Sec/package
-or traceability baseline changes.
-
-Final focused Sema/CLI/LSP tests pass (0.068s/18.202s/19.598s), traceability
-0.567s and vet pass. All ran serially under a systemd user service with a hard
-MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2, GOMEMLIMIT=384MiB, -p1;
-combined peak1.8G, no swap. Sema race passed1.534s, but frontend race validation
-was interrupted at the hard2G limit (service oom-kill); not a CLI/LSP race pass.
-No full compiler/LSP/native-suite rerun. Ledger check0 problems/47 fragments,
-13 owner paths, canonical fmt and diff checks pass. Task temporary directories
-removed, including interrupted race residue after checking process references.
-Future heavy runs must keep actual OS memory limits; moving builds off /tmp
-alone does not limit RAM. All files in this claim are released; no commit.
-
 ## Open reference: MD-077 contract still required (2026-10-23)
 
 The task document requires stopping rather than inventing serialization.
@@ -98,6 +44,63 @@ provide a module-table serialization to reuse directly. No new attribute,
 table or operation spelling is proposed here as normative.
 
 ## Active work
+
+### Codex release — V2-07 MD namespace complete (2026-12-27)
+
+Closed the last intact requirement: V2-07 remaining1->0, implemented5->6,
+status implemented; governance.yaml remaining38->37, implemented80->81,
+partial0 unchanged. md list/show/add/edit/refs/check use shared paired models,
+active-default and explicit archive views. Add/edit consume one full -record
+FILE and preview diffs by default; -write uses shared staging/publication.
+Explicit new IDs advance reviewed last_id/known serials; no gap reuse or guessed
+missing marker. Edits cannot rename IDs, rewrite archive history or implicitly
+close decisions. Archive data is fingerprinted input, never needlessly written.
+
+Legacy text scanning/Unicode positions were extracted into internal/governance;
+CLI aliases/wrappers preserve old -md and diagnostic audit behavior. New refs is
+explicitly textual-only, with unknown membership retained; check -decisions is
+canonical. Common paired mutation staging now serves closure and add/edit with
+exact operation write sets; existing closure/rollback matrices still pass.
+
+Working set released: focused engine decision_query/change/stage/text-reference/
+text_ids/admin tests; narrow closure staging adaptation, CLI md_read/change/
+admin tests, MD routing/help/diff helper and reference/text wrappers, docs and
+governance.yaml. Durable evidence: V2-07 verification and V2_MD_COMMANDS.md.
+Normal/race suites, vet, trimpath builds, Windows CLI compile-only, eight live
+v1 and three isolated legacy-MD comparisons, real read-only MD list/archive/check,
+privacy and ledger/fmt/path/diff checks pass. Both real registers stayed byte-
+identical: no real MD creation/edit/closure. No Sec/manual/compiler/MLIR edits,
+point completion/readiness, bug lifecycle, migration or Codex commit. Latest
+Claude releases preserved; completed previous Codex release removed. V2-07 is
+complete within its namespace/register boundary; other V2 owners retain their
+own mutation/readiness/migration requirements.
+
+### Claude release — volatile, Arena, large values and static shutdown (2026-12-27)
+
+Files released, uncommitted. control_flow.yaml has no open points. Shared
+changes to know about:
+- `sec-mlir-opt` in build/sec-mlir is rebuilt with everything below.
+- New operations `sec.volatile.read` and `sec.volatile.write`; Sema checks the
+  type and the width of the target.
+- `Arena.FromBuffer` lowers natively over supplied storage, also on targets
+  without a provider. Its first 15 bytes of overhead count in Arena demand.
+- `sec-drop-unused-helpers` removes helpers nothing calls, so a program that
+  does not allocate no longer names malloc, free or snprintf
+  (sec_mlir_dialect_v21.md § 23).
+- `sec-lower-aggregate-memory` runs last: arrays and structs above 256 bytes
+  are copied as memory, never as one LLVM value (§ 24). A test that expects a
+  whole-aggregate load or store of that size must change.
+- `sec.static_teardown` marks the generated function that destroys the owned
+  statics after main (§ 25). Profiles other than hosted report S1232 for such a
+  static. BuildOptions.StaticTeardown asks for it.
+- The Semantic IR verifier follows calls when it checks @noPanic.
+- Import diagnostics carry import_path, module_identity, local_qualifier,
+  access_cause and compilation_plan as structured arguments.
+- Governance: one Process point moved from control_flow to concurrency_process,
+  MD-057 view iteration moved to declarations.
+- Shutdown also destroys each used instance of a generic static, in every module;
+  `Analyzer.StaticsToDestroy` takes those instances.
+- Every type with a destruction plan has a layout record in `sec.layouts`.
 
 ### Claude release — units, native lowering and contracts (2026-12-26)
 
@@ -130,28 +133,28 @@ Shared changes to know about:
   at the next declaration (recovery_specialized.go, operator_recovery.go), so
   some malformed sources now keep nodes that used to be dropped.
 
-### Codex release — V2-05 effective references/context preservation (2026-12-26)
+### Claude release — native defer in loops (2026-12-27)
 
-Closed one intact requirement. Additive canonical rules/code/tests views reuse
-integration/point fields without rewriting source refs; version query exposes
-detached values for excluded source points too. Pure PreservePointContext and
-ValidatePointContextPreservation retain old effective target/reference context,
-adding only needed pins and retaining unrelated identity/history/evidence and
-dependencies. Context defaults/moves are tested, including build-identity changes,
-missing targets, nil/empty optional lists and no-op/minimal pinning.
-New internal/governance effective_references and point_context_preservation
-files/tests; narrow version_query.go integration; README/context contract and
-governance.yaml evidence. Owner remaining3→2, implemented4→5;
-governance.yaml remaining46→45, implemented72→73. Normal/race engine+CLI, vet,
-Windows compile-only, trimpath build/private-path scans pass under hard2G limits.
-Old/fresh v1 JSON unchanged on the same inputs. Actual V2-06 mutations, CLI
-adaptation, readiness and live migration remain separate. No language edits.
-All files released; no commit; latest Claude units/native/P20 release preserved.
+Files released, uncommitted. Shared changes to know about:
+- `sec-lower-cleanups` makes frame records for registrations that can repeat
+  (rules/mlir/sec_mlir_lowering.md v11.34). Storage that a loop defer reads
+  carries `sec.frame_instance` (kFrameInstanceAttr, DynamicArrays.h).
+- `sec.lowered.typed_address` accepts a Place result as well as a raw pointer.
+- Semantic IR: a Result is trivially copyable when both payloads are.
+- Strings.cpp: a string or reference holder may be read from a recorded slot;
+  synthesized holder storage carries `sec.frame_instance`.
+- Sema: `DeferRequiresOwner(binding)` names owners a defer reaches only through
+  a reference; an earlier iteration's defer no longer blocks this iteration's
+  binding; integer switch cases that cover the whole domain are exhaustive.
+- LSP: `matchBindingHover` shows the resolved mode of match bindings.
+- control_flow.yaml: defer, switch, match, for and discard matrices closed;
+  list/map/set/vector loops moved to frontend.collections.
+- build/sec-mlir/bin/sec-mlir-opt was rebuilt; the dialect version is unchanged.
 
 ### Claude release — references, closures, Arena policy, completion gate (2026-12-26)
 
 Closed 41 remaining points and three partials: memory.yaml 12, declarations.yaml 2,
-lifetime.yaml 6, analysis.yaml 21. Uncommitted.
+lifetime.yaml 6, analysis.yaml 21. Committed in e8ab2579.
 Shared changes to know about:
 - Lowering entry: Semantic IR and the compiler call `ValidateLoweringReadiness`
   (internal/sema/analysis_completion.go). It accepts only a program whose
@@ -229,83 +232,6 @@ Done, no open claim. For Codex:
   fixtures from this are real overlaps; change the fixture.
 - lifetime.yaml `frontend.borrowing`: six points closed.
 
-### Codex release — implementation mutation testing (2026-12-25)
-
-Moved testing.compiler-verification-v1.mutation-testing intact from Remaining
-to Partial: testing.yaml Remaining 8 to 7, Partial 3 to 4, implemented 80
-unchanged. No whole point closed. Released testsupport/implementation_mutation
-and mutation_process Linux/other adapters with tests and COMPILER_ORACLES.md.
-Frozen module snapshots and Go overlays leave the shared sources and test
-oracles unchanged. Passing baseline plus exact named test/assertion and complete
-package events are required for a detection. Survivors require review;
-build/timeout/infrastructure outcomes remain inconclusive. Process groups,
-output/snapshot limits and Go tool provenance are enforced.
-Actual layout-padding, empty-link-artifact and verifier-admission mutants were
-all killed (65.130s campaign). Full testsupport race with real runner self-tests
-passed (17.830s); final focused race including cancellation passed (2.613s).
-Broad critical-area campaign coverage remains open in the same Partial point.
-No Sec, MLIR production or unrelated Claude files edited. Global traceability
-has the previously recorded unrelated failures; no claim that gate is green.
-
-### Codex release — regression practice integration (2026-12-25)
-
-Closed testing.compiler-verification-v1.regression-practice intact:
-testing.yaml Partial 4 to 3, implemented 79 to 80; Remaining 8 unchanged.
-Released new testsupport/regression_suite{,_test}.go, new
-internal/sema/regression_suite_test.go and the behavior-preserving observer/
-provenance extraction in reference_store_lifetimes_test.go. Catalog provenance
-and stable historical IDs now bind to current ordinary cases, preserved input,
-canonical oracles and actual obligation/depth evidence. Regression selection
-keeps ordinary controls. Retirement requires the full previous affected scope
-and real replacement-case execution; unknown/unrelated/missing/quarantined
-replacements or an unrelated control pass cannot certify coverage.
-BUG-000070 ordinary, reduction and integrated tests pass normal0.357s and
-race2.007s; faithful reduction remains1490 to249 bytes/56 attempts. Complete
-testsupport normal0.472s/full-race15.730s, final regression race1.022s and vet
-pass. Tests/vet capped at2 GiB MemoryMax/no swap/GOMAXPROCS=2. Documentation
-and durable evidence are in COMPILER_ORACLES.md/testing.yaml. No production
-Sema, Sec, MLIR/editor implementation, fixture retirement or identity change.
-
-For Claude: final global TestRulebookTraceability still fails (0.591s):
-Analyzer.callPrivateBinding (condition_proof_versions.go) and
-Analyzer.stableBindingsOf (analyzer_relational_reachability.go) need rule
-comments; five stale baseline entries need shrinking. None is in this working
-set. No baseline or unrelated implementation files changed by Codex.
-
-### Codex release — compiler matrix selection foundation (2026-12-25)
-
-Closed testing.compiler-verification-v1.target-matrix-foundation intact:
-testing.yaml Partial 5 to 4, implemented 78 to 79, Remaining 8 unchanged.
-New testsupport/compiler_selection{,_test}.go exposes complete text/JSON
-selection (including excluded cases and outstanding requirements).
-compiler_harness.go execution and pass validation use this same authority;
-no parallel selector. New cmd/compiler/compiler_matrix_test.go runs actual
-parser/Sema over LP64, LLP64 and 32-bit plans and audits exact cell evidence.
-A deliberately wrong LP64 substitution and a missing target observation fail.
-Full testsupport race passes15.604s, compiler subset0.020s/race1.079s, final
-selection subset0.114s, vet and ledger/path/diff checks pass; 2 GiB MemoryMax,
-no swap, GOMAXPROCS=2. COMPILER_ORACLES.md/testing.yaml updated. Files released.
-No native execution, Sec, Sema or MLIR implementation edits.
-Read-only MD-090 probe remains blocked: str sources still call removed
-string.Slice (S1157, including escape.sec/replace.sec); compiler rejects before
-test listing/execution. No library migration attempted; evidence in testing.yaml.
-
-### Codex release — deterministic fault injection (2026-12-25)
-
-Closed testing.compiler-verification-v1.fault-injection intact: testing.yaml
-Remaining 9 to 8; owner 5 to 4, Partial unchanged. New testsupport
-fault_injection{,_test}.go runs independently checked control/fault observations,
-selects domain/site/occurrence and verifies actual single-shot delivery and exact
-control-prefix replay. Missed/drifted hooks, ignored injector errors, panics,
-cancellation, incomplete/invalid observations and mutable/wrong oracles fail.
-New internal/linking/fault_injection_test.go exercises real RunDriver rollback
-and staging cleanup with actual subprocess doubles and a wrong-oracle control.
-Documentation: COMPILER_ORACLES.md and testing.yaml. Full testsupport/linking
-pass (0.382s/2.634s), final focused race 1.016s/5.100s, vet and ledger/path/diff
-checks pass. All test/vet runs capped at 2 GiB MemoryMax, no swap, GOMAXPROCS=2.
-No Sec, Sema, MLIR or editor edits; domain hooks are test infrastructure, not
-native allocation/IPC implementation or source APIs. Files released.
-
 ### Claude release — modules, statics, compile-time execution, receivers (2026-12-25)
 
 - Dialect v21 § 20 adds `sec.shared_static`; `sec.own.replace_place` accepts a
@@ -359,24 +285,6 @@ union literal commits each move before the next field (S1088 instead of a
 Semantic IR failure). Growing specializations through several functions
 are S1198 (generic_nonconvergence.go). An owned array element may
 be compared in place but not copied out (verifyArrayElementReads).
-
-### Codex release — P27-26 artifact publication (2026-12-25)
-
-Released internal/mlir/{toolchain.go,llvm_verification.go,
-llvm_verification_test.go}, cmd/compiler/build_publication_test.go,
-package27-todo.md and lowering.yaml. TranslateToLLVMIR now publishes only
-its verified same-directory candidate by rename; errors preserve old LLVM IR.
-The obsolete delete-on-error helper was removed. Source-build tests cover
-translator rejection, foreign LLVM selection, partial linker failure and
-false successful linking, with absent/existing output and staging cleanup.
-Existing object staging/version checks and linking.RunDriver atomic publication
-are reused. Full native-enabled internal/mlir 113.054s and linking 2.673s pass;
-compiler selection 127.224s passes, including all eight new cases and actual
-add/loop/overflow traps. Vet passes. Both native runs used 2 GiB MemoryMax,
-no swap, GOMAXPROCS=2. P27 TODO unchecked 21 to 20; owner implemented 3 to 4,
-remaining 8 unchanged (previously TODO-only). No Semantic IR, C++, Sec,
-linker production or Claude-owned pack changes. Package-wide handoff checks
-and full LinkPlan artifact conformance remain separately owned.
 
 ### Claude release — homogeneous native packs, constrained receiver fields (2026-12-25)
 
@@ -457,17 +365,6 @@ instead of one per step (`foldPathValidation`, reference_plans.go).
 analyzer.go: one new map. P26-08, 15 and 16 remain open. Counts: memory
 241→239 remaining. Released.
 
-### Codex release — P19 cross-region Arena creation identity (2026-12-22)
-
-Arena domain freshness now spans the whole function region tree, including
-defer. Duplicate creation identities are checked even without demand metadata.
-A nested source fixture round-trips and a forged reuse of the outer domain
-cannot be serialized. Full IR/emitter suites, focused tests, traceability and
-vet passed.
-P19 counts unchanged. Released.
-
-
-
 ### Claude release — P26 element/field places and checked conversions (2026-12-22)
 
 Compound and element assignment form the destination Place once
@@ -509,21 +406,6 @@ also for ordinary variables. An Arena reference passed to a function or sharing
 a holder with an ordinary one is a named boundary; questions.md 1 asks the
 owner about the call. allocation.yaml: one implemented entry, one item narrowed.
 Released.
-
-### Codex release — P19 Semantic IR demand domain binding (2026-12-22)
-
-Semantic IR verifies that Arena demand domains have an actual creation in the
-function, including in defer. Imported declarations no longer copy a defining
-body's domain summaries. Full IR/emitter suites and focused transport tests
-passed. P19 counts unchanged. Released.
-
-### Codex release — P19 Arena demand domain verification (2026-12-22)
-
-VerifyArenas.cpp validates Arena domains and per-block transitions in nested
-cleanup regions. Demand summaries require a nonzero i32 domain identity.
-Verified source creation inside defer and a negative case for wide IDs.
-All 406 lit tests and the P19 emitter selection pass. P19 counts unchanged.
-P26 working set was left to Claude. Released.
 
 ### Claude release — P25 closed (2026-12-22)
 
@@ -830,39 +712,6 @@ io S1139; see stdlib-io-println-fixes.md), and
 TestSharedTypePackSpecializationCLI (shared_unused.sec emit-ir now exits 0
 where the test expects the "non-trivial call argument" boundary).
 
-### Codex release — parser newline policy (2026-12-18)
-Closed the original frontend.parser-long-term newline-policy point intact:
-parser.yaml remaining5->4; owner3->2 (partial unchanged). layout_policy.go
-centralizes explicit grammar layout choices and token-end geometry. Ordinary
-continuations no longer acquire same-line restrictions; required separators
-and unit/join/unsafe/quantity/range exceptions stay explicit. Detached generic
-brackets remain indexing; formatter shape/fixed points verified. Match fields
-need commas; multiline literal fields measure their complete source end.
-A colon distinguishes a next register field named shadow/noshadow from the
-optional modifier. Full file list/rule audit: governance/parser-layout-audit.md;
-all evidence: governance/parser.yaml. New parser/formatter/CLI/LSP regressions.
-PASS final full parser185.201s/CST26.231s/formatter32.617s/traceability0.802s,
-focused race parser1.223s/formatter1.074s/CLI4.188s/LSP37.410s; vet, ledger,
-84 paths, canonical YAML and diff checks pass. No whole CLI/LSP/native suite,
-fuzz campaign, MD, commit or manual temp files. Latest Claude release read;
-P20–P24/MLIR/Sema/sec untouched. All files free.
-
-
-### Codex release — parser causal recovery (2026-12-18)
-Closed frontend.parser-long-term's cross-location causal suppression point
-intact: parser.yaml remaining6->5; owner4->3. Exact unexpected-token evidence
-links dependent closing-delimiter messages to their primary; probable repairs
-remain in the CST and independent errors stay visible. Speculation checkpoints
-restore repairs and committed episode ownership (lookahead is not a boundary).
-Changed parser.go/expression.go/c_alias.go/condition_recovery.go/set_literal.go,
-new recovery_cause.go/recovery_checkpoint.go and causal tests in parser, CST,
-cmd/compiler and cmd/lsp; governance/parser.yaml holds durable evidence.
-PASS complete parser202.371s/CST28.885s/formatter40.670s/traceability1.826s,
-focused race parser/CST/CLI/LSP, vet and ledger/path/fmt/diff checks. No full
-CLI/LSP/native claim, new MD, manual /tmp files or commit. P20–P24/MLIR/Sema/sec
-untouched. Latest Claude P24 schema20 claim read and preserved. All files free.
-
-
 ### Claude release — P22, P23 schema 19 and P24 schema 20 (2026-12-17/18)
 Done. NOTE for Codex:
 - **Module values, demand-built imports, check <dir> (2026-12-19).**
@@ -1070,21 +919,3 @@ internal/mlir/toolchain.go secVerificationPasses now also runs
 updated). Compiler subset: string_values/string_aggregates fail in the
 Semantic IR builder (instance method call), not in the new verifiers; looks
 tied to the in-progress named-string-contract files.
-
-### Codex release — P22-03/04 (2026-12-17)
-Complete current-rulebook/decision reconciliation; P22 unchecked21->19.
-Updated P22 main proposal/manifest/decision index, named-contract IR amendment,
-P20/P21 compatibility note, two canonical MLIR current-version headers (16->17)
-and language-rulebook-status inventory. Compatibility now includes InvalidDomain
-(MD-048), resolved valid UTF-8 (MD-050), MD-131 ordinary checks, MD-101 one track
-and settled MD-066/067/068. MD-010/169 stay with their existing owners; no new MD.
-Historical October prerequisite table is explicitly a snapshot, not a live gate.
-No paragraph renumbering, default-emission/schema18 activation or Go/C++ edits.
-
-Durable authority matrix, complete changed-file list and tests are in the P22
-report and frontend.type-contracts-v2. PASS schema/default-preservation0.007s,
-rulebook publication1.170s, traceability (cached), changed Markdown targets,
-manifest YAML/source paths, decision registry and numbered-heading consistency.
-Ledger0 problems/47 fragments,195 owner paths,fmt/diff pass. Owner80/1/12 and
-types374/17/18 unchanged; P22 still partial. No compiler/native/LSP/lit rerun,
-sec/manual/baseline/MD edit, commit or manual /tmp files. Other work preserved.

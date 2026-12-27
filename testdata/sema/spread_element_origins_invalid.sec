@@ -1,0 +1,60 @@
+// An expanded element keeps the dependency it has when it is written out.
+// Rules: rules/declarations/spread.md §§ 3, 4; rules/memory/lifetime_analysis.md §§ 14, 28.
+module main
+
+type Holder struct { Value: ref int, }
+fn FirstHolder(first: Holder, second: Holder) ref int { discard second return first.Value }
+
+fn Stored(caller: ref int) ref int {
+    let own := 1
+    let holders: Holder[2] := [Holder { Value: ref own }, Holder { Value: caller }]
+    return FirstHolder(holders...)
+}
+
+fn Make(first: ref int, second: ref int) Holder[2] {
+    return [Holder { Value: first }, Holder { Value: second }]
+}
+fn Computed(caller: ref int) ref int {
+    let own := 1
+    return FirstHolder(Make(ref own, caller)...)
+}
+
+fn FirstReference(first: ref int, second: ref int) ref int { discard second return first }
+fn References(caller: ref int) ref int {
+    let own := 1
+    let references: (ref int)[2] := [ref own, caller]
+    return FirstReference(references...)
+}
+
+fn Choose(first: fn() int, second: fn() int) (fn() int) { discard second return first }
+fn Two() int { return 2 }
+fn Callable() (fn() int) {
+    let own := 1
+    let callables: (fn() int)[2] := [capture(ref own) fn() int { return *own }, Two]
+    return Choose(callables...)
+}
+
+fn SecondOf(holders: ...Holder) ref int { return holders[1].Value }
+fn AfterRuntime(holders: ref Holder[]) ref int {
+    let own := 1
+    return SecondOf(holders..., Holder { Value: ref own })
+}
+
+fn AtIndex(index: uint, holders: ...Holder) ref int { return holders[index].Value }
+fn RuntimeIndex(caller: Holder, index: uint) ref int {
+    let own := 1
+    return AtIndex(index, caller, Holder { Value: ref own })
+}
+fn HolderAt(index: uint, holders: ...Holder) Holder { return holders[index] }
+fn WholeElement(caller: Holder, index: uint) Holder {
+    let own := 1
+    return HolderAt(index, caller, Holder { Value: ref own })
+}
+
+fn StillBorrowed(caller: ref int) int {
+    let mut own := 1
+    let holders: Holder[2] := [Holder { Value: ref own }, Holder { Value: caller }]
+    let first := FirstHolder(holders...)
+    own = 2
+    return *first
+}

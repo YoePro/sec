@@ -38,6 +38,9 @@ func (fb *functionBuilder) lowerFallibleElementWrite(stmt *ast.TryAssignmentStat
 	if fact.Kind == sema.ResolvedTryAssignmentHandled && !lowerableTryPlan(fact.HandlerPlan) {
 		return true, fb.unsupported("non-exhaustive fallible element replacement handler plan", stmt.Token)
 	}
+	if err := fb.partWriteAllowed(target); err != nil {
+		return true, err
+	}
 	write := &fallibleElementWrite{stmt: stmt, target: target, fact: fact}
 	// The same dispatch order as the ordinary write in buildAssignment.
 	// Slices and owning dynamic arrays replace trivial and owned elements,

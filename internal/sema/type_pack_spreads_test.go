@@ -86,7 +86,6 @@ func TestTypePackForwardTemplate(t *testing.T) {
 		{"fn F(a: int) int { return 0 }\nfn F(a: string) bool { return true }\nfn A[...T](values: ...T) void { discard F(values...) }", "different result types"},
 		{"fn F(a: ref int, b: int) void {}\nfn F(a: int, b: string) void {}\nfn A[...T](x: int, values: ...T) void { F(x, values...) }", "different modes for an ordinary argument"},
 		{"fn P[V, ...R](a: V, rest: ...R) V { return a }\nfn A[...T](values: ...T) int { return P(values...) }", "result type depends on the pack"},
-		{"type V struct { Item: ref int }\nfn Mk(a: ref int) V { return V { Item: a } }\nfn A[...T](values: ...ref T) V { return Mk(values...) }", "contains a reference"},
 		{"fn Two2(a: int, b: int[]) int { return 0 }\nfn A[...T](data: int[], values: ...T) int { return Two2(values..., <-data) }", "must move or borrow"},
 		{"fn A[...T](values: ...T) uint { let a: int[2] := [1, 2]\n return Take(a..., values...) }", "array or slice spread"},
 	}
@@ -198,15 +197,30 @@ fn F[...T](values: ...ref T) ref int { return Pick(values...) }
 fn W[...T](values: ...ref mut T) ref mut int { return PickMut(values...) }
 fn Late[...T](values: ...ref T) ref int { return Second(values...) }
 fn Fixed[...T](x: ref int, values: ...ref T) ref int { return x }
+type Held struct { Item: ref int }
+fn Hold(a: ref bool, b: ref int) Held { discard a return Held { Item: b } }
+fn Holds[...T](values: ...ref T) Held { return Hold(values...) }
+fn Chain[...T](values: ...ref T) Held { return Holds(values...) }
+fn After[...T](x: ref bool, values: ...ref T) Held { return Hold(x, values...) }
+fn Some2(a: ref bool, b: ref int) Option[ref int] { discard a return Some(b) }
+fn Opt[...T](values: ...ref T) Option[ref int] { return Some2(values...) }
+fn Three(a: ref int, b: ref int, c: ref int) ref int { discard a discard c return b }
+fn Twice[...T](x: ref int, values: ...ref T) ref int { return Three(values..., x) }
 `
 
-// A returned reference carries a finite caller-side origin set over every expanded
-// position, an exclusive grant stays live over all of them, and an owned pack's
-// storage never escapes. A leading parameter stays exact.
+// A returned reference, or a value that holds one, refers to exactly the pack
+// positions the target returns from; what cannot be told apart is every position.
+// An owned pack's storage never escapes. A leading parameter stays exact.
 // Rules: rules/declarations/functions.md §38A(8); correction MD-119 §5.
 func TestTypePackReturnedReferenceOrigins(t *testing.T) {
 	for _, body := range []string{
 		"fn M(p: ref int, q: ref bool) ref int { return F(p, q) }",
+		"fn M(p: ref int) ref int {\n let b := true\n return F(p, b)\n}",
+		"fn M() bool {\n let mut a := 1\n let mut b := true\n let r := W(a, b)\n let c := b\n *r = 2\n return c\n}",
+		"fn M(p: ref int) Held {\n let b := true\n return Holds(b, p)\n}",
+		"fn M(p: ref int) Held {\n let b := true\n return Chain(b, p)\n}",
+		"fn M(p: ref int) Held {\n let b := true\n return After(b, p)\n}",
+		"fn M(p: ref int) Option[ref int] {\n let b := true\n return Opt(b, p)\n}",
 		"fn M() int {\n let a := 1\n let b := true\n let r := F(a, b)\n return *r\n}",
 		"fn M(p: ref int) ref int {\n let b := true\n return Fixed(p, b)\n}",
 		"fn O[...T](values: ...T) int {\n let r := Pick(values...)\n return *r\n}\nfn M() int { return O(1, true) }",
@@ -219,12 +233,20 @@ func TestTypePackReturnedReferenceOrigins(t *testing.T) {
 	}
 	for _, item := range []struct{ body, want string }{
 		{"fn M() ref int {\n let a := 1\n let b := true\n return F(a, b)\n}", "reference to local variable a"},
-		{"fn M(p: ref int) ref int {\n let b := true\n return F(p, b)\n}", "reference to local variable b"},
+		{"fn M(q: ref bool) ref int {\n let a := 1\n return F(a, q)\n}", "reference to local variable a"},
 		{"fn M(q: ref bool) ref int {\n let b := 1\n return Late(q, b)\n}", "reference to local variable b"},
 		{"fn O[...T](values: ...T) ref int { return Pick(values...) }", "reference to local variable values"},
 		{"fn M() int {\n let mut a := 1\n let mut b := true\n let r := W(a, b)\n let c := a\n *r = 2\n return c\n}", "cannot read a while it is mutably borrowed"},
-		{"fn M() bool {\n let mut a := 1\n let mut b := true\n let r := W(a, b)\n let c := b\n *r = 2\n return c\n}", "cannot read b while it is mutably borrowed"},
+		{"fn M() bool {\n let mut a := 1\n let mut b := true\n let r := W(a, b)\n a = 3\n *r = 2\n return b\n}", "cannot assign to a while it is mutably borrowed"},
 		{"fn M() int {\n let mut b := 2\n let t := true\n let r := Late(t, b)\n b = 3\n return *r\n}", "cannot assign to b while it is shared borrowed"},
+		{"fn M(b: ref bool) Held {\n let a := 1\n return Holds(b, a)\n}", "reference to local variable a"},
+		{"fn M(b: ref bool) Held {\n let a := 1\n return Chain(b, a)\n}", "reference to local variable a"},
+		{"fn M(b: ref bool) Held {\n let a := 1\n return After(b, a)\n}", "reference to local variable a"},
+		{"fn M(b: ref bool) Option[ref int] {\n let a := 1\n return Opt(b, a)\n}", "reference to local variable a"},
+		{"fn M() int {\n let t := true\n let mut b := 2\n let h := Chain(t, b)\n b = 3\n return *h.Item\n}", "cannot assign to b while it is shared borrowed"},
+		{"fn M() int {\n let t := true\n let mut b := 2\n let h := Opt(t, b)\n b = 3\n discard h\n return 0\n}", "cannot assign to b while it is shared borrowed"},
+		{"fn O[...T](values: ...T) Held { return Hold(values...) }", "reference to local variable values"},
+		{"fn M(p: ref int, q: ref int) ref int {\n let a := 1\n return Twice(p, q, a)\n}", "reference to local variable a"},
 		{"fn R[...T](values: ...ref T) ref int { return R(values...) }", "unknown control-flow provenance"},
 		{"fn G[...T](values: ...ref T) ref int { return values[0] }", "must return ref int"},
 	} {
@@ -232,6 +254,19 @@ func TestTypePackReturnedReferenceOrigins(t *testing.T) {
 		if !strings.Contains(strings.Join(messages, "\n"), item.want) {
 			t.Errorf("%s: want %q, got %v", item.body, item.want, messages)
 		}
+	}
+}
+
+// A constant element of a homogeneous pack is one argument of the call.
+// Rules: rules/declarations/functions.md §38A(8)(3); rules/memory/lifetime_analysis.md §28.
+func TestHomogeneousPackElementOrigin(t *testing.T) {
+	const declarations = "module main\ntype H struct { Item: ref int }\nfn At(values: ...H) ref int { return values[1].Item }\nfn M(p: ref int) ref int {\n let a := 1\n return At("
+	if messages := spreadFixtureMessages(t, declarations+"H { Item: ref a }, H { Item: p })\n}\n"); len(messages) != 0 {
+		t.Error(messages)
+	}
+	messages := spreadFixtureMessages(t, declarations+"H { Item: p }, H { Item: ref a })\n}\n")
+	if !strings.Contains(strings.Join(messages, "\n"), "reference to local variable a") {
+		t.Error(messages)
 	}
 }
 

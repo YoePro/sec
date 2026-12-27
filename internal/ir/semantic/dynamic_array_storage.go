@@ -465,7 +465,7 @@ func verifyDynamicArrayTransitions(fn *Function) error {
 // Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — Amendment MD-135; rules/collections/collections.md — § 6.7A(7).
 func onlyAppendCommitBefore(ops []Operation) bool {
 	for _, op := range ops {
-		if op.Kind != OpOwnMove && op.Kind != OpOwnMoveFromPlace && op.Kind != OpCleanupCancel {
+		if op.Kind != OpOwnMove && op.Kind != OpOwnMoveFromPlace && op.Kind != OpCleanupCancel && op.Kind != OpStorageStore {
 			return false
 		}
 	}

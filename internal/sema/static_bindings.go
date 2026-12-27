@@ -28,7 +28,11 @@ type ResolvedStatic struct {
 	Mutable     bool
 	// Function names the enclosing function of a function-local static;
 	// empty at module level.
-	Function    string
+	Function string
+	// Generic marks the template of one storage location for each concrete
+	// instance of the generic type or function that owns the binding.
+	// Rules: rules/declarations/static.md — § 14; rules/declarations/generics.md — § 17.
+	Generic     bool
 	Declaration *ast.LetStatement
 }
 
@@ -115,9 +119,11 @@ func (a *Analyzer) recordOwnedStaticBinding(owner string, stmt *ast.LetStatement
 	if _, exists := a.staticBindings[key]; exists {
 		return
 	}
-	function := ""
+	function, generic := "", len(a.types[owner].GenericParameters) != 0
 	if a.inFunctionBody {
 		function = a.currentFunctionName
+		enclosing := a.currentFunctionMetadata
+		generic = len(enclosing.GenericParameters) != 0 || len(a.types[enclosing.ImplTarget].GenericParameters) != 0
 	}
 	name := stmt.Name.Value
 	if owner != "" {
@@ -125,7 +131,7 @@ func (a *Analyzer) recordOwnedStaticBinding(owner string, stmt *ast.LetStatement
 	}
 	a.staticBindings[key] = ResolvedStatic{
 		ID: StaticBindingID(len(a.staticBindings) + 1), Name: name, Type: symbol.Type,
-		Mutable: symbol.Mutable, Module: a.currentModule, Function: function, Declaration: stmt,
+		Mutable: symbol.Mutable, Module: a.currentModule, Function: function, Generic: generic, Declaration: stmt,
 	}
 }
 

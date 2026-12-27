@@ -49,7 +49,7 @@ func (fb *functionBuilder) buildNamedContractConversion(call *ast.CallExpression
 				return builtValue{}, fb.unsupported("unique contract under @noPanic requires loop index and bounds safety evidence", call.Token)
 			}
 			if predicate.Kind == "Unique" && !namedContractPredicateProven(plan, predicate) &&
-				(fb.owner.copyClassificationOf(*element) != sema.CopyTrivial || !fb.owner.triviallyDestructible(*element)) {
+				(!fb.owner.triviallyDestructible(*element) || predicate.Equality == nil && fb.owner.copyClassificationOf(*element) != sema.CopyTrivial) {
 				return builtValue{}, fb.unsupported("unique requires represented non-consuming element reads", call.Token)
 			}
 		}
@@ -68,6 +68,18 @@ func (fb *functionBuilder) buildNamedContractConversion(call *ast.CallExpression
 		if value, err = fb.buildStringOperand(call.Arguments[0], call.Token); err != nil {
 			return builtValue{}, err
 		}
+	case plan.CarrierType.Kind == sema.UnionType:
+		return fb.buildUnionContractConversion(call, plan, targetType, point, protected)
+	case plan.Intrinsic == nil && plan.CarrierType.Kind == sema.ArrayType && plan.SourceType.Named:
+		// A named array is read as the array it names first.
+		sourceType, err := fb.owner.internType(plan.SourceType)
+		if err != nil {
+			return builtValue{}, err
+		}
+		if value, err = fb.buildExpr(call.Arguments[0], sourceType); err != nil {
+			return builtValue{}, err
+		}
+		value = fb.readArrayCarrier(value, call.Token)
 	case plan.Intrinsic == nil:
 		if value, err = fb.buildExpr(call.Arguments[0], carrierType); err != nil {
 			return builtValue{}, err
@@ -117,6 +129,10 @@ func (fb *functionBuilder) constructValidated(call *ast.CallExpression, plan sem
 		// Every contract was decided from the type (a fixed extent against
 		// its length contracts): the try point has no failure edge.
 		fb.failures.routed[call] = true
+	}
+	if len(plan.TargetType.Contracts) == 0 {
+		// Without a contract only the name changes.
+		return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: loc}, targetType), nil
 	}
 	sequence, err := namedContractSequence(plan, checks)
 	if err != nil {
@@ -225,7 +241,7 @@ func (fb *functionBuilder) buildContractPredicate(call *ast.CallExpression, pred
 		}
 		failIf(compare(IntegerCompareNE, rest.id, constant(new(big.Int)).id))
 	case "Unique":
-		if err := fb.buildFixedArrayUniqueCheck(value, rejected, call.Token, loc); err != nil {
+		if err := fb.buildFixedArrayUniqueCheck(value, predicate.Equality, rejected, call.Token, loc); err != nil {
 			return err
 		}
 	default:

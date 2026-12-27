@@ -76,7 +76,7 @@ func (a *Analyzer) checkUnclosedResourceAtScopeExit(name string) {
 	if !ok || !isCloseTrackedResourceType(symbol.Type) {
 		return
 	}
-	if _, moved := a.moved[name]; moved {
+	if _, moved := a.availabilityStates[name]; moved {
 		return
 	}
 	if a.closedResources[name].AtExit {

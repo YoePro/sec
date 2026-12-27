@@ -2,7 +2,6 @@ package sema
 
 import (
 	"sec/internal/ast"
-	"sec/internal/lexer"
 )
 
 // analyzePropertyBody checks each declared accessor independently.
@@ -78,7 +77,6 @@ func (a *Analyzer) analyzePropertyAccessorBody(target Type, name string, body *a
 	previousSymbols := a.symbols
 	previousConstInts := a.constInts
 	previousAssigned := a.assigned
-	previousMoved := a.moved
 	previousMoveReasons := a.availabilityStates
 	previousBorrows := a.borrows
 	previousLocalRefContainers := a.localRefContainers
@@ -92,7 +90,6 @@ func (a *Analyzer) analyzePropertyAccessorBody(target Type, name string, body *a
 	a.scopeModuleVariables()
 	a.constInts = copyConstInts(previousConstInts)
 	a.assigned = copyAssigned(previousAssigned)
-	a.moved = map[string]lexer.Token{}
 	a.availabilityStates = placeAvailabilityStates{}
 	a.borrows = a.staticHolderBorrows()
 	a.localRefContainers = map[string]localReferenceOrigin{}
@@ -105,7 +102,6 @@ func (a *Analyzer) analyzePropertyAccessorBody(target Type, name string, body *a
 		a.symbols = previousSymbols
 		a.constInts = previousConstInts
 		a.assigned = previousAssigned
-		a.moved = previousMoved
 		a.availabilityStates = previousMoveReasons
 		a.borrows = previousBorrows
 		a.localRefContainers = previousLocalRefContainers
@@ -136,5 +132,6 @@ func (a *Analyzer) analyzePropertyAccessorBody(target Type, name string, body *a
 		a.recordBinding(setterParameter.Token, BindingParameter, setterParameter.Value, setterType, false)
 	}
 
+	defer a.exposeConstantWrites(nil, body)()
 	a.analyzeBlockStatements(body)
 }

@@ -1,0 +1,136 @@
+// Switch subjects of every supported kind, nested fallthrough and lazily evaluated cases.
+// Rules: rules/control-flow/flowcontrol_switch.md.
+module main
+
+let mut trace: int := 0
+
+fn Note(d: int) int {
+    trace = trace * 10 + d
+    return d
+}
+
+type Color enum {
+    Red,
+    Green,
+    Blue,
+}
+
+fn Text(s: string) int {
+    switch s {
+        case "a", "b":
+            return 1
+        case "long":
+            return 2
+        default:
+            return 3
+    }
+}
+
+fn Letter(c: char) int {
+    switch c {
+        case 'a'..'f':
+            return 1
+        case 'z':
+            return 2
+        default:
+            return 3
+    }
+}
+
+fn Rune(c: rune) int {
+    switch c {
+        case 'å', 'ä':
+            return 1
+        case 'a'..'z':
+            return 2
+        default:
+            return 3
+    }
+}
+
+fn Money(d: decimal) int {
+    switch d {
+        case 1.50:
+            return 1
+        case > 10.0:
+            return 2
+        default:
+            return 3
+    }
+}
+
+fn Paint(c: Color) int {
+    switch c {
+        case Color.Red:
+            return 1
+        case Color.Green, Color.Blue:
+            return 2
+    }
+}
+
+fn Nested(a: int, b: int) int {
+    let mut out := 0
+    switch a {
+        case 1:
+            switch b {
+                case 1:
+                    out = 1
+                    fallthrough
+                case Note(5):
+                    out = out + 10
+                default:
+                    out = 100
+            }
+            fallthrough
+        case Note(7):
+            out = out + 1000
+        default:
+            out = 5
+    }
+    return out
+}
+
+fn Wide(n: int8) int {
+    switch n {
+        case < 0:
+            return 1
+        case 0..<10:
+            return 2
+        case 10..100:
+            return 3
+        default:
+            return 4
+    }
+}
+
+fn main() int {
+    if Text("b") != 1 || Text("long") != 2 || Text("") != 3 {
+        return 1
+    }
+    if Letter('c') != 1 || Letter('z') != 2 || Letter('g') != 3 {
+        return 2
+    }
+    if Rune('ä') != 1 || Rune('q') != 2 || Rune('ö') != 3 {
+        return 3
+    }
+    if Money(1.5) != 1 || Money(10.01) != 2 || Money(10.0) != 3 {
+        return 4
+    }
+    if Paint(Color.Red) != 1 || Paint(Color.Blue) != 2 {
+        return 5
+    }
+    if Nested(1, 1) != 1011 || trace != 0 {
+        return 6
+    }
+    if Nested(1, 5) != 1010 || trace != 5 {
+        return 7
+    }
+    trace = 0
+    if Nested(7, 0) != 1000 || trace != 7 {
+        return 8
+    }
+    if Wide(-1) != 1 || Wide(9) != 2 || Wide(10) != 3 || Wide(101) != 4 {
+        return 9
+    }
+    return 0
+}

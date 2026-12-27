@@ -340,7 +340,7 @@ func (a *Analyzer) ownerCarrierDependency(domain, owner string, names []string) 
 		if !symbol.Local || a.isOwnParameterSymbol(symbol) {
 			continue
 		}
-		if _, unavailable := a.moved[name]; unavailable {
+		if _, unavailable := a.availabilityStates[name]; unavailable {
 			continue
 		}
 		if !typeContainsOwnerCarrier(symbol.Type, map[string]bool{}) {

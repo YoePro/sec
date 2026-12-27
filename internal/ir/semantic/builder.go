@@ -68,6 +68,14 @@ type BuildOptions struct {
 	// It produces the P17 ownership operations as NativeOwnedArena does
 	// (layout.md § 21(7); P18 §§ 4-7, 52, 63-67).
 	NativeDynamicArrays bool
+	// StaticTeardown adds, beside the command entry of the requested module,
+	// the function that destroys the program's statics at normal shutdown
+	// (static.md § 20; initialization.md § 33).
+	StaticTeardown bool
+	// StaticInstances, when set, collects the storage of the generic static
+	// instances the build uses. The teardown destroys every collected one, so
+	// the units of a program share one collection.
+	StaticInstances *StaticInstances
 }
 
 // Build consumes resolved semantics for the requested module, requiring its
@@ -305,6 +313,15 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 	if err := b.buildPendingFunctions(); err != nil {
 		return nil, err
 	}
+	if options.StaticInstances == nil {
+		options.StaticInstances = &StaticInstances{}
+	}
+	options.StaticInstances.add(b.statics.instances)
+	if options.StaticTeardown {
+		if err := b.buildStaticTeardown(options.StaticInstances.list); err != nil {
+			return nil, err
+		}
+	}
 	if err := b.completeDestructionPlans(); err != nil {
 		return nil, err
 	}
@@ -444,6 +461,12 @@ type functionBuilder struct {
 	pathDependent map[sema.BindingID]bool
 	// partialRoots marks owners a stored field moves out of (P17-27).
 	partialRoots map[sema.BindingID]bool
+	// testedPaths, availability, builtEnds and fallibleTargets carry the
+	// run-time state of `is available` (availability_state.go).
+	testedPaths     map[sema.BindingID][][]string
+	availability    map[sema.BindingID]*availabilityState
+	builtEnds       map[sourceKey]bool
+	fallibleTargets []ast.Expression
 	// addressedBindings are the locals whose own address `.Ptr` takes; an
 	// immutable one then lives in storage instead of being an SSA value.
 	addressedBindings map[sema.BindingID]bool
@@ -605,8 +628,8 @@ type binding struct {
 	// a defer body reads out when it runs; holderMetadata its facts.
 	holderCapture  ValueID
 	holderMetadata *ReferenceMetadata
-	// holderPlace is the capture Place of a slice holder without facts of
-	// its own (an Arena allocation unwrapped by try): each use in the defer
+	// holderPlace is the capture Place of a slice or reference holder without
+	// facts of its own (an Arena allocation unwrapped by try): each use in the defer
 	// body reads it out of the Place with Sema's facts for that use.
 	holderPlace ValueID
 }
@@ -766,6 +789,9 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 	}
 	fb.markPathDependentBindings(decl.Body)
 	fb.markPartialRoots(decl.Body)
+	if err := fb.markTestedOwners(decl.Body); err != nil {
+		return err
+	}
 	fb.markDeferReadOwners(decl.Body)
 	fb.markDeferConsumedOwners(decl.Body)
 	fb.addressedBindings = fb.findAddressedBindings(decl.Body)
@@ -775,6 +801,11 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 	}
 	if err := fb.trackOwnedPackPositions(); err != nil {
 		return err
+	}
+	for _, parameter := range decl.Parameters {
+		if err := fb.declareAvailability(parameter.Name); err != nil {
+			return err
+		}
 	}
 	if resolved.Initializer {
 		if err := fb.enterInitializer(decl); err != nil {
@@ -797,6 +828,9 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 		fb.current = nil
 	}
 	if err := fb.completeFallibleSetter(decl, resolved); err != nil {
+		return err
+	}
+	if err := fb.checkAvailabilityEnds(); err != nil {
 		return err
 	}
 	if err := fb.normalizeSliceBorrowEnds(); err != nil {
@@ -1047,7 +1081,7 @@ func (b *builder) internStructType(t sema.Type) (TypeID, error) {
 	}
 	b.definedStructs[typeID] = true
 	definition := StructDefinition{TypeID: typeID, SymbolID: SymbolID(identity), Name: t.Name, TypeArguments: args,
-		CopyClassification: string(sema.CopyClassificationOf(t)), TriviallyDestructible: sema.TriviallyDestructible(t), Defaultable: sema.IsDefaultable(t)}
+		CopyClassification: string(sema.CopyClassificationOf(t)), TriviallyDestructible: sema.TriviallyDestructible(t), Defaultable: sema.IsDefaultable(t), ExplicitDefault: t.ExplicitDefault != nil}
 	// MD-019 modifiers change placement: the struct is marked so every
 	// physical consumer takes the resolver's explicit layout record and none
 	// falls back to natural placement (MD-019 correction § 11(2); layout.md
@@ -1320,6 +1354,9 @@ func (fb *functionBuilder) buildStatements(statements []ast.Statement) error {
 			if err := fb.buildLet(stmt); err != nil {
 				return err
 			}
+			if err := fb.declareAvailability(stmt.Name); err != nil {
+				return err
+			}
 			if fact, ok := fb.owner.analyzer.ResolvedBindingOf(stmt.Name); ok {
 				fb.setHolderHome(fact.ID, list)
 			}
@@ -1332,6 +1369,9 @@ func (fb *functionBuilder) buildStatements(statements []ast.Statement) error {
 				if err := fb.buildLet(let); err != nil {
 					return err
 				}
+				if err := fb.declareAvailability(let.Name); err != nil {
+					return err
+				}
 				if fact, ok := fb.owner.analyzer.ResolvedBindingOf(let.Name); ok {
 					fb.setHolderHome(fact.ID, list)
 				}
@@ -1340,6 +1380,7 @@ func (fb *functionBuilder) buildStatements(statements []ast.Statement) error {
 			if err := fb.buildAssignment(stmt); err != nil {
 				return err
 			}
+			fb.noteAvailabilityAssignment(stmt.Target)
 		case *ast.DeferStatement:
 			if err := fb.buildDefer(stmt); err != nil {
 				return err
@@ -1373,6 +1414,7 @@ func (fb *functionBuilder) buildStatements(statements []ast.Statement) error {
 			if err := fb.buildDiscard(stmt); err != nil {
 				return err
 			}
+			fb.noteAvailabilityDiscard(stmt)
 		case *ast.FallthroughStatement:
 			if err := fb.buildFallthrough(stmt.Token); err != nil {
 				return err
@@ -1669,6 +1711,9 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 }
 
 func (fb *functionBuilder) buildAssignment(stmt *ast.AssignmentStatement) error {
+	if err := fb.partWriteAllowed(stmt.Target); err != nil {
+		return err
+	}
 	if _, appended := fb.owner.analyzer.ResolvedStringAppendOf(stmt.Value); appended {
 		return fb.buildStringAppend(stmt, nil)
 	}
@@ -1765,7 +1810,7 @@ func (fb *functionBuilder) buildAssignment(stmt *ast.AssignmentStatement) error 
 	}
 	id, named := fb.staticTargetName(stmt.Target)
 	if member, ok := stmt.Target.(*ast.MemberExpression); ok && !named && fb.owner.maxPackage >= 13 {
-		if fb.owner.maxPackage >= 14 && aggregatePathContainsIndex(member) {
+		if fb.owner.maxPackage >= 14 && fb.aggregatePathContainsIndex(member) {
 			return fb.buildNestedAggregateAssignment(stmt, nil)
 		}
 		return fb.buildStructFieldAssignment(stmt, member)
@@ -1822,18 +1867,22 @@ type aggregateAssignmentProjection struct {
 	index      sema.ResolvedArrayIndexPlan
 	indexExpr  ast.Expression
 	parent     builtValue
+	array      builtValue
 	indexValue builtValue
 	checkKind  ArrayIndexCheckKind
 	proofKind  ArrayIndexProofKind
 	guard      ValueID
 }
 
-func aggregatePathContainsIndex(expr ast.Expression) bool {
-	switch expression := expr.(type) {
+// aggregatePathContainsIndex reports an element step in a storage path. The
+// brackets of `Cache[int].Last` select the instance that owns the static.
+// Rules: rules/declarations/static.md — §§ 8, 14.
+func (fb *functionBuilder) aggregatePathContainsIndex(expr ast.Expression) bool {
+	switch expression := fb.pathStep(expr).(type) {
 	case *ast.IndexExpression:
 		return true
 	case *ast.MemberExpression:
-		return aggregatePathContainsIndex(expression.Object)
+		return fb.aggregatePathContainsIndex(expression.Object)
 	default:
 		return false
 	}
@@ -1879,6 +1928,8 @@ func (fb *functionBuilder) buildNestedAggregateAssignment(stmt *ast.AssignmentSt
 				}, fieldType)
 			}
 		case aggregateProjectionIndex:
+			current = fb.readArrayCarrier(current, expressionToken(projection.indexExpr))
+			projection.array = current
 			indexType, internErr := fb.owner.internType(projection.index.IndexType)
 			if internErr != nil {
 				return internErr
@@ -1969,11 +2020,14 @@ func (fb *functionBuilder) buildNestedAggregateAssignment(stmt *ast.AssignmentSt
 				StructField: StructFieldID(projection.field.FieldID), Location: location(stmt.Token),
 			}, projection.parent.typ)
 		case aggregateProjectionIndex:
-			replacement = fb.result(Operation{
-				Kind: OpArrayReplace, Operands: []ValueID{projection.parent.id, projection.indexValue.id, replacement.id},
+			replacement, err = fb.replaceArrayElement(Operation{
+				Kind: OpArrayReplace, Operands: []ValueID{projection.array.id, projection.indexValue.id, replacement.id},
 				ArrayCheckKind: projection.checkKind, ArrayProofKind: projection.proofKind,
 				ArrayGuard: projection.guard, Location: location(stmt.Token),
-			}, projection.parent.typ)
+			}, projection.array.typ, projection.parent.typ, stmt.Token)
+			if err != nil {
+				return err
+			}
 		}
 	}
 	fb.storeAggregateRoot(storage, replacement, location(stmt.Token))
@@ -2065,7 +2119,7 @@ func (fb *functionBuilder) buildArrayIndexAssignment(stmt *ast.AssignmentStateme
 		if (fallible != nil) != (plan.FailureMode == sema.ArrayIndexFailureFallible) || fallible == nil && plan.FailureMode != sema.ArrayIndexFailureOrdinary {
 			return fb.unsupported("fixed-array assignment failure mode without its resolved try boundary", target.Token)
 		}
-		current = fb.loadAggregateRoot(storage, loc)
+		current = fb.readArrayCarrier(fb.loadAggregateRoot(storage, loc), target.Token)
 		boolType, boolErr := fb.owner.internType(sema.Type{Name: "bool", Kind: sema.BoolType})
 		if boolErr != nil {
 			return boolErr
@@ -2107,12 +2161,15 @@ func (fb *functionBuilder) buildArrayIndexAssignment(stmt *ast.AssignmentStateme
 	if plan.CheckKind == sema.ArrayIndexProvenSafe {
 		// With no runtime predicate, defer the whole-array load until the RHS is
 		// complete as required by Package 14 section 46.
-		current = fb.loadAggregateRoot(storage, loc)
+		current = fb.readArrayCarrier(fb.loadAggregateRoot(storage, loc), target.Token)
 	}
-	updated := fb.result(Operation{
+	updated, err := fb.replaceArrayElement(Operation{
 		Kind: OpArrayReplace, Operands: []ValueID{current.id, index.id, replacement.id},
 		ArrayCheckKind: checkKind, ArrayProofKind: proofKind, ArrayGuard: guard, Location: loc,
-	}, storage.typ)
+	}, current.typ, storage.typ, target.Token)
+	if err != nil {
+		return err
+	}
 	fb.storeAggregateRoot(storage, updated, location(stmt.Token))
 	fb.finishFallibleElementWrite(fallible)
 	return nil
@@ -2464,6 +2521,16 @@ type builtValue struct {
 //   - rules/compiler/semantic_ir.md — "Unsupported lowerings"
 //   - rules/mlir/packages/sec-mlir-dialect_package14.md — sections 44, 89, 103
 func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (builtValue, error) {
+	value, err := fb.buildExpressionValue(expr, expected)
+	if err == nil {
+		fb.noteAvailabilityMove(expr)
+	}
+	return value, err
+}
+
+// buildExpressionValue builds the value of one expression.
+// Rules: rules/compiler/semantic_ir.md — § 23.
+func (fb *functionBuilder) buildExpressionValue(expr ast.Expression, expected TypeID) (builtValue, error) {
 	if plan, ok := fb.owner.analyzer.CompactArenaDefaultPlanOf(expr); ok {
 		return fb.buildCompactArenaDefault(plan.Type, plan.Default, plan, "")
 	}
@@ -2689,8 +2756,11 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 		return fb.result(Operation{Kind: OpConstBool, Bool: &v, Location: loc}, typeID), nil
 	case *ast.AvailabilityExpression:
 		fact, ok := fb.owner.analyzer.ResolvedAvailabilityTestOf(e)
-		if !ok || !fact.StaticallyKnown {
-			return builtValue{}, fb.unsupported("dynamic ownership availability test", e.Token)
+		if !ok {
+			return builtValue{}, fb.unsupported("unresolved ownership availability test", e.Token)
+		}
+		if !fact.StaticallyKnown {
+			return fb.buildAvailabilityTest(e, fact)
 		}
 		v := fact.Value
 		return fb.result(Operation{Kind: OpConstBool, Bool: &v, Location: loc}, typeID), nil

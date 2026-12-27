@@ -17,12 +17,6 @@ func TestNamedCollectionContractFamilyBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tt := range []struct{ name, prelude, carrier, value, want string }{
-		{"text", "", "string[2]", "value", "semantic equality"},
-		{"nested", "type Row int[2]", "Row[2]", "value", "semantic equality"},
-		{"struct", "type Point struct { x: int }", "Point[2]", "value", "semantic equality"},
-		{"decimal", "", "decimal[2]", "value", "semantic equality"},
-		{"nominal text", "type Text string", "Text[2]", "value", "semantic equality"},
-		{"nominal bool", "type Flag bool", "Flag[2]", "value", "semantic equality"},
 		{"dynamic", "", "int[]", "<-value", "constrained int[] carrier"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

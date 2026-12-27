@@ -1,0 +1,24 @@
+module main
+
+// A register has its own access contract, so no single-access plan is assumed.
+type Status register[8] {
+    Ready: bit
+    Rest: bit[7]
+}
+fn Read(pointer: RawPtr[Status]) Status {
+    unsafe { return pointer.VolatileRead() }
+}
+
+// One machine access has the exact width of the value on the target.
+fn Wide(pointer: RawPtr[uint64]) uint64 {
+    unsafe { return pointer.VolatileRead() }
+}
+fn Native(pointer: RawPtr[uint]) uint {
+    unsafe { return pointer.VolatileRead() }
+}
+fn Half(pointer: RawPtr[int16]) int16 {
+    unsafe { return pointer.VolatileRead() }
+}
+fn Flag(pointer: RawPtr[bool]) void {
+    unsafe { pointer.VolatileWrite(true) }
+}

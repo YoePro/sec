@@ -31,6 +31,7 @@ func (fb *functionBuilder) prepareOwnedPayload(subjectExpr ast.Expression, token
 		return fb.unsupported("owned match payload of an untracked subject (P17-37)", token)
 	}
 	fb.emitAll(fb.ownedCancels(fact.ID, action, "moved", false, location(token)))
+	fb.emitAll(fb.availabilityEnds(subjectExpr, token))
 	return nil
 }
 
@@ -157,6 +158,7 @@ func (fb *functionBuilder) storedMatchPayload(subjectExpr ast.Expression, place,
 	}
 	if arm.BindingAction == sema.MatchBindingMove {
 		value, err := fb.moveStoredPayload(subjectExpr, place, variant, payloadType, token)
+		fb.emitAll(fb.availabilityEnds(subjectExpr, token))
 		return value, err == nil, err
 	}
 	owned, _, _ := fb.storedSubject(subjectExpr)
@@ -209,6 +211,16 @@ func (fb *functionBuilder) storedPayloadPlace(owned ownedStorage, place builtVal
 // both edges, so a tracked local moves out and its registration ends first.
 // Rules: rules/memory/destruction.md — §§ 9.1, 16.
 func (fb *functionBuilder) buildTryOperand(expr ast.Expression) (builtValue, error) {
+	value, err := fb.takeTryOperand(expr)
+	if err == nil {
+		fb.noteAvailabilityMove(expr)
+	}
+	return value, err
+}
+
+// takeTryOperand moves a tried owner out of its Place, or evaluates the operand.
+// Rules: rules/memory/destruction.md — §§ 9.1, 16.
+func (fb *functionBuilder) takeTryOperand(expr ast.Expression) (builtValue, error) {
 	if _, chain, stored := fb.storedSubject(expr); stored && len(chain) != 0 && fb.owner.lowersOwnership() {
 		// A tried stored field leaves; its owner keeps the remaining fields.
 		if typ, ok := fb.owner.analyzer.ResolvedTypeOf(expr); ok && !fb.owner.triviallyDestructible(typ) {

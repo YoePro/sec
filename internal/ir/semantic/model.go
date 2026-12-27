@@ -204,7 +204,10 @@ type StructDefinition struct {
 	CopyClassification    string
 	TriviallyDestructible bool
 	Defaultable           bool
-	LayoutRef             string
+	// ExplicitDefault marks a type whose declared default its fields do not
+	// imply, so no later stage may synthesize one (default_values.md § 7).
+	ExplicitDefault bool `json:",omitempty"`
+	LayoutRef       string
 	// ExplicitLayout marks MD-019 pack/minAlign/byteOffset placement: only
 	// the resolved layout record describes it (struct.md § 15A).
 	ExplicitLayout  bool `json:",omitempty"`
@@ -338,6 +341,9 @@ type ConversionProof struct {
 type Function struct {
 	// DefaultFactory is a compiler-only, allocation-free fresh element constructor (MD-136).
 	DefaultFactory bool `json:",omitempty"`
+	// StaticTeardown is the compiler-only function that normal shutdown calls
+	// after the entry returned; it alone destroys static storage (static.md § 20).
+	StaticTeardown bool `json:",omitempty"`
 	// RequiresAllocationContext is the resolved P19 callable requirement;
 	// it is separate from MayAllocate and does not change the source type.
 	RequiresAllocationContext bool
@@ -980,7 +986,9 @@ type StructFieldAction string
 const (
 	StructActionConstructDirect StructFieldAction = "construct-direct"
 	StructActionCopyTrivial     StructFieldAction = "copy-trivial"
-	StructActionMove            StructFieldAction = "move"
+	// StructActionObserve reads a field that owns something without taking it.
+	StructActionObserve StructFieldAction = "observe"
+	StructActionMove    StructFieldAction = "move"
 )
 
 type ArrayConstructSegmentKind string
@@ -1001,8 +1009,10 @@ const (
 	ArrayActionConstructDirect ArrayTransferAction = "construct-direct"
 	ArrayActionCopyTrivial     ArrayTransferAction = "copy-trivial"
 	ArrayActionMove            ArrayTransferAction = "move"
-	ArrayActionBorrowShared    ArrayTransferAction = "borrow-shared"
-	ArrayActionBorrowMutable   ArrayTransferAction = "borrow-mutable"
+	// ArrayActionObserve reads an element that owns something without taking it.
+	ArrayActionObserve       ArrayTransferAction = "observe"
+	ArrayActionBorrowShared  ArrayTransferAction = "borrow-shared"
+	ArrayActionBorrowMutable ArrayTransferAction = "borrow-mutable"
 )
 
 // ArrayIndexCheckKind and ArrayIndexProofKind preserve the compiler-owned

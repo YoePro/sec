@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-08
-- **Last updated:** 2026-12-17 (P21-40: v17 decimal module incorporated); 2026-12-13 (P20 reconciliation; ordered normative modules v13–v16); 2026-12-06 (v11.41.8: `sec.own.semantic_copy` retired); 2026-11-21 (metadata header)
+- **Last updated:** 2026-12-27 (run-time ownership state); 2026-12-17 (P21-40: v17 decimal module incorporated); 2026-12-13 (P20 reconciliation; ordered normative modules v13–v16); 2026-12-06 (v11.41.8: `sec.own.semantic_copy` retired); 2026-11-21 (metadata header)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/mlir/sec_mlir_dialect.md`
@@ -2409,6 +2409,9 @@ Installed 2026-11-04. The owner decided that a named integer keeps its identity 
 
 - `sec.int.unary_plus`, `neg_checked`, `binary_checked`, `bit_not`, `bitwise`, `shift_checked` and `cmp` accept operands of `!sec.named<identity, base>` whose base chain ends in a builtin Sec integer. Operands and results keep the same named type exactly. Signedness and width come from the carrier, and a named and an unnamed operand never mix.
 - **`sec.named.convert`** (`Pure`, one operand, one result) changes only the nominal identity: between a named integer and its carrier, or between two named types over the same carrier. The verifier rejects an unchanged type, a pair without a named type, and different carriers. No check exists because the value is unchanged. A conversion that changes the carrier, involves units or validates contracts keeps its own operation.
+- *Aggregates (2026-12-27).* A named struct or union is a struct or union of its own identity, so `sec.named.convert` also takes two different struct or union types with the same fields or variants in the same order (types.md § 22.1); any other pair with one of them is rejected. `sec-lower-tagged-values` erases it. A Place of a named fixed array is a valid base of `sec.place.array_element` and `sec.place.array_index_in_bounds`; its layout record carries the element count and stride of its array.
+- *Other scalars (2026-12-27).* The carrier of `sec.named.convert` may also be `i1`, `!sec.char` or `!sec.rune` (types.md § 26). Comparisons and conditions take the carrier, so Semantic IR reads a named value first; the integer lowering erases the identity as it does for integers.
+- **Volatile access (2026-12-27).** `sec.volatile.read` and `sec.volatile.write` (schema 20) move a whole raw pointee in one machine access of `access_bytes`. Both declare a read and a write effect, so no pass merges, removes, hoists or reorders them (volatile.md §§ 14-15, 20-25).
 - `sec-lower-integer-core` erases the identity. A named integer becomes its carrier's signless integer, `sec.named.convert` becomes its operand, and bridges at storage boundaries follow the carrier's rule.
 - Native lowering of mutable storage whose element type is a named integer is not implemented yet. `sec-finalize-for-llvm` rejects it explicitly.
 
@@ -3164,3 +3167,23 @@ rounded once.
   `PrecisionLoss` (`exact` only).
 - `sec-lower-decimals` lowers it to integer arithmetic wide enough for the exact
   quotient. No floating-point operation computes the candidate.
+
+## Run-time ownership state (2026-12-27)
+
+The MLIR forms of `rules/compiler/semantic_ir.md` §§ 38(5) and 44(4a). Both
+operations require schema 13 or later.
+
+- `sec.own.is_available` takes one or more `i1` states and, optionally, the
+  tested Place or value as its last operand. Its `i1` result is the conjunction
+  of the states. The last operand is for the verifiers only and is never read.
+  The ownership verifier takes the true edge of the result as proof that the
+  Place holds its value, and the false edge as proof that it does not.
+- `sec.cleanup.restore` takes `cleanup_action_id`, a non-zero registration of
+  the enclosing invocation, and is valid only inside a `sec.cleanup.defer_register`
+  body. That registration becomes responsible again, in its original position.
+- `sec.array.extract` and `sec.struct.extract` admit the action `observe` beside
+  `copy-trivial`. The result is a view of an element or field that owns something.
+  It may be compared or observed further, but never consumed, stored or destroyed.
+- `sec-lower-cleanups` lowers the two operations to `i1` values and to the
+  registration's live flag. It first lowers the owned locals that a defer body
+  declares, as an invocation of their own, and then each run of the body.

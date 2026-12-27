@@ -211,6 +211,7 @@ func (a *Analyzer) recordTemporaryBorrowPlan(expr ast.Expression, mutable bool) 
 	if result, unwrapped := a.tryUnwrappedReceivers[expr]; unwrapped && typ.Kind == ResultType && sameConcreteType(typ, result) {
 		typ = result.TypeArgs[0]
 	}
+	a.noteDestroyed(typ, expressionToken(expr))
 	place := a.temporaryPlace(expr, typ, mutable)
 	token := place.RootToken
 	a.recordReferencePlan(expr, place, mutable, true, token)

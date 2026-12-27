@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"sec/internal/ast"
 	"sec/internal/lexer"
 	"sec/internal/sema"
 )
@@ -12,10 +13,11 @@ import (
 // expression at the cursor: the copy classification of the transferred type,
 // the operation (trivial copy, semantic copy or move), the owning destination
 // and, for an argument, the selected parameter, plus the source state after
-// the transfer. It reads ResolvedTransferPlans only; it never re-derives
+// the transfer. A `ref` or `ref mut` capture borrows instead. It reads
+// ResolvedTransferPlans and ResolvedLambdaCapturesOf only; it never re-derives
 // ownership and offers no edit.
 // Rules: rules/memory/copy_move.md — §§ 3, 8–11, 29(1)–(2); rules/tooling/lsp.md — "Hover".
-func ownershipOperationHover(analyzer *sema.Analyzer, token lexer.Token) string {
+func ownershipOperationHover(program *ast.Program, analyzer *sema.Analyzer, token lexer.Token) string {
 	if analyzer == nil {
 		return ""
 	}
@@ -32,10 +34,44 @@ func ownershipOperationHover(analyzer *sema.Analyzer, token lexer.Token) string 
 		}
 		sections = append(sections, ownershipTransferLines(analyzer, plan))
 	}
+	sections = append(sections, borrowCaptureLines(program, analyzer, token)...)
 	if len(sections) == 0 {
 		return ""
 	}
 	return "\n\n**Ownership**\n\n" + strings.Join(sections, "\n\n")
+}
+
+// borrowCaptureLines describes the captured name at the cursor when the closure
+// borrows it: nothing is transferred, and the source stays borrowed.
+// Rules: rules/memory/ownership.md — § 34; rules/declarations/lambda-functions.md — §§ 19–20.
+func borrowCaptureLines(program *ast.Program, analyzer *sema.Analyzer, token lexer.Token) []string {
+	if program == nil {
+		return nil
+	}
+	var lines []string
+	for _, node := range astNodesInProgram(program) {
+		lambda, ok := node.(*ast.LambdaExpression)
+		if !ok {
+			continue
+		}
+		captures, _ := analyzer.ResolvedLambdaCapturesOf(lambda)
+		for _, capture := range captures {
+			if !sameSourceToken(capture.Source, token) {
+				continue
+			}
+			kind, others := "", ""
+			switch capture.Mode {
+			case sema.CaptureSharedBorrow:
+				kind, others = "shared borrow", "may be read but not changed or moved"
+			case sema.CaptureMutableBorrow:
+				kind, others = "exclusive borrow", "may not be used"
+			default:
+				continue
+			}
+			lines = append(lines, fmt.Sprintf("- operation: %s of `%s`\n- destination: closure environment capture\n- source after: still owned; it %s while the closure is still needed", kind, capture.SourcePlace.String(), others))
+		}
+	}
+	return lines
 }
 
 func ownershipTransferLines(analyzer *sema.Analyzer, plan sema.ResolvedTransferPlan) string {
@@ -51,6 +87,10 @@ func ownershipTransferLines(analyzer *sema.Analyzer, plan sema.ResolvedTransferP
 		lines = append(lines, fmt.Sprintf("- copy classification: %s (`%s`)", sema.CopyClassificationOf(plan.Source.Type), plan.Source.Type.Name))
 	}
 	lines = append(lines, "- destination: "+ownershipDestinationSpelling(analyzer, plan))
+	if plan.Action == sema.TransferMove && !plan.SourceFresh && plan.Destination.Site == sema.TransferSiteArgument {
+		// ownership.md § 14: a failing later argument cancels the reservation.
+		lines = append(lines, "- pending: the source is reserved until every argument has succeeded; the move commits when the call starts")
+	}
 	if !plan.SourceFresh {
 		switch plan.OwnershipAfter {
 		case sema.TransferMoved:

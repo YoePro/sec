@@ -33,7 +33,7 @@ func resolveStdlibImportsWithSources(program *ast.Program, target CompilerTarget
 		resolver: project.NewSourceModuleResolver(findCompilerSourceRoot(sourceFiles), entry),
 	}
 	loader.load(program, nil, sourceFiles)
-	exitOnImportIssues(sema.ImportCycleIssues(loader.linker.Cycles()))
+	exitOnImportIssues(sema.WithImportFacts(sema.ImportCycleIssues(loader.linker.Cycles()), target.String(), nil))
 	exitOnImportIssues(sema.UnimportedModuleIssues(loader.linker.Unimported()))
 }
 
@@ -62,6 +62,13 @@ func exitOnImportIssues(issues []sema.Error) {
 	exitCLI(3)
 }
 
+// exitOnImport ends the command when an import cannot be used, with the facts
+// of that import in the diagnostic.
+// Rules: rules/projects/modules.md — § 21.
+func (loader *cliImportLoader) exitOnImport(identity *modules.ModuleIdentity, issues ...sema.Error) {
+	exitOnImportIssues(sema.WithImportFacts(issues, loader.target.String(), identity))
+}
+
 // load validates source/import layout before recursive loading, binds each
 // source file's own imports and appends the imported modules to program.
 // Input files that an import at any depth loads leave root, so each file
@@ -82,22 +89,26 @@ func (loader *cliImportLoader) load(program *ast.Program, module *modules.Module
 		sourcePaths, ok := sourceIncludePathsWithSources(importStmt.Path, loader.target, sourceFiles)
 		sourcePaths = productionDependencySources(sourcePaths)
 		if !ok || len(sourcePaths) == 0 {
-			exitOnImportIssues([]sema.Error{sema.UnresolvedSourceImport(importStmt)})
+			loader.exitOnImport(nil, sema.UnresolvedSourceImport(importStmt))
+		}
+		var resolved *modules.ModuleIdentity
+		identity, known := loader.resolver.ImportedModuleIdentity(importStmt.Path, sourcePaths)
+		if known {
+			resolved = &identity
 		}
 		if sourcePaths = compilerTargetImportSources(sourcePaths, loader.target); len(sourcePaths) == 0 {
-			exitOnImportIssues([]sema.Error{sema.ImportWithoutTargetSource(importStmt, loader.target.String())})
+			loader.exitOnImport(resolved, sema.ImportWithoutTargetSource(importStmt, loader.target.String()))
 		}
 		_, compilerOwned := loader.resolver.CompilerImportSources(importStmt.Path)
-		exitOnImportIssues(sema.ImportedModuleConflicts(importStmt, sourcePaths, compilerOwned, os.ReadFile))
-		exitOnImportIssues(sema.ImportIdentityIssues(importStmt, "", "", sourcePaths, identities))
+		loader.exitOnImport(resolved, sema.ImportedModuleConflicts(importStmt, sourcePaths, compilerOwned, os.ReadFile)...)
+		loader.exitOnImport(resolved, sema.ImportIdentityIssues(importStmt, "", "", sourcePaths, identities)...)
 		// testing.md §§ 8.1, 25.2: tests/ modules only in a test plan, never
 		// as a dependency of production source.
-		exitOnImportIssues(sema.TestOnlyImportIssues(importStmt, "", sourcePaths, cliCompilationMode))
+		loader.exitOnImport(resolved, sema.TestOnlyImportIssues(importStmt, "", sourcePaths, cliCompilationMode)...)
 		dropImportedInputFiles(loader.root, sourcePaths, loader.removed)
 
-		identity, known := loader.resolver.ImportedModuleIdentity(importStmt.Path, sourcePaths)
 		if !known {
-			exitOnImportIssues([]sema.Error{sema.UnresolvedSourceImport(importStmt)})
+			loader.exitOnImport(nil, sema.UnresolvedSourceImport(importStmt))
 		}
 		importer := module
 		if importer == nil {

@@ -59,9 +59,23 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 				}
 				result.Contents.Value += suffix
 			}
-			if suffix := ownershipOperationHover(analyzer, token); suffix != "" {
+			if suffix := matchBindingHover(program, analyzer, token); suffix != "" {
+				if !found {
+					result = hoverResult{Contents: markupContent{Kind: "markdown", Value: "Match binding"}, Range: tokenRange(text, token)}
+					found = true
+				}
+				result.Contents.Value += suffix
+			}
+			if suffix := ownershipOperationHover(program, analyzer, token); suffix != "" {
 				if !found {
 					result = hoverResult{Contents: markupContent{Kind: "markdown", Value: "Ownership transfer"}, Range: tokenRange(text, token)}
+					found = true
+				}
+				result.Contents.Value += suffix
+			}
+			if suffix := availabilityHover(program, analyzer, token); suffix != "" {
+				if !found {
+					result = hoverResult{Contents: markupContent{Kind: "markdown", Value: "Ownership state"}, Range: tokenRange(text, token)}
 					found = true
 				}
 				result.Contents.Value += suffix

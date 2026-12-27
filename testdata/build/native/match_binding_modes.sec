@@ -1,0 +1,147 @@
+// Match arms that move, borrow, guard and discard owned payloads.
+// Rules: rules/control-flow/flowcontrol_match.md §§ 7, 10-14; rules/memory/destruction.md § 8.
+module main
+
+let mut trace: int := 0
+
+type Handle struct {
+    id: int,
+}
+
+impl Handle {
+    free {
+        trace = trace * 10 + self.id
+    }
+}
+
+type Figure union {
+    One(Handle),
+    Pair { left: Handle, right: Handle, size: int },
+    Nothing,
+}
+
+type Failed union error {
+    Held(Handle),
+}
+
+fn Make(id: int) Handle {
+    return Handle { id: id }
+}
+
+fn Take(->h: Handle) int {
+    return h.id
+}
+
+fn Try(id: int, bad: bool) Result[int, Failed] {
+    if bad {
+        return Err(Failed.Held(Make(id)))
+    }
+    return Ok(id)
+}
+
+fn Moved(s: Figure) int {
+    match s {
+        One(h) => {
+            return Take(<-h) + 1
+        }
+        Pair { size } => {
+            return size
+        }
+        Nothing => {
+            return 0
+        }
+    }
+}
+
+fn Read(s: ref Figure) int {
+    match s {
+        One(ref h) => {
+            return h.id
+        }
+        Pair { left: ref left, right: ref right } => {
+            return left.id + right.id
+        }
+        Nothing => {
+            return 0
+        }
+    }
+}
+
+fn Bump(s: ref mut Figure) void {
+    match s {
+        One(ref mut h) => {
+            h.id = h.id + 1
+        }
+        Pair { left: ref mut left } => {
+            left.id = left.id + 1
+        }
+        Nothing => {
+        }
+    }
+}
+
+fn Guarded(s: Figure, limit: int) int {
+    match s {
+        One(h) where limit > 3 => {
+            return Take(<-h)
+        }
+        One(h) => {
+            return h.id * 2
+        }
+        _ => {
+            return 1
+        }
+    }
+}
+
+fn Dropped(bad: bool) int {
+    match Try(6, bad) {
+        Ok(v) => {
+            return v
+        }
+        Err(_) => {
+            trace = trace * 10 + 1
+            return 2
+        }
+    }
+}
+
+fn Check(got: int, want: int, order: int) bool {
+    let ok := got == want && trace == order
+    trace = 0
+    return ok
+}
+
+fn main() int {
+    if !Check(Moved(Figure.One(Make(3))), 4, 3) {
+        return 1
+    }
+    if !Check(Moved(Figure.Pair { left: Make(1), right: Make(2), size: 7 }), 7, 21) && !Check(0, 0, 0) {
+        return 2
+    }
+    if !Check(Guarded(Figure.One(Make(4)), 5), 4, 4) {
+        return 3
+    }
+    if !Check(Guarded(Figure.One(Make(4)), 1), 8, 4) {
+        return 4
+    }
+    let mut s := Figure.One(Make(5))
+    Bump(ref mut s)
+    if Read(ref s) != 6 {
+        return 5
+    }
+    let mut p := Figure.Pair { left: Make(1), right: Make(2), size: 7 }
+    Bump(ref mut p)
+    if Read(ref p) != 4 {
+        return 6
+    }
+    trace = 0
+    if !Check(Dropped(false), 6, 0) {
+        return 7
+    }
+    let got := Dropped(true)
+    if got != 2 {
+        return 8
+    }
+    return trace - 16
+}

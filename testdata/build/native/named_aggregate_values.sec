@@ -1,0 +1,76 @@
+// A named struct, union or fixed array converts to and from the type it names,
+// and its fields and elements are written like those of that type
+// (types.md § 22.1). A union without payloads checks its membership contract
+// when it is converted (contracts.md §§ 7, 13).
+module main
+
+type Point struct { X: int, Y: int }
+type Home Point
+type Shape2 union { Dot
+    Circle(int)
+    Box { W: int, H: int }
+}
+type Drawn Shape2
+type Printed Drawn
+type Pair int[2]
+type Twin Pair
+type Holder struct { Items: Pair, N: int }
+type Light union { Red
+    Green
+    Blue
+}
+type Safe Light in [Light.Green, Light.Red]
+
+fn ToHome(p: Point) Home { return Home(p) }
+fn ToPoint(h: Home) Point { return Point(h) }
+fn ToDrawn(s: Shape2) Drawn { return Drawn(s) }
+fn ToPrinted(d: Drawn) Printed { return Printed(d) }
+
+fn Points() bool {
+    let mut h := ToHome(Point { X: 1, Y: 5 })
+    h.Y += 2
+    let p := ToPoint(h)
+    return p.X == 1 && p.Y == 7
+}
+
+fn Shapes() bool {
+    let p := ToPrinted(ToDrawn(Shape2.Box { W: 2, H: 3 }))
+    let area := match p {
+        Printed.Dot => 0
+        Printed.Circle(n) => n
+        Printed.Box { W, H } => W * H
+    }
+    return area == 6
+}
+
+fn Arrays(at: int, value: int) int {
+    let mut a: Pair := [1, 2]
+    a[at] = value
+    let mut s := Holder { Items: [3, 4], N: 1 }
+    s.Items[at] = value
+    s.Items[0] += 1
+    let mut b: Twin := Twin(a)
+    b[0] = 1
+    a[0] += 10
+    let last := ref mut a[1]
+    *last = 6
+    return a[0] + a[1] + s.Items[0] + s.Items[1] + b[0] + b[1]
+}
+
+fn Checked(l: Light) int {
+    let safe := try Safe(l) { Err(_) => { return 0 } }
+    let plain := Light(safe)
+    return match plain {
+        Light.Red => 1
+        Light.Green => 2
+        Light.Blue => 3
+    }
+}
+
+fn main() int {
+    if !Points() { return 1 }
+    if !Shapes() { return 2 }
+    if Arrays(1, 7) != 36 { return 3 }
+    if Checked(Light.Green) != 2 || Checked(Light.Red) != 1 || Checked(Light.Blue) != 0 { return 4 }
+    return 0
+}

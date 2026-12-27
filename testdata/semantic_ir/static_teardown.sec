@@ -1,0 +1,46 @@
+module main
+
+// Normal shutdown destroys the statics after main has cleaned up its own
+// scope: a value whose free uses another static goes first (static.md § 20).
+
+static let mut Log := 0
+
+type Handle struct {
+    Name: int8,
+}
+
+impl Handle {
+    free {
+        Log = Log + int(self.Name)
+    }
+}
+
+type User struct {
+    Name: int8,
+}
+
+impl User {
+    free {
+        Log = Log + int(self.Name)
+        Log = Log + int(Alpha.Name)
+        self.Name = 0
+    }
+}
+
+let Alpha    := Handle { Name: 97 }
+let mut Beta := Handle { Name: 98 }
+let Zeta     := User { Name: 122 }
+
+fn Count() int {
+    static let mut Inner := Handle { Name: 105 }
+    return int(Inner.Name)
+}
+
+fn main() int {
+    let local := Handle { Name: 108 }
+    Beta = Handle { Name: 103 }
+    if local.Name != 108 {
+        return 1
+    }
+    return Count() - 98
+}

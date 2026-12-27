@@ -18,8 +18,8 @@ func TestTypePackAcceptsFixedArraySpread(t *testing.T) {
 	assertSemaErrors(t, analyzeSourceRaw(t, string(data)), nil)
 }
 
-// A borrowed pack position needs per-element borrow provenance (S1239, as for
-// a fixed-array spread into ordinary ref parameters); move-only elements are
+// A spread never borrows its elements for a borrowed pack position, as for an
+// ordinary ref parameter; move-only elements are
 // never copied out; a runtime-length source cannot infer a heterogeneous pack
 // and is reported at the spread with that reason.
 // Rules: rules/declarations/spread.md — § 4.3; rules/declarations/functions.md — § 38A(4)(3), (7)(1), (10)(1);
@@ -41,7 +41,7 @@ fn Count[...Types](values: ...ref Types) uint {
 }
 `
 	cases := []struct{ name, body, want string }{
-		{"borrowed pack", "fn F() uint {\n\tlet numbers: int[2] := [1, 2]\n\treturn Count(numbers...)\n}\n", "spread argument requires per-element borrow or reference provenance"},
+		{"borrowed pack", "fn F() uint {\n\tlet numbers: int[2] := [1, 2]\n\treturn Count(numbers...)\n}\n", "its ref argument must be written as a separate argument"},
 		{"move-only elements", "fn F() uint {\n\tlet handles: Handle[1] := [Handle { id: 1 }]\n\treturn Take(handles...)\n}\n", "indexed expansion would require unsupported consuming element reads"},
 		{"runtime-length source", "fn F(view: ref int[]) uint {\n\treturn Take(view...)\n}\n", "a runtime-length ref int[] cannot be spread into the heterogeneous type pack Types"},
 	}

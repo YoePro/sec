@@ -50,6 +50,7 @@ func (a *Analyzer) recordOwnedCleanupParameters(root CleanupScopeID) {
 		if a.ownedCleanupParameters == nil {
 			a.ownedCleanupParameters = map[BindingID]ownedCleanupParameter{}
 		}
+		a.noteCleanupOwner(registration)
 		a.ownedCleanupParameters[binding] = ownedCleanupParameter{registration: registration, source: parameter.Token}
 	}
 }

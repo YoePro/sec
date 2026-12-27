@@ -1,0 +1,31 @@
+module main
+
+// A byte size that does not fit is refused before the allocator is asked, and
+// the array keeps its elements and its backing.
+fn main() int {
+    let mut xs: int[] := []
+    match xs.Append(1..<4) {
+        Ok(_) => {
+        }
+        Err(_) => {
+            return 1
+        }
+    }
+    match xs.Append(0..<4611686018427387904) {
+        Ok(_) => {
+            return 2
+        }
+        Err(error) => {
+            if error != CollectionError.AllocationFailed {
+                return 3
+            }
+        }
+    }
+    if xs.Len != 3 {
+        return 4
+    }
+    if xs[2] != 3 {
+        return 5
+    }
+    return 0
+}

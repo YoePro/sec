@@ -118,30 +118,44 @@ func verifyPanicOperation(op Operation) error {
 
 // verifyNoPanicContradiction rejects a function marked @noPanic that still
 // reaches an explicit panic, a failing assertion, a checked unreachable, or
-// an ordinary checked-arithmetic or bounds failure endpoint: such a function
-// contradicts the guarantee Sema verified.
+// an ordinary checked-arithmetic or bounds failure endpoint, itself, in a
+// deferred body or through a function it calls: such a function contradicts
+// the guarantee Sema verified. A foreign callee has no body to inspect, so
+// its own trusted declaration must carry the guarantee.
 //
 // Rules:
 //   - rules/compiler/semantic_ir.md — § 55(3) noPanic effect facts
 //   - rules/errors/panic.md — § 21 "@noPanic"
-func verifyNoPanicContradiction(fn *Function, blocks map[BlockID]*Block) error {
+//   - rules/memory/unsafe.md — §§ 18, 48(4)
+func verifyNoPanicContradiction(fn *Function, functions map[FunctionID]*Function) error {
 	if !fn.NoPanic {
 		return nil
 	}
 	if fn.NoPanicSource == "" {
 		return fmt.Errorf("@noPanic function has no guarantee source")
 	}
+	return verifyNoPanicBlocks(fn, fn.Blocks, fn.Entry, functions, map[FunctionID]bool{fn.ID: true})
+}
+
+// verifyNoPanicBlocks follows the reachable blocks of one body and the bodies
+// it calls; seen holds the functions already entered.
+// Rules: rules/errors/panic.md — § 21; rules/compiler/semantic_ir.md — § 55(3).
+func verifyNoPanicBlocks(fn *Function, body []*Block, entry BlockID, functions map[FunctionID]*Function, seen map[FunctionID]bool) error {
+	blocks := map[BlockID]*Block{}
+	for _, block := range body {
+		blocks[block.ID] = block
+	}
 	infallibleRemainders := infallibleRemainderFlags(fn)
-	seen := map[BlockID]bool{}
-	work := []BlockID{fn.Entry}
+	visited := map[BlockID]bool{}
+	work := []BlockID{entry}
 	for len(work) > 0 {
 		id := work[len(work)-1]
 		work = work[:len(work)-1]
 		block := blocks[id]
-		if block == nil || seen[id] {
+		if block == nil || visited[id] {
 			continue
 		}
-		seen[id] = true
+		visited[id] = true
 		for _, op := range block.Operations {
 			if op.Kind == OpStringMaterialize && op.StringMaterialization != nil && op.StringMaterialization.Failure == sema.StringMaterializationPanic {
 				return fmt.Errorf("@noPanic function reaches StringMaterializationFailure at %s", formatLocation(op.Location))
@@ -154,6 +168,23 @@ func verifyNoPanicContradiction(fn *Function, blocks map[BlockID]*Block) error {
 			// arithmetic or bounds failure endpoint contradicts it.
 			if op.Kind == OpArithmeticFailure || op.Kind == OpBoundsFailure {
 				return fmt.Errorf("@noPanic function reaches %s at %s", op.Kind, formatLocation(op.Location))
+			}
+			if op.Kind == OpDirectCall || op.Kind == OpForeignCall {
+				callee := functions[op.Callee]
+				if callee != nil && callee.Extern && !callee.NoPanic {
+					return fmt.Errorf("@noPanic function calls foreign %s without a trusted @noPanic contract at %s", callee.Name, formatLocation(op.Location))
+				}
+				if callee != nil && len(callee.Blocks) != 0 && !seen[callee.ID] {
+					seen[callee.ID] = true
+					if err := verifyNoPanicBlocks(callee, callee.Blocks, callee.Entry, functions, seen); err != nil {
+						return fmt.Errorf("call of %s: %w", callee.Name, err)
+					}
+				}
+			}
+			if op.Region != nil {
+				if err := verifyNoPanicBlocks(fn, op.Region.Blocks, op.Region.Entry, functions, seen); err != nil {
+					return err
+				}
 			}
 			if op.Kind == OpCondBranch && len(op.Operands) == 1 && len(op.Successors) == 2 && infallibleRemainders[op.Operands[0]] {
 				work = append(work, op.Successors[1].Block)

@@ -1,5 +1,6 @@
 // Path-sensitive cleanup verification (dialect v13 sections 15-22, 32, 35).
 // Rules: rules/mlir/packages/sec-mlir-dialect_package17.md — sections 38-47, 82, 115, 131.
+#include "AvailabilityTest.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/IR/Dominance.h"
@@ -119,7 +120,7 @@ private:
       for (Operation &op : block) {
         if (deferBody && isa<sec::CleanupDeferRegisterOp, sec::CleanupRunFunctionOp>(op))
           return op.emitOpError("is not valid inside a defer body");
-        if (isa<sec::CleanupRunFunctionOp, sec::CleanupRunScopeOp, sec::CleanupCancelOp>(op))
+        if (isa<sec::CleanupRunFunctionOp, sec::CleanupRunScopeOp, sec::CleanupCancelOp, sec::CleanupRestoreOp>(op))
           hasExitOps = true;
         if (auto track = dyn_cast<sec::CleanupTrackOwnedOp>(op)) {
           if (failed(add(&op, track.getCleanupActionId(), rootOf(track.getTracked()),
@@ -241,9 +242,85 @@ private:
         State state = found->second;
         for (Operation &op : block)
           apply(op, state);
-        for (Block *successor : block.getSuccessors())
-          changed |= merge(successor, state);
+        for (unsigned index = 0; index < block.getNumSuccessors(); ++index) {
+          State edge = state;
+          if (auto refined = booleanTestEdge(block, index))
+            edge = *refined;
+          refineAvailability(sec::detail::availabilityEdge(block, index), edge);
+          edges[{&block, index}] = edge;
+          changed |= merge(block.getSuccessor(index), edge);
+        }
       }
+    }
+  }
+
+  // booleanTestEdge joins the states of the predecessors that can forward this
+  // successor's truth value into a tested bool block argument, so `a && b`
+  // and `!a` keep what their operands proved.
+  // Rules: rules/memory/ownership.md sections 21.1, 21.3; semantic_ir.md section 23.
+  std::optional<State> booleanTestEdge(Block &block, unsigned successor) {
+    auto branch = dyn_cast<cf::CondBranchOp>(block.getTerminator());
+    auto argument = branch ? dyn_cast<BlockArgument>(branch.getCondition()) : BlockArgument();
+    if (!argument || argument.getOwner() != &block)
+      return std::nullopt;
+    llvm::SmallPtrSet<Block *, 4> visited;
+    return stateWhere(block, argument, successor == 0, visited);
+  }
+
+  // stateWhere is the state at the end of block on the paths where its bool
+  // argument has the wanted value.
+  std::optional<State> stateWhere(Block &block, BlockArgument argument, bool wanted, llvm::SmallPtrSet<Block *, 4> &visited) {
+    std::optional<State> joined;
+    visited.insert(&block);
+    for (Block *predecessor : block.getPredecessors()) {
+      Operation *terminator = predecessor->getTerminator();
+      auto incoming = dyn_cast<BranchOpInterface>(terminator);
+      for (unsigned index = 0; incoming && index != terminator->getNumSuccessors(); ++index) {
+        auto found = edges.find({predecessor, index});
+        auto forwarded = incoming.getSuccessorOperands(index).getForwardedOperands();
+        if (terminator->getSuccessor(index) != &block || found == edges.end() || argument.getArgNumber() >= forwarded.size())
+          continue;
+        Value value = forwarded[argument.getArgNumber()];
+        if (std::optional<bool> known = sec::detail::forwardedTruth(terminator, index, value); known && *known != wanted)
+          continue;
+        State arriving = found->second;
+        if (auto inner = dyn_cast<BlockArgument>(value); inner && inner.getOwner() == predecessor && isa<cf::BranchOp>(terminator) && !visited.contains(predecessor)) {
+          if (std::optional<State> nested = stateWhere(*predecessor, inner, wanted, visited))
+            arriving = *nested;
+        } else {
+          refineAvailability(sec::detail::availabilityWhen(*predecessor, value, wanted), arriving);
+        }
+        if (!joined) {
+          joined = std::move(arriving);
+          continue;
+        }
+        for (auto &[action, unused] : registrations)
+          (*joined)[action] = stateOf(*joined, action) | stateOf(arriving, action);
+      }
+    }
+    visited.erase(&block);
+    if (joined)
+      for (Operation &op : block)
+        apply(op, *joined);
+    return joined;
+  }
+
+  // refineAvailability narrows an owner's registration to what a run-time
+  // availability test proved: a present value or part keeps its owner's only
+  // registration live, and an absent whole owner has none.
+  // Rules: rules/memory/ownership.md sections 21.1, 21.3.
+  void refineAvailability(const sec::detail::AvailabilityEdge &proof, State &state) const {
+    if (!proof.place)
+      return;
+    Value owner = rootOf(proof.place);
+    SmallVector<int32_t> actions;
+    for (auto &[action, registration] : registrations)
+      if (!registration.isDefer && registration.root == owner && (stateOf(state, action) & Live))
+        actions.push_back(action);
+    for (int32_t action : actions) {
+      uint8_t current = stateOf(state, action);
+      if (proof.available ? actions.size() == 1 && (current & Live) : endsWhole(proof.place) && (current & ~uint8_t(Live)))
+        state[action] = proof.available ? uint8_t(Live) : uint8_t(current & ~uint8_t(Live));
     }
   }
 
@@ -307,6 +384,9 @@ private:
       if (!cancel.getIfActive() && (stateOf(state, cancel.getCleanupActionId()) & Unregistered))
         return op.emitOpError("cancels an action that is not active on every path");
     }
+    if (auto restore = dyn_cast<sec::CleanupRestoreOp>(op))
+      if (!deferBody || !outerOwned.count(restore.getCleanupActionId()))
+        return op.emitOpError("restores an action the enclosing invocation has not registered");
     if (auto track = dyn_cast<sec::CleanupTrackOwnedOp>(op)) {
       // A conditional registration that names itself keeps an earlier
       // iteration's live instance instead of registering again (MD-125).
@@ -416,6 +496,7 @@ private:
   bool hasExitOps = false;
   llvm::DenseMap<int32_t, Registration> registrations;
   llvm::DenseMap<Block *, State> entry;
+  std::map<std::pair<Block *, unsigned>, State> edges;
 };
 
 class VerifyCleanupsPass final : public sec::impl::SecVerifyCleanupsBase<VerifyCleanupsPass> {

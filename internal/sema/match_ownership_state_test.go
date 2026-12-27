@@ -74,23 +74,23 @@ func TestMatchContinuingOwnership(t *testing.T) {
 // Rules: rules/control-flow/flowcontrol_match.md — §18(6–10);
 // rules/memory/ownership.md — §§5–6,14,20–21.
 func TestMatchAvailabilityWitnesses(t *testing.T) {
-	whole := branchAnalysis{continues: true, moved: map[string]lexer.Token{"pair": {Line: 3}}, availabilityStates: placeAvailabilityStates{"pair": unavailableState("discarded")}}
-	field := branchAnalysis{continues: true, moved: map[string]lexer.Token{"pair.A": {Line: 5}}, availabilityStates: placeAvailabilityStates{"pair.A": unavailableState("moved")}}
-	ended := branchAnalysis{continues: false, moved: map[string]lexer.Token{"pair": {Line: 9}}, availabilityStates: placeAvailabilityStates{"pair": unavailableState("returned")}}
-	moved, states := mergeContinuingMoveState(nil, nil, whole, field, ended)
+	whole := branchAnalysis{continues: true, availabilityStates: placeAvailabilityStates{"pair": unavailableState("discarded", lexer.Token{Line: 3})}}
+	field := branchAnalysis{continues: true, availabilityStates: placeAvailabilityStates{"pair.A": unavailableState("moved", lexer.Token{Line: 5})}}
+	ended := branchAnalysis{continues: false, availabilityStates: placeAvailabilityStates{"pair": unavailableState("returned", lexer.Token{Line: 9})}}
+	states := mergeContinuingMoveState(nil, whole, field, ended)
 	if states["pair"].Availability != availabilityConditional || states["pair.A"].Availability != availabilityUnavailable || states["pair.A"].Reasons != "discarded|moved" || len(states["pair.A"].Origins) != 2 {
 		t.Fatal(states)
 	}
 	a := NewAnalyzer()
-	a.moved, a.availabilityStates = moved, states
+	a.availabilityStates = states
 	for i := 0; i < 30; i++ {
 		_, key, partial, known := a.unavailablePlace(Place{Root: "pair"})
 		if !known || key != "pair.A" || !partial {
 			t.Fatal("unstable or imprecise parent witness", key, partial)
 		}
 	}
-	nestedMoved, nestedStates := mergeContinuingMoveState(nil, nil, branchAnalysis{continues: true, moved: moved, availabilityStates: states}, field)
-	if !reflect.DeepEqual(nestedStates["pair.A"], states["pair.A"]) || nestedMoved["pair.A"] != moved["pair.A"] {
+	nestedStates := mergeContinuingMoveState(nil, branchAnalysis{continues: true, availabilityStates: states}, field)
+	if !reflect.DeepEqual(nestedStates["pair.A"], states["pair.A"]) {
 		t.Fatal("nested merge lost or duplicated provenance", nestedStates)
 	}
 	copy := copyAvailabilityStates(states)

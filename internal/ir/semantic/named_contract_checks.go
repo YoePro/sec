@@ -257,7 +257,7 @@ func verifyContractSequences(module *Module, fn *Function, blocks map[BlockID]*B
 	}
 	for _, block := range fn.Blocks {
 		for _, op := range block.Operations {
-			if err := verifyNominalConstruction(module.Types, op, defs); err != nil {
+			if err := verifyNominalConstruction(module, op, defs); err != nil {
 				return err
 			}
 			for _, successor := range op.Successors {
@@ -379,7 +379,15 @@ func enumCaseName(module *Module, typeID TypeID, id EnumCaseID) string {
 // contracts are checked through contract.check as well).
 // Rules: rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 17-18, 21, 26;
 // rules/mlir/semantic-ir/sec_semantic_ir_named_contracts_package22.md — §§ 5, 8.
-func verifyNominalConstruction(types *TypeTable, op Operation, defs map[ValueID]Operation) error {
+func verifyNominalConstruction(module *Module, op Operation, defs map[ValueID]Operation) error {
+	types := module.Types
+	if isNamedArrayDefault(op) && len(op.Results) == 1 {
+		typ, ok := types.Lookup(op.Results[0].Type)
+		if !ok || typ.Kind != TypeNamed || len(typ.Contracts) == 0 {
+			return nil
+		}
+		return verifyNamedArrayDefaultContracts(module, op, typ, defs)
+	}
 	if op.Kind != OpNamedConvert || len(op.Results) != 1 || len(op.Operands) != 1 || op.DefaultOrigin != nil {
 		return nil
 	}

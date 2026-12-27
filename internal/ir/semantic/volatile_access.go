@@ -8,20 +8,24 @@ import (
 )
 
 // Volatile accesses are ordered physical effects, not copies or moves from an
-// owned Place. Their results are ordinary detached snapshots. Physical planning
-// is deliberately unverified: downstream emission must reject these operations
-// until it can preserve the region, transaction and ordering contracts.
+// owned Place. Their results are ordinary detached snapshots. The physical plan
+// is either one naturally sized machine access of the whole pointee, which
+// lowering may never split, merge, widen or drop, or unverified, which
+// downstream emission rejects.
 // Rules: rules/memory/copy_move.md §§19.1–19.3;
 // rules/platform/volatile.md §§3,9–11; rules/compiler/semantic_ir.md §§47,85.
 const (
-	OpVolatileRead         OpKind = "volatile.read"
-	OpVolatileWrite        OpKind = "volatile.write"
-	VolatilePlanUnverified        = "unverified"
+	OpVolatileRead           OpKind = "volatile.read"
+	OpVolatileWrite          OpKind = "volatile.write"
+	VolatilePlanUnverified          = "unverified"
+	VolatilePlanSingleAccess        = "single-access"
 )
 
 type VolatileAccessFacts struct {
-	MemberID              string
-	PhysicalPlan          string
+	MemberID     string
+	PhysicalPlan string
+	// AccessBytes is the exact width of a single-access plan; zero otherwise.
+	AccessBytes           int
 	Authorization         string
 	AuthorizationLocation Location
 }
@@ -98,6 +102,9 @@ func (fb *functionBuilder) buildVolatileCall(call *ast.CallExpression) (builtVal
 		marker := location(call.Unsafe)
 		operation.UnsafeAuthorization = &marker
 	}
+	if bytes := volatileAccessBytes(fb.owner.module, carrier, write); bytes != 0 {
+		operation.Volatile.PhysicalPlan, operation.Volatile.AccessBytes = VolatilePlanSingleAccess, bytes
+	}
 	if !write {
 		return fb.result(operation, carrier), true, nil
 	}
@@ -169,13 +176,67 @@ func volatileSnapshotType(module *Module, id TypeID, visiting map[TypeID]bool) b
 	return false
 }
 
+// volatileAccessBytes is the width of the one machine access that moves the
+// whole pointee, or zero when the target has no such access. A read also needs
+// every bit pattern to be a valid value: bool, char, rune, enums and named types
+// with contracts are written, not read. Registers and aggregates keep their
+// owning access contracts.
+// Rules: rules/platform/volatile.md §§14–16,33,35–37,42.
+func volatileAccessBytes(module *Module, id TypeID, write bool) int {
+	typ, ok := module.Types.Lookup(id)
+	for depth := 0; ok && depth < 64; depth++ {
+		if typ.Kind == TypeNamed && (write || len(typ.Contracts) == 0) {
+			typ, ok = module.Types.Lookup(typ.Base)
+		} else if typ.Kind == TypeEnum && write {
+			typ, ok = module.Types.Lookup(typ.Underlying)
+		} else {
+			break
+		}
+	}
+	if !ok {
+		return 0
+	}
+	bits := 0
+	switch typ.Kind {
+	case TypeByte:
+		bits = 8
+	case TypeBool, TypeChar:
+		if write {
+			bits = 8
+		}
+	case TypeRune:
+		if write {
+			bits = 32
+		}
+	case TypeInt, TypeUint:
+		bits = int(typ.BitWidth)
+		if typ.TargetSize {
+			bits = int(module.PointerWidthBits)
+		}
+	case TypeFloat:
+		if typ.BitWidth == 32 || typ.BitWidth == 64 {
+			bits = int(typ.BitWidth)
+		}
+	case TypeRawPointer:
+		bits = int(module.PointerWidthBits)
+	}
+	if bits > int(module.PointerWidthBits) {
+		return 0
+	}
+	switch bits {
+	case 8, 16, 32, 64:
+		return bits / 8
+	}
+	return 0
+}
+
 // verifyVolatileAccess rejects ownership/borrow metadata and mismatched pointee
-// snapshots. The only admitted plan state is unverified; a verifier must not
-// let invented attributes claim physical safety or synchronization.
+// snapshots. A single-access plan is recomputed from the pointee and the target;
+// an invented attribute cannot claim physical safety or synchronization.
 // Rules: rules/memory/copy_move.md §19; rules/platform/volatile.md §§9–12;
 // rules/compiler/semantic_ir.md §§47,85.
 func verifyVolatileAccess(module *Module, op Operation, values map[ValueID]Value) error {
-	if op.Volatile == nil || op.Volatile.PhysicalPlan != VolatilePlanUnverified || op.Ownership != nil || op.Reference != nil || op.Storage != 0 || len(op.Successors) != 0 {
+	if op.Volatile == nil || op.Ownership != nil || op.Reference != nil || op.Storage != 0 || len(op.Successors) != 0 {
 		return fmt.Errorf("invalid volatile access contract")
 	}
 	if op.Volatile.Authorization != "call-prefix" && op.Volatile.Authorization != "unsafe-block" && op.Volatile.Authorization != "unsafe-function" {
@@ -198,6 +259,13 @@ func verifyVolatileAccess(module *Module, op Operation, values map[ValueID]Value
 	element, ok := rawPointerElement(module.Types, values[op.Operands[0]].Type)
 	if !ok || !volatileSnapshotType(module, element, map[TypeID]bool{}) {
 		return fmt.Errorf("invalid volatile access pointer or managed snapshot")
+	}
+	plan, bytes := VolatilePlanUnverified, volatileAccessBytes(module, element, write)
+	if bytes != 0 {
+		plan = VolatilePlanSingleAccess
+	}
+	if op.Volatile.PhysicalPlan != plan || op.Volatile.AccessBytes != bytes {
+		return fmt.Errorf("invalid volatile physical plan")
 	}
 	if write {
 		if values[op.Operands[1]].Type != element {

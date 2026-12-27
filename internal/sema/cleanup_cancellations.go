@@ -28,6 +28,9 @@ func (a *Analyzer) recordOwnedCleanupCancellation(place Place, source lexer.Toke
 	if !mayRequireDestruction(place.Type) || !validDefinitionToken(source) {
 		return
 	}
+	if reason == "discarded" {
+		a.noteDestroyed(place.Type, source)
+	}
 	binding := a.bindingIDs[sourceTokenLocation(place.RootToken)]
 	if binding == 0 {
 		return

@@ -69,11 +69,10 @@ func (a *Analyzer) recordPlaceUse(place Place, token lexer.Token) {
 			use.Origin = &detached
 		}
 	}
-	for key, at := range a.moved {
+	for key, state := range a.availabilityStates {
 		if strings.HasPrefix(key, place.Root+".") || strings.HasPrefix(key, place.Root+"[") {
-			state := a.availabilityStates[key]
 			use.UnavailableParts = append(use.UnavailableParts, UnavailablePart{
-				Place: key, At: at, Conditional: isConditionallyUnavailable(state), Reasons: state.Reasons, Origins: append([]AvailabilityOrigin(nil), state.Origins...),
+				Place: key, At: state.Source, Conditional: isConditionallyUnavailable(state), Reasons: state.Reasons, Origins: append([]AvailabilityOrigin(nil), state.Origins...),
 			})
 		}
 	}

@@ -79,7 +79,7 @@ func TestResolvedDeferPlansDetachedAndReadOnly(t *testing.T) {
 		want[plan.Identity.Defer] = plan
 	}
 	beforeTransfers := a.ResolvedTransferPlans()
-	beforeMoves := copyMoved(a.moved)
+	beforeMoves := copyAvailabilityStates(a.availabilityStates)
 	beforeBorrows := copyBorrows(a.borrows)
 	beforeTypes, beforePlaces := len(a.expressionTypes), len(a.resolvedPlaces)
 	beforeActions := len(a.cleanupIdentities.actions)
@@ -117,7 +117,7 @@ func TestResolvedDeferPlansDetachedAndReadOnly(t *testing.T) {
 		t.Fatal("unknown defer acquired a plan")
 	}
 	if beforeTypes != len(a.expressionTypes) || beforePlaces != len(a.resolvedPlaces) || beforeActions != len(a.cleanupIdentities.actions) ||
-		!reflect.DeepEqual(beforeTransfers, a.ResolvedTransferPlans()) || !reflect.DeepEqual(beforeMoves, a.moved) || !reflect.DeepEqual(beforeBorrows, a.borrows) {
+		!reflect.DeepEqual(beforeTransfers, a.ResolvedTransferPlans()) || !reflect.DeepEqual(beforeMoves, a.availabilityStates) || !reflect.DeepEqual(beforeBorrows, a.borrows) {
 		t.Fatal("query changed analysis state")
 	}
 	old := a.resolvedDeferPlans

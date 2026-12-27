@@ -1817,25 +1817,27 @@ public:
   }
 };
 
-// A named fixed array carries only nominal identity over its array.
-bool isNamedArrayConvert(Operation *op) {
+// A named fixed array, struct or union carries only nominal identity over the
+// aggregate it names.
+bool isNamedAggregateConvert(Operation *op) {
   auto convert = dyn_cast<sec::NamedConvertOp>(op);
   if (!convert)
     return false;
   Type carrier = convert.getValue().getType();
   while (auto named = dyn_cast<sec::NamedType>(carrier))
     carrier = named.getBase();
-  return isa<sec::ArrayType>(carrier);
+  return isa<sec::ArrayType, sec::StructType, sec::UnionType>(carrier);
 }
 
-// contracts.md § 9, layout.md § 18: a constrained named fixed array is its
-// array; the checks ran before named.convert, which erases to its operand.
-class NamedArrayConvertLowering : public OpConversionPattern<sec::NamedConvertOp> {
+// contracts.md § 9, layout.md § 18: a named fixed array, struct or union is
+// the aggregate it names; the checks ran before named.convert, which erases to its operand.
+class NamedAggregateConvertLowering : public OpConversionPattern<sec::NamedConvertOp> {
 public:
   using OpConversionPattern::OpConversionPattern;
   LogicalResult matchAndRewrite(sec::NamedConvertOp op, OpAdaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
-    if (!isNamedArrayConvert(op))
+    if (!isNamedAggregateConvert(op) ||
+        getTypeConverter()->convertType(op.getResult().getType()) != adaptor.getValue().getType())
       return failure();
     rewriter.replaceOp(op, adaptor.getValue());
     return success();
@@ -1843,7 +1845,7 @@ public:
 };
 
 bool isTaggedOperation(Operation *op) {
-  if (isNamedArrayConvert(op))
+  if (isNamedAggregateConvert(op))
     return true;
   return isa<sec::ResultOkOp, sec::ResultErrOp, sec::ResultIsErrOp,
              sec::ResultUnwrapOkOp, sec::ResultUnwrapErrOp,
@@ -2009,7 +2011,7 @@ struct LowerTaggedValuesPass
                  StructReplaceFieldLowering, StructSpreadFieldsLowering,
                  ArrayConstructLowering, ArrayDefaultLowering, ArrayFillLowering, ArrayLenLowering,
                  ArrayIndexInBoundsLowering, ArrayExtractLowering,
-                 ArrayReplaceLowering, NamedArrayConvertLowering, PlaceStorageLowering,
+                 ArrayReplaceLowering, NamedAggregateConvertLowering, PlaceStorageLowering,
                  PlaceArrayIndexInBoundsLowering, ReprProjectFieldLowering,
                  ReprProjectElementLowering, ReprProjectVariantLowering,
                  ReprLoadValidatedLowering, ReprStoreValidatedLowering,

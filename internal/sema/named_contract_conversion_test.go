@@ -115,3 +115,63 @@ fn ToOne(v: int[1]) One {
 		}
 	}
 }
+
+// TestAggregateContractConversionPlans covers unique over elements that are not
+// scalars and membership of a union without payloads: the first carries the
+// element's own equality, the second the declared positions of its members.
+// Rules: rules/types/contracts.md — §§ 7(5), 9(8), 13.1.
+func TestAggregateContractConversionPlans(t *testing.T) {
+	analyzer, errors := analyzeSourceWithAnalyzerRaw(t, `module main
+
+type Point struct { X: int, Name: string }
+type Points Point[2] unique
+type Names string[2] unique
+type Light union { Red
+    Green
+    Blue
+}
+type Safe Light in [Light.Blue, Light.Red]
+type Pair int[2]
+type Twin Pair
+type Home Point
+
+fn ToPoints(v: Point[2]) Points { return Points(v) }
+fn ToNames(v: string[2]) Names { return Names(v) }
+fn ToSafe(v: Light) Safe { return Safe(v) }
+fn ToTwin(v: Pair) Twin { return Twin(v) }
+fn ToHome(v: Point) Home { return Home(v) }
+`)
+	if len(errors) != 0 {
+		t.Fatal(errors)
+	}
+	plans := map[string]ResolvedNamedContractConversion{}
+	for call := range analyzer.resolvedNamedContractConversions {
+		plan, _ := analyzer.ResolvedNamedContractConversionOf(call)
+		if plan.Unavailable != "" {
+			t.Fatalf("%s is unavailable: %s", callExpressionName(call), plan.Unavailable)
+		}
+		plans[callExpressionName(call)] = plan
+	}
+	points, names, safe := plans["Points"].Predicates, plans["Names"].Predicates, plans["Safe"].Predicates
+	if len(points) != 1 || points[0].Equality == nil || points[0].Equality.Nested == nil || len(points[0].Equality.Nested.Fields) != 2 {
+		t.Fatalf("Points predicates = %+v", points)
+	}
+	if len(names) != 1 || names[0].Equality == nil || names[0].Equality.Leaf == nil || names[0].Equality.Leaf.Kind != ResolvedStringCompareEQ {
+		t.Fatalf("Names predicates = %+v", names)
+	}
+	if len(safe) != 1 || safe[0].Kind != "In" || len(safe[0].Variants) != 2 || safe[0].Variants[0] != 2 || safe[0].Variants[1] != 0 {
+		t.Fatalf("Safe predicates = %+v", safe)
+	}
+	if plan, ok := plans["Twin"]; !ok || len(plan.Predicates) != 0 {
+		t.Fatalf("Twin plan = %+v (recorded %v)", plan, ok)
+	}
+	homes := 0
+	for call := range analyzer.resolvedNamedConversions {
+		if callExpressionName(call) == "Home" {
+			homes++
+		}
+	}
+	if homes != 1 {
+		t.Fatalf("Home has %d identity conversions, want 1", homes)
+	}
+}

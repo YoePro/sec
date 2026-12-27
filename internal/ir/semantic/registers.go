@@ -182,7 +182,7 @@ func (fb *functionBuilder) buildRegisterFieldAssignment(stmt *ast.AssignmentStat
 			return fb.lowerHardwareFieldWrite(instance, stmt, []sema.ResolvedRegisterFieldPlan{plan})
 		}
 	}
-	if base, plans := fb.registerFieldPath(target); len(plans) > 0 && aggregatePathContainsIndex(base) {
+	if base, plans := fb.registerFieldPath(target); len(plans) > 0 && fb.aggregatePathContainsIndex(base) {
 		// A register in an array element: its guarded Place, updated once.
 		proof, ok := fb.owner.analyzer.ResolvedRegisterWriteOf(stmt)
 		if !ok {

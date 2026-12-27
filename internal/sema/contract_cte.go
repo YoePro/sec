@@ -316,13 +316,16 @@ func (a *Analyzer) semanticCompileTimeConstantResolving(expr ast.Expression, vis
 	return DefaultConstant{}, compileTimeNotConstant
 }
 
-// compileTimeExpressionExecutes reports whether expr contains a call or a
-// member read that is not an enum-member reference, i.e. code whose
-// compile-time result requires executing a function or a getter. A member of
-// an enum type names a value (or an unknown member), never a getter.
+// compileTimeExpressionExecutes reports whether expr contains a form whose
+// compile-time result only the executor establishes: a call, a member read
+// that is not an enum-member reference, an aggregate literal, an index or
+// slice, try or match. A member of an enum type names a value (or an unknown
+// member), never a getter.
+// Rules: rules/compiler/compile_time_evaluation.md — §§ 8(5), 20, 32.
 func (a *Analyzer) compileTimeExpressionExecutes(expr ast.Expression) bool {
 	switch expr := expr.(type) {
-	case *ast.CallExpression:
+	case *ast.CallExpression, *ast.IndexExpression, *ast.SliceExpression, *ast.TryExpression, *ast.MatchExpression,
+		*ast.ArrayLiteral, *ast.StructLiteral, *ast.NewExpression:
 		return true
 	case *ast.MemberExpression:
 		if _, ok := a.nominalMemberOwner(expr, Type{}); ok {

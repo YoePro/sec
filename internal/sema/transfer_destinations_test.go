@@ -63,7 +63,7 @@ func TestTransferDestinationQueriesDetachedAndStable(t *testing.T) {
 	a, program := analyzeDeferPlanFixture(t, "transfer_destinations.sec")
 	reference, _ := analyzeDeferPlanFixture(t, "transfer_destinations.sec")
 	want := reference.ResolvedTransferPlans()
-	beforeMoves, beforeBorrows := copyMoved(a.moved), copyBorrows(a.borrows)
+	beforeMoves, beforeBorrows := copyAvailabilityStates(a.availabilityStates), copyBorrows(a.borrows)
 	beforeTypes, beforeIDs := len(a.expressionTypes), len(a.transferDestinations)
 	mutate := func(plan *ResolvedTransferPlan) {
 		plan.Destination.ID = 0
@@ -88,7 +88,7 @@ func TestTransferDestinationQueriesDetachedAndStable(t *testing.T) {
 	for index := range plans {
 		mutate(&plans[index])
 	}
-	if !reflect.DeepEqual(want, a.ResolvedTransferPlans()) || !reflect.DeepEqual(beforeMoves, a.moved) || !reflect.DeepEqual(beforeBorrows, a.borrows) ||
+	if !reflect.DeepEqual(want, a.ResolvedTransferPlans()) || !reflect.DeepEqual(beforeMoves, a.availabilityStates) || !reflect.DeepEqual(beforeBorrows, a.borrows) ||
 		beforeTypes != len(a.expressionTypes) || beforeIDs != len(a.transferDestinations) {
 		t.Fatal("destination queries changed analysis facts or allocated identities")
 	}

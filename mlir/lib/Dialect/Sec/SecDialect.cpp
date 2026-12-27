@@ -474,6 +474,15 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
           "an imported Sec declaration has no body and is not extern");
     return success();
   }
+  // The generated function that ends static storage at shutdown (dialect v21 § 25).
+  if (name == "sec.static_teardown") {
+    auto function = dyn_cast<func::FuncOp>(operation);
+    auto marker = dyn_cast<BoolAttr>(value);
+    if (!function || function.isDeclaration() || function.getNumArguments() || function.getNumResults() ||
+        !function.isPrivate() || !marker || !marker.getValue())
+      return operation->emitError("sec.static_teardown must be the marker true on a private func.func definition () -> ()");
+    return success();
+  }
   if (name == "sec.default_factory") {
     if (!isa<func::FuncOp>(operation)) return operation->emitError("sec.default_factory is only valid on func.func");
     return requireBool();

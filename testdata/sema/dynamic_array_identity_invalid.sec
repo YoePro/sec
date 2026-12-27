@@ -1,0 +1,35 @@
+// An owning T[] never stands in for an inline T[N], or the reverse.
+// Rules: rules/collections/collections.md §§ 3, 10; rules/memory/copy_move.md § 3;
+// rules/platform/ffi.md § 10; rules/declarations/spread.md § 4.1.
+module main
+
+type Point struct { X: int }
+
+fn Compared(left: ref int[], right: ref int[]) bool { return left == right }
+fn ComparedOwners(-> left: int[], -> right: int[]) bool { return left == right }
+fn Copied(-> values: int[]) uint {
+    let other := values
+    return other.Len
+}
+fn CopiedPoints(-> values: Point[]) uint {
+    let other := values
+    return other.Len
+}
+fn FixedIntoDynamic() uint {
+    let fixed: int[2] := [1, 2]
+    let mut owner: int[] := []
+    owner = fixed
+    return owner.Len
+}
+fn DynamicIntoFixed(-> owner: int[]) int {
+    let fixed: int[2] := owner
+    return fixed[0]
+}
+fn Two(first: int, second: int) int { return first + second }
+fn Spread(-> values: int[]) int { return Two(values...) }
+extern "C" fn cfn(values: int[]) void
+
+fn FixedStaysValue(values: int[2]) bool {
+    let other := values
+    return other == values
+}

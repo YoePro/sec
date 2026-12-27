@@ -47,6 +47,12 @@ type ResolvedContractPredicate struct {
 	// Texts are the escape-decoded members of an In check on a string
 	// carrier, in declaration order; the check is ordinal content equality.
 	Texts []string
+	// Variants are the declared positions of the members of an In check on a
+	// union without payloads.
+	Variants []int
+	// Equality compares two direct elements of a Unique check with their own
+	// `==`; nil when that equality has no runtime plan.
+	Equality *ResolvedStructEqualityField
 }
 
 // ResolvedDecimalValue is the exact value Coefficient × 10^(-Scale).
@@ -133,8 +139,45 @@ func (a *Analyzer) recordNamedContractConversion(call *ast.CallExpression, targe
 		a.resolvedNamedContractConversions[call] = plan
 		return
 	}
+	if payloadlessUnion(carrier) {
+		recordUnionContractConversion(&plan, a.namedRepresentation(source))
+		a.publishNamedContractProofs(call, plan)
+		return
+	}
 	a.completeScalarContractPlan(&plan, source, runtime, call.Arguments[0])
 	a.publishNamedContractProofs(call, plan)
+}
+
+// recordUnionContractConversion completes the plan of a runtime conversion into
+// a constrained union without payloads: each membership contract tests the
+// active variant against its members.
+// Rules: rules/types/contracts.md — §§ 5, 7(5), 12, 13.1; rules/declarations/unions.md — § 14.
+func recordUnionContractConversion(plan *ResolvedNamedContractConversion, source Type) {
+	if !sameConcreteType(source, plan.CarrierType) {
+		plan.Unavailable = "intrinsic conversion from " + typeDisplayName(plan.SourceType) + " to " + typeDisplayName(plan.CarrierType)
+		return
+	}
+	for index, contract := range plan.TargetType.Contracts {
+		membership, ok := contract.(MembershipContract)
+		if !ok {
+			plan.Unavailable = contractProofKind(contract) + " contract on a union carrier"
+			return
+		}
+		predicate := resolvedContractPredicate(plan.TargetType, index)
+		predicate.Kind = "In"
+		for _, member := range membership.Values {
+			for position, variant := range plan.CarrierType.UnionVariants {
+				if variant.Name == member.Nominal.Member {
+					predicate.Variants = append(predicate.Variants, position)
+				}
+			}
+		}
+		if len(predicate.Variants) != len(membership.Values) {
+			plan.Unavailable = "union membership value without a declared variant"
+			return
+		}
+		plan.Predicates = append(plan.Predicates, predicate)
+	}
 }
 
 // completeScalarContractPlan fills the intrinsic step and the ordered runtime
@@ -408,7 +451,7 @@ func (a *Analyzer) recordFixedArrayContractConversion(call *ast.CallExpression, 
 	case !fixed:
 		plan.Unavailable = "constrained " + typeDisplayName(plan.CarrierType) + " carrier requires named collection length/equality and failure-ownership plans"
 		return
-	case !sameConcreteType(source, plan.CarrierType):
+	case !sameConcreteType(a.namedRepresentation(source), plan.CarrierType):
 		plan.Unavailable = "intrinsic conversion from " + typeDisplayName(source) + " to " + typeDisplayName(plan.CarrierType)
 		return
 	case !runtime:
@@ -432,6 +475,9 @@ func (a *Analyzer) recordFixedArrayContractConversion(call *ast.CallExpression, 
 				if length.Cmp(big.NewInt(1)) > 0 {
 					predicate := resolvedContractPredicate(plan.TargetType, index)
 					predicate.Kind = "Unique"
+					if part, unavailable := a.equalityPart(0, "element", *plan.CarrierType.Element, 0); unavailable == "" {
+						predicate.Equality = &part
+					}
 					plan.Predicates = append(plan.Predicates, predicate)
 				}
 			default:

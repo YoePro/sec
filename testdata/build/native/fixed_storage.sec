@@ -1,0 +1,62 @@
+module main
+
+// A program over static, automatic and caller-supplied storage only
+// (allocation.md §§ 5, 22; arena.md §§ 10, 115). It never asks for a heap.
+
+type Sample struct {
+    Left: int,
+    Right: int,
+}
+
+static let mut Pool: byte[128]
+static let mut Counts: int[4]
+
+fn Received(arena: ref mut Arena) int {
+    match arena.New[Sample]() {
+        Ok(sample) => {
+            sample.Left = 40
+            sample.Right = 2
+            return sample.Left + sample.Right
+        }
+        Err(_) => return 0
+    }
+}
+
+fn FromPool() int {
+    let mut arena := Arena.FromBuffer(ref mut Pool[..])
+    if Received(ref mut arena) != 42 { return 1 }
+    arena.Reset()
+    match arena.New[Sample]() {
+        Ok(sample) => {
+            if sample.Left != 0 { return 2 }
+        }
+        Err(_) => return 3
+    }
+    return 0
+}
+
+fn FromFrame() int {
+    let mut buffer: byte[40]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    let mut made := 0
+    for _ in 0..9 {
+        match arena.New[Sample]() {
+            Ok(_) => {
+                made += 1
+            }
+            Err(_) => return made
+        }
+    }
+    return 99
+}
+
+fn main() int {
+    for i in 0..3 { Counts[i] = i }
+    if Counts[3] != 3 { return 10 }
+    let pool := FromPool()
+    if pool != 0 { return 20 + pool }
+    let made := FromFrame()
+    if made < 1 { return 30 }
+    if made > 4 { return 31 }
+    return 0
+}

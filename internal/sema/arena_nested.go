@@ -46,7 +46,7 @@ func (a *Analyzer) nestedArenaDependency(domain string) (borrowRecord, bool) {
 		if record.Kind != arenaParentDependency {
 			continue
 		}
-		if _, moved := a.moved[record.Holder]; moved {
+		if _, moved := a.availabilityStates[record.Holder]; moved {
 			continue
 		}
 		if !found || record.Token.File < first.Token.File || record.Token.File == first.Token.File && (record.Token.Line < first.Token.Line || record.Token.Line == first.Token.Line && record.Token.Column < first.Token.Column) {

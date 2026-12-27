@@ -1,0 +1,14 @@
+// Struct spread copies or moves the fields that are not written out.
+// Rules: rules/declarations/struct.md; rules/declarations/spread.md.
+module main
+type Pt struct { X: int, Y: int }
+type Named struct { Name: string, P: Pt, V: int[3] }
+fn Upd(-> n: Named) Named { return Named { n..., Name: "z" } }
+fn main() int {
+ let n := Named { Name: "abc", P: Pt { X: 1, Y: 2 }, V: [1, 2, 3] }
+ let m := Named { n..., P: Pt { X: 5, Y: 6 } }
+ let k := Upd(Named { n..., P: Pt { X: 1, Y: 2 } })
+ if m.Name != "abc" || m.P.X != 5 || m.V[2] != 3 { return 1 }
+ if k.Name != "z" || k.P.Y != 2 { return 2 }
+ if n.Name != "abc" { return 3 }
+ return 0 }

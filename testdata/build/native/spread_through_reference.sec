@@ -1,0 +1,46 @@
+// A fixed array is spread through a reference, from a field, and from a computed
+// source that reads what an earlier argument borrows exclusively.
+// Rules: rules/declarations/spread.md §§ 3, 4; rules/memory/borrowing.md § 15.4.
+module main
+
+type Box struct { V: int[2] }
+
+static let mut Calls: int := 0
+
+fn Take(first: int, second: int) int { return first * 10 + second }
+fn Copy(values: ref int[2]) int[2] { return *values }
+fn Through(values: ref int[2]) int { return Take(values...) }
+fn InBox(box: ref Box) int { return Take(box.V...) }
+fn Mutable(values: ref mut int[2]) int {
+    values[0] = 7
+    return Take(values...)
+}
+fn Pick(values: ref int[2]) ref int[2] {
+    Calls += 1
+    return values
+}
+fn Store(owner: ref mut int[2], first: int, second: int) int {
+    owner[0] = 9
+    return owner[0] * 100 + first * 10 + second
+}
+fn Swapped(values: ref int[2]) int[2] { return [values[1], values[0]] }
+fn Reads(values: ref mut int[2]) int { return Store(values, Swapped(values)...) }
+fn Sum(values: ...int) int {
+    let mut total := 0
+    for value in values { total = total * 10 + value }
+    return total
+}
+fn Many(values: ref int[2]) int { return Sum(5, values..., values..., 6) }
+
+fn main() int {
+    let mut values: int[2] := [1, 2]
+    let box := Box { V: [3, 4] }
+    if Take(Copy(values)...) != 12 { return 1 }
+    if Through(values) != 12 { return 2 }
+    if InBox(box) != 34 { return 3 }
+    if Take(Pick(values)...) != 12 || Calls != 1 { return 4 }
+    if Reads(ref mut values) != 921 { return 5 }
+    if Mutable(ref mut values) != 72 { return 6 }
+    if Many(values) != 572726 { return 7 }
+    return 0
+}

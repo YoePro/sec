@@ -24,9 +24,12 @@ func (a *Analyzer) linkOwnedCleanupEffects() {
 			continue
 		}
 		for _, registration := range plan.Registrations {
-			if registration.Kind != CleanupRegisterDefer {
+			if registration.Kind != CleanupRegisterDefer && !a.ownerNeverLeft(registration) {
 				a.linkOwnedCleanupRegistrationEffects(invocation, registration, freeByPlan)
 			}
+		}
+		for _, site := range a.destroyedValueSites(invocation) {
+			a.linkOwnedCleanupRegistrationEffects(invocation, site, freeByPlan)
 		}
 	}
 }
@@ -59,8 +62,8 @@ func (a *Analyzer) linkSpecializedCleanupEffects(template, specialization Callab
 		return sites
 	}
 	freeByPlan := a.cleanupFreeFunctions()
-	for _, registration := range plan.Registrations {
-		if registration.Kind == CleanupRegisterDefer {
+	for _, registration := range append(plan.Registrations, a.destroyedValueSites(template)...) {
+		if registration.Kind == CleanupRegisterDefer || a.ownerNeverLeft(registration) {
 			continue
 		}
 		sites[sourceTokenLocation(registration.Source)] = true
@@ -108,6 +111,9 @@ func (a *Analyzer) linkOwnedCleanupRegistrationEffects(invocation CallableID, re
 		}
 		if plan.Kind != DestructionFixedArray || plan.ElementCount != "0" {
 			visit(plan.Element)
+		}
+		for _, part := range plan.Parts {
+			visit(part)
 		}
 		for _, variant := range plan.Variants {
 			for _, payload := range variant.Payload {

@@ -446,6 +446,10 @@ bool isLoweredSecOperation(Operation *operation) {
       carrier = named.getBase();
     if (auto array = dyn_cast<sec::ArrayType>(carrier))
       return isRepresentedArray(array);
+    if (isa<sec::StructType>(carrier))
+      return isRepresentedStruct(carrier);
+    if (isa<sec::UnionType>(carrier))
+      return isScalarTaggedType(carrier);
   }
   if (isa<sec::ConstStringOp, sec::StringByteLenOp, sec::StringSubrangeUncheckedOp, sec::StringEqualsOp,
           sec::StringRuneLenOp, sec::StringCompareOp, sec::StringStartsWithOp,
@@ -507,7 +511,7 @@ bool isLoweredSecOperation(Operation *operation) {
   if (isa<sec::StringDataPtrOp, sec::RawPtrToUIntOp, sec::RawPtrCmpOp>(operation))
     return descriptorProfile(operation);
   // Typed raw-pointer access and arithmetic (raw_pointers.md §§ 9, 11-14).
-  if (isa<sec::RawPtrReadOp, sec::RawPtrWriteOp, sec::RawPtrOffsetOp, sec::RawPtrAddBytesOp,
+  if (isa<sec::RawPtrReadOp, sec::RawPtrWriteOp, sec::VolatileReadOp, sec::VolatileWriteOp, sec::RawPtrOffsetOp, sec::RawPtrAddBytesOp,
           sec::RawPtrDifferenceOp, sec::RawPtrFromUIntOp, sec::StorageAddressOp,
           sec::RawPtrNullOp, sec::RawPtrFieldOp, sec::RawPtrElementOp,
           sec::ABICallbackAddressOp>(operation))
@@ -882,6 +886,12 @@ struct LowerCommandEntryPass
     Value result =
         builder.create<func::CallOp>(source.getLoc(), source, ValueRange{})
             .getResult(0);
+    // ProgramShutdown begins once the entry has cleaned up its own scope; the
+    // status is returned after it (initialization.md §§ 29, 31).
+    module.walk([&](func::FuncOp function) {
+      if (function->hasAttr("sec.static_teardown"))
+        builder.create<func::CallOp>(source.getLoc(), function, ValueRange{});
+    });
     if (status.getWidth() > 32)
       result = builder.create<arith::TruncIOp>(source.getLoc(), cInt, result);
     else if (status.getWidth() < 32)
@@ -1237,8 +1247,10 @@ void sec::registerSecToLLVMPipelines() {
         manager.addPass(createFinalizeMemRefToLLVMConversionPass());
         manager.addPass(createConvertFuncToLLVMPass());
         manager.addPass(sec::createSecAttachCallTransport());
+        manager.addPass(sec::createSecDropUnusedHelpers());
         manager.addPass(sec::createSecHideModuleSymbols());
         manager.addPass(createReconcileUnrealizedCastsPass());
+        manager.addPass(sec::createSecLowerAggregateMemory());
       });
   (void)pipeline;
 }

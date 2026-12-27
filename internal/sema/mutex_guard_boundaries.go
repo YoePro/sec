@@ -30,7 +30,7 @@ func (a *Analyzer) checkLiveMutexGuardsAcrossBoundary(token lexer.Token, boundar
 		if !isMutexGuardType(symbol.Type) {
 			continue
 		}
-		if _, moved := a.moved[name]; moved {
+		if _, moved := a.availabilityStates[name]; moved {
 			continue
 		}
 		a.addErrorAtTokenWithPrevious(token, symbol.Token, "mutex guard %s remains active across %s", name, boundary)

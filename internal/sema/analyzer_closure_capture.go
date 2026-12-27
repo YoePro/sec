@@ -138,8 +138,8 @@ func (a *Analyzer) recordLambdaCaptureFacts(lambda *ast.LambdaExpression) {
 			}
 		case ast.LambdaCaptureMove:
 			mode, transfer = CaptureMove, CaptureTransferMove
-			movedAt, moved := a.moved[name]
-			if !moved || movedAt.Line != capture.Name.Token.Line || movedAt.Column != capture.Name.Token.Column {
+			ended, moved := a.availabilityStates[name]
+			if !moved || ended.Source.Line != capture.Name.Token.Line || ended.Source.Column != capture.Name.Token.Column {
 				continue
 			}
 		default:

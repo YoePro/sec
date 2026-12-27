@@ -122,5 +122,6 @@ func TestOnlyImportIssues(stmt *ast.ImportStatement, importerFallback string, so
 	default:
 		return nil
 	}
+	issue.Arguments[importAccessArgument] = "test-only module"
 	return []Error{issue}
 }

@@ -173,3 +173,32 @@ hidden visibility to every external or link-once function and global that the
 module defines, except the program entry `main` (`rules/compiler/linking.md`).
 Declarations keep the default visibility. A pass that runs before it sees no
 visibility.
+
+## § 23. Unused compiler helpers
+
+`sec-drop-unused-helpers` runs last before the symbols are hidden. It removes
+every module-private `__sec_` function and constant that no program definition
+reaches, and each declaration that only such helpers named. A program that
+never allocates therefore names no heap symbol, and one that never formats a
+float names no C formatting function. Program definitions and declarations are
+never removed.
+
+## § 24. Large aggregates
+
+`sec-lower-aggregate-memory` runs after every conversion. An ordinary load or
+store of an array or struct larger than 256 bytes becomes a memory copy, a
+memory clear or accesses to its parts, never one LLVM value. The result is the
+same value; only its transport changes. A copy whose bytes are only read before
+anything writes is dropped. Volatile and atomic accesses keep their form.
+
+## § 25. Static teardown
+
+`sec.static_teardown = true` marks the one private function `() -> ()` that ends
+the program's static values at normal shutdown (`rules/declarations/static.md`
+§ 20; `rules/compiler/initialization.md` §§ 29, 31-33). Its body is one
+`sec.place.static` and one `sec.own.destroy_place` with cause `static-teardown`
+for each static that needs destruction, in the order of the shutdown plan. No
+other function may destroy static storage. `sec-lower-command-entry` calls it
+after the command entry returned and before the status is returned. A static
+that it destroys is a mutable `sec.static.global`, since a `free` may write to
+the value it ends.

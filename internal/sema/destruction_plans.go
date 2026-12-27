@@ -26,6 +26,10 @@ const (
 	DestructionDynamicArray DestructionPlanKind = "dynamic-array"
 	DestructionVariant      DestructionPlanKind = "active-variant"
 	DestructionResource     DestructionPlanKind = "compiler-known-resource"
+	// DestructionCollection ends a collection or shaped value: every element, or
+	// every key and value, and then any storage of its own. Parts holds their plans
+	// (destruction.md § 3.3(2)).
+	DestructionCollection DestructionPlanKind = "compiler-known-collection"
 	// DestructionOwner ends an available Owner[T]: it destroys the owned T
 	// exactly once through T's own plan (custom free, then remaining fields)
 	// and ends the carrier's storage dependency. It never reclaims the
@@ -93,9 +97,11 @@ type ResolvedDestructionPlan struct {
 	// VariantFamily distinguishes the P17 § 20 active-union, active-result
 	// and active-option kinds that share one representation here.
 	VariantFamily string
-	Variants      []DestructionVariantStep
-	Resource      string
-	Unsupported   string
+	// Parts are the plans of a collection's elements, or of its keys and values.
+	Parts       []DestructionPlanID
+	Variants    []DestructionVariantStep
+	Resource    string
+	Unsupported string
 }
 
 // DestructionPlanSet is a detached, self-contained plan graph: Root and every
@@ -127,6 +133,7 @@ func (s DestructionPlanSet) IDs() []DestructionPlanID {
 
 func (p ResolvedDestructionPlan) clone() ResolvedDestructionPlan {
 	p.Fields = append([]DestructionFieldStep(nil), p.Fields...)
+	p.Parts = append([]DestructionPlanID(nil), p.Parts...)
 	variants := make([]DestructionVariantStep, len(p.Variants))
 	for index, variant := range p.Variants {
 		variant.Payload = append([]DestructionPayloadStep(nil), variant.Payload...)
@@ -194,10 +201,19 @@ func (b *destructionPlanBuilder) plan(typ Type) DestructionPlanID {
 		default:
 			plan.Kind, plan.Unsupported = DestructionUnsupported, "Owner/PreparedOwner carrier without a payload type"
 		}
+	case isOwnedCollection(typ):
+		plan.Kind = DestructionCollection
+		parts, _ := ownedCollectionParts(typ)
+		for _, part := range parts {
+			plan.Parts = append(plan.Parts, b.plan(part))
+		}
 	case typ.Kind == StructType && compilerKnownRequiresDestruction(typ):
 		plan.Kind, plan.Resource = DestructionResource, typ.Name
 	case typ.Kind == StructType && (typ.CustomFree || !triviallyDestructible(typ, map[string]bool{})):
 		plan.Kind = DestructionStruct
+		if element, ok := inlineShapedElement(typ); ok {
+			plan.Kind, plan.Parts = DestructionCollection, []DestructionPlanID{b.plan(element)}
+		}
 		for index := len(typ.Fields) - 1; index >= 0; index-- {
 			field := typ.Fields[index]
 			if TriviallyDestructible(field.Type) {
@@ -248,6 +264,13 @@ func (b *destructionPlanBuilder) plan(typ Type) DestructionPlanID {
 	}
 	b.plans[id] = plan
 	return id
+}
+
+// isOwnedCollection reports a collection that owns storage of its own.
+// Rules: rules/memory/destruction.md — § 3.3(2).
+func isOwnedCollection(typ Type) bool {
+	_, ok := ownedCollectionParts(typ)
+	return ok
 }
 
 // TransferAction is the ownership action of one value transfer (P17-08).

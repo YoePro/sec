@@ -1,0 +1,7 @@
+schema_version: 1
+purpose: >-
+  Full-record archive of normatively resolved decisions whose owning rulebooks
+  and affected governance have been synchronized. Archive membership records
+  normative resolution, not compiler implementation completion. This archive
+  starts empty; it does not reconstruct previously removed decision history.
+decisions: []

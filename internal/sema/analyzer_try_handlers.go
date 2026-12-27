@@ -45,8 +45,8 @@ func (a *Analyzer) analyzeTryHandlerGuard(handler *ast.TryHandler, bindingName s
 	if bindingName == "" {
 		return
 	}
-	if token, moved := a.moved[bindingName]; moved {
-		a.addErrorAtTokenWithMetadata(token, diagnostics.GuardConsumesBinding, "A false guard must preserve the error for later handlers or propagation. Inspect or borrow the binding here and move it only inside the selected handler body.", "try handler guard must not consume %s before the handler is selected; inspect or borrow it in the guard and move it in the handler body", bindingName)
+	if ended, moved := a.availabilityStates[bindingName]; moved {
+		a.addErrorAtTokenWithMetadata(ended.Source, diagnostics.GuardConsumesBinding, "A false guard must preserve the error for later handlers or propagation. Inspect or borrow the binding here and move it only inside the selected handler body.", "try handler guard must not consume %s before the handler is selected; inspect or borrow it in the guard and move it in the handler body", bindingName)
 	}
 }
 
@@ -365,12 +365,11 @@ func (a *Analyzer) analyzeTryHandlerBody(handler *ast.TryHandler, successType Ty
 	// rules/errors/errorhandling.md section 15: handler bindings are local to
 	// one handler arm. Preserve any shadowed outer Place state and remove every
 	// move/discard marker created for the handler binding when the arm ends.
-	previousBindingMoved := rootPlaceMovedState(a.moved, bindingName)
 	previousBindingMoveReasons := rootPlaceReasonState(a.availabilityStates, bindingName)
 	a.symbols = previousSymbols.child()
 	a.constInts = copyConstInts(previousConstInts)
 	if bindingName != "" {
-		clearRootPlaceStateMaps(a.moved, a.availabilityStates, bindingName)
+		clearRootPlaceStateMaps(a.availabilityStates, bindingName)
 		bindingIdentifier := tryHandlerBindingIdentifier(handler)
 		bindingToken := handler.Token
 		if bindingIdentifier != nil {
@@ -402,10 +401,7 @@ func (a *Analyzer) analyzeTryHandlerBody(handler *ast.TryHandler, successType Ty
 			*a.tryHandlerOrigins = captureReferenceOrigins(a.symbols)
 		}
 		if bindingName != "" {
-			clearRootPlaceStateMaps(a.moved, a.availabilityStates, bindingName)
-			for place, token := range previousBindingMoved {
-				a.moved[place] = token
-			}
+			clearRootPlaceStateMaps(a.availabilityStates, bindingName)
 			for place, reason := range previousBindingMoveReasons {
 				a.availabilityStates[place] = reason
 			}

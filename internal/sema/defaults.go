@@ -52,7 +52,7 @@ func defaultValueOf(typ Type, visiting map[string]bool) DefaultResolution {
 		return DefaultResolution{Kind: NoDefault}
 	}
 	if typ.ExplicitDefault != nil {
-		return DefaultResolution{Kind: ExplicitTypeDefault, Value: *typ.ExplicitDefault}
+		return explicitDefaultResolution(typ, *typ.ExplicitDefault)
 	}
 	// rules/types/default_values.md "List defaults": list[T] and
 	// list[T, Capacity] are defaultable independently of T.
@@ -254,6 +254,9 @@ func collectionDefaultSatisfiesContracts(typ Type, length *big.Int) bool {
 }
 
 func defaultConstantCompatible(typ Type, value DefaultConstant) bool {
+	if value.Aggregate != nil {
+		return aggregateDefaultRepresentable(typ, value)
+	}
 	switch typ.Kind {
 	case IntType, UintType:
 		return value.Integer != nil
@@ -427,6 +430,9 @@ func nearestIntegerDefault(typ Type, positive bool) (*big.Int, bool) {
 }
 
 func defaultConstantSatisfies(typ Type, value DefaultConstant) bool {
+	if value.Aggregate != nil {
+		return aggregateDefaultSatisfies(typ, value)
+	}
 	for _, contract := range typ.Contracts {
 		membership, ok := contract.(MembershipContract)
 		if !ok {
@@ -497,6 +503,9 @@ func defaultConstantSatisfies(typ Type, value DefaultConstant) bool {
 }
 
 func defaultConstantsEqual(left, right DefaultConstant) bool {
+	if left.Aggregate != nil || right.Aggregate != nil {
+		return aggregateConstantsEqual(left.Aggregate, right.Aggregate)
+	}
 	if left.Nominal.Owner != "" || right.Nominal.Owner != "" {
 		return left.Kind == right.Kind && membership.Equal(left.Nominal, right.Nominal)
 	}

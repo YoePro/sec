@@ -43,7 +43,6 @@ func (a *Analyzer) analyzeDeferStatement(stmt *ast.DeferStatement) {
 	previousSymbols := a.symbols
 	previousConstInts := a.constInts
 	previousAssigned := a.assigned
-	previousMoved := a.moved
 	previousMoveReasons := a.availabilityStates
 	previousClosedResources := a.closedResources
 	previousBorrows := a.borrows
@@ -59,7 +58,6 @@ func (a *Analyzer) analyzeDeferStatement(stmt *ast.DeferStatement) {
 	a.symbols = previousSymbols.child()
 	a.constInts = copyConstInts(previousConstInts)
 	a.assigned = copyAssigned(previousAssigned)
-	a.moved = copyMoved(previousMoved)
 	a.availabilityStates = copyAvailabilityStates(previousMoveReasons)
 	a.closedResources = copyResourceLifecycleStates(previousClosedResources)
 	a.borrows = copyBorrows(previousBorrows)
@@ -90,7 +88,6 @@ func (a *Analyzer) analyzeDeferStatement(stmt *ast.DeferStatement) {
 		a.symbols = previousSymbols
 		a.constInts = previousConstInts
 		a.assigned = previousAssigned
-		a.moved = previousMoved
 		a.availabilityStates = previousMoveReasons
 		a.closedResources = previousClosedResources
 		a.borrows = previousBorrows
@@ -166,6 +163,22 @@ func (a *Analyzer) recordDeferPlace(place Place, token lexer.Token) {
 	a.deferCaptures[key] = borrowRecord{
 		// One record stands for every deferred use with this path.
 		Root: place.Root, Place: withoutSymbolicBounds(place, nil), Holder: "$defer", Kind: deferredUse, Token: token,
+	}
+}
+
+// recordDeferPropertyBase records the Place whose property or compiler-known
+// member, such as Len, a defer body reads: the member itself is no Place.
+// Rules: rules/control-flow/defer.md — §§ 9-11; rules/memory/borrowing.md — § 21(1).
+func (a *Analyzer) recordDeferPropertyBase(member *ast.MemberExpression) {
+	if !a.inDeferBlock || a.suppressPlaceRootRead != 0 {
+		return
+	}
+	for member != nil {
+		if place, ok := a.resolvePlace(member.Object); ok {
+			a.recordDeferPlace(place, member.Property.Token)
+			return
+		}
+		member, _ = member.Object.(*ast.MemberExpression)
 	}
 }
 

@@ -1,0 +1,42 @@
+// An owner moved in one iteration while other iterations defer its use.
+// Rules: rules/control-flow/defer.md §§ 10, 13.
+module main
+
+let mut trace: int := 0
+
+type Handle struct {
+    id: int,
+}
+
+impl Handle {
+    free {
+        trace = trace * 10 + self.id
+    }
+}
+
+fn Take(->h: Handle) int {
+    return h.id
+}
+
+fn Run(n: int) int {
+    let mut sum: int := 0
+    for i in 1..n {
+        let h := Handle { id: i }
+        if i == 2 {
+            sum = sum + Take(<-h)
+            continue
+        }
+        defer {
+            trace = trace * 10 + h.id + 4
+        }
+    }
+    return sum
+}
+
+fn main() int {
+    let got := Run(3)
+    if got != 2 || trace != 27351 {
+        return 1
+    }
+    return 0
+}

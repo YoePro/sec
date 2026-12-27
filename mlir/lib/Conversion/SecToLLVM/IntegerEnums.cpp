@@ -520,6 +520,7 @@ struct LowerIntegerEnumsPass
                            sec::StorageAddressOp::getOperationName(),
                            sec::RawPtrReadOp::getOperationName(),
                            sec::RawPtrWriteOp::getOperationName(),
+                           sec::VolatileWriteOp::getOperationName(),
                            // A try materialization's StringError carries
                            // the AllocationError and FormatError enums.
                            sec::StringMaterializeOp::getOperationName(),

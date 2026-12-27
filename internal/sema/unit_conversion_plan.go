@@ -257,6 +257,7 @@ func (a *Analyzer) canInitialize(target, value Type, expr ast.Expression) bool {
 	}
 	a.recordUnitConversionPlan(target, value, expr)
 	a.recordCallableRequirementConversion(target, value, expr)
+	a.noteIntegerLiteralContext(expr, target)
 	return true
 }
 

@@ -12,7 +12,9 @@ var ownershipOperationNames = map[semantic.OpKind]string{
 	semantic.OpOwnCopyFromPlace: "sec.own.copy_from_place", semantic.OpOwnMoveFromPlace: "sec.own.move_from_place",
 	semantic.OpOwnInitializePlace: "sec.own.initialize_place", semantic.OpOwnReplacePlace: "sec.own.replace_place",
 	semantic.OpOwnDiscard: "sec.own.discard", semantic.OpOwnDestroyValue: "sec.own.destroy_value", semantic.OpOwnDestroyPlace: "sec.own.destroy_place",
+	semantic.OpOwnIsAvailable:    "sec.own.is_available",
 	semantic.OpCleanupTrackOwned: "sec.cleanup.track_owned", semantic.OpCleanupCancel: "sec.cleanup.cancel",
+	semantic.OpCleanupRestore:       "sec.cleanup.restore",
 	semantic.OpCleanupDeferRegister: "sec.cleanup.defer_register", semantic.OpCleanupDeferYield: "sec.cleanup.defer_yield",
 	semantic.OpCleanupRunScope: "sec.cleanup.run_scope", semantic.OpCleanupRunFunction: "sec.cleanup.run_function",
 }
@@ -118,6 +120,8 @@ func ownershipProperties(op semantic.Operation) []string {
 					properties = append(properties, "per_execution")
 				}
 			}
+		case semantic.OpCleanupRestore:
+			number("cleanup_action_id", facts.Action)
 		case semantic.OpCleanupCancel:
 			number("cleanup_action_id", facts.Action)
 			text("reason", facts.Reason)

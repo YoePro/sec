@@ -109,6 +109,7 @@ integration order remains authored. Repeated rendering is byte-deterministic.
 ## Rollout boundary
 
 These APIs operate on validated v2 queries and synthetic acceptance fixtures.
-Existing v1 CLI output is unchanged. The separate report-adaptation requirement
-owns CLI wiring and compatibility for existing listfiles/search/diff/selection
-commands; this point does not add a CLI flag or perform production migration.
+Existing v1 CLI output is unchanged. [The read-command adapters](V2_READ_COMMANDS.md)
+now wire registered schema-v2 workspaces into these APIs, including `-detailed`
+and compatible listfiles/search/diff/selection presentation. Production migration
+remains a separate owner-approved gate.

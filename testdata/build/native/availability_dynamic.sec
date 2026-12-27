@@ -1,0 +1,126 @@
+// Run-time `is available`: whole owners, parts, conditions, loops, generics
+// and values that own nothing.
+// Rules: rules/memory/ownership.md — §§ 5, 21-21.3.
+module main
+
+let mut trace: int := 0
+
+type Handle struct {
+    id: int,
+}
+
+impl Handle {
+    free {
+        trace = trace * 10 + self.id
+    }
+}
+
+type Pair struct {
+    a: Handle,
+    b: Handle,
+}
+
+type Outer struct {
+    p: Pair,
+    c: Handle,
+}
+
+fn Take(->h: Handle) int {
+    return h.id
+}
+
+fn One(flag: bool) int {
+    let h := Handle { id: 1 }
+    if flag {
+        discard Take(<-h)
+    }
+    if h is available {
+        return Take(<-h) + 10
+    }
+    return 5
+}
+
+fn Not(flag: bool) int {
+    let mut h := Handle { id: 2 }
+    if flag {
+        discard Take(<-h)
+    }
+    if h is not available {
+        h = Handle { id: 3 }
+    }
+    return h.id
+}
+
+fn Part(flag: bool) int {
+    let mut o := Outer { p: Pair { a: Handle { id: 4 }, b: Handle { id: 5 } }, c: Handle { id: 6 } }
+    if flag {
+        discard Take(<-o.p.a)
+    }
+    if o.p.a is available {
+        o.p.a.id = 7
+    }
+    if o.p is available {
+        discard Take(<-o.p.b)
+        return 1
+    }
+    return o.p.b.id
+}
+
+fn Loop(n: int) int {
+    let mut h     := Handle { id: 8 }
+    let mut taken := 0
+    for i in 1..n {
+        if h is available {
+            if i == 2 {
+                taken = Take(<-h)
+            }
+        }
+    }
+    return taken
+}
+
+fn Av() int {
+    trace = 0
+    if One(true) != 5 || trace != 1 {
+        return 1
+    }
+    trace = 0
+    if One(false) != 11 || trace != 1 {
+        return 2
+    }
+    trace = 0
+    if Not(true) != 3 || trace != 23 {
+        return 3
+    }
+    trace = 0
+    if Not(false) != 2 || trace != 2 {
+        return 4
+    }
+    trace = 0
+    if Part(true) != 5 {
+        return 5
+    }
+    if trace != 465 {
+        return 6
+    }
+    trace = 0
+    if Part(false) != 1 || trace != 567 {
+        return 7
+    }
+    trace = 0
+    if Loop(1) != 0 || trace != 8 {
+        return 8
+    }
+    trace = 0
+    if Loop(3) != 8 || trace != 8 {
+        return 9
+    }
+    return 0
+}
+
+fn main() int {
+    if Av() != 0 {
+        return 1
+    }
+    return 0
+}

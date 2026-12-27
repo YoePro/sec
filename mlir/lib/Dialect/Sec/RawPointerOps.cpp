@@ -212,6 +212,25 @@ LogicalResult requireScalarRawPointer(Operation *op, Type type) {
     return op->emitOpError("requires a !sec.raw_ptr to a scalar or plain-data pointee");
   return success();
 }
+
+// A volatile access moves the whole pointee in one machine access of its exact
+// width (volatile.md §§ 14-15, 37). The lowering checks target-sized pointees.
+LogicalResult verifyVolatile(Operation *op, Type pointer, Type value, uint32_t bytes) {
+  if (failed(requireRawPointerSchema(op, "volatile operations")) || failed(requireScalarRawPointer(op, pointer)))
+    return failure();
+  Type pointee = cast<RawPtrType>(pointer).getElementType();
+  if (!carriesPointee(pointee, value))
+    return op->emitOpError("must move the pointee type");
+  if (bytes != 1 && bytes != 2 && bytes != 4 && bytes != 8)
+    return op->emitOpError("requires one access of 1, 2, 4 or 8 bytes");
+  while (auto named = dyn_cast<NamedType>(pointee))
+    pointee = named.getBase();
+  if (isa<StringType, DecimalType, Decimal128Type, StructType, ArrayType, ResultType, UnionType>(pointee))
+    return op->emitOpError("requires a pointee with one physical access");
+  if (pointee.isIntOrFloat() && std::max(8u, pointee.getIntOrFloatBitWidth()) != bytes * 8)
+    return op->emitOpError("requires the exact width of its pointee");
+  return success();
+}
 } // namespace
 
 // The contract is resolved against the module's target: integers and pointers
@@ -291,6 +310,14 @@ LogicalResult RawPtrWriteOp::verify() {
   return success();
 }
 
+LogicalResult VolatileReadOp::verify() {
+  return verifyVolatile(*this, getPointer().getType(), getValue().getType(), getAccessBytes());
+}
+
+LogicalResult VolatileWriteOp::verify() {
+  return verifyVolatile(*this, getPointer().getType(), getValue().getType(), getAccessBytes());
+}
+
 LogicalResult RawPtrOffsetOp::verify() {
   if (failed(requireRawPointerSchema(*this)) || failed(requireScalarRawPointer(*this, getPointer().getType())))
     return failure();
@@ -359,13 +386,10 @@ LogicalResult LoweredTypedAddressOp::verify() {
   if (isa<RefType, RefMutType, PlaceType>(getAddress().getType()) && getPointer().getType().getDialect().getNamespace() == "llvm")
     return success();
   // An Arena or a value that carries an owning array keeps its Place form for
-  // the operations of its owner.
-  auto place = dyn_cast<PlaceType>(getPointer().getType());
-  bool owner = false;
-  if (place)
-    place.getElementType().walk([&](Type nested) { owner = owner || isa<ArenaType, DynamicArrayType>(nested); });
-  if (getAddress().getType().getDialect().getNamespace() != "llvm" || (!isa<RawPtrType>(getPointer().getType()) && !owner))
-    return emitOpError("views a lowered address as a !sec.raw_ptr or an owning !sec.place");
+  // the operations of its owner; so does a Place a defer captured, read back
+  // from its record.
+  if (getAddress().getType().getDialect().getNamespace() != "llvm" || !isa<RawPtrType, PlaceType>(getPointer().getType()))
+    return emitOpError("views a lowered address as a !sec.raw_ptr or a !sec.place");
   return success();
 }
 

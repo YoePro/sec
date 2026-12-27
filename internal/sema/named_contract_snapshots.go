@@ -33,6 +33,12 @@ func cloneContractPredicates(source []ResolvedContractPredicate) []ResolvedContr
 			bits := *predicate.MaxBits
 			copied.MaxBits = &bits
 		}
+		if predicate.Equality != nil {
+			// The nested plans are immutable after resolution.
+			part := *predicate.Equality
+			copied.Equality = &part
+		}
+		copied.Variants = append([]int(nil), predicate.Variants...)
 		copied.FloatValues = append([]uint64(nil), predicate.FloatValues...)
 		if predicate.DecimalValues != nil {
 			copied.DecimalValues = make([]ResolvedDecimalValue, len(predicate.DecimalValues))

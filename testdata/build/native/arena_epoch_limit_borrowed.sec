@@ -1,0 +1,37 @@
+module main
+
+// Reset at the end of the epoch range of an Arena over a caller's buffer
+// (arena.md §§ 10, 38(8), 39-40, 132(4)). TestArenaEpochLimitRunsBorrowed
+// lowers the start epoch to one below the maximum: the first Reset reaches
+// the maximum, allocation still works there, and the next Reset panics before
+// it writes. With the ordinary start epoch the exit status is 4.
+
+fn Fill(arena: ref mut Arena) Result[int, AllocationError] {
+    let first := try arena.New[int]()
+    let second := try arena.New[int]()
+    *first = 40
+    *second = 2
+    return Ok(*first + *second)
+}
+
+fn Limit(buffer: ref mut byte[], stop: bool) int {
+    let mut arena := Arena.FromBuffer(buffer)
+    if !arena.HasResetHeadroom { return 1 }
+    arena.Reset()
+    match Fill(ref mut arena) {
+        Ok(sum) => {
+            if sum != 42 { return 2 }
+        }
+        Err(_) => return 3
+    }
+    if stop && !arena.HasResetHeadroom { return 5 }
+    arena.Reset()
+    return 4
+}
+
+fn main() int {
+    let mut buffer: byte[64]
+    let status := Limit(ref mut buffer[..], true)
+    if status != 5 { return status }
+    return Limit(ref mut buffer[..], false)
+}

@@ -32,6 +32,7 @@ func ValidateProjectSourceLayout(program *ast.Program, manifestPath string, read
 	for _, statement := range program.Statements {
 		var token lexer.Token
 		var failure error
+		var arguments map[string]string
 		switch declaration := statement.(type) {
 		case *ast.ModuleStatement:
 			token = declaration.NameToken
@@ -62,7 +63,10 @@ func ValidateProjectSourceLayout(program *ast.Program, manifestPath string, read
 			if token.File == "" {
 				continue
 			}
-			failure = project.ProjectImportAccess(root, token.File, declaration.Path)
+			if failure = project.ProjectImportAccess(root, token.File, declaration.Path); failure != nil {
+				arguments = importArguments(declaration)
+				arguments[importAccessArgument] = project.ImportAccessCause(declaration.Path)
+			}
 		default:
 			continue
 		}
@@ -71,7 +75,7 @@ func ValidateProjectSourceLayout(program *ast.Program, manifestPath string, read
 		}
 		endLine, endColumn := token.EndPosition()
 		failures = append(failures, Error{ID: diagnostics.ProjectSourceLayout, Severity: diagnostics.SeverityError,
-			Message: failure.Error(), Help: "Keep source modules in ordinary project directories or cmd child directories. Import an internal module only from its owning subtree; bin and .sec hold outputs and metadata.",
+			Arguments: arguments, Message: failure.Error(), Help: "Keep source modules in ordinary project directories or cmd child directories. Import an internal module only from its owning subtree; bin and .sec hold outputs and metadata.",
 			File: token.File, Line: token.Line, Column: token.Column, EndLine: endLine, EndColumn: endColumn})
 	}
 	return failures

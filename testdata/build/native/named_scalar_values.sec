@@ -1,0 +1,49 @@
+// Named char, rune and bool values keep their identity and compare, switch and
+// convert as the builtin scalar.
+// Rules: rules/foundations/operators.md — §§ 43, 98; rules/types/types.md — § 26.
+module main
+type Letter rune
+type Code char
+type Flag bool
+type Cell struct { L: Letter, C: Code, F: Flag }
+fn Pick(l: Letter, c: Code, f: Flag) int {
+ let mut n := 0
+ if l == Letter('a') { n += 1 }
+ if c == Code('b') { n += 2 }
+ if bool(f) { n += 4 }
+ if !bool(f) { n += 100 }
+ if bool(f) { n += 8 }
+ if l < Letter('b') && c != Code('a') && rune(l) == 'a' { n += 16 }
+ return n }
+fn Compare() int { let c := Cell { L: Letter('a'), C: Code('b'), F: Flag(true) }
+ let d := Cell { L: Letter('a'), C: Code('b'), F: Flag(true) }
+ let mut n := Pick(c.L, c.C, c.F)
+ if c == d { n += 32 }
+ if bool(c.F) && bool(d.F) { n += 64 }
+ return n
+}
+fn Kind(l: Letter) int {
+ switch l {
+ case Letter('a'):
+ return 1
+ case Letter('b'):
+ return 2
+ default:
+ return 0
+ } }
+fn Members() int {
+ let mut n := Kind(Letter('b'))
+ let l := Letter('x')
+ let c := Code('y')
+ let f := Flag(true)
+ if l in [Letter('z'), Letter('x')] { n += 4 }
+ if c in [Code('y')] { n += 8 }
+ if f in [Flag(false), Flag(true)] { n += 16 }
+ if l in Letter('a')..Letter('z') { n += 32 }
+ let s := [Letter('q'), l]
+ if s == [Letter('q'), Letter('x')] { n += 64 }
+ return n
+}
+fn main() int {
+ return Compare() - 127 + Members() - 126
+}

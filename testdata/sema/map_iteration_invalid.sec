@@ -20,7 +20,7 @@ fn SharedValue(values: ref map[int, int]) void {
 }
 
 fn ImmutableValue(source: map[int, int]) void {
-    let values := source
+    let values :<- source
     for key, ref mut value in values {}
 }
 

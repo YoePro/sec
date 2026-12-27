@@ -32,7 +32,6 @@ func (a *Analyzer) analyzeFunctionBodyInScope(fn *ast.FunctionDeclaration, name 
 	previousSymbols := a.symbols
 	previousConstInts := a.constInts
 	previousAssigned := a.assigned
-	previousMoved := a.moved
 	previousMoveReasons := a.availabilityStates
 	previousClosedResources := a.closedResources
 	previousSpawnArena := a.spawnArena
@@ -53,7 +52,6 @@ func (a *Analyzer) analyzeFunctionBodyInScope(fn *ast.FunctionDeclaration, name 
 	a.scopeModuleVariables()
 	a.constInts = copyConstInts(previousConstInts)
 	a.assigned = copyAssigned(previousAssigned)
-	a.moved = map[string]lexer.Token{}
 	a.availabilityStates = placeAvailabilityStates{}
 	a.closedResources = resourceLifecycleStates{}
 	a.spawnArena = &spawnArenaState{bySpawn: map[*ast.SpawnExpression]*spawnArenaRetention{}, completions: map[lexer.Token]bool{}, handles: map[string]bool{}, bound: map[*ast.SpawnExpression]bool{}}
@@ -68,6 +66,7 @@ func (a *Analyzer) analyzeFunctionBodyInScope(fn *ast.FunctionDeclaration, name 
 	previousVersionTracked := a.currentVersionTrackedBindings
 	defer func() { a.currentVersionTrackedBindings = previousVersionTracked }()
 	a.currentVersionTrackedBindings = versionTrackedBindingsOf(fn)
+	defer a.exposeConstantWrites(fn.Parameters, fn.Body)()
 	previousLoopWritten := a.loopWrittenNames
 	defer func() { a.loopWrittenNames = previousLoopWritten }()
 	a.loopWrittenNames = loopAssignedNames(fn)
@@ -106,7 +105,6 @@ func (a *Analyzer) analyzeFunctionBodyInScope(fn *ast.FunctionDeclaration, name 
 		a.symbols = previousSymbols
 		a.constInts = previousConstInts
 		a.assigned = previousAssigned
-		a.moved = previousMoved
 		a.availabilityStates = previousMoveReasons
 		a.borrows = previousBorrows
 		a.closedResources = previousClosedResources

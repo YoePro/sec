@@ -1,6 +1,12 @@
 package sema
 
-import "sec/internal/ast"
+import (
+	"math/big"
+
+	"sec/internal/ast"
+	"sec/internal/diagnostics"
+	"sec/internal/lexer"
+)
 
 // inferRawPointerCall validates compiler-known raw-address operations. Unsafe
 // authorizes the operation class but does not manufacture a pointee type for
@@ -246,4 +252,37 @@ func rawPointerObligations(pointer Type, operation string) []string {
 		return member.CallerObligations
 	}
 	return nil
+}
+
+// checkRawAddressWidth requires a conversion between an integer and a raw
+// pointer to keep every address bit of the selected target. An integer that
+// may exceed the pointer width is converted to uint first, where a failure is
+// visible; a pointer converts only to an integer that holds a complete
+// address. A constant or a value proven to fit needs no such step.
+// Rules: rules/memory/raw_pointers.md — § 9(4)-(7), (9); rules/types/types.md — § 25(5), (7).
+func (a *Analyzer) checkRawAddressWidth(token lexer.Token, target, source Type, argument ast.Expression) bool {
+	address := a.types["uint"]
+	switch {
+	case target.Kind == RawPtrType && isIntegerType(source):
+		var constant *big.Int
+		if value, known := a.integerConstantValue(argument); known {
+			constant = value
+		}
+		if a.integerConversionProof(address, source, constant).Proven() || a.valueIntervalConversionProof(address, source, argument).Proven() {
+			return true
+		}
+		a.addErrorAtTokenWithMetadata(token, diagnostics.ConversionUnavailable,
+			"Convert the value with try uint(value) and handle the failure, or prove that it fits; an address is never truncated implicitly.",
+			"%s may hold an address outside the pointer width of the target", typeDisplayName(source))
+		return false
+	case source.Kind == RawPtrType && isIntegerType(target):
+		if a.integerConversionProof(target, address, nil).Proven() {
+			return true
+		}
+		a.addErrorAtTokenWithMetadata(token, diagnostics.ConversionUnavailable,
+			"Convert the pointer to uint, which holds a complete address, and convert that value further if needed.",
+			"%s cannot hold a complete address of the target", typeDisplayName(target))
+		return false
+	}
+	return true
 }

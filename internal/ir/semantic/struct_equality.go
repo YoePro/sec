@@ -84,9 +84,13 @@ func (fb *functionBuilder) compareAggregates(plan sema.ResolvedStructEquality, l
 		if err != nil {
 			return err
 		}
+		action := StructActionCopyTrivial
+		if !trivialDestruction(fb.owner.module, fieldType) {
+			action = StructActionObserve
+		}
 		extract := func(value builtValue) builtValue {
 			return fb.result(Operation{Kind: OpStructExtractField, Operands: []ValueID{value.id}, StructField: StructFieldID(field.Index),
-				StructActions: []StructFieldAction{StructActionCopyTrivial}, Location: loc}, fieldType)
+				StructActions: []StructFieldAction{action}, Location: loc}, fieldType)
 		}
 		if err := fb.comparePart(field, extract(left), extract(right), unequal, boolType, infix); err != nil {
 			return err
@@ -182,6 +186,7 @@ func (fb *functionBuilder) compareArrayElements(plan sema.ResolvedStructEquality
 	if length.Sign() == 0 {
 		return nil
 	}
+	left, right = fb.readArrayCarrier(left, infix.Token), fb.readArrayCarrier(right, infix.Token)
 	indexType, err := fb.owner.internType(sema.Type{Name: "uint", Kind: sema.UintType})
 	if err != nil {
 		return err
@@ -193,6 +198,10 @@ func (fb *functionBuilder) compareArrayElements(plan sema.ResolvedStructEquality
 	constant := func(value *big.Int) builtValue {
 		return fb.result(Operation{Kind: OpConstInt, Integer: value, Location: loc}, indexType)
 	}
+	action := ArrayActionCopyTrivial
+	if !package14TrivialValue(fb.owner.module, elementType) {
+		action = ArrayActionObserve
+	}
 	read := func(array, index builtValue) builtValue {
 		guard := fb.result(Operation{Kind: OpArrayIndexInBounds, Operands: []ValueID{array.id, index.id}, Location: loc}, boolType)
 		inBounds, failure := fb.newBlock(), fb.newBlock()
@@ -200,7 +209,7 @@ func (fb *functionBuilder) compareArrayElements(plan sema.ResolvedStructEquality
 		fb.current = failure
 		fb.emit(Operation{Kind: OpBoundsFailure, ArrayOperation: "fixed-array-index", Location: loc})
 		fb.current = inBounds
-		return fb.result(Operation{Kind: OpArrayExtract, Operands: []ValueID{array.id, index.id}, ArrayActions: []ArrayTransferAction{ArrayActionCopyTrivial},
+		return fb.result(Operation{Kind: OpArrayExtract, Operands: []ValueID{array.id, index.id}, ArrayActions: []ArrayTransferAction{action},
 			ArrayCheckKind: ArrayIndexRuntimeCheck, ArrayProofKind: ArrayIndexProofGuarded, ArrayGuard: guard.id, Location: loc}, elementType)
 	}
 	end, one, zero := constant(new(big.Int).Set(length)), constant(big.NewInt(1)), constant(new(big.Int))
@@ -244,6 +253,7 @@ func (fb *functionBuilder) fieldEquality(leaf sema.ResolvedOperator, left, right
 		left, right = fb.readStringValue(left, infix.Token), fb.readStringValue(right, infix.Token)
 		return fb.result(Operation{Kind: OpStringEquals, Operands: []ValueID{left.id, right.id}, Location: loc}, boolType), nil
 	case sema.ResolvedBoolCompareEQ:
+		left, right = fb.readAs(left, boolType, loc), fb.readAs(right, boolType, loc)
 		direct, invert, merge := fb.newBlock(), fb.newBlock(), fb.newBlock()
 		result := fb.newValue(boolType, OwnershipImmediate, loc)
 		merge.Parameters = []Value{result}
@@ -273,6 +283,15 @@ func (fb *functionBuilder) fieldEquality(leaf sema.ResolvedOperator, left, right
 	}
 	if leaf.Decimal != nil && !isPlainDecimalType(fb.owner.module.Types, fieldType) {
 		return builtValue{}, fb.unsupported("derived struct equality over a named-decimal field", infix.Token)
+	}
+	if leaf.Kind == sema.ResolvedCharacterCompareEQ {
+		var err error
+		if left, err = fb.readCharacterBase(left, leaf.LeftType.Kind, loc); err != nil {
+			return builtValue{}, err
+		}
+		if right, err = fb.readCharacterBase(right, leaf.LeftType.Kind, loc); err != nil {
+			return builtValue{}, err
+		}
 	}
 	op := Operation{Operands: []ValueID{left.id, right.id}, Location: loc, Operator: "=="}
 	if !semanticOperatorKind(leaf, &op) {

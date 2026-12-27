@@ -64,6 +64,7 @@ func (a *Analyzer) enterOwnedBindingScope(block *ast.BlockStatement, bindingToke
 		Activation:  CleanupAfterInitialization,
 		Destruction: ResolveDestructionPlans(typ),
 	}
+	a.noteCleanupOwner(registration)
 	return registration, func() {
 		if continues() {
 			a.recordCleanupExit(CleanupExitFallthrough, block.Token, id, []CleanupScopeID{id}, false, nil, "")

@@ -6,7 +6,7 @@ impl Helper {
 }
 
 fn Declare(source: map[int, int]) map[int, int] {
-    let declared := source
+    let declared :<- source
     return declared
 }
 

@@ -487,9 +487,9 @@ counter. This intentionally does not promise coordination across unseen Git
 checkouts. Existing v1/Y01/Y14 regression suites remain part of the full
 `go test ./internal/governance ./cmd/yamlstatus` gate.
 
-These engine APIs and tests complete the V2-04 boundary. The live ledger and
-CLI remain v1 until the separate rollout/migration gates; complete v2 queries,
-commands, external-register and readiness features have their own owners.
+These engine APIs and tests complete the V2-04 boundary. The live ledger remains v1 until the separate migration gates. Registered v2
+read commands now use these APIs (see V2_READ_COMMANDS.md); external-register,
+readiness and mutation features retain their own owners.
 
 ### V2-05 effective target inheritance API
 
@@ -561,8 +561,8 @@ All returned data and filter values are detached; failures return no partial que
 
 This completes the version-selection requirement. Status derivation consumes
 this selection through `IntegrationStatuses`; aggregation, detailed/JSON
-reporting, CLI adaptation and readiness have separate requirements. No live
-migration or v2 CLI flag is enabled; existing v1 outputs remain unchanged.
+reporting, CLI adaptation and readiness have separate requirements. This engine API does not migrate sources; CLI read adapters are documented in
+V2_READ_COMMANDS.md. Existing v1 outputs remain unchanged.
 
 ### V2-05 derived integration status API
 
@@ -592,8 +592,8 @@ returns no partial view. Results/filter values can be changed by callers without
 altering the query or source. Computing these derived values does not broaden
 the query's existing validation coverage or imply scheduling readiness.
 
-Detailed per-file/integration aggregation, percentages, plain/JSON reporting and
-v2 CLI adaptation remain separate points. Existing v1 status/report behavior and
+Detailed aggregation and CLI adapters consume this API; see
+V2_DETAILED_STATISTICS.md and V2_READ_COMMANDS.md. Existing v1 status/report behavior and
 the live schema-v1 ledger are unchanged by this engine API.
 
 ### V2-05 detailed statistics API
@@ -612,7 +612,8 @@ numeric and empty arrays are explicit. Existing v1 output is unchanged.
 
 See [the detailed statistics API and output contract](V2_DETAILED_STATISTICS.md)
 for scope boundaries, percentage/status definitions, active-point semantics,
-JSON fields, writer errors and the separate CLI rollout/adaptation boundary.
+JSON fields and writer errors. See [v2 read commands](V2_READ_COMMANDS.md) for
+CLI adaptation and the production migration boundary.
 
 ### V2-05 additive references and context preservation APIs
 
@@ -723,3 +724,67 @@ governance/extra.yaml: (fragment): fragment is not listed in index.yaml
   library scope. Registry agreement is left to `check`.
 - `new` and `set ID status VALUE` refuse to validate a status against an invalid index
   instead of skipping the check.
+
+### V2-05 read command adapters
+
+Registered schema-v2 workspaces now use the shared validated query for listfiles,
+statistics/detailed output, search, selection, references and count snapshots/diff
+(including HEAD). `-target`, `-through` and `-scope` make the query explicit.
+V1 output contracts stay unchanged; the live ledger is not migrated. See
+[V2_READ_COMMANDS.md](V2_READ_COMMANDS.md) for scope defaults, JSON envelopes,
+validation coverage and limitations.
+
+### V2-07 independent bug-reference audit
+
+`yamlstatus check -bugs [-json]` checks canonical v2 integration/point `bugs`
+references against `bug-reports/index.yaml`, including completed and library
+owners. Exact known IDs are verified; unknown IDs in a valid authority are
+broken; missing/unreadable/invalid authority is explicitly unverifiable.
+The command fails unless all references are verified against available authority.
+Ordinary `check`, v1 output and the independent bug lifecycle are unchanged.
+See [V2_BUG_REFERENCES.md](V2_BUG_REFERENCES.md) for identity-projection scope,
+JSON output, diagnostics and the shared read-only engine APIs.
+
+### V2-07 decision registers and empty archive
+
+The shared engine models the actual schema-1 active decision register and its
+full-record archive independently of governance points. Records, classification
+vocabulary, stored statuses, source bytes and the active high-water mark are
+preserved. Duplicate IDs across both registers fail; missing history is explicit.
+
+`yamlstatus md init-archive [-dir governance] [-json] [-write]` previews or
+transactionally creates only a missing empty `implemented-decisions.yaml`.
+Existing archives are preserved, and no active decision is closed or moved.
+The existing `-md` wording audit retains its active-membership/advisory behavior
+through a shared identity projection. See
+[V2_DECISION_REGISTERS.md](V2_DECISION_REGISTERS.md) for APIs, schema and limits.
+
+### V2-07 explicit decision blocker resolution
+
+`yamlstatus check -decisions [-json]` resolves canonical point blockers against
+both MD registers while keeping historical design-decision references separate.
+Known active IDs remain unresolved; archived IDs resolve; unknown IDs fail the
+reference check and never imply closure. The shared engine captures workspace
+and registers under one reader lease. No point readiness or status is inferred.
+See [V2_DECISION_BLOCKERS.md](V2_DECISION_BLOCKERS.md) for APIs, report fields,
+coherence guarantees and reference-validity versus blocker-resolution semantics.
+
+### V2-07 transactional decision closure
+
+`yamlstatus md close -resolved -synchronized [-dir governance] [-json] [-write]
+MD-NNN` previews a complete-record active-to-archive transfer. The confirmations
+require actual review of normative resolution and synchronized documentation;
+they are not inferred by the tool. `-write` uses the shared pair transaction,
+with exact payload preservation, conflict checks, rollback and idempotent retry.
+No compiler point is marked complete. See
+[V2_DECISION_CLOSURE.md](V2_DECISION_CLOSURE.md) for safety and acceptance details.
+
+### V2-07 complete MD administration namespace
+
+`md list/show/add/edit/refs/check` now share the independent register engine.
+List/show default to active records; `-archive` explicitly accesses history.
+`refs` shares the legacy scanner with explicit textual-only coverage. Add/edit
+consume one complete `-record FILE`, preview unified diffs and require `-write`.
+New IDs must advance the reviewed high-water mark; editing cannot rename an ID,
+rewrite archive history or implicitly close a decision. See
+[V2_MD_COMMANDS.md](V2_MD_COMMANDS.md) for all operations and safety boundaries.

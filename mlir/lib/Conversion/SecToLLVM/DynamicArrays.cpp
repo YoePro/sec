@@ -410,7 +410,8 @@ public:
     }
     // A local that carries an owner is one entry-block stack slot.
     if (auto declare = dyn_cast<sec::StorageDeclareOp>(op)) {
-      Value slot = entrySlot(op, cast<sec::StorageType>(declare.getStorage().getType()).getElementType());
+      Type held = cast<sec::StorageType>(declare.getStorage().getType()).getElementType();
+      Value slot = op->hasAttr(sec::kFrameInstanceAttr) ? slotHere(held) : entrySlot(op, held);
       return replace(op, view(slot, declare.getStorage().getType()));
     }
     if (auto read = dyn_cast<sec::StorageLoadOp>(op))
@@ -426,8 +427,18 @@ public:
   Value address(Value place) {
     if (auto root = place.getDefiningOp<sec::PlaceStorageOp>())
       return view(root.getStorage(), pointer);
-    if (auto root = place.getDefiningOp<sec::PlaceValueOp>())
-      return spill(root->getOperand(0));
+    if (auto root = place.getDefiningOp<sec::PlaceValueOp>()) {
+      if (!root->hasAttr(sec::kFrameInstanceAttr))
+        return spill(root->getOperand(0));
+      Value &slot = slots[place];
+      if (!slot) {
+        OpBuilder::InsertionGuard guard(builder);
+        builder.setInsertionPointAfter(root);
+        slot = slotHere(root->getOperand(0).getType());
+        store(slot, root->getOperand(0).getType(), root->getOperand(0));
+      }
+      return slot;
+    }
     if (auto root = place.getDefiningOp<sec::LoweredTypedAddressOp>())
       return root.getAddress();
     return view(place, pointer);
@@ -513,6 +524,13 @@ private:
     auto function = isa<func::FuncOp>(scope) ? cast<func::FuncOp>(scope) : scope->getParentOfType<func::FuncOp>();
     OpBuilder::InsertionGuard guard(builder);
     builder.setInsertionPointToStart(&function.getBody().front());
+    return slotHere(held);
+  }
+
+  // The same slot at the builder's point: a new instance at each execution,
+  // which lives until the function returns.
+  // Rules: rules/control-flow/defer.md — § 13.
+  Value slotHere(Type held) {
     Value one = builder.create<LLVM::ConstantOp>(loc, count, builder.getIntegerAttr(count, 1));
     if (dynamicElement(held))
       return builder.create<LLVM::AllocaOp>(loc, pointer, descriptor, one);

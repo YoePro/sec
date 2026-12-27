@@ -100,6 +100,13 @@ type fileChecklistReport struct {
 // printFileChecklistsJSON serializes the same collected statistics and scope
 // policy as the text report. Even empty input is a complete JSON document.
 func printFileChecklistsJSON(out io.Writer, files []fileChecklistCounts) error {
+	report := fileChecklistPayload(files)
+	encoder := json.NewEncoder(out)
+	encoder.SetIndent("", "  ")
+	return encoder.Encode(report)
+}
+
+func fileChecklistPayload(files []fileChecklistCounts) fileChecklistReport {
 	report := fileChecklistReport{SchemaVersion: 1, LibraryFilesExcludedFromCompilerTotals: true, Files: make([]fileChecklistJSON, 0, len(files))}
 	for _, file := range orderedFileChecklists(files) {
 		scope := "compiler"
@@ -113,7 +120,5 @@ func printFileChecklistsJSON(out io.Writer, files []fileChecklistCounts) error {
 			Partial:     fileChecklistMetric{Count: file.Partial, Percentage: file.percentage(file.Partial)},
 		})
 	}
-	encoder := json.NewEncoder(out)
-	encoder.SetIndent("", "  ")
-	return encoder.Encode(report)
+	return report
 }

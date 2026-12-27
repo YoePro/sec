@@ -55,6 +55,15 @@ def Sec_OwnDestroyPlaceOp : Sec_OwnOp<"own.destroy_place"> {
   let arguments = (ins AnyType:$place, StrAttr:$destruction_plan, StrAttr:$cause,
     OptionalAttr<StrArrayAttr>:$skipped, UnitAttr:$if_owned);
 }
+// ownership.md section 21.3: whether a Place still holds its whole value on this
+// path. The leading i1 operands are the states of the parts that some path ends;
+// the result is their conjunction. A last Place operand names the tested value
+// for the verifiers when it needs destruction; it is not read.
+def Sec_OwnIsAvailableOp : Sec_OwnOp<"own.is_available"> {
+  let summary = "Test whether a Place still owns its whole value on this path";
+  let arguments = (ins Variadic<AnyType>:$operands_);
+  let results = (outs I1:$result);
+}
 
 // Dialect v13 sections 14-22: cleanup registration and execution. Identities are
 // compile-time attributes; no cleanup stack, registry or landing pad is selected.
@@ -75,6 +84,10 @@ def Sec_CleanupTrackOwnedOp : Sec_CleanupOp<"cleanup.track_owned"> {
 def Sec_CleanupCancelOp : Sec_CleanupOp<"cleanup.cancel"> {
   let summary = "Cancel one active automatic cleanup responsibility";
   let arguments = (ins I32Attr:$cleanup_action_id, StrAttr:$reason, UnitAttr:$if_active);
+}
+def Sec_CleanupRestoreOp : Sec_CleanupOp<"cleanup.restore"> {
+  let summary = "Make an outer owner's registration responsible again, in its position";
+  let arguments = (ins I32Attr:$cleanup_action_id);
 }
 def Sec_CleanupDeferRegisterOp : Sec_CleanupOp<"cleanup.defer_register"> {
   let summary = "Register one defer instance each time this operation executes";

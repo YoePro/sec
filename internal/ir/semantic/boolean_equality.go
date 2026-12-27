@@ -34,11 +34,12 @@ func (fb *functionBuilder) buildBooleanEquality(expr *ast.InfixExpression, plan 
 	if err != nil {
 		return builtValue{}, err
 	}
-	left, err := fb.buildExpr(expr.Left, boolType)
+	carrier := sema.Type{Name: "bool", Kind: sema.BoolType}
+	left, err := fb.buildReadAs(expr.Left, plan.LeftType, carrier, location(expr.Token))
 	if err != nil {
 		return builtValue{}, err
 	}
-	right, err := fb.buildExpr(expr.Right, boolType)
+	right, err := fb.buildReadAs(expr.Right, *plan.RightType, carrier, location(expr.Token))
 	if err != nil {
 		return builtValue{}, err
 	}

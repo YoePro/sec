@@ -49,6 +49,7 @@ func (fb *functionBuilder) buildDefer(stmt *ast.DeferStatement) error {
 	var operands []ValueID
 	var parameters []Value
 	saved := map[sema.BindingID]binding{}
+	savedOwners := map[sema.BindingID]ownedStorage{}
 	for _, capture := range plan.Captures {
 		if capture.Binding == 0 {
 			continue
@@ -57,14 +58,14 @@ func (fb *functionBuilder) buildDefer(stmt *ast.DeferStatement) error {
 			continue
 		}
 		// A reference holder the body passes on is captured like one it
-		// dereferences: through its referent Place (P17-41).
-		holderValue := false
-		if bound, known := fb.bindings[capture.Binding]; known && capture.Kind == sema.DeferCaptureValueUse && bound.storage == 0 {
-			if typ, ok := fb.owner.module.Types.Lookup(bound.typ); ok && (typ.Kind == TypeReference || typ.Kind == TypeSharedSlice || typ.Kind == TypeMutableSlice) {
-				holderValue = true
-			}
+		// dereferences: through its referent Place (P17-41). A value that only
+		// contains a reference is captured whole.
+		holder := false
+		if bound, known := fb.bindings[capture.Binding]; known {
+			typ, ok := fb.owner.module.Types.Lookup(bound.typ)
+			holder = ok && (typ.Kind == TypeReference || typ.Kind == TypeSharedSlice || typ.Kind == TypeMutableSlice)
 		}
-		if capture.Kind == sema.DeferCaptureReferenceHolder || holderValue {
+		if holder {
 			operand, parameter, err := fb.captureReferenceHolder(capture, loc, saved)
 			if err != nil {
 				return err
@@ -73,7 +74,7 @@ func (fb *functionBuilder) buildDefer(stmt *ast.DeferStatement) error {
 			parameters = append(parameters, parameter)
 			continue
 		}
-		if capture.Kind != sema.DeferCaptureValueUse {
+		if capture.Kind != sema.DeferCaptureValueUse && capture.Kind != sema.DeferCaptureReferenceHolder {
 			return fb.unsupported("defer capture of kind "+string(capture.Kind), capture.Use)
 		}
 		bound, known := fb.bindings[capture.Binding]
@@ -93,13 +94,7 @@ func (fb *functionBuilder) buildDefer(stmt *ast.DeferStatement) error {
 		// Loop storage a defer reads becomes a per-declaration instance that
 		// outlives its iteration until this registration has run, so each
 		// registration reads its own iteration's instance (defer.md §§ 8, 13).
-		if bound.storage != 0 && fb.loopStorages[bound.storage] {
-			for index := range fb.fn.Storages {
-				if fb.fn.Storages[index].ID == bound.storage {
-					fb.fn.Storages[index].DeferInstance = true
-				}
-			}
-		}
+		fb.markDeferInstance(bound.storage)
 		root := capture.Place
 		root.Projections = nil
 		placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: bound.typ, Mutable: bound.storage != 0})
@@ -121,6 +116,11 @@ func (fb *functionBuilder) buildDefer(stmt *ast.DeferStatement) error {
 		parameters = append(parameters, parameter)
 		saved[capture.Binding] = bound
 		fb.bindings[capture.Binding] = binding{typ: bound.typ, capture: parameter.ID, mutable: bound.storage != 0}
+		if owned, stored := fb.ownedStorages[capture.Binding]; stored {
+			savedOwners[capture.Binding] = owned
+			owned.capture = parameter.ID
+			fb.ownedStorages[capture.Binding] = owned
+		}
 	}
 	if place, parameter, leave, records := fb.captureTestState(stmt, loc); records {
 		operands = append(operands, place)
@@ -140,6 +140,9 @@ func (fb *functionBuilder) buildDefer(stmt *ast.DeferStatement) error {
 	restore := func() {
 		for id, bound := range saved {
 			fb.bindings[id] = bound
+		}
+		for id, owned := range savedOwners {
+			fb.ownedStorages[id] = owned
 		}
 		fb.allocationContext = outerContext
 	}
@@ -311,22 +314,51 @@ func (fb *functionBuilder) markDeferReadOwners(body *ast.BlockStatement) {
 	})
 }
 
+// markDeferInstance gives a storage declared in a loop one instance for each
+// declaration a defer reads.
+// Rules: rules/control-flow/defer.md — §§ 8, 13.
+func (fb *functionBuilder) markDeferInstance(storage StorageID) {
+	if storage == 0 || !fb.loopStorages[storage] {
+		return
+	}
+	for index := range fb.fn.Storages {
+		if fb.fn.Storages[index].ID == storage {
+			fb.fn.Storages[index].DeferInstance = true
+		}
+	}
+}
+
 // captureReferenceHolder captures a reference holder for a defer body. A
 // `ref mut` reference is never copied into the region: the holder is
 // dereferenced once where the defer registers, and the body uses the
 // referent Place with the reference's authority and facts. Only a proven
 // reference is captured this way; a dynamic-epoch reference must be
-// validated when the defer runs, which stays a named boundary.
+// validated when the defer runs: the body reads the holder out of its Place
+// there. Lowering refuses that form inside a loop, where the epoch is lost.
 // Rules: rules/control-flow/defer.md — §§ 9–11; rules/mlir/packages/sec-mlir-dialect_package17.md — §§ 41–44.
 func (fb *functionBuilder) captureReferenceHolder(capture sema.ResolvedDeferCapture, loc Location, saved map[sema.BindingID]binding) (ValueID, Value, error) {
 	bound, known := fb.bindings[capture.Binding]
-	if !known || bound.storage != 0 || bound.capture != 0 || bound.referent != 0 {
-		return 0, Value{}, fb.unsupported("defer capturing a reference holder in mutable storage", capture.Use)
+	if !known || bound.capture != 0 || bound.referent != 0 {
+		return 0, Value{}, fb.unsupported("defer capturing a reference holder without a value", capture.Use)
 	}
 	refType, typed := fb.owner.module.Types.Lookup(bound.typ)
 	slice := typed && (refType.Kind == TypeSharedSlice || refType.Kind == TypeMutableSlice)
+	if bound.storage != 0 {
+		// No assignment may rebind the holder while the defer needs it, so its
+		// storage still names the reference when the body runs.
+		root := capture.Place
+		root.Projections = nil
+		placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: bound.typ, Mutable: true})
+		fb.markDeferInstance(bound.storage)
+		fb.markStorageAddressTaken(bound.storage)
+		place := fb.placeResult(Operation{Kind: OpPlaceStorageRoot, Storage: bound.storage, Place: placeMetadataOf(root), Location: loc}, placeType)
+		parameter := fb.newValue(placeType, OwnershipCompilerTemporary, loc)
+		saved[capture.Binding] = bound
+		fb.bindings[capture.Binding] = binding{typ: bound.typ, holderPlace: parameter.ID}
+		return place.id, parameter, nil
+	}
 	metadata, ok := fb.references[bound.value]
-	if !ok && slice {
+	if !ok && (slice || typed && refType.Kind == TypeReference) {
 		// An Arena allocation unwrapped by try has no facts of its own: its
 		// uses read it with Sema's facts (package15 § 101), so the body reads
 		// it out of the captured holder Place at each use.
@@ -395,20 +427,32 @@ func (fb *functionBuilder) capturedReferent(holder *ast.Identifier) (builtValue,
 func verifyHolderReads(types *TypeTable, fn *Function) error {
 	holders := map[ValueID]bool{}
 	storageRoots := map[ValueID]bool{}
+	// A capture of mutable storage names whatever that storage holds.
+	mutablePlace := func(value Value) {
+		if place, ok := types.Lookup(value.Type); ok && place.Kind == TypePlace && place.Mutable {
+			storageRoots[value.ID] = true
+		}
+	}
+	for _, parameter := range fn.Parameters {
+		mutablePlace(parameter.Value)
+	}
 	var walk func(blocks []*Block) error
 	walk = func(blocks []*Block) error {
 		for _, block := range blocks {
+			for _, parameter := range block.Parameters {
+				mutablePlace(parameter)
+			}
 			for _, op := range block.Operations {
 				// Any Place an operation forms (storage, value root or a
-				// projection of one) may hold a proven holder; only a defer
-				// capture parameter is restricted to dynamic-epoch holders.
+				// projection of one) may hold a proven holder; only a captured
+				// value root is restricted to dynamic-epoch holders.
 				if len(op.Results) == 1 && op.Kind != OpPlaceRead {
 					storageRoots[op.Results[0].ID] = true
 				}
 				if op.Kind == OpPlaceRead && op.PlaceReadMode == PlaceReadHolder && len(op.Results) == 1 {
 					holders[op.Results[0].ID] = true
-					// A defer capture holds only a dynamic-epoch holder; a
-					// proven holder is read only from its mutable storage. A
+					// A captured value root holds only a dynamic-epoch holder;
+					// a proven holder is read from its mutable storage. A
 					// bounded view has no single referent Place, so a defer
 					// captures its holder whatever its validity.
 					held, _ := types.Lookup(op.Results[0].Type)

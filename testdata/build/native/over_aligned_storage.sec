@@ -1,0 +1,95 @@
+module main
+
+// Storage of an over-aligned type starts at its alignment in every kind of
+// Arena, in a growing array and in a local (allocation.md § 9(7a); layout.md § 28(5)).
+
+type Wide struct minAlign(8192) {
+    Value: int,
+}
+
+type Line struct minAlign(64) {
+    Value: int,
+}
+
+fn Address(value: ref mut Wide) uint {
+    unsafe {
+        return uint(value.Ptr)
+    }
+}
+
+fn Check(arena: ref mut Arena) Result[int, AllocationError] {
+    for i in 0..5 {
+        let small := try arena.New[bool]()
+        *small = true
+        let mut wide := try arena.New[Wide]()
+        wide.Value = i
+        if Address(wide) % 8192u != 0u {
+            return Ok(1)
+        }
+        if wide.Value != i {
+            return Ok(2)
+        }
+    }
+    return Ok(0)
+}
+
+fn Run() Result[int, AllocationError] {
+    let mut fixed := try Arena.WithCapacity(131072)
+    let first     := try Check(ref mut fixed)
+    if first != 0 {
+        return Ok(10 + first)
+    }
+    let mut growing := try Arena.Growable(16)
+    let second      := try Check(ref mut growing)
+    if second != 0 {
+        return Ok(20 + second)
+    }
+    let mut buffer: byte[131072]
+    let mut lent := Arena.FromBuffer(ref mut buffer)
+    let third    := try Check(ref mut lent)
+    if third != 0 {
+        return Ok(30 + third)
+    }
+    return Ok(0)
+}
+
+fn Offset(line: ref Line) uint {
+    unsafe {
+        return uint(line.Ptr) % 64u
+    }
+}
+
+fn Lines() int {
+    let mut lines: Line[]
+    for i in 0..4 {
+        match lines.Append(Line { Value: i }) {
+            Ok(_) => {
+            }
+            Err(_) => return 9
+        }
+    }
+    let local := Line { Value: 5 }
+    for i in 0..4 {
+        if Offset(ref lines[i]) != 0u {
+            return 1
+        }
+        if lines[i].Value != i {
+            return 2
+        }
+    }
+    if Offset(ref local) != 0u {
+        return 3
+    }
+    return 0
+}
+
+fn main() int {
+    let lines := Lines()
+    if lines != 0 {
+        return 40 + lines
+    }
+    match Run() {
+        Ok(status) => return status
+        Err(_)     => return 99
+    }
+}

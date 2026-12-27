@@ -1,6 +1,10 @@
 package sema
 
-import "sec/internal/lexer"
+import (
+	"strconv"
+
+	"sec/internal/lexer"
+)
 
 // arrayDefault materializes the canonical element default, never the bounded
 // AST preview. A zero-length array constructs no element. The evaluator's
@@ -10,7 +14,7 @@ import "sec/internal/lexer"
 // rules/compiler/compile_time_evaluation.md — §§24,32,48-49.
 func (x *cteExecutor) arrayDefault(resolution DefaultResolution, typ Type, at lexer.Token) (DefaultConstant, bool) {
 	length, fixed := FixedArrayLength(typ)
-	if !fixed || typ.Element == nil || resolution.ArrayLengthDecimal != length.String() || length.Sign() > 0 && resolution.ArrayElementDefault == nil {
+	if !fixed || typ.Element == nil || resolution.ArrayLengthDecimal != length.String() || length.Sign() > 0 && resolution.ArrayElementDefault == nil && length.String() != strconv.Itoa(len(resolution.Elements)) {
 		x.fail(cteCompilerInvariantFailure, at, "fixed-array default has no complete canonical length/element fact")
 		return DefaultConstant{}, false
 	}
@@ -27,7 +31,12 @@ func (x *cteExecutor) arrayDefault(resolution DefaultResolution, typ Type, at le
 		if !x.step(at) {
 			return DefaultConstant{}, false
 		}
-		value, ok := x.defaultValue(*resolution.ArrayElementDefault, *typ.Element, at)
+		// An explicit array default holds each element's own value.
+		element := resolution.ArrayElementDefault
+		if element == nil {
+			element = &resolution.Elements[i]
+		}
+		value, ok := x.defaultValue(*element, *typ.Element, at)
 		if !ok {
 			return DefaultConstant{}, false
 		}

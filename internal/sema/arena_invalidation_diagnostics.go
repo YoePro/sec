@@ -91,7 +91,7 @@ func (a *Analyzer) checkArenaDomainDependencies(operation, domain, owner string,
 		if name == owner {
 			continue
 		}
-		if _, unavailable := a.moved[name]; unavailable {
+		if _, unavailable := a.availabilityStates[name]; unavailable {
 			continue
 		}
 		if retainers := a.arenaUsedAfterwards(symbol, domain); len(retainers) != 0 {

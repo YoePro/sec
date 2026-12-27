@@ -1,0 +1,82 @@
+// Rebindable reference holders and views that defers read.
+// Rules: rules/control-flow/defer.md §§ 9, 11, 13.
+module main
+
+let mut trace: int := 0
+
+fn Push(d: int) void {
+    trace = trace * 10 + d
+}
+
+fn Slots(n: int) Result[int, AllocationError] {
+    let mut keep := try Arena.WithCapacity(1024)
+    let mut a    := 1
+    let mut b    := 2
+    for i in 1..n {
+        let mut slot := try keep.New[int]()
+        *slot = 9
+        slot = try keep.New[int]()
+        *slot = i
+        defer {
+            Push(*slot)
+            *slot = 0
+        }
+    }
+    let mut r := ref a
+    if n > 1 {
+        r = ref b
+    }
+    defer {
+        Push(*r)
+    }
+    let mut v := ref b
+    if n > 5 {
+        v = ref a
+    }
+    defer {
+        Push(*v + 3)
+    }
+
+    return Ok(n)
+}
+
+fn Total(items: ref int[]) int {
+    let mut sum := 0
+    for x in items {
+        sum = sum + x
+    }
+    return sum
+}
+
+fn Views(n: int) void {
+    let mut items: int[4] := [1, 2, 3, 4]
+    for i in 1..n {
+        let mut part := ref items[i..]
+        if i == 2 {
+            part = ref items[0..1]
+        }
+        defer {
+            Push(Total(part))
+            Push(part[0])
+        }
+    }
+}
+
+fn main() int {
+    match Slots(3) {
+        Ok(_) => {
+        }
+        Err(_) => {
+            return 1
+        }
+    }
+    if trace != 52321 {
+        return 2
+    }
+    trace = 0
+    Views(2)
+    if trace != 3192 {
+        return 3
+    }
+    return 0
+}

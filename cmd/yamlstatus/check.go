@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
 	"path/filepath"
 	"regexp"
+	"sec/internal/governance"
 	"sort"
 	"strings"
 
@@ -51,13 +53,40 @@ var swallowedItem = regexp.MustCompile(`\S {2,}- \S`)
 func runCheck(args []string, out, errOut io.Writer) error {
 	flags := flag.NewFlagSet("yamlstatus check", flag.ContinueOnError)
 	flags.SetOutput(errOut)
-	flags.Usage = func() { fmt.Fprintln(errOut, editUsage) }
+	flags.Usage = func() {
+		fmt.Fprintln(errOut, editUsage)
+		fmt.Fprintln(errOut, "With -bugs, validate v2 bug references against bug-reports/index.yaml; add -json for structured verified/broken/unverifiable results.")
+		fmt.Fprintln(errOut, "With -decisions, resolve explicit v2 decision blockers against active/archive registers; historical metadata stays context only. Supports -json.")
+	}
 	dir := flags.String("dir", "governance", "Governance directory")
+	bugs := flags.Bool("bugs", false, "Validate v2 bugs references against the independent bug registry")
+	decisions := flags.Bool("decisions", false, "Resolve v2 blocked_by_decisions and report historical context separately")
+	jsonOutput := flags.Bool("json", false, "With -bugs or -decisions, print structured reference verification")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() != 0 {
 		return fmt.Errorf("check takes no positional arguments\n%s", editUsage)
+	}
+	if *bugs && *decisions {
+		return fmt.Errorf("check -bugs and -decisions are separate modes")
+	}
+	if *jsonOutput && !*bugs && !*decisions {
+		return fmt.Errorf("check -json requires -bugs or -decisions")
+	}
+	if *decisions {
+		return runDecisionBlockerCheck(*dir, *jsonOutput, out)
+	}
+	if *bugs {
+		return runBugReferenceCheck(*dir, *jsonOutput, out)
+	}
+	if version, _ := governance.ProbeWorkspaceSchema(context.Background(), *dir); version == governance.SchemaV2 {
+		workspace, err := governance.CheckV2Workspace(context.Background(), *dir)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(out, "0 problems in %d fragments (workspace-integrity-only)\n", len(workspace.Snapshot().Index.Fragments))
+		return err
 	}
 	problems, files, err := checkWorkspace(*dir)
 	if err != nil {

@@ -458,8 +458,8 @@ integrations:
       - "preserve source unavailability and exactly-once destination/destruction responsibility through copy elision, move elision, destination passing, buffer reuse, and stack-slot reuse (2026-12-22: TestOwnedAggregatesRunAndReleaseOnce counts every allocation and release at exit for moves, returns, element storage and call transport)"
       - "verify argument transfer commit after fallible left-to-right argument preparation (2026-12-22: a failing later argument destroys exactly the completed ones, last first; construction_failures.sec)"
       - "preserve partial aggregate ownership and conditional cleanup through supported control flow (2026-12-22: conditional_moves.sec, loop_exits.sec; sec-lower-cleanups keeps one state per moved part)"
+      - "Volatile observations keep their order and number (2026-12-27; copy_move.md § 19): the operations declare a read and a write effect, so no pass merges, moves or removes them, and copying the snapshot adds no access (volatile_access.sec, volatile-access.mlir, TestVolatileAccessesReachLLVM, TestVolatileSnapshotBoundary)"
     remaining:
-      - preserve volatile access ordering and never merge source-level volatile observations because local snapshots are copyable
       - respect address stability/pinning/fixed-storage constraints independently of ownership transfer
       - verify ABI and FFI ownership contracts rather than inferring ownership from register/pointer passing strategy
     required_tests:
@@ -543,8 +543,8 @@ integrations:
       - "Construction-failure cleanup never manufactures the outer value (2026-11-27, TestConstructionFailureNeverManufacturesOuterValue, with TestSchema13CleansFailedConstruction): when a later struct field, union payload field or array element fails, the failure exit destroys only the already evaluated operands, each through its own destruction plan (cause=temporary-end), and leaves; it never emits struct/union/array construction and never names the outer type's destruction plan, so an outer custom free never runs for an incomplete value."
       - Current Semantic IR/lowering pipeline carries selected ownership-adjacent call/control-flow facts, but root governance still defers explicit general destruction operations and cleanup-state representation.
       - "P17 Semantic IR destruction (verified 2026-11-04; destruction.md §§ 6, 10–13, 16, 30; package17): own.destroy-value and own.destroy-place (skipped sub-Places, if_owned for conditional availability), active-variant destruction plans in the sec.destruction_plans table (also for custom-free unions), own.replace-place versus own.initialize-place with the old destination's plan, cleanup.track-owned/cancel/defer-register/run-scope/run-function in one source-ordered registration order, return and error propagation established before cleanup.run-function, and named unsupported boundaries for every unrepresented form. Tests: ownership_variants.sec (TestPackage17OwnershipVariants*, TestSchema13EmitsOwnedVariants), cleanup_producers_test.go, lit schema13-* and invalid-schema13-*."
+      - "represent allocator-aware DeallocateOwnedStorage for owning dynamic storage (closed 2026-12-27; package18 §§ 30-32: the T[] destruction plan ends every element in reverse, ends the storage domain and then reclaims per the recorded allocation plan, and the verifier refuses a plan without the domain end. TestDynamicArrayStorageTransitionVerifier, package18_construction_test.go, dynamic_array_schema14_test.go. The physical expansion is tracked in lowering.reference-model)"
     partial:
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): represent allocator-aware DeallocateOwnedStorage for owning dynamic storage (P18); InvokeFree, cleanup registration/order and defer regions are implemented"
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): preserve allocator/release authority, concrete interface destruction and target-policy requirements; custom free identity and active-variant plans are implemented"
     remaining:
       - preserve cancellation of cleanup after FFI transfer (needs declared FFI ownership contracts, P17-49); move, discard, return, consuming-argument and aggregate transfer cancel since P17
@@ -596,11 +596,11 @@ integrations:
       - "Conditional replacement and reinitialization natively (2026-12-22; destruction.md § 13.3; MD-125): own.replace_place with if_owned destroys exactly the parts of the old value still owned before the prepared value is installed, and an unless_active registration takes effect only where no incarnation is live. Tests: TestOwnedAggregatesRunAndReleaseOnce/conditional_moves (Refill, WholeSometimes, PartialReplace, Loops) and /loop_exits."
       - "by LLVM translation, make every cleanup branch/call explicit and remove all unresolved Sec destruction decisions (2026-12-22: sec-lower-cleanups and sec-lower-destruction expand every action into branches and calls, and sec-check-lowering-support refuses any that is left)"
       - "ensure LLVM optimization cannot infer, duplicate, omit, or reorder source-observable destruction (2026-12-22: after expansion only ordinary calls and stores with side effects remain and no function promises to have none; TestOwnedAggregatesRunAndReleaseOnce balances every allocation)"
+      - "preserve earliest legal destruction for unrelated locals while extending values retained by defer/borrows (closed 2026-12-27; destruction.md §§ 6.2-6.3, 7.1, 35.6; borrowing.md § 22.4: a local ends with its own block, before the next statement after it, a value a defer reads stays until the deferred block has run, and a borrowed owner outlives its last borrow. destruction_timing.sec, defer_referenced_owners.sec, defer_order_matrix.sec)"
+      - "static destruction is lowered through ProgramShutdownPlan: one generated function sec.static_teardown destroys each static once and the startup adapter calls it, with no registry (sec_mlir_dialect_v21.md § 25); static_shutdown.sec, imported_statics, command-entry.mlir (2026-12-27)"
     remaining:
-      - preserve earliest legal destruction for unrelated locals while extending values retained by defer/borrows
       - preserve allocator/deallocator and foreign release pairing
       - integrate owning interface/generic destruction specialization
-      - integrate target-supported static destruction through ProgramShutdownPlan rather than a hidden registry
     required_tests:
       - unified defer/automatic cleanup order survives MLIR and LLVM lowering
       - move/discard eliminates former-owner destroy in lowered IR
@@ -628,9 +628,9 @@ integrations:
       - "conditional ownership is resolved statically where control flow decides it (2026-12-25: only a merge of an owned and a moved path keeps an availability flag; TestOwnershipFlagsOnlyWherePathsDisagree, conditional_ownership.sec)"
       - "an explicit discard makes the paths of conditional ownership agree (2026-12-25: no flag remains after it; TestOwnershipFlagsOnlyWherePathsDisagree, conditional_ownership.sec)"
       - "no hidden global destruction registry (2026-12-25: the LLVM IR contains no exit handler, constructor/destructor table or registry; TestProvenProgramsCarryNoHiddenRuntime)"
+      - "static owned destruction is accepted only where the profile supports deterministic teardown: hosted enables it, every other profile reports S1232; TestStaticDestructionFollowsTheProfile (2026-12-27)"
     remaining:
       - provide a project/target compilation policy that rejects code requiring dynamic ownership/destruction bookkeeping when deterministic runtime-free ownership is required
-      - integrate static/global owned destruction only when TargetProfile and ProgramShutdownPlan support deterministic teardown
       - respect ISR/execution-context restrictions once the canonical ISR rulebook defines permitted cleanup/effect behavior
       - respect future physical-addressing/register contracts without treating scope exit as device/reset/register-clear semantics
     required_tests:
@@ -656,12 +656,11 @@ integrations:
     implemented:
       - "Semantic IR lifetime facts (verified 2026-11-04): Place roots carry storage origin/domain identity and references their provenance sets (P15); borrow live ranges end with ref.end-borrow at Sema's last required use (MD-065); --sec-verify-borrow-semantics and --sec-verify-places reject contradictory lifetime state before lowering. Tests: borrow_ends_test.go, returned_reference_test.go, lit invalid-schema12-*/invalid-schema13-*."
       - "erase high-level facts only after equivalent lowering constraints/plans exist (2026-12-22: sec-verify-physical-references, -descriptors and -reference-discharges run while the facts still exist, and sec-lower-references drops them afterwards; TestReferenceProgramsReachEveryBoundary)"
+      - "represent deallocation lifetime effects of owning dynamic storage (closed 2026-12-27; package18 §§ 30-32: storage.end-domain is a state of its own before reclamation, and a use after it is refused. package18_matrix_test.go, dynamic_array_storage_test.go)"
+      - "represent returned-reference source relations (closed 2026-12-27; lifetime_analysis.md § 28: every function that returns a reference lists the parameters or statics it may come from, and the verifier traces the returned value to them (return_origin.go, return_origin_ranges.go, TestPackage15LowersReturnedReferences). Callable retention is the item of semantic-ir.references)"
+      - "represent arena generation/epoch lifetime dependencies (closed 2026-12-27; reference_model.md §§ 33, 45: a reference records its invalidation domain and expected epoch, and every Arena operation its epoch before and after. TestArenaOperationContracts, TestArenaReferencesAreValidatedForOneCall. Runtime mappings and register views are the item of semantic-ir.references)"
     partial:
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): represent deallocation lifetime effects of owning dynamic storage (P18); ownership invalidation, replacement/reinitialization and destruction effects are implemented (P17)"
       - "Started (moved to partial 2026-11-20; the text records the done part and what remains): represent closure/callback capture lifetime obligations; defer-delayed dependencies are implemented (defer capture Places, --sec-verify-cleanups)"
-    remaining:
-      - represent returned-reference source relations and callable retention summaries
-      - represent arena generation/epoch and runtime mapping/register-view lifetime dependencies
     required_tests:
       - reference origin retained in Semantic IR
       - reborrow relation retained
@@ -864,10 +863,9 @@ integrations:
       - cmd/compiler/unsafe_effects_test.go
     implemented:
       - keep unsafe status distinct from effect summaries
-    remaining:
-      - represent unsafe operation identity, accepted obligations, trust provenance and source location
-      - retain target/foreign facts and safe-wrapper boundary where needed
-      - verify contradictory trusted facts
+      - "represent unsafe operation identity, accepted obligations, trust provenance and source location (closed 2026-12-27; unsafe.md § 48(1)-(2): each unsafe operation has its own kind and the location of the scope or direct marker that authorizes it, each callable its unsafe status apart from its effects, and a foreign guarantee its trusted source. TestUnsafeProvenanceVerifier, TestUnsafeEffectsStayIndependent)"
+      - "retain target/foreign facts and safe-wrapper boundary where needed (closed 2026-12-27; unsafe.md § 48(3): a foreign callable keeps its ABI, link name and trusted contracts, and a safe wrapper stays safe while its call keeps the authorization. TestUnsafeEffectsStayIndependent, TestCallTransportPerTarget)"
+      - "verify contradictory trusted facts (closed 2026-12-27; unsafe.md §§ 18, 48(4): @noPanic and @noAlloc are verified through every call and deferred body, and a foreign callee without its own trusted contract is refused whatever authorization the call has. TestTrustedGuaranteesAreVerifiedThroughCalls, TestUnsafeEffectsStayIndependent)"
     verification:
       - command: go test ./internal/traceability -count=1; go run ./cmd/yamlstatus check; go run ./cmd/yamlstatus -paths -id semantic-ir.unsafe; go run ./cmd/yamlstatus fmt governance/memory.yaml; git diff --check
         result: "2026-12-01: final traceability 0.229s passed after documenting formatFunction and removing only its legacy exemption (no new exemptions). Governance 0 problems in 47 fragments, 0 missing paths (10 checked), canonical YAML/no type hazards and clean global whitespace check. Snapshot /tmp/sec-unsafe-effects-before-20261201.json: exactly one integration changed, semantic-ir.unsafe Remaining 4 -> 3/Implemented 0 -> 1/status planned -> partial; memory.yaml Remaining 281 -> 280. No new Partial checklist item. Complete operation obligations, target/foreign trust provenance and general trusted-fact verification remain the other three existing requirements."
@@ -887,11 +885,12 @@ integrations:
 
   - id: platform.memory-model
     status: partial
+    implemented:
+      - "preserve runtime-free target support: targets without a provider accept fixed, static and caller-supplied storage and refuse every operation that would need a heap, and a program that needs no library symbol names none; TestTargetsWithoutProviderUseSuppliedStorageOnly, TestProgramsNameOnlyNeededLibrarySymbols (2026-12-27)"
     remaining:
       - complete FFI/mapping/hardware-address integration
       - complete target memory-space/addressability constraints
       - share canonical memory facts with ISR/concurrency analyses
-      - preserve runtime-free target support
 
   - id: tooling.memory-model
     status: partial
@@ -970,9 +969,9 @@ integrations:
       - "The rest of RawPtr lowers natively except AsRef/AsRefMut (raw_pointers.md §§ 11-14, 17(7)-(9), 33, 2026-12-18): Read/Write/Offset/Difference admit every pointee Sema admits — named (constrained too: a valid T is the caller's obligation, §§ 11(4), 12(2)), bool (one byte), char, rune, decimal ({coefficient, scale} carrier), string (descriptor), integer enums, and structs, fixed arrays, Result, Option and unions of those — moving exactly the representation the track places (sec-lower-strings computes aggregates through the tagged-value placement, rawPointeePhysicalType/rawPointeeFieldPosition). .Ptr works on named, bool, RawPtr, decimal, struct and array locals (an array also as its first element), on fields and on runtime-indexed elements and nested chains through sec.raw_ptr.field/element (non-inbounds GEPs at the placed position); an element address keeps the ordinary bounds check. Owning pointees stay rejected by Sema (S1205, § 12(4)); AsRef/AsRefMut moved to lowering.reference-model (P26). Fixtures raw_pointer_places/tagged/values/element_bounds.sec (TestRawPointerPlacesRun, TestRawPointerTaggedAndValuePointeesRun, TestRawPointerElementAddressKeepsBoundsCheck) with mutation checks; raw-pointer-places.mlir and invalid-raw-pointers.mlir cover lowering and refusals."
       - ".Ptr of immutable locals, by-value parameters and safe references (2026-12-22; raw_pointers.md § 17(7)-(9)): a local whose address is taken lives in storage; r.Ptr and (*r).Ptr give the referent's address through raw-pointer.from-place / sec.raw_ptr.from_place, also with field and element steps below it (raw_references.sec, raw-pointer-references.mlir)"
       - "avoid backend assumptions stronger than source proof/trust (2026-12-22: raw offsets are not inbounds and raw accesses carry no nonnull, dereferenceable or alias fact; Strings.cpp, TestReferencesPromiseNoMoreThanTheirProof)"
+      - "preserve volatile/ABI/clobber contracts (closed 2026-12-27; unsafe.md § 49: volatile accesses reach LLVM one for one, foreign calls follow the recorded call ABI and asm keeps its clobbers. TestVolatileAccessesReachLLVM, TestCallTransportMatchesHostCCompiler, TestAsmExplicitClobbersLLVM. Address spaces are the item of lowering.raw-pointers)"
     remaining:
       - lower FFI and hardware operations using canonical target semantics
-      - preserve volatile/address-space/ABI/clobber contracts
     verification:
       - command: SEC_MLIR_BIN="$SEC_MLIR_BIN" GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/compiler -run "^TestPanicFreeNativeFootprint$|^TestUnsafeHasNoRuntimeFootprint$" -count=1 -timeout=120s; python3 "$LLVM_LIT" -sv build/sec-mlir/test
         result: "Passed final 2026-11-29: focused CLI race tests 87.902s, with actual LLVM emission, ELF inspection and execution; final full MLIR suite 283/283 (0.77s), including successor-operand preservation on a pruned edge. Unsafe block and direct-call authorization both retain Sema checking while producing identical release LLVM/machine functions to their safe twin. Mandatory S1240 remains for a missing unsafe context. Native support-gate and reachable panic checks pass."
@@ -1115,11 +1114,12 @@ integrations:
       - rules/platform/hardware-register-access.md
       - rules/platform/interrupts.md
       - rules/platform/volatile.md
+    implemented:
+      - "fixed-address storage lifetime for references is retired as a duplicate: platform.lifetime-analysis has the same open point for references and other views (2026-12-27)"
+      - "invalidation of views on mapping destruction or remap is retired as a duplicate: platform.lifetime-analysis has the same open point for references and other views (2026-12-27)"
+      - "device liveness apart from reference validity is retired as a duplicate: platform.lifetime-analysis has the same open point for references and other views (2026-12-27)"
     remaining:
-      - consume fixed-address storage lifetime/availability contracts without treating numeric address as permanent lifetime proof
       - model runtime mapping owners and borrowed typed register views
-      - invalidate dependent views on mapping destruction/remap unless canonical stability proof exists
-      - keep external device liveness separate from safe-reference validity and ownership availability
       - enforce hardware access-context authority independently from ref/ref mut authority
       - enforce ISR-local reference non-escape and deferred-work lifetime rules
       - combine ISR preemption/nesting facts with ordinary borrowing/concurrency proof without a separate ISR reference model
@@ -1262,7 +1262,7 @@ integrations:
       - "References derived from an Arena reference and used without a holder (2026-12-22; borrowing.md § 11.4, references.md MD-063): ref node.value, ref node, shared copies, *(try arena.New[T]()) = v, and an ordinary reference as the success value of a Result (arena_derived_references.sec, result_references.sec)."
       - "unused handle and generation support is omitted (2026-12-25: programs with proven references carry no handle, generation, domain or unwinding support in their LLVM IR; TestProvenProgramsCarryNoHiddenRuntime)"
     remaining:
-      - "Narrowed 2026-12-22 (MD-140 stage 4b, moved from P19 by owner decision 2026-11-30): the exhaustion vectors of a native Arena over caller-borrowed backing (T16, T19) and of a panic profile that runs cleanup (T41). Fixed and growable Arenas are done, see implemented"
+      - "Narrowed 2026-12-22 (MD-140 stage 4b, moved from P19 by owner decision 2026-11-30): the exhaustion vector of a panic profile that runs cleanup (T41). Fixed, growable and, since 2026-12-27, borrowed Arenas (T16, T19; TestArenaEpochLimitRunsBorrowed) are done"
       - "Narrowed 2026-12-22 (package26-todo.md P26-08): Arena references held in aggregates or sharing a holder with an ordinary reference or one of another Arena, and payload projections through them (both wait for MD-167); and a call that returns an Arena reference it received inside a Result, which needs sec.return_origins on a Result (MD-084 § 2(3) limits it to a direct reference)"
       - lower stable/weak handle resolution with domain/slot/generation identity
       - "MD-061 physical optimization safety (correction §§6,7(5); P26 §§13,32,46,53): avoid backend nonnull/noalias/dereferenceable/lifetime assumptions stronger than Sec proof and implement differential plus mutated-IR verification for each enabled physical/LLVM reference transformation. Preserve last-use/parent mutation, overlapping and disjoint reborrows, return/capture/defer retention, matching epoch guards at accesses, relocation and structural invalidation, cleanup/free/destruction/Arena reset/release/pool reuse, MMIO/volatile/atomics/synchronization and opaque FFI retention; reject missing dependencies or forged alias/lifetime promises. Each consuming stage proves its own introduced lowering or keeps an explicit unsupported gate. P15 high-level acceptance does not depend on completing this later physical matrix; no requirement is waived or claimed implemented by the P15 scope correction."
@@ -1363,24 +1363,25 @@ integrations:
       - "lower/erase epoch metadata only after proof (2026-12-22: see lowering.storage; TestReferenceProfileMatrix)"
       - "prevent CSE/LICM/DCE transformations that change allocation or lifecycle semantics (2026-12-22: schema15-arena-effects.mlir runs CSE and canonicalization: allocations, Reset and Release keep their number and order)"
       - "native New, Reset, Release and HasResetHeadroom on an Arena that is a field, nested field, array element or local alias (2026-12-26; arena.md §§ 4.2, 8, 11-13, 35-38, 43-44, 68): the operation addresses the stored value through its Place, Release ends only that part of its owner, and an alias of an Arena this function did not create reads the policy from the value. Replacing such an Arena releases the old one first, and a borrow of an owning payload (Option, Result, union) addresses the payload in place, so writes through it stay. Alloc and a stored ref mut Arena field wait for the reference representation (MD-167) like every other Alloc and direct reference field. Tests: TestNativeTrackBuildsAndRuns/arena_places, payload_borrows"
+      - "lower borrowed fixed Arenas (closed 2026-12-27; arena.md §§ 10, 35-45, 114A(10); layout.md § 21(8a)): Arena.FromBuffer over a fixed byte array, a slice of one and a received ref mut byte[] lowers natively. The epoch record lies aligned in the buffer, New never calls the provider, a buffer without room is an Arena of capacity 0 that never grows, and the end of the Arena frees nothing. The strict demand proof counts the record. Tests: arena_from_buffer.sec, arena-borrowed.mlir, TestArenaDemandCountsDomainRecord"
     remaining:
       - "Owner construction lowering (Sec 0.1.1; rules/memory/owner.md §§ 5, 11(1)): lower NewOwner direct placement with partial-construction cleanup, PrepareOwner reservation, infallible Commit/Take movement from resolved facts; unsupported provider/target combinations fail closed"
       - "Owner reservation cleanup lowering (Sec 0.1.1; rules/memory/owner.md §§ 6(8)-(13), 10(2)): exact-once token termination, mandatory eligible-tail capacity restoration including padding when § 6(10) holds, mutation-free termination otherwise without hidden controller authority; zero-sized and segmented cases; normal/error/defer/panic exits per policy"
-      - lower borrowed fixed Arenas
       - support scalarized/automatic/static Arena elimination
 
   - id: platform.arena
     area: arena-target-profiles-providers-ffi-isr
     status: partial
     repository_baseline: 814a584
+    implemented:
+      - "support hosted, embedded fixed and bare-metal bounded policies (closed 2026-12-27; arena.md §§ 10, 12(7), 114A, 131: hosted plans own and grow backing, embedded-arena refuses WithCapacity and Growable without a provider, and bare-metal, RTOS and wasm plans use supplied backing only. TestOwnedArenaRuns, TestAllocationLoweringSelectionCLI, TestTargetsWithoutProviderUseSuppliedStorageOnly)"
+      - "support strict bounded-demand/no-runtime configurations (closed 2026-12-27; arena.md §§ 114A, 115: the strict policy is resolved from the manifest and refuses unproven or exceeded demand, with the domain record counted, and an Arena over supplied storage runs without a heap or runtime. TestArenaDemandPolicy, TestStrictArenaDemandCLI, TestArenaDemandCountsDomainRecord, TestFixedStorageRunsWithoutHeap)"
+      - "avoid hidden general runtime/provider fallbacks (closed 2026-12-27; arena.md §§ 10(4), 12(10), 131(10)-(11): a lent Arena is never grown, without a provider every Arena operation lowers to code that names no heap symbol, and operations that need one are refused. arena-borrowed.mlir, arena-default-unhosted.mlir, TestFixedStorageRunsWithoutHeap)"
     remaining:
       - define/resolve owned backing providers through CompilationPlan
       - validate target address spaces/alignment/provider release contracts
-      - support hosted, embedded fixed and bare-metal bounded policies
-      - support strict bounded-demand/no-runtime configurations
       - integrate FFI retention/pinning of Arena-backed storage
       - integrate ISR policy consistently with noPanic/noAlloc/noBlock and bounded-work requirements
-      - avoid hidden general runtime/provider fallbacks
 
   - id: frontend.raw-pointers
     area: raw-pointer-types-and-operations
@@ -1447,8 +1448,7 @@ integrations:
       - "lock and implement exact source spelling for ref/ref mut to and from RawPtr in a dedicated conversion decision (2026-12-22: MD-070: .Ptr, AsRef and AsRefMut; raw_pointer_references_test.go, raw_references.sec)"
       - "Raw-pointer arithmetic uses target layout and range (2026-12-26; raw_pointers.md §§ 14, 15, 34(2)): Offset scales a constant address by the target size of the pointee and AddBytes by one; arithmetic that leaves the target address range is an error; an element offset into a fixed array or whole variable is tracked, one past the end may be computed and compared, and access outside the storage is S1317 unsafe.raw-pointer-range. Dynamic offsets and neighbours of a field stay the caller's obligation. Tests: TestRawAddressArithmeticRange, TestRawAddressKnowledgeConformance."
       - "MD-070 origins beyond a direct immutable .Ptr binding (2026-12-26; raw_pointers.md §§ 18(5), 18A(6)): origins follow arithmetic, conversions between pointee types and mutable bindings that never change; constant null and misaligned addresses (S1316) and storage of an ended Arena epoch are rejected for every access and for AsRef/AsRefMut. A reassigned binding has no proven origin (§ 24(4)); pointers returned by calls or stored in aggregates are tracked in analysis.raw-pointers. Tests: TestRawAddressKnowledgeConformance, TestMisalignedRawAddressIsRejected."
-    remaining:
-      - implement complete target-pointer-width and address-space validation for integer/raw conversions
+      - "implement complete target-pointer-width validation for integer/raw conversions (closed 2026-12-27; raw_pointers.md § 9(4)-(9): an integer that may exceed the pointer width of the selected target, and an integer type that cannot hold a complete address, are refused (S1174); constants and guarded values that fit are accepted. TestRawAddressConversionsKeepEveryBit. Address spaces are the item of platform.raw-pointers)"
     required_tests:
       - RawPtr[T] and RawPtr[void] type construction
       - copy, move, store and return RawPtr without pointee ownership transfer
@@ -1573,10 +1573,9 @@ integrations:
       - "Raw-to-safe conversion explicitly establishes safe-reference facts (2026-12-22; raw_pointers.md §§ 18A, 32(7)): ref.from-raw carries a new borrow and lifetime, provenance raw-pointer and the proof unsafe-caller-contract; the verifier requires the unsafe authorization, the pointee type and no source borrow (TestRawPointerReferencePropertyLowers, TestRawPointerReferenceVerifier)"
       - "Raw Read, Write, Offset, AddBytes and Difference keep their own operation identity (2026-12-22, was partial): raw-pointer.read/write/offset/add-bytes/difference with the unsafe authorization and checked operand types (internal/ir/semantic/raw_access.go, verifyRawPointerAccess); volatile boundaries stay in semantic-ir.copy-move"
       - "verify contradictory raw-pointer facts before lowering (2026-12-22: the verifier refuses an access without its unsafe authorization, a wrong pointee or count type and a raw-formed reference with a compiler proof; raw_access.go, TestRawPointerReferenceVerifier, invalid-raw-pointer-references.mlir)"
-    remaining:
-      - represent pointee type and target address space
-      - preserve unsafe and trust provenance plus known null, range, alignment and origin facts where needed
-      - preserve target and platform access contracts and effects
+      - "represent pointee type (closed 2026-12-27; raw_pointers.md § 3: TestRawPointerTypeIdentityAndPointeeValidation. Every supported target has one address space; others are the item of lowering.raw-pointers)"
+      - "preserve unsafe and trust provenance plus known null, range, alignment and origin facts where needed (closed 2026-12-27; raw_pointers.md §§ 18A, 24, 32: each access and conversion keeps its authorization and ref.from-raw its unsafe-caller-contract. Known null, alignment and origin decide in Sema and later stages assume none of them. TestRawPointerReferenceVerifier, TestRawOriginAccess, TestLLVMPromisesNoMoreThanItsFacts)"
+      - "preserve target access contracts and effects (closed 2026-12-27; volatile.md §§ 33-38: a volatile access records its single-access plan and width for the selected target, and an ordinary one stays distinct. TestVolatilePlanFollowsTarget, TestRawMemoryEffects. Platform contracts of fixed addresses are the item of platform.raw-pointers)"
     required_tests:
       - RawPtr IR carries no implicit ownership, non-null or lifetime guarantee
       - address space retained
@@ -1606,10 +1605,10 @@ integrations:
       - "lower Offset, AddBytes and Difference using target layout and pointer width (2026-12-22: the stride is the resolved layout's and the count is target-sized; raw_pointer_aggregates.sec)"
       - "lower integer/raw conversions without host-width assumptions or silent truncation (2026-12-22: only the target-sized uint is accepted; sec.raw_ptr.from_uint refuses another width)"
       - "avoid attaching nonnull, dereferenceable, noalias or lifetime metadata unless independently proven (2026-12-22: TestReferencesPromiseNoMoreThanTheirProof over raw_references.sec)"
+      - "VolatileRead and VolatileWrite run natively (2026-12-27; volatile.md §§ 14-15, 20-25, 48): each is one volatile load or store of the exact width of its pointee, also when repeated, discarded or in a loop (volatile_access.sec, volatile-access.mlir, TestVolatileAccessesReachLLVM). A value wider than one machine access, a decimal and a register are rejected by name"
+      - "An operation the target lacks is an error, never another operation (2026-12-27; raw_pointers.md § 33(10)): uint conversions accept only the target's width, a volatile access without one exact machine access is rejected before output, and the MLIR verifiers check both (TestVolatileEmissionRequiresPhysicalPlan, invalid-volatile-access.mlir, invalid-raw-pointers.mlir)"
     remaining:
       - support non-default address spaces where the target model requires them
-      - preserve volatile access semantics and exact physical-access constraints
-      - reject unsupported target pointer and address-space operations rather than changing semantics
     required_tests:
       - Offset uses sizeof(T)
       - AddBytes uses byte arithmetic
@@ -1633,11 +1632,11 @@ integrations:
     implemented:
       - RawPtr VolatileRead and VolatileWrite frontend members and volatile effect sites
       - fixed @address declarations and raw-pointer operations remain distinct semantic mechanisms
+      - "Volatile eligibility follows the type and the selected target (2026-12-27; volatile.md §§ 33-38): Sema rejects a read that could produce an invalid value (bool, rune, a closed enum, a constrained type) or managed storage, and the plan admits one access of at most the pointer width of the target (TestVolatileReadValidity, TestVolatilePlanFollowsTarget)"
+      - "keep arbitrary RawPtr possession from granting hardware privilege, mapping or resource ownership (closed 2026-12-27; raw_pointers.md §§ 5-8, 27(6): a raw pointer has no pointee cleanup or ownership, each access needs its own unsafe authorization, and no safe fact follows from having one. TestRawAccessOwnership, TestRawPointerCallerContracts, TestRawPointerVerifierRejectsSafeClassification)"
     remaining:
       - resolve RawPtr access against selected target address-space and access contracts where platform knowledge exists
-      - keep arbitrary RawPtr possession from granting hardware privilege, mapping or resource ownership
       - preserve runtime mapping lifetime separately from raw address values
-      - enforce complete physical eligibility for volatile operations through CompilationPlan
       - feed raw-pointer effects into ISR noPanic, noAlloc, noBlock and interrupt-safe analysis
       - support non-unified address-space targets
     required_tests:

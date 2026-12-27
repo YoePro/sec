@@ -82,7 +82,7 @@ func TestPipelineProofDiagnosticTransport(t *testing.T) {
 					}
 				}
 			}
-			if test.invalid && len(doc.Occurrences) != 6 {
+			if test.invalid && len(doc.Occurrences) != 5 {
 				t.Fatal("independent failures flattened", doc)
 			}
 		})

@@ -243,7 +243,7 @@ func (a *Analyzer) reportOrdinaryArgumentCopy(function Function, parameter Funct
 	if cause == "" {
 		cause = "the type is move-only"
 	}
-	message := fmt.Sprintf("cannot copy reusable source %s to ordinary by-value parameter %s of %s because %s; this parameter copies its argument", place.String(), parameter.Name, function.Name, cause)
+	message := fmt.Sprintf("cannot copy reusable source %s to ordinary by-value parameter %s of %s because %s; this parameter copies its argument", place.String(), parameter.diagnosticName(), function.Name, cause)
 	help := fmt.Sprintf("If this source is no longer needed and has no conflicting borrow, pass `<-%[2]s` to explicitly move it into this value parameter. To require transfer at every call, declare `->%[1]s`. If the API needs only borrowed access, use `ref`, `ref mut` or a suitable slice/view. Changing the parameter contract requires reviewing its callers and body.", parameter.Name, place.String())
 	a.appendError(ownershipArgumentDiagnostic(source, place, parameter, function, message, help))
 }

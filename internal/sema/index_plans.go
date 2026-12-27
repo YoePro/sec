@@ -2,6 +2,7 @@ package sema
 
 import (
 	"math/big"
+	"reflect"
 	"sec/internal/ast"
 )
 
@@ -97,7 +98,7 @@ func (a *Analyzer) refinementProvesIndexBound(array, index ast.Expression, index
 	upper := false
 	proofKinds := map[ArrayIndexProofKind]bool{}
 	for _, refinement := range a.activeConditionFacts {
-		if refinement.epoch != a.arrayIndexMutationEpoch {
+		if !a.boundsFactValid(refinement) {
 			continue
 		}
 		conditionLower, conditionUpper := a.conditionBoundsArrayIndex(refinement.fact.Condition, array, index, length)
@@ -393,6 +394,21 @@ func (a *Analyzer) setResolvedIndexUse(expr *ast.IndexExpression, use ArrayIndex
 	}
 }
 
+// readsMutableBinding reports an expression that names a mutable binding, whose
+// value Semantic IR loads even when nothing ever changes it.
+// Rules: rules/compiler/semantic_ir.md — § 126.17.
+func (a *Analyzer) readsMutableBinding(expr ast.Expression) bool {
+	found := false
+	walkASTValue(reflect.ValueOf(expr), func(node any) {
+		if identifier, ok := node.(*ast.Identifier); ok && identifier != nil {
+			if symbol, exists := a.symbols.lookup(identifier.Value); exists && symbol.Mutable {
+				found = true
+			}
+		}
+	})
+	return found
+}
+
 // sequenceIndexProof shares the exact constant, integer-domain and dominating
 // refinement proof engine between fixed arrays and known-length borrowed slices.
 // Unknown length is not positive evidence, even for a constant index.
@@ -410,7 +426,7 @@ func (a *Analyzer) sequenceIndexProof(expr *ast.IndexExpression, indexType Type,
 			// constant operand: Semantic IR loads it, so the proof is the
 			// analysis's (semantic_ir.md § 126.17 checks constant proofs
 			// against a const.int index).
-			if a.constantConditionReferencesMutableBinding(expr.Index) {
+			if a.constantConditionReferencesMutableBinding(expr.Index) || a.readsMutableBinding(expr.Index) {
 				return constant, ArrayIndexProofOther
 			}
 			return constant, ArrayIndexProofConstant

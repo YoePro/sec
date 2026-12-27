@@ -138,7 +138,7 @@ func (a *Analyzer) movedFieldPaths(place Place) ([][]string, bool) {
 	seen := map[string]bool{}
 	var paths [][]string
 	conditional := false
-	for key := range a.moved {
+	for key := range a.availabilityStates {
 		if !strings.HasPrefix(key, prefix) {
 			continue
 		}
@@ -243,6 +243,13 @@ func (a *Analyzer) recordOwnedFieldAssignment(stmt *ast.AssignmentStatement, pla
 		a.ownedFieldAssignments = map[*ast.AssignmentStatement]CleanupPreviousValue{}
 	}
 	a.ownedFieldAssignments[stmt] = previous
+	_, conditional := a.movedFieldPaths(place)
+	if previous == CleanupPreviousConditional || previous == CleanupPreviousPartial && conditional {
+		if a.runtimeFieldReplacements == nil {
+			a.runtimeFieldReplacements = map[*ast.AssignmentStatement]Place{}
+		}
+		a.runtimeFieldReplacements[stmt] = cloneSlicePlanPlace(place)
+	}
 }
 
 // ResolvedOwnedFieldAssignmentOf reads what an assigned stored field of an owned

@@ -85,7 +85,7 @@ func (a *Analyzer) resolvedSpreadArguments(call *ast.CallExpression, function Fu
 			spread, spreading, source.Consuming = moved, true, true
 		}
 		if spreading {
-			source.Expression, source.Spread = spread.Value, true
+			source.Expression, source.Spread = a.spreadSource(spread), true
 		}
 		typ, known := a.ResolvedTypeOf(source.Expression)
 		if !known {

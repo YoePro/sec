@@ -19,6 +19,8 @@ add_mlir_conversion_library(SecMLIRSecToLLVM
   References.cpp
   Registers.cpp
   TestHarness.cpp
+  UnusedHelpers.cpp
+  AggregateMemory.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${SEC_MLIR_SOURCE_DIR}/include/sec/Conversion/SecToLLVM

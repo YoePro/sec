@@ -1,0 +1,59 @@
+// A defer that reads through a reference keeps the referenced owner.
+// Rules: rules/control-flow/defer.md §§ 8, 11; rules/memory/arena.md § 44.
+module main
+
+let mut trace: int := 0
+
+fn Push(d: int) void {
+    trace = trace * 10 + d
+}
+
+fn Inner(flag: bool) Result[int, AllocationError] {
+    if flag {
+        let mut arena := try Arena.WithCapacity(64)
+        let slot      := try arena.New[int]()
+        *slot = 4
+        defer {
+            Push(*slot)
+        }
+    }
+    Push(9)
+    return Ok(0)
+}
+
+type H struct {
+    id: int,
+}
+
+impl H {
+    free {
+        Push(self.id)
+    }
+}
+
+fn Plain(flag: bool) void {
+    if flag {
+        let h := H { id: 3 }
+        let r := ref h
+        defer {
+            Push(r.id + 1)
+        }
+    }
+    Push(9)
+}
+
+fn main() int {
+    Plain(true)
+    if trace != 943 {
+        return 1
+    }
+    trace = 0
+    match Inner(true) {
+        Ok(_) => {
+            return trace - 94
+        }
+        Err(_) => {
+            return 2
+        }
+    }
+}

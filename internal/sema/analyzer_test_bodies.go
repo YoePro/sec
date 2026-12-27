@@ -2,7 +2,6 @@ package sema
 
 import (
 	"sec/internal/ast"
-	"sec/internal/lexer"
 )
 
 // analyzeTestBodies applies ordinary Sec statement, scope, ownership, and
@@ -40,7 +39,6 @@ func (a *Analyzer) analyzeTestBody(declaration *ast.TestDeclaration) {
 	previousSymbols := a.symbols
 	previousConstInts := a.constInts
 	previousAssigned := a.assigned
-	previousMoved := a.moved
 	previousMoveReasons := a.availabilityStates
 	previousClosedResources := a.closedResources
 	previousBorrows := a.borrows
@@ -61,7 +59,6 @@ func (a *Analyzer) analyzeTestBody(declaration *ast.TestDeclaration) {
 	a.scopeModuleVariables()
 	a.constInts = copyConstInts(previousConstInts)
 	a.assigned = copyAssigned(previousAssigned)
-	a.moved = map[string]lexer.Token{}
 	a.availabilityStates = placeAvailabilityStates{}
 	a.closedResources = resourceLifecycleStates{}
 	a.borrows = map[string][]borrowRecord{}
@@ -81,7 +78,6 @@ func (a *Analyzer) analyzeTestBody(declaration *ast.TestDeclaration) {
 		a.symbols = previousSymbols
 		a.constInts = previousConstInts
 		a.assigned = previousAssigned
-		a.moved = previousMoved
 		a.availabilityStates = previousMoveReasons
 		a.closedResources = previousClosedResources
 		a.borrows = previousBorrows
@@ -99,6 +95,7 @@ func (a *Analyzer) analyzeTestBody(declaration *ast.TestDeclaration) {
 		a.scopeDepth = previousScopeDepth
 	}()
 
+	defer a.exposeConstantWrites(nil, declaration.Body)()
 	a.analyzeBlockStatements(declaration.Body)
 }
 

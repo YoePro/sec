@@ -1,0 +1,269 @@
+// Owned values and defers share one cleanup order, also for the owners and
+// defers of a loop: a defer's owner outlives its iteration.
+// Rules: rules/control-flow/defer.md §§ 7, 8, 10, 13;
+// rules/memory/destruction.md §§ 6, 9, 13.2.
+module main
+
+let mut trace: int := 0
+
+fn Push(digit: int) void {
+    trace = trace * 10 + digit
+}
+
+type Own struct {
+    Id: int,
+}
+
+impl Own {
+    free {
+        Push(self.Id)
+    }
+}
+
+fn FE1(n: int) void {
+    let first := Own { Id: 5 }
+    for i in 1..n {
+        defer {
+            Push(i)
+        }
+    }
+    let last := Own { Id: 6 }
+    defer {
+        Push(7)
+    }
+    for i in 1..n {
+        defer {
+            Push(i + 2)
+        }
+    }
+    Push(9)
+}
+fn e1() int {
+    FE1(2)
+    return trace - 94376215
+}
+
+fn FE2(n: int) int {
+    for i in 1..n {
+        let own := Own { Id: 5 }
+        defer {
+            Push(i)
+        }
+        if i == 2 {
+            return 0
+        }
+    }
+    return 1
+}
+fn e2() int {
+    if FE2(3) != 0 {
+        return 1
+    }
+    return trace - 5251
+}
+
+fn FE3(n: int) void {
+    for i in 1..n {
+        let own := Own { Id: i + 4 }
+        defer {
+            Push(own.Id - 4)
+        }
+    }
+    Push(9)
+}
+fn e3() int {
+    FE3(2)
+    return trace - 92615
+}
+
+fn FE4(n: int) void {
+    if n > 1 {
+        let own := Own { Id: 5 }
+        defer {
+            Push(own.Id - 4)
+        }
+    }
+    let late := Own { Id: 3 }
+    Push(9)
+}
+fn e4() int {
+    FE4(2)
+    return trace - 9315
+}
+
+fn FE5(n: int) void {
+    let mut own := Own { Id: 5 }
+    for i in 1..n {
+        defer {
+            Push(own.Id + i)
+        }
+    }
+    own = Own { Id: 1 }
+    Push(9)
+}
+fn e5() int {
+    FE5(2)
+    return trace - 59321
+}
+
+fn FE6(n: int) void {
+    for i in 1..n {
+        let mut own := Own { Id: i + 4 }
+        defer {
+            Push(own.Id - 4)
+        }
+        own = Own { Id: i + 5 }
+    }
+    Push(9)
+}
+fn e6() int {
+    FE6(2)
+    return trace - 5693726
+}
+
+fn FE7(n: int) Result[int, CollectionError] {
+    for i in 1..n {
+        let mut xs: int[]
+        try xs.Append(i)
+        try xs.Append(i)
+        defer {
+            Push(xs[0] + xs[1])
+        }
+    }
+    Push(9)
+    return Ok(n)
+}
+fn e7() int {
+    match FE7(2) {
+        Ok(_) => {
+            return trace - 942
+        }
+        Err(_) => {
+            return 99
+        }
+    }
+}
+
+type BagE8 struct {
+    Items: Own[],
+    N: int,
+}
+fn moreE8(i: int) int {
+    return i + 4
+}
+fn makeE8(i: int) Result[Own[], CollectionError] {
+    let mut xs: Own[]
+    try xs.Append(Own { Id: i })
+    return Ok(<-xs)
+}
+fn FE8(n: int) Result[int, CollectionError] {
+    for i in 1..n {
+        let xs      := try makeE8(i)
+        let mut bag := BagE8 { Items: try makeE8(moreE8(i)), N: i }
+        defer {
+            Push(xs[0].Id)
+            Push(bag.N)
+        }
+        bag.N = 8
+        if i == 2 {
+            return Ok(5)
+        }
+    }
+    return Ok(n)
+}
+fn e8() int {
+    match FE8(4) {
+        Ok(v) => {
+            Push(v)
+        }
+        Err(_) => {
+            return 99
+        }
+    }
+    if trace != 28621851 * 10 + 5 {
+        return 1
+    }
+    return 0
+}
+
+fn openE9(i: int) Result[Own, ConversionError] {
+    if i > 5 {
+        return Err(ConversionError.OutOfRange)
+    }
+    return Ok(Own { Id: i })
+}
+fn FE9(n: int) Result[int, ConversionError] {
+    let mut i := 0
+    while n > 0 {
+        i = i + 1
+        if i == 2 {
+            continue
+        }
+        let scoped := try openE9(i)
+        for j in 1..2 {
+            defer {
+                Push(j)
+            }
+            if i == 4 {
+                break
+            }
+        }
+        if i == 4 {
+            let held := try openE9(9)
+            defer {
+                Push(held.Id)
+            }
+        }
+    }
+    return Ok(n)
+}
+fn e9() int {
+    match FE9(4) {
+        Ok(_) => {
+            return 9
+        }
+        Err(_) => {
+        }
+    }
+    return 0 - (trace - 13142121)
+}
+
+fn main() int {
+    trace = 0
+    if e1() != 0 {
+        return 1
+    }
+    trace = 0
+    if e2() != 0 {
+        return 2
+    }
+    trace = 0
+    if e3() != 0 {
+        return 3
+    }
+    trace = 0
+    if e4() != 0 {
+        return 4
+    }
+    trace = 0
+    if e5() != 0 {
+        return 5
+    }
+    trace = 0
+    if e6() != 0 {
+        return 6
+    }
+    trace = 0
+    if e7() != 0 {
+        return 7
+    }
+    trace = 0
+    if e8() != 0 {
+        return 8
+    }
+    trace = 0
+    if e9() != 0 {
+        return 9
+    }
+    return 0
+}

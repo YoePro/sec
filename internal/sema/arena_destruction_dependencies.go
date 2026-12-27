@@ -97,14 +97,14 @@ func (a *Analyzer) checkFreeOutlivesArena() {
 			continue
 		}
 		holder, known := a.symbols.lookup(name)
-		if _, moved := a.moved[name]; moved || !known || !a.assigned[name] || holder.Type.Kind == ReferenceType || !freesHeldReferences(holder.Type, contents) {
+		if _, moved := a.availabilityStates[name]; moved || !known || !a.assigned[name] || holder.Type.Kind == ReferenceType || !freesHeldReferences(holder.Type, contents) {
 			continue
 		}
 		for owner, symbol := range a.symbols.all() {
 			if owner == name || !symbol.Local || !tokenBefore(holder.Token, symbol.Token) {
 				continue
 			}
-			if _, moved := a.moved[owner]; moved {
+			if _, moved := a.availabilityStates[owner]; moved {
 				continue
 			}
 			for _, domain := range a.ownedArenaDomains(owner) {

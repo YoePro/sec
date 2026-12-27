@@ -1003,6 +1003,10 @@ The exact IR encoding is owned by the IR rulebooks.
 
 ---
 
+**Amendment 2026-12-27 (implementation contract).** Semantic IR gives a raw volatile access the plan `single-access` with its exact byte width when the pointee is one naturally sized value of at most the target's pointer width: `byte`, `char`, an integer, `float32`/`float64`/`float`, a raw pointer, or a named type over one of them; a write also accepts `bool`, `rune`, an integer enum and a constrained named type (§ 35). Sec MLIR keeps it as `sec.volatile.read` / `sec.volatile.write`, and LLVM receives one volatile load or store of the same width. Every other access has no plan and is rejected before output is produced: a value wider than one machine access, `decimal`, and a register, whose access contract is its own (§ 37).
+
+---
+
 ## 42. Target lowering
 
 Target lowering selects concrete instructions and barriers from the already

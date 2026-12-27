@@ -808,6 +808,18 @@ type FunctionParameter struct {
 	// Variadic marks the final `name: ...T` parameter defined by
 	// rules/declarations/functions.md sections 28 and 36. Type remains T.
 	Variadic bool
+	// PackPosition is the 1-based position of an expanded type-pack argument.
+	PackPosition int
+}
+
+// diagnosticName is the parameter as a message names it: one position of a
+// type pack is named with its index and concrete type.
+// Rules: rules/declarations/functions.md — § 38A(10)(1).
+func (parameter FunctionParameter) diagnosticName() string {
+	if parameter.PackPosition == 0 {
+		return parameter.Name
+	}
+	return fmt.Sprintf("%s[%d] (%s)", parameter.Name, parameter.PackPosition-1, typeDisplayName(parameter.Type))
 }
 
 type Dimension struct {
@@ -1820,6 +1832,9 @@ func triviallyDestructible(typ Type, visiting map[string]bool) bool {
 		if compilerKnownRequiresDestruction(typ) {
 			return false
 		}
+		if _, collection := ownedCollectionParts(typ); collection {
+			return false
+		}
 		key := typeDestructionKey(typ)
 		if key != "" {
 			if visiting[key] {
@@ -1832,6 +1847,9 @@ func triviallyDestructible(typ Type, visiting map[string]bool) bool {
 			if !triviallyDestructible(field.Type, visiting) {
 				return false
 			}
+		}
+		if element, ok := inlineShapedElement(typ); ok {
+			return triviallyDestructible(element, visiting)
 		}
 		return true
 	case UnionType:
@@ -1899,6 +1917,57 @@ func compilerKnownRequiresDestruction(typ Type) bool {
 	default:
 		return false
 	}
+}
+
+// shapedOrCollectionBase looks through named types to the compiler-known
+// collection or shaped type they are made of.
+// Rules: rules/types/types.md — "Named types"; rules/memory/destruction.md — § 3.3(3).
+func shapedOrCollectionBase(typ Type) Type {
+	for depth := 0; typ.NamedBase != nil && typ.Kind == StructType && depth < 64; depth++ {
+		typ = *typ.NamedBase
+	}
+	return typ
+}
+
+// ownedCollectionParts returns what a collection stores, a map its keys and
+// values and any other its elements, and reports whether the type is a
+// collection that owns storage of its own whatever its elements are: a list,
+// map or set, or a tensor whose extents are run-time values.
+// Rules: rules/memory/copy_move.md — § 4.6(1); rules/memory/destruction.md — § 3.3(2);
+// rules/collections/shaped-types.md — § 3.4.
+func ownedCollectionParts(typ Type) ([]Type, bool) {
+	typ = shapedOrCollectionBase(typ)
+	if typ.Kind != StructType || !typ.Intrinsic {
+		return nil, false
+	}
+	count := 1
+	switch typ.Name {
+	case "list", "set":
+	case "map":
+		count = 2
+	case "tensor":
+		if len(typ.TypeArgs) < 2 {
+			return nil, false
+		}
+	default:
+		return nil, false
+	}
+	return typ.TypeArgs[:min(count, len(typ.TypeArgs))], true
+}
+
+// inlineShapedElement is the element type of a vector, matrix or tensor whose
+// extents are constants: the value is its elements and nothing else.
+// Rules: rules/collections/shaped-types.md — §§ 3.1–3.3.
+func inlineShapedElement(typ Type) (Type, bool) {
+	typ = shapedOrCollectionBase(typ)
+	if typ.Kind != StructType || !typ.Intrinsic || len(typ.TypeArgs) != 1 {
+		return Type{}, false
+	}
+	switch typ.Name {
+	case "vector", "matrix", "tensor":
+		return typ.TypeArgs[0], true
+	}
+	return Type{}, false
 }
 
 // typeDestructionKey identifies a concrete nominal instantiation when guarding

@@ -1,0 +1,87 @@
+module main
+
+// Growth that the allocator refuses returns CollectionError.AllocationFailed and
+// leaves the array as it was. Every element ends exactly once, while its own
+// storage still is there, and before the backing of the array is given back.
+type Block struct {
+    Id: int,
+    Fill: int[1024],
+    Tail: int[],
+}
+
+let mut Ended := 0
+let mut Broken := false
+
+impl Block {
+    free {
+        if self.Tail.Len != 1 {
+            Broken = true
+        } else if self.Tail[0] != self.Id {
+            Broken = true
+        }
+        if self.Id != 7 {
+            Broken = true
+        }
+        Ended += 1
+    }
+}
+
+fn Make() Option[Block] {
+    let mut tail: int[] := []
+    match tail.Append(7) {
+        Ok(_) => {
+        }
+        Err(_) => {
+            return None
+        }
+    }
+    return Some(Block { Id: 7, Tail: <-tail })
+}
+
+fn Run() int {
+    let mut blocks: Block[] := []
+    let mut stored := 0
+    let mut count := 0u
+    while stored < 1000000 {
+        match Make() {
+            Some(block) => {
+                match blocks.Append(<-block) {
+                    Ok(_) => {
+                        stored += 1
+                        count += 1
+                    }
+                    Err(error) => {
+                        if error != CollectionError.AllocationFailed {
+                            return -1
+                        }
+                        if blocks.Len != count {
+                            return -2
+                        }
+                        if blocks[0].Id != 7 {
+                            return -3
+                        }
+                        return stored
+                    }
+                }
+            }
+            None => {
+                return -4
+            }
+        }
+    }
+    return -5
+}
+
+fn main() int {
+    let stored := Run()
+    if stored < 10 {
+        return 1
+    }
+    if Broken {
+        return 2
+    }
+    if Ended != stored + 1 {
+        return 3
+    }
+    return 0
+}

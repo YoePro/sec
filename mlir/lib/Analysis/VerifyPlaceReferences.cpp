@@ -48,7 +48,7 @@ bool isReference(Type type) {
 // The operations that may consume a Place: projections, the bounds
 // predicate, reads, writes and borrows (sec_mlir_dialect_v11.md section 29).
 bool isPlaceConsumer(Operation *operation) {
-  return isa<sec::OwnCopyFromPlaceOp, sec::OwnMoveFromPlaceOp, sec::OwnInitializePlaceOp, sec::OwnReplacePlaceOp, sec::OwnDestroyPlaceOp, sec::CleanupTrackOwnedOp, sec::CleanupDeferRegisterOp, sec::PlaceFieldOp, sec::PlaceArrayIndexInBoundsOp,
+  return isa<sec::OwnCopyFromPlaceOp, sec::OwnMoveFromPlaceOp, sec::OwnInitializePlaceOp, sec::OwnReplacePlaceOp, sec::OwnDestroyPlaceOp, sec::OwnIsAvailableOp, sec::CleanupTrackOwnedOp, sec::CleanupDeferRegisterOp, sec::PlaceFieldOp, sec::PlaceArrayIndexInBoundsOp,
              sec::PlaceArrayElementOp, sec::PlaceUnionPayloadOp,
              sec::PlaceReadOp, sec::PlaceWriteOp, sec::RefBorrowSharedOp,
              sec::RefBorrowMutOp, sec::RefReborrowSharedOp,
@@ -112,6 +112,8 @@ Chain placeChain(Value place) {
       chain.global = root.getGlobal();
     else if (auto deref = dyn_cast_or_null<sec::PlaceDerefOp>(definition))
       chain.root = deref.getReference();
+    else if (isa_and_nonnull<sec::PlaceArrayElementOp, sec::DynamicArrayElementPlaceOp, sec::SliceElementPlaceOp>(definition))
+      chain.root = place; // One formed element Place names one element.
     else
       return Chain{};
     chain.fields.assign(reversed.rbegin(), reversed.rend());

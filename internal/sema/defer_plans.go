@@ -86,6 +86,7 @@ func (a *Analyzer) recordResolvedDeferPlan(stmt *ast.DeferStatement, identity Re
 			Place:   cloneSlicePlanPlace(capture.Place), Kind: kind,
 			RequiredUntil: identity.Action, Use: capture.Token,
 		})
+		a.noteDeferRequiredOwners(capture.Root)
 	}
 	if a.resolvedDeferPlans == nil {
 		a.resolvedDeferPlans = map[*ast.DeferStatement]ResolvedDeferPlan{}

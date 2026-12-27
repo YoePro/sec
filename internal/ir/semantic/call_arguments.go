@@ -193,6 +193,9 @@ func validateCallArgumentPlan(plan *sema.ResolvedCallArgumentPlan, parameters []
 				return fmt.Errorf("spread call preparation has missing slots")
 			}
 			slot := plan.Expanded[next]
+			if source.Spread && slot.Delivery == sema.ArgumentBorrowShared {
+				return fmt.Errorf("spread of an array of references without a stored-reference representation")
+			}
 			if slot.Source != sourceIndex || slot.Prepared != source.Spread {
 				return fmt.Errorf("spread call preparation has inconsistent source provenance")
 			}

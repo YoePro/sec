@@ -1,0 +1,38 @@
+module main
+
+// What a forward returns refers to the one pack position its target returns
+// from, also through a chain, so every other argument is free after the call.
+fn Second(a: ref bool, b: ref mut int) ref mut int {
+    discard a
+    return b
+}
+
+fn Last(a: ref bool, b: ref int) ref int {
+    discard a
+    return b
+}
+
+fn Lasts[...T](values: ...ref T) ref int { return Last(values...) }
+
+fn Chain[...T](values: ...ref T) ref int { return Lasts(values...) }
+
+fn Leading[...T](flag: ref bool, values: ...ref T) ref int { return Last(flag, values...) }
+
+fn Write[...T](values: ...ref mut T) ref mut int { return Second(values...) }
+
+fn main() int {
+    let mut flag := true
+    let mut number := 41
+    let held := Chain(ref flag, ref number)
+    flag = false
+    if *held != 41 { return 1 }
+    let leading := Leading(ref flag, ref number)
+    flag = true
+    if *leading != 41 { return 2 }
+    let target := Write(ref mut flag, ref mut number)
+    flag = false
+    *target += 1
+    if number != 42 { return 3 }
+    if flag { return 4 }
+    return 0
+}

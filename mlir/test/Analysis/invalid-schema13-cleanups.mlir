@@ -312,3 +312,31 @@ module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 :
     return
   }
 }
+
+// -----
+
+// Only a defer body restores a registration, and only its invocation's.
+module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "slice-ops-32", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "armv7", sec.target_triple = "armv7-unknown-linux-gnueabihf", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
+  func.func @restore_outside_defer(%v0: !sec.int) {
+    "sec.cleanup.track_owned"(%v0) <{cleanup_action_id = 1 : i32, cleanup_scope_id = 1 : i32, cleanup_registration_ordinal = 1 : i32, destruction_plan = "p"}> : (!sec.int) -> ()
+    // expected-error@+1 {{restores an action the enclosing invocation has not registered}}
+    "sec.cleanup.restore"() <{cleanup_action_id = 1 : i32}> : () -> ()
+    "sec.cleanup.run_function"() <{exit_kind = "fallthrough"}> : () -> ()
+    return
+  }
+}
+
+// -----
+
+// An unknown action cannot be restored.
+module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "slice-ops-32", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "armv7", sec.target_triple = "armv7-unknown-linux-gnueabihf", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
+  func.func @restore_unregistered() {
+    "sec.cleanup.defer_register"() <{cleanup_action_id = 1 : i32, cleanup_scope_id = 1 : i32, cleanup_registration_ordinal = 1 : i32, defer_id = 1 : i32}> ({
+      // expected-error@+1 {{restores an action the enclosing invocation has not registered}}
+      "sec.cleanup.restore"() <{cleanup_action_id = 9 : i32}> : () -> ()
+      "sec.cleanup.defer_yield"() : () -> ()
+    }) : () -> ()
+    "sec.cleanup.run_function"() <{exit_kind = "fallthrough"}> : () -> ()
+    return
+  }
+}

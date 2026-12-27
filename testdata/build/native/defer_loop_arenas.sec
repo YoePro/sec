@@ -1,0 +1,90 @@
+// Defers in loops over Arenas and Arena references of each iteration.
+// Rules: rules/control-flow/defer.md § 13; rules/memory/arena.md §§ 35, 38.
+module main
+
+let mut trace: int := 0
+
+fn Push(d: int) void {
+    trace = trace * 10 + d
+}
+
+fn Each(n: int) Result[int, AllocationError] {
+    for i in 1..n {
+        let mut arena := try Arena.WithCapacity(256)
+        let slot      := try arena.New[int]()
+        *slot = i
+        let mut name := "c"
+        if i > 1 {
+            name = "ab"
+        }
+        defer {
+            Push(*slot)
+            if name.Len == 2 {
+                Push(2)
+            } else {
+                Push(1)
+            }
+        }
+    }
+    Push(9)
+    return Ok(n)
+}
+
+fn Shared(n: int) Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(256)
+    for i in 1..n {
+        let slot := try arena.New[int]()
+        *slot = i
+        defer {
+            Push(*slot)
+        }
+    }
+    let last := try arena.New[int]()
+    *last = 7
+    if n > 1 {
+        defer {
+            Push(*last)
+        }
+    }
+    return Ok(*last)
+}
+
+fn Resets(n: int) Result[int, AllocationError] {
+    for i in 1..n {
+        let mut arena := try Arena.WithCapacity(256)
+        let slot      := try arena.New[int]()
+        *slot = i
+        defer {
+            arena.Reset()
+            Push(i)
+        }
+        *slot = i + 1
+    }
+    return Ok(n)
+}
+
+fn Good(r: Result[int, AllocationError], want: int) bool {
+    match r {
+        Ok(v) => {
+            return v == want
+        }
+        Err(_) => {
+            return false
+        }
+    }
+}
+
+fn main() int {
+    if !Good(Each(3), 3) || trace != 9322211 {
+        return 1
+    }
+    trace = 0
+    if !Good(Shared(3), 7) || trace != 7321 {
+        return 2
+    }
+    trace = 0
+    if !Good(Resets(3), 3) || trace != 321 {
+        return 3
+    }
+    return 0
+}

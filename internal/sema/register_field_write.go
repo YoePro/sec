@@ -78,6 +78,7 @@ func (a *Analyzer) checkRegisterFieldWrite(stmt *ast.AssignmentStatement, field 
 	// Checked arithmetic never yields a value outside its type, so the
 	// proven interval is clamped to the value type's domain.
 	if value, constant := a.integerConstantValue(stmt.Value); constant {
+		a.noteIntegerLiteralContext(stmt.Value, Type{Kind: InvalidType})
 		if value.Sign() >= 0 && value.Cmp(maximum) <= 0 {
 			a.recordRegisterWrite(stmt, ResolvedRegisterWriteProof{Basis: RegisterWriteConstant, Low: value, High: new(big.Int).Set(value)})
 			return true

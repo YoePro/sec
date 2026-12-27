@@ -123,6 +123,9 @@ func (fb *functionBuilder) buildResolvedDefaultPlan(typ sema.Type, resolution se
 		if resolution.ArrayLengthDecimal != length.String() {
 			return builtValue{}, fmt.Errorf("array default length fact mismatch for %s", typ.Name)
 		}
+		if length.Sign() != 0 && resolution.ArrayElementDefault == nil {
+			return fb.buildExplicitArrayDefault(typ, resolution, typeID, loc, materializeArrays)
+		}
 		if length.Sign() != 0 {
 			if resolution.ArrayElementDefault == nil || (!fb.owner.lowersOwnership() && (fb.owner.copyClassificationOf(*typ.Element) != sema.CopyTrivial || !fb.owner.triviallyDestructible(*typ.Element))) {
 				return builtValue{}, fb.unsupported("non-trivial fixed-array default for "+typ.Name, lexer.Token{})

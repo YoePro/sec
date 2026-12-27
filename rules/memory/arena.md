@@ -2514,7 +2514,7 @@ an upper bound that cannot be shown to fit the available capacity.
 
 § 114A(9) Provider origin does not decide eligibility (`rules/platform/target_profiles.md` § 41B(6)). An implicit, compiler-managed ambient allocation context is permitted under `strict` when it has provable compatible backing and sufficient guaranteed capacity. Every existing active-context, lifetime, provider, capability and interrupt restriction still applies, and no implicit fallback is authorized.
 
-§ 114A(10) Epoch representation, checked exhaustion, metadata elimination and Reset stay owned by MD-140 and the applicable Arena and reference rules; MD-153 keeps its separate authority. `strict` neither forbids runtime epoch metadata nor authorizes its elimination. Metadata that consumes the relevant capacity is part of the demand in the capacity proof.
+§ 114A(10) Epoch representation, checked exhaustion, metadata elimination and Reset stay owned by MD-140 and the applicable Arena and reference rules; MD-153 keeps its separate authority. `strict` neither forbids runtime epoch metadata nor authorizes its elimination. Metadata that consumes the relevant capacity is part of the demand in the capacity proof. For a borrowed backing (§ 10) that is the domain record with its alignment, at most 15 bytes (`rules/memory/layout.md` § 21(8a)).
 
 § 114A(11) Runtime failure contracts are unchanged. A capacity proof never changes a public `Result` type or removes an unrelated failure; § 90 governs which checks a proof may eliminate. The verifier consumes canonical demand, capacity and policy facts and never invents a proof at lowering time.
 

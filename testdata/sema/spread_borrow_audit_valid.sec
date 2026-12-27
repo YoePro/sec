@@ -28,3 +28,30 @@ fn EmptyBeforeBorrow(values: ref mut int[2]) void {
     ExclusiveOnly(SnapshotEmpty(values)..., values)
 }
 fn ExclusiveOnly(owner: ref mut int[2]) void { discard owner}
+
+fn OpaqueSource(values: ref mut int[2]) int { return Exclusive(values, Snapshot(values)...) }
+fn EmptyAfterBorrow(values: ref mut int[2]) void {
+    ExclusiveOnly(values, SnapshotEmpty(values)...)
+}
+fn ReferencedSource(values: ref int[2]) int { return Read(values, values...) }
+
+type Holder struct { Value: ref int, }
+fn FirstHolder(first: Holder, second: Holder) ref int { discard second return first.Value }
+fn ReturnParameterElement(values: Holder[2]) ref int { return FirstHolder(values...) }
+fn ReturnCallerElement(caller: ref int) ref int {
+    let own := 1
+    let holders: Holder[2] := [Holder { Value: caller }, Holder { Value: ref own }]
+    return FirstHolder(holders...)
+}
+
+type CallbackHolder struct { Callback: fn() int, }
+fn TakeCallbacks(first: CallbackHolder, second: CallbackHolder) int { return first.Callback() + second.Callback() }
+fn Captured(values: CallbackHolder[2]) int { return TakeCallbacks(values...) }
+
+fn SecondOf(holders: ...Holder) ref int { return holders[1].Value }
+fn AtIndex(index: uint, holders: ...Holder) ref int { return holders[index].Value }
+fn RuntimeElements(holders: ref Holder[]) ref int {
+    let own := 1
+    return SecondOf(Holder { Value: ref own }, holders...)
+}
+fn RuntimeIndex(holders: ref Holder[], index: uint) ref int { return AtIndex(index, holders...) }

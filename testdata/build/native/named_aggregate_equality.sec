@@ -1,0 +1,39 @@
+// Named structs, arrays and unions compare through what they name, also as
+// elements of a unique array; empty elements are always equal.
+// Rules: rules/types/contracts.md — § 9(8); rules/foundations/operators.md — § 51(5).
+module main
+type Point struct { X: int }
+type Spot Point
+type Row int[2]
+type Unit struct {}
+type Option2 union {
+ A(int)
+ B
+}
+type Pick Option2
+type Spots Spot[2] unique
+type Rows Row[2] unique
+type Units Unit[2] unique
+type Picks Pick[2] unique
+type Line struct { R: Row, S: Spot }
+fn S(a: int, b: int) int { let r := try Spots([Spot(Point { X: a }), Spot(Point { X: b })]) { Err(_) => { return 1 } }
+ return r[1].X + 1 }
+fn R(a: int, b: int) int { let r := try Rows([Row([a, 1]), Row([b, 1])]) { Err(_) => { return 1 } }
+ return r[1][0] + 1 }
+fn U(-> v: Unit[2]) int { let r := try Units(v) { Err(_) => { return 1 } }
+ discard r
+ return 5 }
+fn P(a: int) int { let r := try Picks([Pick(Option2.A(1)), Pick(Option2.A(a))]) { Err(_) => { return 1 } }
+ discard r
+ return 2 }
+fn main() int {
+ let mut n := 0
+ if S(1, 1) == 1 && S(1, 2) == 3 { n += 1 }
+ if R(1, 1) == 1 && R(1, 2) == 3 { n += 2 }
+ if U([Unit {}, Unit {}]) == 1 { n += 4 }
+ if P(1) == 1 && P(2) == 2 { n += 8 }
+ let a := Line { R: Row([1, 2]), S: Spot(Point { X: 3 }) }
+ let b := Line { R: Row([1, 2]), S: Spot(Point { X: 3 }) }
+ if a == b && a.R == b.R && a.S == b.S { n += 16 }
+ return n - 31
+}

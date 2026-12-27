@@ -1,0 +1,34 @@
+// Structs with destructible fields move, are borrowed, replaced and freed once.
+// Rules: rules/declarations/struct.md; rules/memory/ownership.md; rules/memory/destruction.md.
+module main
+static let mut Freed: int := 0
+type Res struct { Id: int }
+impl Res { free { Freed = Freed * 10 + self.Id } }
+type Pair struct { A: Res, B: Res, N: int }
+type Outer struct { P: Pair, T: string }
+fn Make(a: int, b: int) Pair { return Pair { A: Res { Id: a }, B: Res { Id: b }, N: a + b } }
+fn Eat(-> p: Pair) int { return p.N }
+fn Look(p: ref Pair) int { return p.A.Id + p.B.Id }
+fn Set(p: ref mut Pair) void { p.N = 50
+ p.A = Res { Id: 7 } }
+fn One() int { let p := Make(1, 2)
+ return Look(p) + Eat(<-p) }
+fn Two() int { let mut p := Make(3, 4)
+ Set(ref mut p)
+ return p.N + p.A.Id }
+fn Three() int { let o := Outer { P: Make(5, 6), T: "x" }
+ let q: Pair <- o.P
+ return q.N }
+fn Four() int { let mut p := Make(1, 2)
+ p = Make(3, 4)
+ return p.N }
+fn main() int {
+ if One() != 6 { return 1 }
+ if Freed != 21 { return 2 }
+ Freed = 0
+ if Two() != 57 { return 3 }
+ if Freed != 347 { return Freed }
+ Freed = 0
+ if Four() != 7 { return 5 }
+ if Freed != 2143 { return 6 }
+ return 0 }

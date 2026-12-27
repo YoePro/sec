@@ -3,6 +3,7 @@
 #include "OperationContracts.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/IR/SymbolTable.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "mlir/Interfaces/SideEffectInterfaces.h"
@@ -188,8 +189,12 @@ LogicalResult ArenaCreateDefaultOp::verify() {
 LogicalResult ArenaCreateBorrowedOp::verify() {
   if (failed(verifyArenaFacts(*this, Shape::Create)))
     return failure();
+  // sec-lower-references gives the borrow its {data, len} descriptor.
   auto slice = dyn_cast<SliceMutType>(getBacking().getType());
-  if (!slice || !isByte(slice.getElementType()) || getBackingKind() != "borrowed")
+  auto view = dyn_cast<LLVM::LLVMStructType>(getBacking().getType());
+  bool lowered = view && !view.isIdentified() && view.getBody().size() == 2 && isa<LLVM::LLVMPointerType>(view.getBody()[0]) &&
+                 isa<IntegerType>(view.getBody()[1]);
+  if ((!lowered && (!slice || !isByte(slice.getElementType()))) || getBackingKind() != "borrowed")
     return emitOpError("transfers one mutable byte-slice borrow into borrowed backing");
   if (!isa<ArenaType>(getArena().getType()))
     return emitOpError("produces one owned !sec.arena");

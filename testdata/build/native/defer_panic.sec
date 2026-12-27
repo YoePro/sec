@@ -1,0 +1,30 @@
+// The native root policy ends the program at the panic; pending defers do not run.
+// A defer that ran would end the program with status 7 instead.
+// Rules: rules/control-flow/defer.md § 20; rules/errors/panic.md §§ 8.2(3), 11(6).
+module main
+
+import "platform/linux/amd64"
+
+fn Stop(code: uint) void {
+    unsafe {
+        discard amd64.RawSyscall(uint(amd64.SysCall.sysExitGroup), code)
+    }
+}
+
+fn Divide(n: int, d: int) int {
+    defer {
+        Stop(7u)
+    }
+    return n / d
+}
+
+fn main() int {
+    let mut zero := 1
+    for i in 1..1 {
+        defer {
+            Stop(7u)
+        }
+        zero = zero - i
+    }
+    return Divide(4, zero)
+}

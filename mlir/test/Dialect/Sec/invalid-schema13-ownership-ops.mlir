@@ -201,3 +201,37 @@ module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 :
     return
   }
 }
+
+// -----
+
+// ownership.md section 21.3: a test needs a state to read.
+module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "slice-ops-32", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "armv7", sec.target_triple = "armv7-unknown-linux-gnueabihf", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
+  func.func @test_without_state() {
+    // expected-error@+1 {{requires at least one state}}
+    %a = "sec.own.is_available"() : () -> i1
+    return
+  }
+}
+
+// -----
+
+// Only the last operand may name the tested owner.
+module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "slice-ops-32", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "armv7", sec.target_triple = "armv7-unknown-linux-gnueabihf", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
+  func.func @test_of_a_value(%c: i1, %p: !sec.place<!sec.int, "rw">) {
+    %ok = "sec.own.is_available"(%c, %p) : (i1, !sec.place<!sec.int, "rw">) -> i1
+    // expected-error@+1 {{operand 0 is neither a state nor the tested owner}}
+    %a = "sec.own.is_available"(%p, %c) : (!sec.place<!sec.int, "rw">, i1) -> i1
+    return
+  }
+}
+
+// -----
+
+// A restored registration has an identity.
+module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "slice-ops-32", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "armv7", sec.target_triple = "armv7-unknown-linux-gnueabihf", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 32>>} {
+  func.func @restore_zero() {
+    // expected-error@+1 {{requires an action identity}}
+    "sec.cleanup.restore"() <{cleanup_action_id = 0 : i32}> : () -> ()
+    return
+  }
+}

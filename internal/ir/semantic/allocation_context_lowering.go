@@ -20,6 +20,10 @@ func (fb *functionBuilder) declareAllocationContext(decl *ast.FunctionDeclaratio
 		return "", nil
 	}
 	token := decl.Name.Token
+	if resolved.CustomFree {
+		// Destruction runs a free with its value and nothing else.
+		return "", fb.unsupported("custom free requiring an allocation context", token)
+	}
 	// The native track's early string admission adds a context only where
 	// one exists; elsewhere a function keeps its pre-P19 shape and a runtime
 	// materialization in it stops at its own named boundary.

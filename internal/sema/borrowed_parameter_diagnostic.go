@@ -49,7 +49,7 @@ func (a *Analyzer) reportMoveIntoBorrowedParameter(move *ast.PrefixExpression, p
 		return nil
 	})
 	err := Error{ID: diagnostics.MoveIntoBorrowedParameter, Severity: diagnostics.SeverityError,
-		Message: fmt.Sprintf("Cannot move '%s' into borrowed parameter '%s'.\n\nParameter '%s' requires '%s', which borrows the value without transferring ownership.", source, parameter.Name, parameter.Name, borrowedType),
+		Message: fmt.Sprintf("Cannot move '%s' into borrowed parameter '%s'.\n\nParameter '%s' requires '%s', which borrows the value without transferring ownership.", source, parameter.diagnosticName(), parameter.diagnosticName(), borrowedType),
 		Help:    fmt.Sprintf("Use '%s' to borrow the value, or change the parameter to an owning type if ownership transfer is intended.", suggestion),
 		File:    token.File, Line: token.Line, Column: token.Column, EndLine: endLine, EndColumn: endColumn,
 	}

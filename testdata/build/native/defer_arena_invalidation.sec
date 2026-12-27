@@ -1,0 +1,85 @@
+// Deferred Reset and Release take effect when the defer runs, in registration order.
+// Rules: rules/control-flow/defer.md §§ 6, 9; rules/memory/arena.md §§ 35, 43, 52.
+module main
+
+let mut trace: int := 0
+
+fn Push(d: int) void {
+    trace = trace * 10 + d
+}
+
+fn Later(flag: bool) Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(256)
+    let first     := try arena.New[int]()
+    *first = 4
+    defer {
+        Push(1)
+    }
+    if flag {
+        defer {
+            arena.Reset()
+            Push(2)
+        }
+    }
+    defer {
+        Push(*first)
+    }
+    let second := try arena.New[int]()
+    *second = 5
+    Push(*first)
+    Push(*second)
+    return Ok(*first + *second)
+}
+
+fn Released() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(256)
+    let first     := try arena.New[int]()
+    *first = 7
+    defer {
+        arena.Release()
+        Push(3)
+    }
+    return Ok(*first)
+}
+
+fn main() int {
+    match Later(true) {
+        Ok(v) => {
+            if v != 9 {
+                return 1
+            }
+        }
+        Err(_) => {
+            return 2
+        }
+    }
+    if trace != 45421 {
+        return 3
+    }
+    trace = 0
+    match Later(false) {
+        Ok(v) => {
+            if v != 9 {
+                return 4
+            }
+        }
+        Err(_) => {
+            return 5
+        }
+    }
+    if trace != 4541 {
+        return 6
+    }
+    trace = 0
+    match Released() {
+        Ok(v) => {
+            if v != 7 || trace != 3 {
+                return 7
+            }
+        }
+        Err(_) => {
+            return 8
+        }
+    }
+    return 0
+}

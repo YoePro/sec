@@ -33,7 +33,21 @@ func (fb *functionBuilder) returnOrigins(resolved sema.Function, decl *ast.Funct
 		if spec == nil || spec.facts == nil {
 			return nil, fb.unsupported("returned reference from a variadic pack outside a pack specialization", decl.Token)
 		}
+		// A constant first element is one position; a pack holds no storage of
+		// its own to project into.
+		only := -1
+		if len(source.Projections) != 0 && source.Projections[0].Canonical() == sema.CanonicalProjectionConstant && source.Projections[0].ConstantIndex != nil {
+			index := source.Projections[0].ConstantIndex
+			if !index.IsInt64() || index.Int64() >= int64(len(spec.facts.Types)) {
+				return nil, fmt.Errorf("returned-reference origin names pack position %s of %d", index, len(spec.facts.Types))
+			}
+			only = int(index.Int64())
+			source.Projections = source.Projections[1:]
+		}
 		for k := range spec.facts.Types {
+			if only >= 0 && k != only {
+				continue
+			}
 			position := source
 			position.Pack, position.Parameter = false, spec.facts.FixedCount+k
 			sources = append(sources, position)

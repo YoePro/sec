@@ -1,0 +1,85 @@
+module main
+
+// A specialization keeps every effect of its body: volatile accesses, errors,
+// ownership with its destruction, and arithmetic failures (generics.md §§ 13-14).
+
+let mut Events := 0
+
+type Handle struct {
+    Value: int,
+}
+
+impl Handle {
+    free {
+        Events = Events * 10 + self.Value
+    }
+}
+
+enum Fault error {
+    Refused,
+}
+
+fn Poll[T](port: RawPtr[uint32], ->value: T) T {
+    unsafe port.VolatileWrite(9u)
+    discard unsafe port.VolatileRead()
+    return <-value
+}
+
+fn Guard[T](->value: T, refuse: bool) Result[T, Fault] {
+    if refuse {
+        return Err(Fault.Refused)
+    }
+    return Ok(<-value)
+}
+
+fn Drop[T](->value: T) void {
+    defer {
+        Events = Events * 10 + 9
+    }
+    discard value
+}
+
+fn Chain[T](->value: T, refuse: bool) Result[T, Fault] {
+    let kept: T := try Guard[T](<-value, refuse)
+    return Ok(<-kept)
+}
+
+fn main() int {
+    let mut word: uint32 := 7u
+    unsafe {
+        let port := word.Ptr
+        if Poll[int](port, 4) != 4 {
+            return 1
+        }
+        if port.VolatileRead() != 9u {
+            return 8
+        }
+    }
+    let first := Handle { Value: 1 }
+    Drop[Handle](<-first)
+    if Events != 19 {
+        return 2
+    }
+    let second := Handle { Value: 2 }
+    match Chain[Handle](<-second, true) {
+        Ok(_) => return 3
+        Err(_) => {
+        }
+    }
+    if Events != 192 {
+        return 4
+    }
+    let third := Handle { Value: 3 }
+    match Chain[Handle](<-third, false) {
+        Ok(kept) => {
+            if kept.Value != 3 {
+                return 5
+            }
+        }
+        Err(_) => return 6
+    }
+    if Events != 1923 {
+        return 7
+    }
+    return 0
+}

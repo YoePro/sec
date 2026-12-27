@@ -1,0 +1,18 @@
+module main
+
+// A run of Arena elements is valid, but the native track does not lower
+// Arena.Alloc yet (its dynamic-epoch slice waits for MD-167).
+fn Fill(arena: ref mut Arena) Result[int, AllocationError] {
+    let values := try arena.Alloc[int](2u)
+    values[0] = 7
+    return Ok(values[0])
+}
+
+fn main() int {
+    let mut buffer: byte[64]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    match Fill(ref mut arena) {
+        Ok(count) => return count
+        Err(_) => return 9
+    }
+}

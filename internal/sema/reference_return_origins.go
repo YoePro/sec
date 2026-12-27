@@ -96,12 +96,53 @@ func (a *Analyzer) instantiateFunctionReturnOrigin(summary localReferenceOrigin,
 	return a.instantiateReturnOriginAt(summary, args, receiver, site, "")
 }
 
+// packPlaceCandidates names the arguments a returned place of a variadic
+// parameter may come from. A constant position before any argument spread is one
+// argument. A position at or after a spread can be any later argument, since the
+// spread fills an unknown number of positions, and an index known only at run
+// time can be any argument of the pack. Other places stand for themselves.
+// Rules: rules/declarations/spread.md — argument spread; rules/memory/lifetime_analysis.md — §28.
+func packPlaceCandidates(symbolic Place, args []ast.Expression) []Place {
+	text, packed := strings.CutPrefix(symbolic.Root, typePackOriginRoot)
+	if !packed || len(symbolic.Projections) == 0 || symbolic.Projections[0].Kind != PlaceIndex {
+		return []Place{symbolic}
+	}
+	first, err := strconv.Atoi(text)
+	if err != nil || first < 0 || first >= len(args) {
+		return []Place{symbolic}
+	}
+	last := len(args) - 1
+	if position, constant := packPosition(symbolic.Projections); constant {
+		selected := first + position
+		for index := first; index <= last && index <= selected; index++ {
+			if _, spread := args[index].(*ast.SpreadExpression); spread {
+				first = index
+				break
+			}
+			if index == selected {
+				first, last = index, index
+			}
+		}
+	}
+	candidates := make([]Place, 0, last-first+1)
+	for index := first; index <= last; index++ {
+		candidate := clonePlace(symbolic)
+		candidate.Root = "$param:" + strconv.Itoa(index)
+		candidate.Projections = candidate.Projections[1:]
+		candidates = append(candidates, candidate)
+	}
+	return candidates
+}
+
 // instantiateReturnOriginAt also binds contained origins, using the result path
 // to distinguish independent runtime ranges from different aggregate fields.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package16.md — §§26–28,66–67.
 func (a *Analyzer) instantiateReturnOriginAt(summary localReferenceOrigin, args []ast.Expression, receiver ast.Expression, site ast.Expression, path string) localReferenceOrigin {
 	summary = cloneLocalReferenceOrigin(summary)
-	places := localOriginPlaces(summary)
+	places := []Place{}
+	for _, symbolic := range localOriginPlaces(summary) {
+		places = append(places, packPlaceCandidates(symbolic, args)...)
+	}
 	instantiatedPlaces := []Place{}
 	actualOrigins := []localReferenceOrigin{}
 	unknown := summary.Unknown
@@ -111,12 +152,12 @@ func (a *Analyzer) instantiateReturnOriginAt(summary localReferenceOrigin, args 
 			a.instantiateEnvironment(symbolic.Root, callable, args, receiver, "", false, environment)
 			continue
 		}
-		actual, ok := a.actualOriginForSummaryRoot(symbolic.Root, args, receiver)
+		root, projections := symbolic.Root, symbolic.Projections
+		actual, ok := a.actualOriginForSummaryRoot(root, args, receiver)
 		if !ok || actual.Unknown {
 			unknown = true
 			continue
 		}
-		projections := symbolic.Projections
 		if len(actual.Contained) > 0 {
 			selectedOrigin, suffix, selected := returnedContainedOrigin(actual, projections)
 			if selected {
@@ -214,30 +255,37 @@ func (a *Analyzer) actualOriginForSummaryRoot(root string, args []ast.Expression
 	if strings.HasPrefix(root, typePackOriginRoot) {
 		return a.actualPackOrigin(root, args)
 	}
+	if strings.HasPrefix(root, forwardedPackRoot) && a.forwardedPack != nil {
+		return a.forwardedOrigin(root), true
+	}
 	if strings.HasPrefix(root, "$param:") {
 		index, err := strconv.Atoi(strings.TrimPrefix(root, "$param:"))
 		if err != nil || index < 0 || index >= len(args) {
 			return localReferenceOrigin{Unknown: true, Ambiguous: true}, false
 		}
-		if origin, ok := a.directReferenceOrigin(args[index]); ok {
-			origin.Contained = a.referenceContentsForBinding(args[index])
+		argument := args[index]
+		if spread, spreading := argument.(*ast.SpreadExpression); spreading {
+			argument = spread.Value
+		}
+		if origin, ok := a.directReferenceOrigin(argument); ok {
+			origin.Contained = a.referenceContentsForBinding(argument)
 			return origin, true
 		}
-		contained := a.referenceContentsForBinding(args[index])
+		contained := a.referenceContentsForBinding(argument)
 		if len(contained) > 0 {
 			return localReferenceOrigin{Contained: contained}, true
 		}
-		if root, temporary := a.temporaryPathRoot(args[index]); temporary {
+		if root, temporary := a.temporaryPathRoot(argument); temporary {
 			// MD-076: the borrow of a fresh temporary argument.
 			return a.temporaryArgumentOrigin(root), true
 		}
-		if argumentType, typed := a.expressionTypes[args[index]]; typed && !typeCarriesReferenceOrigin(argumentType) {
+		if argumentType, typed := a.expressionTypes[argument]; typed && !typeCarriesReferenceOrigin(argumentType) {
 			// An owned Place implicitly borrowed for a ref/ref mut parameter
 			// (borrowing.md § 15.2) is the origin, exactly as for a receiver.
-			if place, ok := a.resolvePlace(args[index]); ok {
-				name, token, local, _, _ := a.referenceOriginForExpression(args[index])
+			if place, ok := a.resolvePlace(argument); ok {
+				name, token, local, _, _ := a.referenceOriginForExpression(argument)
 				origin := localOriginWithPlaces(localReferenceOrigin{Name: name, Token: token, Local: local}, placeOriginAlternatives(place))
-				origin.Contained = a.referenceContentsForBinding(args[index])
+				origin.Contained = a.referenceContentsForBinding(argument)
 				return origin, true
 			}
 		}

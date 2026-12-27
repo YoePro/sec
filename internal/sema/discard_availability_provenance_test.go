@@ -42,9 +42,9 @@ func TestDiscardAvailabilityJoinCauses(t *testing.T) {
 	token := lexer.Token{Line: 1, Column: 1}
 	var branches []branchAnalysis
 	for _, reason := range []string{"moved", "discarded", "detached"} {
-		branches = append(branches, branchAnalysis{continues: true, moved: map[string]lexer.Token{"value": token}, availabilityStates: placeAvailabilityStates{"value": unavailableState(reason)}})
+		branches = append(branches, branchAnalysis{continues: true, availabilityStates: placeAvailabilityStates{"value": unavailableState(reason, token)}})
 	}
-	_, states := mergeContinuingMoveState(nil, nil, branches...)
+	states := mergeContinuingMoveState(nil, branches...)
 	if state := states["value"]; state.Availability != availabilityUnavailable || state.Reasons != "detached|discarded|moved" {
 		t.Fatal(states)
 	}

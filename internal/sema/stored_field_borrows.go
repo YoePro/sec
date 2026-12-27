@@ -135,7 +135,7 @@ func (a *Analyzer) shareAggregateBorrows(from, to string) {
 			}
 		}
 	}
-	if _, moved := a.moved[from]; moved && len(shared) == 0 {
+	if _, moved := a.availabilityStates[from]; moved && len(shared) == 0 {
 		shared = a.movedBorrows[from]
 	} else if moved {
 		a.dropBorrowsHeldBy(from)

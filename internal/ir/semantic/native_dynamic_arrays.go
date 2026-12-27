@@ -73,7 +73,7 @@ func (b *builder) nativeDynamicArrayElement(element sema.Type) bool {
 	for _, id := range plans.IDs() {
 		plan, ok := plans.Plan(id)
 		if !ok || plan.Unsupported != "" ||
-			plan.Kind == sema.DestructionResource && plan.Resource != "Arena" {
+			plan.Kind == sema.DestructionCollection || plan.Kind == sema.DestructionResource && plan.Resource != "Arena" {
 			return false
 		}
 	}

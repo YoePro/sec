@@ -28,10 +28,21 @@ func functionHoverContents(functions []sema.Function, program *ast.Program, sour
 		lines = append(lines, fmt.Sprintf("%s %s%s(%s) %s", prefix, function.Name, genericHeaderDisplay(function.GenericParameters, function.GenericConstraints, function.GenericTypePack), strings.Join(params, ", "), lspTypeName(function.ReturnType)))
 	}
 	contents := "```sec\n" + strings.Join(lines, "\n") + "\n```"
-	// rules/platform/ffi.md §42: an extern @noPanic is a trusted foreign
-	// contract, not a compiler-verified guarantee; hover keeps that provenance.
-	if len(functions) == 1 && functions[0].TrustedNoPanic {
-		contents += "\n\nTrusted foreign contract: `@noPanic` (declared, not verified by the compiler)"
+	// rules/platform/ffi.md §42: a guarantee on an extern declaration is a
+	// trusted foreign contract, not a compiler-verified one; hover keeps that.
+	if len(functions) == 1 {
+		var trusted []string
+		for _, contract := range []struct {
+			name  string
+			holds bool
+		}{{"noAlloc", functions[0].TrustedNoAlloc}, {"noBlock", functions[0].TrustedNoBlock}, {"noPanic", functions[0].TrustedNoPanic}} {
+			if contract.holds {
+				trusted = append(trusted, "`@"+contract.name+"`")
+			}
+		}
+		if len(trusted) != 0 {
+			contents += "\n\nTrusted foreign contract: " + strings.Join(trusted, ", ") + " (declared, not verified by the compiler)"
+		}
 	}
 	if len(functions) == 1 && functionSourceMatches(functions[0], sourcePath) {
 		if doc := functionDocumentation(program, functions[0].Token); doc != "" {

@@ -647,7 +647,7 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 	if err := verifyLoopRecords(fn, blocks); err != nil {
 		return err
 	}
-	if err := verifyNoPanicContradiction(fn, blocks); err != nil {
+	if err := verifyNoPanicContradiction(fn, functions); err != nil {
 		return err
 	}
 	if err := verifyUnionPayloadPlaces(fn, blocks, values, dom); err != nil {
@@ -1178,7 +1178,14 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		// (MD-049 § 12(4)); a named string its builtin string (P23 § 6); a
 		// constrained named fixed array its array (contracts.md § 9); a
 		// constrained named enum its enum (contracts.md § 5); a named raw
-		// pointer its address (raw_pointers.md § 3).
+		// pointer its address (raw_pointers.md § 3). A named struct or union
+		// is an aggregate of the same shape (types.md § 22.1).
+		if len(op.Operands) == 1 && len(op.Results) == 1 && typeHasKind(module.Types, op.Results[0].Type, TypeStruct, TypeUnion) {
+			if !namedAggregateConversion(module, values[op.Operands[0]].Type, op.Results[0].Type) {
+				return fmt.Errorf("invalid named.convert of an aggregate")
+			}
+			break
+		}
 		if len(op.Operands) != 1 || len(op.Results) != 1 || !isIntegerCarrierType(module.Types, values[op.Operands[0]].Type) && !typeHasKind(module.Types, integerCarrierOf(module.Types, values[op.Operands[0]].Type), TypeFloat, TypeDecimal, TypeDecimal128, TypeBool, TypeChar, TypeRune, TypeString, TypeArray, TypeEnum, TypeRawPointer) ||
 			integerCarrierOf(module.Types, values[op.Operands[0]].Type) != integerCarrierOf(module.Types, op.Results[0].Type) ||
 			values[op.Operands[0]].Type == op.Results[0].Type {
@@ -1438,7 +1445,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		if containsOwnedMutableSlice(module, resultType) {
 			return fmt.Errorf("struct.extract-field cannot copy a mutable slice")
 		}
-		if len(op.Operands) != 1 || len(op.Results) != 1 || len(op.StructActions) != 1 || op.StructActions[0] != StructActionCopyTrivial {
+		if len(op.Operands) != 1 || len(op.Results) != 1 || len(op.StructActions) != 1 || op.StructActions[0] != StructActionCopyTrivial && op.StructActions[0] != StructActionObserve {
 			return fmt.Errorf("invalid struct.extract-field")
 		}
 		definition, ok := structDefinition(module, values[op.Operands[0]].Type)
@@ -1533,11 +1540,11 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 			return err
 		}
 	case OpOwnCopy, OpOwnMove, OpOwnCopyFromPlace, OpOwnMoveFromPlace,
-		OpOwnInitializePlace, OpOwnReplacePlace, OpOwnDiscard, OpOwnDestroyValue, OpOwnDestroyPlace:
+		OpOwnInitializePlace, OpOwnReplacePlace, OpOwnDiscard, OpOwnDestroyValue, OpOwnDestroyPlace, OpOwnIsAvailable:
 		if err := verifyOwnershipOperation(module, op, values); err != nil {
 			return err
 		}
-	case OpCleanupTrackOwned, OpCleanupCancel, OpCleanupDeferRegister, OpCleanupDeferYield, OpCleanupRunScope, OpCleanupRunFunction:
+	case OpCleanupTrackOwned, OpCleanupCancel, OpCleanupRestore, OpCleanupDeferRegister, OpCleanupDeferYield, OpCleanupRunScope, OpCleanupRunFunction:
 		if err := verifyCleanupOperation(module, op, values); err != nil {
 			return err
 		}
@@ -1745,7 +1752,7 @@ func representationDefaultVisiting(module *Module, id TypeID, visiting map[TypeI
 		return ok && (length.Sign() == 0 || representationDefaultVisiting(module, typ.Element, visiting))
 	case TypeStruct:
 		definition, ok := structDefinition(module, id)
-		if !ok {
+		if !ok || definition.ExplicitDefault {
 			return false
 		}
 		visiting[id] = true
@@ -1796,7 +1803,7 @@ func verifyArrayIndexInBounds(types *TypeTable, op Operation, values map[ValueID
 }
 
 func verifyArrayExtract(module *Module, op Operation, values map[ValueID]Value) error {
-	if len(op.Operands) != 2 || len(op.Results) != 1 || len(op.ArrayActions) != 1 || op.ArrayActions[0] != ArrayActionCopyTrivial {
+	if len(op.Operands) != 2 || len(op.Results) != 1 || len(op.ArrayActions) != 1 || op.ArrayActions[0] != ArrayActionCopyTrivial && op.ArrayActions[0] != ArrayActionObserve {
 		return fmt.Errorf("invalid array.extract")
 	}
 	array, ok := module.Types.Lookup(values[op.Operands[0]].Type)
@@ -1817,7 +1824,10 @@ func verifyArrayElementReads(module *Module, fn *Function, values map[ValueID]Va
 	observed := map[ValueID]bool{}
 	for _, block := range fn.Blocks {
 		for _, op := range block.Operations {
-			if op.Kind == OpArrayExtract && !package14TrivialValue(module, op.Results[0].Type) {
+			if op.Kind == OpArrayExtract && (op.ArrayActions[0] == ArrayActionObserve) == package14TrivialValue(module, op.Results[0].Type) {
+				return fmt.Errorf("array.extract requires copy-trivial element, or observes one that owns something")
+			}
+			if op.Kind == OpArrayExtract && op.ArrayActions[0] == ArrayActionObserve || op.Kind == OpStructExtractField && op.StructActions[0] == StructActionObserve {
 				observed[op.Results[0].ID] = true
 			}
 		}
@@ -1932,6 +1942,9 @@ func package14TrivialValue(module *Module, id TypeID) bool {
 		return true
 	case TypeArray:
 		return package14TrivialValue(module, typ.Element)
+	case TypeResult:
+		// copy_move.md § 4.3(2): copyable exactly when both payloads are.
+		return package14TrivialValue(module, typ.Success) && package14TrivialValue(module, typ.Error)
 	case TypeStruct:
 		definition, ok := structDefinition(module, id)
 		return ok && definition.CopyClassification == "trivial" && definition.TriviallyDestructible

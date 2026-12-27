@@ -46,6 +46,8 @@ func TestStaticConformance(t *testing.T) {
 		{"§5 a static reference", "let R := ref Shared", ""},
 		{"§5 mutable reference to an immutable static", "let R := ref mut Fixed", "immutable"},
 		{"§5 reference to a computed value", "let R := ref (Fixed + 1)", "ref"},
+		{"§5 two returned mutable references overlap", "fn Get() ref mut int { return ref mut Shared }\nfn F() int { let a := Get()\nlet b := Get()\n*a = 1\n*b = 2\nreturn *a }", "mutably borrowed"},
+		{"§5 a write under a returned mutable reference", "fn Get() ref mut int { return ref mut Shared }\nfn F() int { let a := Get()\nShared = 2\nreturn *a }", "mutably borrowed"},
 		{"§5A move out of a static", "type Res struct { id: int }\nimpl Res { free { } }\nlet mut Held := Res { id: 1 }\n" + fnBody("", "let taken :<- Held\ndiscard taken"), "static storage"},
 		{"§5A discard of a static", "type Res struct { id: int }\nimpl Res { free { } }\nlet mut Held := Res { id: 1 }\n" + fnBody("", "discard Held"), "static storage"},
 		{"§5A replacement", "type Res struct { id: int }\nimpl Res { free { } }\nlet mut Held := Res { id: 1 }\n" + fnBody("", "Held = Res { id: 2 }"), ""},

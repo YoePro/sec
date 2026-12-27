@@ -72,9 +72,9 @@ func (a *Analyzer) inferTransactionalInsertion(expr *ast.CallExpression, index i
 		if boolean {
 			// Ok(false) keeps the value owned, so the success edge only
 			// conditionally consumed it (§ 6.7A(5)–(6)).
-			a.availabilityStates[ident.Value] = unavailablePlaceState{Availability: availabilityConditional, Reasons: "moved into " + member.Name + " only when it returns Ok(true)"}
+			a.availabilityStates[ident.Value] = unavailablePlaceState{Source: a.availabilityStates[ident.Value].Source, Availability: availabilityConditional, Reasons: "moved into " + member.Name + " only when it returns Ok(true)"}
 		} else {
-			a.availabilityStates[ident.Value] = unavailableState("moved into " + member.Name)
+			a.renameAvailabilityEnd(ident.Value, "moved into "+member.Name)
 		}
 	}
 	if !a.summaryPass {
@@ -121,15 +121,15 @@ func (a *Analyzer) ResolvedCollectionTransactionOf(call *ast.CallExpression) (Re
 // exiting one leaves the success-edge state.
 // Rules: rules/collections/collections.md — § 6.7A(5); rules/memory/ownership.md — §§ 20–21.
 func (a *Analyzer) analyzeTransactionalTryHandler(place Place, analyze func() ResolvedTryHandlerFlow) ResolvedTryHandlerFlow {
-	successMoved, successStates := copyMoved(a.moved), copyAvailabilityStates(a.availabilityStates)
+	successStates := copyAvailabilityStates(a.availabilityStates)
 	a.markPlaceAvailable(place)
 	flow := analyze()
 	if flow == TryHandlerReturns || flow == TryHandlerTerminates {
-		a.moved, a.availabilityStates = successMoved, successStates
+		a.availabilityStates = successStates
 		return flow
 	}
-	a.moved, a.availabilityStates = mergeContinuingMoveState(successMoved, successStates,
-		branchAnalysis{moved: successMoved, availabilityStates: successStates, continues: true},
-		branchAnalysis{moved: a.moved, availabilityStates: a.availabilityStates, continues: true})
+	a.availabilityStates = mergeContinuingMoveState(successStates,
+		branchAnalysis{availabilityStates: successStates, continues: true},
+		branchAnalysis{availabilityStates: a.availabilityStates, continues: true})
 	return flow
 }

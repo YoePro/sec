@@ -94,8 +94,9 @@ LogicalResult StructExtractOp::verify() {
   auto field = lookupStructField(*type, getFieldAttr(), *this);
   if (failed(field))
     return failure();
-  if (getAction() != "copy-trivial")
-    return emitOpError("schema 9 struct extract action must be copy-trivial");
+  // A field that owns something is only observed: compared, never taken.
+  if (getAction() != "copy-trivial" && getAction() != "observe")
+    return emitOpError("schema 9 struct extract action must be copy-trivial or observe");
   if (getResult().getType() != field->getType())
     return emitOpError("result type must exactly match the selected field type");
   return success();

@@ -4,7 +4,9 @@
 // runs the bodies latest-first, a body registered on every path directly and one
 // registered on some paths behind its flag (destruction.md § 11.1(3)); a
 // function-scoped defer is not run by run_scope, which is erased. A
-// registration on a CFG cycle (a loop) is left for the support gate.
+// registration on a CFG cycle (a loop) makes one record per execution, linked
+// from the function's list head, and the exit drains the list newest first
+// (defer.md § 13).
 
 module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", sec.target_data_layout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>, sec.source_files = ["defers.sec"]} {
   func.func @note(%v0: !sec.int {sec.scalar_kind = "int"}) attributes {sec.function_id = "main::Note(int)", sec.source_name = "Note", sec.extern = false, sec.unsafe = false, sec.parameter_names = ["id"]} {
@@ -52,8 +54,23 @@ module attributes {sec.dialect_version = 13 : i32, sec.semantic_ir_version = 1 :
   }
 
   // CHECK-LABEL: func.func @looped(
-  // CHECK: "sec.cleanup.defer_register"
-  // CHECK: "sec.cleanup.run_function"
+  // CHECK: %[[HEAD:.*]] = llvm.alloca %{{.*}} x !llvm.ptr
+  // CHECK: %[[EMPTY:.*]] = llvm.mlir.zero
+  // CHECK: llvm.store %[[EMPTY]], %[[HEAD]]
+  // CHECK: ^[[LOOP:bb[0-9]+]]:
+  // CHECK: %[[RECORD:.*]] = llvm.alloca %{{.*}} x !llvm.struct<(ptr, i32, array<0 x ptr>)>
+  // CHECK: %[[PREVIOUS:.*]] = llvm.load %[[HEAD]]
+  // CHECK: %[[LINK:.*]] = llvm.getelementptr %[[RECORD]][0, 0]
+  // CHECK: llvm.store %[[PREVIOUS]], %[[LINK]]
+  // CHECK: llvm.store %[[RECORD]], %[[HEAD]]
+  // CHECK: cf.cond_br %arg0, ^[[LOOP]]
+  // CHECK-NOT: sec.cleanup
+  // CHECK: %[[NEWEST:.*]] = llvm.load %[[HEAD]]
+  // CHECK: llvm.icmp "eq" %[[NEWEST]]
+  // CHECK: %[[NEXT:.*]] = llvm.load
+  // CHECK: llvm.store %[[NEXT]], %[[HEAD]]
+  // CHECK-NOT: sec.cleanup
+  // CHECK: return
   func.func @looped(%v0: i1 {sec.scalar_kind = "bool"}) attributes {sec.function_id = "main::Looped(bool)", sec.source_name = "Looped", sec.extern = false, sec.unsafe = false, sec.parameter_names = ["flag"]} {
     cf.br ^bb1
   ^bb1:

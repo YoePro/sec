@@ -1,0 +1,143 @@
+module main
+
+// Arrays far above what one LLVM value can hold are cleared, copied and read
+// as memory, also inside a struct (layout.md § 12; sec_mlir_dialect_v21.md § 24).
+
+type Box struct {
+    Bytes: byte[70000],
+    Count: int,
+}
+
+type Level int range 3..9
+
+type Inner struct {
+    Cells: int[100][100],
+    Level: Level,
+}
+
+type Outer struct {
+    Name: string,
+    Parts: Inner[2],
+    Count: int,
+}
+
+let mut Pool: byte[60000]
+
+fn Fill(buffer: ref mut byte[]) void {
+    buffer[3] = byte(9u)
+}
+
+fn Sum(values: ref int[]) int {
+    let mut sum := 0
+    for i in 0..19999 {
+        sum += values[i]
+    }
+    return sum
+}
+
+fn Copies() int {
+    let mut buffer: byte[70000]
+    Fill(ref mut buffer[..])
+    let copy := buffer
+    buffer[3] = byte(1u)
+    if copy[3] != byte(9u) {
+        return 1
+    }
+    if buffer[3] != byte(1u) {
+        return 2
+    }
+    if buffer[69999] != byte(0u) {
+        return 3
+    }
+    return 0
+}
+
+fn Boxes() int {
+    let mut box: Box
+    box.Bytes[69999] = byte(3u)
+    box.Count = 4
+    let other := box
+    box.Bytes[69999] = byte(5u)
+    if other.Bytes[69999] != byte(3u) {
+        return 1
+    }
+    if other.Count != 4 {
+        return 2
+    }
+    if box.Bytes[69999] != byte(5u) {
+        return 3
+    }
+    return 0
+}
+
+fn Elements() int {
+    let mut values: int[20000]
+    for i in 0..19999 {
+        values[i] = i
+    }
+    let mut sum := 0
+    for i in 0..19999 {
+        sum += values[i]
+    }
+    if sum != 199990000 {
+        return 1
+    }
+    if Sum(ref values[..]) != sum {
+        return 2
+    }
+    return 0
+}
+
+fn Nested() int {
+    let mut o := Outer { Count: 4 }
+    if o.Parts[1].Level != 3 {
+        return 1
+    }
+    if o.Parts[1].Cells[99][99] != 0 {
+        return 2
+    }
+    o.Parts[1].Cells[99][99] = 5
+    if o.Parts[0].Cells[99][99] != 0 {
+        return 3
+    }
+    let mut p: Outer
+    if p.Parts[0].Level != 3 {
+        return 4
+    }
+    p = o
+    if p.Parts[1].Cells[99][99] != 5 {
+        return 5
+    }
+    if p.Count != 4 {
+        return 6
+    }
+    return 0
+}
+
+fn main() int {
+    let copies := Copies()
+    if copies != 0 {
+        return 10 + copies
+    }
+    let boxes := Boxes()
+    if boxes != 0 {
+        return 20 + boxes
+    }
+    let elements := Elements()
+    if elements != 0 {
+        return 30 + elements
+    }
+    let nested := Nested()
+    if nested != 0 {
+        return 50 + nested
+    }
+    Pool[59999] = byte(5u)
+    if Pool[59999] != byte(5u) {
+        return 40
+    }
+    let mut arena := Arena.FromBuffer(ref mut Pool)
+    match arena.New[int]() {
+        Ok(value) => return *value
+        Err(_)    => return 41
+    }
+}

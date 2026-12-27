@@ -161,7 +161,7 @@ func (fb *functionBuilder) buildRangeMembership(expr *ast.InfixExpression, plan 
 	}
 	loc := location(expr.Token)
 	read := func(value builtValue) builtValue {
-		if floating || decimal {
+		if floating || decimal || typeHasKind(fb.owner.module.Types, carrier, TypeChar) || typeHasKind(fb.owner.module.Types, carrier, TypeRune) {
 			return fb.readAs(value, carrier, loc)
 		}
 		return value

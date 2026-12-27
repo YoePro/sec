@@ -1,0 +1,147 @@
+// Case tests, fallthrough, case scopes and moves in one switch over owned values.
+// Rules: rules/control-flow/flowcontrol_switch.md; rules/memory/destruction.md § 6.
+module main
+
+let mut trace: int := 0
+
+type Handle struct {
+    id: int,
+}
+
+impl Handle {
+    free {
+        trace = trace * 10 + self.id
+    }
+}
+
+fn Make(id: int) Handle {
+    return Handle { id: id }
+}
+
+fn Take(->h: Handle) int {
+    return h.id
+}
+
+fn Test(d: int, r: bool) bool {
+    trace = trace * 10 + d
+    return r
+}
+
+fn Value(d: int) int {
+    trace = trace * 10 + d
+    return d
+}
+
+fn Fall(n: int) int {
+    let h := Make(8)
+    let mut got: int := 0
+    switch n {
+        case 1:
+            let inner := Make(1)
+            got = inner.id
+            fallthrough
+        case 2:
+            let inner := Make(2)
+            got = got + Take(<-h) + inner.id
+        case 3:
+            got = 30
+        default:
+            got = Take(<-h)
+    }
+    trace = trace * 10 + 9
+    return got
+}
+
+fn Order(n: int) int {
+    switch n {
+        case Value(1), Value(2):
+            return 1
+        case Value(3):
+            return 2
+        default:
+            return 3
+    }
+}
+
+fn Bare(a: bool, b: bool) int {
+    switch {
+        case Test(1, a), Test(2, b):
+            return 1
+        case Test(3, true):
+            return 2
+    }
+    return 3
+}
+
+fn Assigned(n: int) int {
+    let mut value: int
+    switch n {
+        case 1:
+            value = 10
+        case 2:
+            value = 20
+        default:
+            return 0
+    }
+    return value
+}
+
+fn Deferred(n: int) int {
+    switch n {
+        case 1:
+            let h := Make(5)
+            defer {
+                trace = trace * 10 + 6 + h.id - 5
+            }
+        default:
+            trace = trace * 10 + 7
+    }
+    trace = trace * 10 + 4
+    return 0
+}
+
+fn Check(got: int, want: int, order: int) bool {
+    let ok := got == want && trace == order
+    trace = 0
+    return ok
+}
+
+fn main() int {
+    if !Check(Fall(1), 11, 128298) && !Check(0, 0, 0) {
+        return 1
+    }
+    if !Check(Fall(2), 10, 829) {
+        return 2
+    }
+    if !Check(Fall(3), 30, 98) {
+        return 3
+    }
+    if !Check(Fall(4), 8, 89) {
+        return 4
+    }
+    if !Check(Order(2), 1, 12) {
+        return 5
+    }
+    if !Check(Order(1), 1, 1) {
+        return 6
+    }
+    if !Check(Order(7), 3, 123) {
+        return 7
+    }
+    if !Check(Bare(true, false), 1, 1) {
+        return 8
+    }
+    if !Check(Bare(false, false), 2, 123) {
+        return 9
+    }
+    if !Check(Assigned(2), 20, 0) {
+        return 10
+    }
+    if !Check(Deferred(1), 0, 465) {
+        return 11
+    }
+    if !Check(Deferred(2), 0, 74) {
+        return 12
+    }
+    return 0
+}

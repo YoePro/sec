@@ -1,0 +1,24 @@
+// A panic inside a callback ends the program there. It never returns or
+// unwinds through the C frames that called back, so nothing after the foreign
+// call runs. The program traps; status 0 would mean that it went on.
+// Rules: rules/platform/ffi.md § 41; rules/errors/panic.md §§ 11(5), 19.
+module main
+
+unsafe extern "C" fn qsort(base: ref mut c::int[2], count: c::ulong, size: c::ulong, compare: c::fn(RawPtr[c::int], RawPtr[c::int]) c::int) void
+
+fn Failing(left: RawPtr[c::int], right: RawPtr[c::int]) c::int {
+    unsafe {
+        if left.Read() == right.Read() {
+            return 0
+        }
+    }
+    panic "callback failed"
+}
+
+fn main() int {
+    let mut values: c::int[2] := [2, 1]
+    unsafe {
+        qsort(ref mut values, 2, 4, c::callback(Failing))
+    }
+    return 0
+}

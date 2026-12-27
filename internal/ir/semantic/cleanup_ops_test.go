@@ -133,6 +133,15 @@ func TestCleanupOperationsRejectInvalidUse(t *testing.T) {
 		{"run-scope without scopes", "requires exited scopes", func(m *Module) { op(m, 12).Cleanup.Scopes = nil }},
 		{"run-scope exit kind", "requires exited scopes and a scope exit kind", func(m *Module) { op(m, 12).Cleanup.Exit = "panic" }},
 		{"run-function with scopes", "function exit kind and no scopes", func(m *Module) { op(m, 13).Cleanup.Scopes = []uint32{1} }},
+		{"restore outside a defer body", "which the enclosing invocation has not registered", func(m *Module) {
+			*op(m, 10) = Operation{Kind: OpCleanupRestore, Cleanup: &CleanupFacts{Action: 3}}
+		}},
+		{"restore of an unknown action", "cleanup.restore of action #9", func(m *Module) {
+			region(m).Blocks[0].Operations[2] = Operation{Kind: OpCleanupRestore, Cleanup: &CleanupFacts{Action: 9}}
+		}},
+		{"restore without an action", "cleanup.restore requires an action identity", func(m *Module) {
+			region(m).Blocks[0].Operations[2] = Operation{Kind: OpCleanupRestore, Cleanup: &CleanupFacts{}}
+		}},
 		{"missing facts", "has no cleanup facts", func(m *Module) { op(m, 13).Cleanup = nil }},
 	} {
 		t.Run(test.name, func(t *testing.T) {

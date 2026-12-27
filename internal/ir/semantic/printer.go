@@ -59,7 +59,7 @@ func Format(module *Module) string {
 	if len(module.Structs) > 0 {
 		out.WriteString("\n  structs {\n")
 		for _, definition := range module.Structs {
-			fmt.Fprintf(&out, "    !%d %q copy=%s trivial-destroy=%t defaultable=%t {\n", definition.TypeID, definition.SymbolID, definition.CopyClassification, definition.TriviallyDestructible, definition.Defaultable)
+			fmt.Fprintf(&out, "    !%d %q copy=%s trivial-destroy=%t defaultable=%t%s {\n", definition.TypeID, definition.SymbolID, definition.CopyClassification, definition.TriviallyDestructible, definition.Defaultable, map[bool]string{true: " explicit-default"}[definition.ExplicitDefault])
 			for _, field := range definition.Fields {
 				fmt.Fprintf(&out, "      #%d %s:!%d %s\n", field.ID, field.Name, field.Type, formatLocation(field.Location))
 			}
@@ -184,6 +184,9 @@ func formatFunction(out *strings.Builder, fn *Function) {
 	}
 	if fn.DefaultFactory {
 		out.WriteString(" default-factory")
+	}
+	if fn.StaticTeardown {
+		out.WriteString(" static-teardown")
 	}
 	if fn.CallbackOf != "" {
 		fmt.Fprintf(out, " callback-of=%q", fn.CallbackOf)
@@ -632,9 +635,9 @@ func formatOperation(out *strings.Builder, op Operation) {
 	case OpRegisterValueFitsBits, OpRegisterValueFromBits, OpRegisterValueToBits:
 		formatRegisterConversionOperation(out, op)
 	case OpOwnCopy, OpOwnMove, OpOwnCopyFromPlace, OpOwnMoveFromPlace,
-		OpOwnInitializePlace, OpOwnReplacePlace, OpOwnDiscard, OpOwnDestroyValue, OpOwnDestroyPlace:
+		OpOwnInitializePlace, OpOwnReplacePlace, OpOwnDiscard, OpOwnDestroyValue, OpOwnDestroyPlace, OpOwnIsAvailable:
 		formatOwnershipOperation(out, op)
-	case OpCleanupTrackOwned, OpCleanupCancel, OpCleanupDeferRegister, OpCleanupDeferYield, OpCleanupRunScope, OpCleanupRunFunction:
+	case OpCleanupTrackOwned, OpCleanupCancel, OpCleanupRestore, OpCleanupDeferRegister, OpCleanupDeferYield, OpCleanupRunScope, OpCleanupRunFunction:
 		formatCleanupOperation(out, op, "      ")
 	case OpArrayConstruct:
 		fmt.Fprintf(out, " element=!%d length=%q", op.ArrayElementType, op.ArrayLength)
@@ -671,7 +674,11 @@ func formatOperation(out *strings.Builder, op Operation) {
 			fmt.Fprintf(out, " %%%d", operand)
 		}
 		if op.Volatile != nil {
-			fmt.Fprintf(out, " member=%s physical-plan=%s authorization=%s@%s", op.Volatile.MemberID, op.Volatile.PhysicalPlan, op.Volatile.Authorization, formatLocation(op.Volatile.AuthorizationLocation))
+			fmt.Fprintf(out, " member=%s physical-plan=%s", op.Volatile.MemberID, op.Volatile.PhysicalPlan)
+			if op.Volatile.AccessBytes != 0 {
+				fmt.Fprintf(out, " access-bytes=%d", op.Volatile.AccessBytes)
+			}
+			fmt.Fprintf(out, " authorization=%s@%s", op.Volatile.Authorization, formatLocation(op.Volatile.AuthorizationLocation))
 			if op.UnsafeAuthorization != nil {
 				fmt.Fprintf(out, " unsafe-direct@%s", formatLocation(*op.UnsafeAuthorization))
 			}

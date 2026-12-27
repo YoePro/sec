@@ -16,7 +16,7 @@ func TestVolatilePhysicalPlanBoundaryCLI(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "sec", "platform"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	source, err := os.ReadFile("../../testdata/semantic_ir/volatile_snapshot/main.sec")
+	source, err := os.ReadFile("../../testdata/semantic_ir/volatile_snapshot/register.sec")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,5 +44,27 @@ func TestVolatilePhysicalPlanBoundaryCLI(t *testing.T) {
 	}
 	if _, err := os.Stat(artifact); !os.IsNotExist(err) {
 		t.Fatalf("partial artifact: %v", err)
+	}
+}
+
+// Every volatile access of the source is one volatile load or store of the
+// program, also in a loop, repeated with the same value or discarded.
+// Rules: rules/platform/volatile.md §§14–15,20–25,48.
+func TestVolatileAccessesReachLLVM(t *testing.T) {
+	if os.Getenv("SEC_MLIR_BIN") == "" {
+		t.Skip("SEC_MLIR_BIN is not set")
+	}
+	path := filepath.Join("..", "..", "testdata", "build", "native", "volatile_access.sec")
+	output := filepath.Join(t.TempDir(), "out.ll")
+	_, stderr, code := runCLIForDiagnostics(t, "emit-llvm", path, "-o", output)
+	if code != 0 {
+		t.Fatalf("emit-llvm: %d %s", code, stderr)
+	}
+	text, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reads, writes := strings.Count(string(text), "load volatile"), strings.Count(string(text), "store volatile"); reads != 10 || writes != 11 {
+		t.Fatalf("%d volatile loads and %d volatile stores", reads, writes)
 	}
 }

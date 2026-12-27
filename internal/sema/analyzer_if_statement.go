@@ -52,7 +52,6 @@ func (a *Analyzer) analyzeIfStatement(stmt *ast.IfStatement) {
 		delete(a.blockExitConstInts, stmt.Alternative)
 	}()
 	before := copyAssigned(a.assigned)
-	beforeMoved := copyMoved(a.moved)
 	beforeMoveReasons := copyAvailabilityStates(a.availabilityStates)
 	beforeClosedResources := copyResourceLifecycleStates(a.closedResources)
 	beforeBorrows := copyBorrows(a.borrows)
@@ -179,7 +178,7 @@ func (a *Analyzer) analyzeIfStatement(stmt *ast.IfStatement) {
 		related := a.relateBranchEpochs(beforeArenaGenerations, thenBranch, elseBranch)
 		thenBranch, elseBranch = related[0], related[1]
 		a.assigned = mergeContinuingAssigned(before, thenBranch, elseBranch)
-		a.moved, a.availabilityStates = mergeContinuingMoveState(beforeMoved, beforeMoveReasons, thenBranch, elseBranch)
+		a.availabilityStates = mergeContinuingMoveState(beforeMoveReasons, thenBranch, elseBranch)
 		a.closedResources = mergeContinuingClosedResources(beforeClosedResources, thenBranch, elseBranch)
 		a.borrows = mergeContinuingBorrows(beforeBorrows, thenBranch, elseBranch)
 		a.localRefContainers = mergeContinuingLocalRefContainers(beforeLocalRefContainers, thenBranch, elseBranch)
@@ -198,7 +197,6 @@ func (a *Analyzer) analyzeIfStatement(stmt *ast.IfStatement) {
 
 	fallthroughBranch := branchAnalysis{
 		assigned:           before,
-		moved:              beforeMoved,
 		availabilityStates: beforeMoveReasons,
 		closedResources:    beforeClosedResources,
 		borrows:            beforeBorrows,
@@ -246,7 +244,7 @@ func (a *Analyzer) analyzeIfStatement(stmt *ast.IfStatement) {
 	related := a.relateBranchEpochs(beforeArenaGenerations, thenBranch, fallthroughBranch)
 	thenBranch, fallthroughBranch = related[0], related[1]
 	a.assigned = mergeContinuingAssigned(before, thenBranch, fallthroughBranch)
-	a.moved, a.availabilityStates = mergeContinuingMoveState(beforeMoved, beforeMoveReasons, thenBranch, fallthroughBranch)
+	a.availabilityStates = mergeContinuingMoveState(beforeMoveReasons, thenBranch, fallthroughBranch)
 	a.closedResources = mergeContinuingClosedResources(beforeClosedResources, thenBranch, fallthroughBranch)
 	a.borrows = mergeContinuingBorrows(beforeBorrows, thenBranch, fallthroughBranch)
 	a.localRefContainers = mergeContinuingLocalRefContainers(beforeLocalRefContainers, thenBranch, fallthroughBranch)

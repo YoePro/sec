@@ -1,0 +1,106 @@
+// An Arena over a borrowed buffer: it acquires nothing, keeps its epoch record
+// in the buffer, is never grown and leaves the buffer to its owner.
+// Rules: rules/memory/arena.md §§ 10-11, 17, 20, 29, 32, 35, 43, 114A;
+// rules/memory/layout.md § 21(8).
+module main
+
+type Entry struct { name: string, count: int }
+
+static let mut Backing: byte[128]
+
+fn Values() Result[int, AllocationError] {
+    let mut buffer: byte[256]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    let word := try arena.New[int]()
+    *word = 7
+    let entry := try arena.New[Entry]()
+    entry.name = "b"
+    entry.count = 5
+    let small := try arena.New[byte]()
+    *small = byte(3u)
+    let wide := try arena.New[int]()
+    *wide = 9
+    if *word + entry.count + *wide != 21 || entry.name != "b" || *small != byte(3u) { return Ok(1) }
+    if !arena.HasResetHeadroom { return Ok(2) }
+    arena.Reset()
+    let again := try arena.New[int]()
+    if *again != 0 { return Ok(3) }
+    return Ok(0)
+}
+
+// A full buffer refuses the allocation and keeps the earlier values. At most
+// 15 bytes hold the aligned epoch record, so 40 bytes have room for 3 or 4.
+fn Fill(arena: ref mut Arena) int {
+    let mut made := 0
+    for _ in 1..9 {
+        match arena.New[int]() {
+            Ok(value) => {
+                *value = 1
+                made += 1
+            }
+            Err(error) => {
+                if error != AllocationError.OutOfMemory { return 100 }
+            }
+        }
+    }
+    return made
+}
+
+fn Full() int {
+    let mut buffer: byte[40]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    let first := Fill(ref mut arena)
+    if first != 3 && first != 4 { return 1 }
+    if Fill(ref mut arena) != 0 { return 2 }
+    arena.Reset()
+    if Fill(ref mut arena) != first { return 3 }
+    return 0
+}
+
+// A buffer without room is a valid Arena without capacity, also for a callee
+// that would let an empty default Arena grow.
+fn Empty() int {
+    let mut buffer: byte[4]
+    let mut arena := Arena.FromBuffer(ref mut buffer[..])
+    if Fill(ref mut arena) != 0 { return 1 }
+    if !arena.HasResetHeadroom { return 2 }
+    arena.Reset()
+    if Fill(ref mut arena) != 0 { return 3 }
+    arena.Release()
+    buffer[0] = byte(1u)
+    if buffer[0] != byte(1u) { return 4 }
+    let mut growing := Arena {}
+    if Fill(ref mut growing) != 9 { return 5 }
+    return 0
+}
+
+// The buffer belongs to the caller again when the Arena has ended.
+fn Lent(buffer: ref mut byte[]) int {
+    let mut arena := Arena.FromBuffer(buffer)
+    return Fill(ref mut arena)
+}
+
+fn Calls() int {
+    let mut buffer: byte[64]
+    if Lent(ref mut buffer[..]) < 6 { return 1 }
+    buffer[0] = byte(9u)
+    if Lent(ref mut buffer[8..<56]) < 4 { return 2 }
+    if Lent(ref mut Backing[..]) != 9 { return 3 }
+    return 0
+}
+
+fn main() int {
+    match Values() {
+        Ok(code) => {
+            if code != 0 { return code }
+        }
+        Err(_) => { return 9 }
+    }
+    let full := Full()
+    if full != 0 { return 10 + full }
+    let empty := Empty()
+    if empty != 0 { return 20 + empty }
+    let calls := Calls()
+    if calls != 0 { return 30 + calls }
+    return 0
+}

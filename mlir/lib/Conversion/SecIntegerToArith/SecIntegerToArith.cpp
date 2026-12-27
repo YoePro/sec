@@ -44,6 +44,12 @@ bool isPlainSemanticInteger(Type type) {
   return integer && (integer.isSigned() || integer.isUnsigned());
 }
 
+// isNamedBoolean reports a named bool; its carrier is already the signless i1.
+// Rules: rules/types/types.md, section 22.1; rules/memory/layout.md, section 18.
+bool isNamedBoolean(Type type) {
+  return isa<sec::NamedType>(type) && namedCarrier(type).isInteger(1);
+}
+
 bool containsUnresolvedPlainInteger(Type type) {
   if (isa<sec::IntType, sec::UIntType>(type))
     return true;
@@ -68,9 +74,9 @@ bool feedsRegisterConversion(Operation *operation) {
 
 bool isCheckedIntegerOperation(Operation *operation) {
   // A named string keeps its descriptor for sec-lower-strings (P23 § 6).
-  // A named fixed array keeps its array for sec-lower-tagged-values.
+  // A named aggregate keeps its value for sec-lower-tagged-values.
   if (isa<sec::NamedConvertOp>(operation) &&
-      isa<sec::StringType, sec::ArrayType, sec::RawPtrType>(namedCarrier(operation->getOperand(0).getType())))
+      isa<sec::StringType, sec::ArrayType, sec::StructType, sec::UnionType, sec::RawPtrType>(namedCarrier(operation->getOperand(0).getType())))
     return false;
   return isa<sec::IntUnaryPlusOp, sec::IntNegCheckedOp,
              sec::IntBinaryCheckedOp, sec::IntBitNotOp, sec::IntBitwiseOp,
@@ -326,7 +332,7 @@ public:
 // rules/mlir/packages/sec-mlir-dialect_package20.md, sections 75-80.
 bool isNamedScalarStorage(Type element) {
   return isa<sec::NamedType>(element) &&
-         (isPlainSemanticInteger(element) ||
+         (isPlainSemanticInteger(element) || isNamedBoolean(element) ||
           isa<Float32Type, Float64Type>(namedCarrier(element)));
 }
 
@@ -852,9 +858,10 @@ public:
   matchAndRewrite(Operation *operation, ArrayRef<Value> operands,
                   ConversionPatternRewriter &rewriter) const override {
     Location location = operation->getLoc();
-    // A named float conversion changes only nominal identity.
+    // A named float or bool conversion changes only nominal identity.
     if (isa<sec::NamedConvertOp>(operation) &&
-        isa<FloatType>(namedCarrier(operation->getOperand(0).getType()))) {
+        (isa<FloatType>(namedCarrier(operation->getOperand(0).getType())) ||
+         namedCarrier(operation->getOperand(0).getType()).isInteger(1))) {
       rewriter.replaceOp(operation, operands[0]);
       return success();
     }
@@ -1224,7 +1231,7 @@ public:
       if (auto floating = dyn_cast<FloatType>(namedCarrier(type)))
         return Type(floating);
       auto integer = dyn_cast<IntegerType>(namedCarrier(type));
-      if (!integer || (!integer.isSigned() && !integer.isUnsigned()))
+      if (!integer || (!integer.isSigned() && !integer.isUnsigned() && !isNamedBoolean(type)))
         return std::nullopt;
       return IntegerType::get(context, integer.getWidth());
     });
@@ -1290,7 +1297,7 @@ public:
                         sec::IntCmpOp>();
     // A named string conversion stays for sec-lower-strings (P23 § 6).
     target.addDynamicallyLegalOp<sec::NamedConvertOp>([](Operation *op) {
-      return isa<sec::StringType, sec::ArrayType, sec::RawPtrType>(namedCarrier(op->getOperand(0).getType()));
+      return isa<sec::StringType, sec::ArrayType, sec::StructType, sec::UnionType, sec::RawPtrType>(namedCarrier(op->getOperand(0).getType()));
     });
     target.addDynamicallyLegalOp<sec::IntBitExtractOp>(
         [](Operation *op) { return feedsRegisterConversion(op); });
@@ -1360,7 +1367,7 @@ public:
         Type fromType = cast->getOperand(0).getType();
         Type toType = cast->getResult(0).getType();
         if ((isa<sec::NamedType>(fromType) || isa<sec::NamedType>(toType)) &&
-            isa<FloatType>(namedCarrier(fromType)) &&
+            (isa<FloatType>(namedCarrier(fromType)) || namedCarrier(fromType).isInteger(1)) &&
             namedCarrier(fromType) == namedCarrier(toType))
           return WalkResult::advance();
         // The string descriptor behind a view (sec-lower-references);

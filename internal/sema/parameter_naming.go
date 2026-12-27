@@ -52,7 +52,9 @@ func (a *Analyzer) visibleShadowedDeclaration(name string, includeVariables bool
 	// contextual type spellings that the rulebooks also use as ordinary
 	// binding names, such as `Err(error)`, so they are not shadowed.
 	if !contextualLowercaseTypeName(name) {
-		if typ, ok := a.types[name]; ok && typ.Intrinsic && !a.unitTypeNames[name] && !lexer.IsReservedDeclarationName(name) {
+		// A source type over a built-in one inherits Intrinsic from its base
+		// but belongs to its own module's surface, handled above.
+		if typ, ok := a.types[name]; ok && typ.Intrinsic && !validDefinitionToken(typ.DeclarationToken) && !a.unitTypeNames[name] && !lexer.IsReservedDeclarationName(name) {
 			return moduleDeclaration{Name: name, Kind: compilerKnownTypeDeclaration}, true
 		}
 	}

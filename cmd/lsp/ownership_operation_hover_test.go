@@ -61,6 +61,15 @@ fn Main() int {
         return first
     }
     discard take
+    let mut total := 4
+    let look := capture(ref pt) fn() int {
+        return pt.x
+    }
+    discard look()
+    let add := capture(ref mut total) fn() void {
+        *total = 5
+    }
+    add()
     return k + x + copied
 }
 `
@@ -73,8 +82,10 @@ fn Main() int {
 		{"pt2 := pt", []string{"trivial copy of `pt`", "trivial (`Point`)", "initialization `pt2`"}},
 		{"Look(pt", []string{"parameter `point` of `Look`", "still owned"}},
 		{"<- r", []string{"operation: move of `r`", "move-only (`Res`)", "initialization `moved`", "source after: moved"}},
-		{"Consume(<-moved", []string{"move of `moved`", "consuming parameter `r` of `Consume` (argument 1)", "source after: moved"}},
+		{"Consume(<-moved", []string{"move of `moved`", "consuming parameter `r` of `Consume` (argument 1)", "pending: the source is reserved until every argument has succeeded", "source after: moved"}},
 		{"p.a", []string{"partial move of `p.a`", "initialization `first`"}},
+		{"(ref pt", []string{"shared borrow of `pt`", "closure environment capture", "still owned; it may be read but not changed or moved"}},
+		{"(ref mut total", []string{"exclusive borrow of `total`", "still owned; it may not be used"}},
 		{"(<-first", []string{"move of `first`", "closure environment capture"}},
 	}
 	for _, test := range cases {

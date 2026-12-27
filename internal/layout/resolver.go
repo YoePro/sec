@@ -429,7 +429,8 @@ func (r *Resolver) resolveNamed(base ResolvedLayout, key string, requirement Lay
 	if carrier.AlignBytes != nil {
 		base.AlignBytes = new(big.Int).Set(carrier.AlignBytes)
 	}
-	base.Fields = carrier.clone().Fields
+	base.Fields, base.Variants = carrier.clone().Fields, carrier.clone().Variants
+	base.Element, base.Count = carrier.Element, carrier.clone().Count
 	base.ExplicitMinAlign = carrier.clone().ExplicitMinAlign
 	base.ValidBitPattern = carrier.ValidBitPattern
 	if requirement.Validity != "" {

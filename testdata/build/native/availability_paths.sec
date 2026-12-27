@@ -1,0 +1,685 @@
+// Run-time `is available`: whole owners, parts, conditions, loops, generics
+// and values that own nothing.
+// Rules: rules/memory/ownership.md — §§ 5, 21-21.3.
+module main
+
+let mut trace: int := 0
+
+type Handle struct {
+    id: int,
+}
+
+impl Handle {
+    free {
+        trace = trace * 10 + self.id
+    }
+}
+
+@noCopy
+type Token struct {
+    n: int,
+}
+
+type Slot union {
+    Full(Handle),
+    Empty,
+}
+
+type Pair struct {
+    a: Handle,
+    b: Handle,
+    n: int,
+}
+
+fn Make(id: int) Handle {
+    return Handle { id: id }
+}
+
+fn Take(->h: Handle) int {
+    return h.id
+}
+
+fn Use(->t: Token) int {
+    return t.n
+}
+
+fn AndFail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn AndTwo(->h: Handle, n: int) int {
+    return h.id + n
+}
+
+fn AndF(c: bool, d: bool) int {
+    let h := Make(1)
+    if c {
+        discard Take(<-h)
+    }
+    if d && h is available {
+        return Take(<-h) + 10
+    }
+    return 5
+}
+fn And() int {
+    trace = 0
+    if AndF(true, true) != 5 || trace != 1 {
+        return 1
+    }
+    trace = 0
+    if AndF(false, true) != 11 || trace != 1 {
+        return 2
+    }
+    trace = 0
+    if AndF(false, false) != 5 || trace != 1 {
+        return 3
+    }
+    return 0
+}
+
+fn OrFail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn OrTwo(->h: Handle, n: int) int {
+    return h.id + n
+}
+
+fn OrF(c: bool, d: bool) int {
+    let h := Make(1)
+    if c {
+        discard Take(<-h)
+    }
+    if d || h is not available {
+        return 7
+    }
+    return Take(<-h) + 10
+}
+fn OrG(c: bool) int {
+    let h := Make(2)
+    if c {
+        discard h
+    }
+    if h is not available {
+        return 1
+    } else {
+        return Take(<-h)
+    }
+}
+fn Or() int {
+    trace = 0
+    if OrF(true, false) != 7 || trace != 1 {
+        return 1
+    }
+    trace = 0
+    if OrF(false, false) != 11 || trace != 1 {
+        return 2
+    }
+    trace = 0
+    if OrF(false, true) != 7 || trace != 1 {
+        return 3
+    }
+    trace = 0
+    if OrG(true) != 1 || trace != 2 {
+        return 4
+    }
+    trace = 0
+    if OrG(false) != 2 || trace != 2 {
+        return 5
+    }
+    return 0
+}
+
+fn TrivFail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn TrivTwo(->h: Handle, n: int) int {
+    return h.id + n
+}
+
+fn TrivF(c: bool) int {
+    let t := Token { n: 3 }
+    if c {
+        discard Use(<-t)
+    }
+    if t is available {
+        return Use(<-t)
+    }
+    return 9
+}
+fn TrivG(c: bool) int {
+    let mut n := 4
+    if c {
+        discard n
+    }
+    if n is available {
+        return n
+    }
+    n = 6
+    return n
+}
+fn TrivH(c: bool) int {
+    let t := Token { n: 3 }
+    if c {
+        discard Use(<-t)
+    }
+    let ok := t is available
+    if ok {
+        return 1
+    }
+    return 2
+}
+fn Triv() int {
+    trace = 0
+    if TrivF(true) != 9 {
+        return 1
+    }
+    if TrivF(false) != 3 {
+        return 2
+    }
+    if TrivG(true) != 6 {
+        return 3
+    }
+    if TrivG(false) != 4 {
+        return 4
+    }
+    if TrivH(true) != 2 || TrivH(false) != 1 {
+        return 5
+    }
+    return 0
+}
+
+fn AppendFail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn AppendTwo(->h: Handle, n: int) int {
+    return h.id + n
+}
+
+fn AppendF(c: bool) int {
+    let mut items: Handle[] := []
+    let h := Make(1)
+    if c {
+        discard items.Append(<-h)
+    }
+    if h is available {
+        discard items.Append(<-h)
+        return 10 + (try int(items.Len) {
+            Err(_) => 0
+        })
+    }
+    return (try int(items.Len) {
+        Err(_) => 0
+    })
+}
+fn Append() int {
+    trace = 0
+    if AppendF(true) != 1 || trace != 1 {
+        return 1
+    }
+    trace = 0
+    if AppendF(false) != 11 || trace != 1 {
+        return 2
+    }
+    return 0
+}
+
+fn ArgsFail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn ArgsTwo(->h: Handle, n: int) int {
+    return h.id + n
+}
+
+fn ArgsF(c: bool, bad: bool) int {
+    let h     := Make(1)
+    let mut r := 0
+    if c {
+        r = ArgsTwo(<-h, try ArgsFail(bad) {
+            Err(_) => 5
+        })
+    }
+    if h is available {
+        r = r + 100
+    }
+    return r
+}
+fn ArgsP(->h: Handle, c: bool) int {
+    if c {
+        return Take(<-h)
+    }
+    let k := Make(3)
+    if h.id > 5 {
+        discard h
+    } else {
+        discard k
+    }
+    if h is available && k is not available {
+        return 20
+    }
+    if k is available && h is not available {
+        return 30
+    }
+    return 40
+}
+fn Args() int {
+    trace = 0
+    if ArgsF(true, true) != 6 || trace != 1 {
+        return 1
+    }
+    trace = 0
+    if ArgsF(false, true) != 100 || trace != 1 {
+        return 2
+    }
+    trace = 0
+    if ArgsP(Make(4), false) != 20 || trace != 34 {
+        return 3
+    }
+    trace = 0
+    if ArgsP(Make(6), false) != 30 || trace != 63 {
+        return 4
+    }
+    return 0
+}
+
+fn WhileFail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn WhileTwo(->h: Handle, n: int) int {
+    return h.id + n
+}
+
+fn WhileF(n: int) int {
+    let mut h := Make(1)
+    let mut i := 0
+    while h is available {
+        i += 1
+        if i == n {
+            discard Take(<-h)
+        }
+    }
+    h = Make(2)
+    return i
+}
+fn WhileG(n: int) int {
+    let mut sum := 0
+    for i in 1..n {
+        let h := Make(i)
+        if i == 2 {
+            discard h
+        }
+        if h is available {
+            sum = sum + Take(<-h)
+        }
+    }
+    return sum
+}
+fn While() int {
+    trace = 0
+    if WhileF(3) != 3 || trace != 12 {
+        return 1
+    }
+    trace = 0
+    if WhileG(3) != 4 || trace != 123 {
+        return 2
+    }
+    return 0
+}
+
+fn FieldsFail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn FieldsTwo(->h: Handle, n: int) int {
+    return h.id + n
+}
+
+fn FieldsF(c: bool, d: bool) int {
+    let mut p := Pair { a: Make(1), b: Make(2), n: 5 }
+    if c {
+        discard p.a
+    }
+    if d {
+        discard Take(<-p.b)
+    }
+    if p is available {
+        return 1
+    }
+    if p.a is not available {
+        p.a = Make(3)
+    }
+    if p.b is not available {
+        p.b = Make(4)
+    }
+    if p.n != 5 {
+        return 8
+    }
+    return p.a.id + p.b.id
+}
+fn Fields() int {
+    trace = 0
+    if FieldsF(false, false) != 1 || trace != 21 {
+        return 1
+    }
+    trace = 0
+    if FieldsF(true, false) != 5 || trace != 123 {
+        return 2
+    }
+    trace = 0
+    if FieldsF(true, true) != 7 || trace != 1243 {
+        return 3
+    }
+    return 0
+}
+
+fn GenericFail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn GenericTwo(->h: Handle, n: int) int {
+    return h.id + n
+}
+
+fn GenericF[T](->v: T, c: bool) int {
+    if c {
+        discard v
+    }
+    if v is available {
+        return 1
+    }
+    return 2
+}
+fn Generic() int {
+    trace = 0
+    if GenericF[Handle](Make(1), true) != 2 || trace != 1 {
+        return 1
+    }
+    trace = 0
+    if GenericF[Handle](Make(1), false) != 1 || trace != 1 {
+        return 2
+    }
+    if GenericF[int](4, true) != 2 || GenericF[int](4, false) != 1 {
+        return 3
+    }
+    return 0
+}
+
+fn DeferinFail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn DeferinTwo(->h: Handle, n: int) int {
+    return h.id + n
+}
+
+fn DeferinF(c: bool) int {
+    let h := Make(1)
+    defer {
+        if h is available {
+            trace = trace * 10 + 7
+        }
+    }
+    if c {
+        trace = trace * 10 + 5
+    }
+    return 0
+}
+fn Deferin() int {
+    trace = 0
+    if DeferinF(true) != 0 || trace != 571 {
+        return 1
+    }
+    return 0
+}
+
+fn OptFail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn OptTwo(->h: Handle, n: int) int {
+    return h.id + n
+}
+
+fn OptF(c: bool, d: bool) int {
+    let mut o := Some(Make(1))
+    if c {
+        o = None
+    }
+    if d {
+        discard o
+    }
+    if o is available {
+        if o is Some {
+            return 1
+        }
+        return 2
+    }
+    return 3
+}
+fn Opt() int {
+    trace = 0
+    if OptF(false, false) != 1 || OptF(true, false) != 2 || OptF(true, true) != 3 || OptF(false, true) != 3 {
+        return 1
+    }
+    if trace != 1111 {
+        return 2
+    }
+    return 0
+}
+
+fn AncFail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn AncTwo(->h: Handle, n: int) int {
+    return h.id + n
+}
+
+fn AncF(c: bool) int {
+    let mut p := Pair { a: Make(1), b: Make(2), n: 5 }
+    if c {
+        discard p
+    }
+    if p.a is not available {
+        p = Pair { a: Make(3), b: Make(4), n: 6 }
+    }
+    return p.n
+}
+fn AncG(c: bool) int {
+    let mut p := Pair { a: Make(1), b: Make(2), n: 5 }
+    if c {
+        discard p.a
+    }
+    if p is not available {
+        p.a = Make(3)
+    }
+    return p.a.id
+}
+fn Anc() int {
+    trace = 0
+    if AncG(true) != 3 || trace != 123 {
+        return 1
+    }
+    trace = 0
+    if AncG(false) != 1 || trace != 21 {
+        return 2
+    }
+    trace = 0
+    if AncF(true) != 6 || trace != 2143 {
+        return 3
+    }
+    trace = 0
+    if AncF(false) != 5 || trace != 21 {
+        return 4
+    }
+    return 0
+}
+
+fn ArenaFail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn ArenaTwo(->h: Handle, n: int) int {
+    return h.id + n
+}
+
+fn ArenaF(c: bool) Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(64)
+    if c {
+        arena.Release()
+    }
+    if arena is available {
+        let mut p := try arena.New[int]()
+        *p = 4
+        return Ok(*p)
+    }
+    return Ok(2)
+}
+fn ArenaV(c: bool) int {
+    match ArenaF(c) {
+        Ok(n) => {
+            return n
+        }
+        Err(_) => {
+            return 99
+        }
+    }
+}
+fn Arena() int {
+    trace = 0
+    if ArenaV(true) != 2 {
+        return 1
+    }
+    if ArenaV(false) != 4 {
+        return 2
+    }
+    return 0
+}
+
+fn PayloadFail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn PayloadTwo(->h: Handle, n: int) int {
+    return h.id + n
+}
+
+fn PayloadF(s: Slot, c: bool) int {
+    let mut got := 0
+    if c {
+        match s {
+            Full(h) => {
+                got = Take(<-h)
+            }
+            Empty => {
+                got = 3
+            }
+        }
+    }
+    if s is available {
+        return 100 + got
+    }
+    return got
+}
+fn Payload() int {
+    trace = 0
+    if PayloadF(Slot.Full(Make(1)), true) != 1 || trace != 1 {
+        return 1
+    }
+    trace = 0
+    if PayloadF(Slot.Full(Make(1)), false) != 100 || trace != 1 {
+        return 2
+    }
+    trace = 0
+    let r := PayloadF(Slot.Empty, true)
+    if trace != 0 || r != 103 {
+        return 3
+    }
+    return 0
+}
+
+fn main() int {
+    if And() != 0 {
+        return 1
+    }
+    if Or() != 0 {
+        return 2
+    }
+    if Triv() != 0 {
+        return 3
+    }
+    if Append() != 0 {
+        return 4
+    }
+    if Args() != 0 {
+        return 5
+    }
+    if While() != 0 {
+        return 6
+    }
+    if Fields() != 0 {
+        return 7
+    }
+    if Generic() != 0 {
+        return 8
+    }
+    if Deferin() != 0 {
+        return 9
+    }
+    if Opt() != 0 {
+        return 10
+    }
+    if Anc() != 0 {
+        return 11
+    }
+    if Arena() != 0 {
+        return 12
+    }
+    if Payload() != 0 {
+        return 13
+    }
+    return 0
+}

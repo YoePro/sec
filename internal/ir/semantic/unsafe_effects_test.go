@@ -89,3 +89,48 @@ func TestUnsafeEffectsStayIndependent(t *testing.T) {
 		}
 	}
 }
+
+// A guarantee is verified through the calls it covers: a callee that panics
+// and a foreign callee without its trusted contract contradict it, whatever
+// unsafe authorization the call has.
+// Rules: rules/memory/unsafe.md — §§ 18, 48(4); rules/errors/panic.md — § 21.
+func TestTrustedGuaranteesAreVerifiedThroughCalls(t *testing.T) {
+	const source = `module main
+
+unsafe fn Fails(value: int) int {
+    discard value
+    panic "no"
+}
+
+unsafe extern "C" fn Foreign(value: int32) int32
+
+@noPanic
+unsafe extern "C" fn Trusted(value: int32) int32
+
+fn CallsFails(value: int) int {
+    return unsafe Fails(value)
+}
+
+fn CallsForeign(value: int32) int32 {
+    return unsafe Foreign(value)
+}
+
+fn CallsTrusted(value: int32) int32 {
+    return unsafe Trusted(value)
+}
+`
+	for name, want := range map[string]string{
+		"CallsFails": "call of Fails", "CallsForeign": "foreign Foreign without a trusted @noPanic contract", "CallsTrusted": "",
+	} {
+		module, err := analyzedModule(t, source, 19)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fn := loopFunction(t, module, name)
+		fn.NoPanic, fn.NoPanicSource = true, "written"
+		err = Verify(module)
+		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("%s: %v, want %q", name, err, want)
+		}
+	}
+}

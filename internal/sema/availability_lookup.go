@@ -16,7 +16,7 @@ func (a *Analyzer) unavailablePlace(place Place) (lexer.Token, string, bool, boo
 	key := place.String()
 	best := ""
 	bestPartial := false
-	for candidate := range a.moved {
+	for candidate := range a.availabilityStates {
 		if candidate == place.Root && a.referentOfMovedHolder(place) {
 			continue
 		}
@@ -45,7 +45,7 @@ func (a *Analyzer) unavailablePlace(place Place) (lexer.Token, string, bool, boo
 		}
 	}
 	if best != "" {
-		return a.moved[best], best, bestPartial, true
+		return a.availabilityStates[best].Source, best, bestPartial, true
 	}
 	return lexer.Token{}, "", false, false
 }

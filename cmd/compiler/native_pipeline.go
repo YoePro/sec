@@ -68,15 +68,39 @@ func emitSecDialect(analyzed analyzedProgram, inputFile string, target CompilerT
 // module. export gives its definitions their module-independent symbols, as
 // an imported module's object needs (linking.md §§ 9, 15).
 func emitSecDialectUnit(analyzed analyzedProgram, inputFile string, target CompilerTarget, maxPackage uint8, requested string, export bool) ([]byte, *semantic.Module) {
-	module := buildSemanticUnit(analyzed, inputFile, maxPackage, requested, export, nil)
+	var module *semantic.Module
+	if requested == "" && !export && analyzed.Analyzer.MayDestroyGenericStatics() {
+		module = buildEntryUnit(analyzed, inputFile, maxPackage)
+	} else {
+		module = buildSemanticUnit(analyzed, inputFile, maxPackage, requested, export, nil, nil)
+	}
 	return emitSecDialectModule(module, analyzed, target, export), module
+}
+
+// buildEntryUnit builds the entry module of a program with generic statics
+// that need destruction. It ends the instances of every module, but another
+// module's instances are known only once that module is built, and ending one
+// can demand more functions; it is rebuilt until no unit adds an instance.
+// Rules: rules/declarations/static.md — §§ 14, 20; rules/compiler/initialization.md — § 33;
+// rules/compiler/linking.md — §§ 13, 15.
+func buildEntryUnit(analyzed analyzedProgram, inputFile string, maxPackage uint8) *semantic.Module {
+	instances := &semantic.StaticInstances{}
+	for {
+		module := buildSemanticUnit(analyzed, inputFile, maxPackage, "", false, nil, instances)
+		known := instances.Len()
+		demandedModuleUnits(analyzed, inputFile, module, instances)
+		if instances.Len() == known {
+			return module
+		}
+	}
 }
 
 // buildSemanticUnit builds one module's verified Semantic IR; demanded, when
 // non-nil, limits an exported unit to the functions its importers call
-// (semantic.BuildOptions.Demanded).
-func buildSemanticUnit(analyzed analyzedProgram, inputFile string, maxPackage uint8, requested string, export bool, demanded func(semantic.FunctionID) bool) *semantic.Module {
-	module, err := semantic.Build(analyzed.Program, analyzed.Analyzer, semantic.BuildOptions{RequestedModule: requested, SourceFiles: []string{inputFile}, MaxPackage: maxPackage, Exported: export, Demanded: demanded, NativeStringMaterialization: true, NativeDefer: true, NativeOwnedArena: true, NativeDynamicArrays: true})
+// (semantic.BuildOptions.Demanded). instances, when non-nil, collects its
+// generic static instances (semantic.BuildOptions.StaticInstances).
+func buildSemanticUnit(analyzed analyzedProgram, inputFile string, maxPackage uint8, requested string, export bool, demanded func(semantic.FunctionID) bool, instances *semantic.StaticInstances) *semantic.Module {
+	module, err := semantic.Build(analyzed.Program, analyzed.Analyzer, semantic.BuildOptions{RequestedModule: requested, SourceFiles: []string{inputFile}, MaxPackage: maxPackage, Exported: export, Demanded: demanded, NativeStringMaterialization: true, NativeDefer: true, NativeOwnedArena: true, NativeDynamicArrays: true, StaticTeardown: requested == "" && !export, StaticInstances: instances})
 	if err != nil {
 		reportPipelineError("semantic IR", err)
 		exitCLI(4)

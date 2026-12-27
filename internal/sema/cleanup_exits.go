@@ -81,6 +81,11 @@ type cleanupFlowState struct {
 	exits       []ResolvedCleanupExit
 	exitKeys    map[cleanupExitKey]bool
 	trySites    map[*ast.TryExpression]cleanupTrySite
+	// owners, left and destroyed say which values each callable ends itself
+	// (destruction_effects.go). A left entry of a try counts if it propagates.
+	owners    map[CleanupScopeID][]cleanupOwner
+	left      map[BindingID][]*ast.TryExpression
+	destroyed map[CallableID][]destroyedValue
 }
 
 // recordCleanupScope retains a scope's parent, invocation and loop context;
@@ -115,11 +120,11 @@ func (a *Analyzer) recordCleanupBlockExit(id CleanupScopeID, block *ast.BlockSta
 // Places that hold nothing on entry.
 func (a *Analyzer) enterCleanupLoop() func() {
 	previous := a.unavailableAtLoopEntry
-	entry := make(map[string]bool, len(previous)+len(a.moved))
+	entry := make(map[string]bool, len(previous)+len(a.availabilityStates))
 	for place := range previous {
 		entry[place] = true
 	}
-	for place := range a.moved {
+	for place := range a.availabilityStates {
 		entry[place] = true
 	}
 	a.unavailableAtLoopEntry = entry
@@ -187,6 +192,26 @@ func (a *Analyzer) recordCleanupTrySite(expr *ast.TryExpression) {
 		site.InBlock, site.BlockEntry = true, entry
 	}
 	a.cleanupFlow.trySites[expr] = site
+	a.recordExitOwners(cleanupExitKey{Site: sourceTokenLocation(expr.Token), Kind: CleanupExitErrorPropagation}, expr.Token,
+		a.cleanupScopeChain(site.Scope, site.BlockEntry), expr)
+	a.noteOwnersLeft(a.cleanupScopeChain(site.Scope, site.BlockEntry), expr)
+	if !site.InBlock {
+		a.noteInitializerFieldsLeft(expr)
+	}
+}
+
+// tryLeavesScopes reports that a failure of the try leaves its scopes: it
+// propagates, a partial handler's residual does, or the test boundary takes it.
+// Rules: rules/foundations/grammar.md — § 67A(5)–(6); rules/tooling/testing.md — §§ 10.2, 21.1.
+func (a *Analyzer) tryLeavesScopes(expr *ast.TryExpression, site cleanupTrySite) bool {
+	resolved, ok := a.resolvedTries[expr]
+	if !ok {
+		return false
+	}
+	if site.InBlock {
+		return tryPropagates(resolved.Kind) || a.resolvedTryPlans[expr].ResidualPropagates
+	}
+	return tryPropagates(resolved.Kind) || a.resolvedTryPlans[expr].ResidualTestBoundary
 }
 
 // blockExpressionCleanupEntry returns the cleanup scope enclosing the
@@ -217,6 +242,10 @@ func (a *Analyzer) recordCleanupExit(kind CleanupExitKind, token lexer.Token, sc
 	key := cleanupExitKey{Site: sourceTokenLocation(token), Kind: kind}
 	if flow.exitKeys == nil {
 		flow.exitKeys = map[cleanupExitKey]bool{}
+	}
+	if kind != CleanupExitPanic {
+		a.recordExitOwners(key, token, exited, nil)
+		a.noteOwnersLeft(exited, nil)
 	}
 	if flow.exitKeys[key] {
 		return

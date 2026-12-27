@@ -15,11 +15,11 @@ import (
 
 const arenaEpochLimitFixture = "../../testdata/build/native/arena_epoch_limit.sec"
 
-// emitArenaEpochLimit returns the LLVM IR of the fixture for target.
-func emitArenaEpochLimit(t *testing.T, target string) string {
+// emitArenaEpochLimit returns the LLVM IR of a fixture for target.
+func emitArenaEpochLimit(t *testing.T, fixture, target string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "limit.ll")
-	if _, stderr, code := runCLIForDiagnostics(t, "emit-llvm", arenaEpochLimitFixture, "--target", target, "-o", path); code != 0 {
+	if _, stderr, code := runCLIForDiagnostics(t, "emit-llvm", fixture, "--target", target, "-o", path); code != 0 {
 		t.Fatalf("emit-llvm: %d %s", code, stderr)
 	}
 	text, err := os.ReadFile(path)
@@ -46,23 +46,39 @@ func llvmFunction(t *testing.T, text, name string) string {
 // Rules: rules/memory/arena.md — §§ 38(8), 39-40, 42(5), 132(4);
 // rules/mlir/packages/sec-mlir-dialect_package26.md — §§ 11, 19.
 func TestArenaEpochLimitRuns(t *testing.T) {
+	runArenaEpochLimit(t, arenaEpochLimitFixture, "__sec_arena_owned_create", "__sec_arena_owned_new")
+}
+
+// TestArenaEpochLimitRunsBorrowed executes the same limit for an Arena over a
+// caller's buffer, whose record lies in that buffer.
+// Rules: rules/memory/arena.md — §§ 10, 38(8), 39-40, 132(4);
+// rules/memory/layout.md — § 21(8).
+func TestArenaEpochLimitRunsBorrowed(t *testing.T) {
+	runArenaEpochLimit(t, "../../testdata/build/native/arena_epoch_limit_borrowed.sec", "__sec_arena_lent_create")
+}
+
+// runArenaEpochLimit runs fixture with its ordinary start epoch and with the
+// start epoch that the named creators write lowered to one below the maximum.
+// Rules: rules/memory/arena.md — §§ 38(8), 39-40, 132(4).
+func runArenaEpochLimit(t *testing.T, fixture string, creators ...string) {
+	t.Helper()
 	bin := filepath.Dir(testsupport.RequireSecMLIROptPath(t))
 	if _, err := exec.LookPath("clang"); err != nil {
 		t.Skip("clang unavailable")
 	}
 	var exit *exec.ExitError
-	if err := runNativeProgram(t, arenaEpochLimitFixture); !errors.As(err, &exit) || exit.ExitCode() != 4 {
+	if err := runNativeProgram(t, fixture); !errors.As(err, &exit) || exit.ExitCode() != 4 {
 		t.Fatalf("ordinary start epoch: %v, want status 4", err)
 	}
-	text := emitArenaEpochLimit(t, "linux-amd64")
+	text := emitArenaEpochLimit(t, fixture, "linux-amd64")
 	started := 0
-	for _, name := range []string{"__sec_arena_owned_create", "__sec_arena_owned_new"} {
+	for _, name := range creators {
 		body := llvmFunction(t, text, name)
 		started += strings.Count(body, "store i64 0, ptr")
 		text = strings.Replace(text, body, strings.ReplaceAll(body, "store i64 0, ptr", "store i64 -2, ptr"), 1)
 	}
-	if started != 2 {
-		t.Fatalf("found %d start epochs, want 2", started)
+	if started != len(creators) {
+		t.Fatalf("found %d start epochs, want %d", started, len(creators))
 	}
 	base := filepath.Join(t.TempDir(), "limit")
 	if err := os.WriteFile(base+".ll", []byte(text), 0o644); err != nil {
@@ -87,7 +103,7 @@ func TestArenaEpochLimitRuns(t *testing.T) {
 func TestArenaEpochAdvanceIsFullWidth(t *testing.T) {
 	testsupport.RequireSecMLIROptPath(t)
 	for _, target := range []string{"linux-amd64", "linux-armv7"} {
-		body := llvmFunction(t, emitArenaEpochLimit(t, target), "__sec_arena_owned_reset")
+		body := llvmFunction(t, emitArenaEpochLimit(t, arenaEpochLimitFixture, target), "__sec_arena_owned_reset")
 		at := func(pattern string) int {
 			found := regexp.MustCompile(pattern).FindStringIndex(body)
 			if found == nil {

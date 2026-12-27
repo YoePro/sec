@@ -182,7 +182,7 @@ func (a *Analyzer) spawnArenaRetentionFor(domain string) (*spawnArenaRetention, 
 				if a.closedResources[retention.Holder].Current {
 					continue
 				}
-				if _, moved := a.moved[retention.Holder]; moved && !isConditionallyUnavailable(a.availabilityStates[retention.Holder]) {
+				if _, moved := a.availabilityStates[retention.Holder]; moved && !isConditionallyUnavailable(a.availabilityStates[retention.Holder]) {
 					continue
 				}
 			}

@@ -5,8 +5,9 @@
 // runs the defer and destroys the outer local, latest registration first; a
 // moved local is cancelled and never destroyed; a loop-body local is
 // destroyed at continue, break and the end of each iteration. Every state here
-// is known on every path, so none keeps a runtime flag (§ 11.1(3)); a registration
-// whose state is not one flag (per_execution) leaves its function untouched.
+// is known on every path, so none keeps a runtime flag (§ 11.1(3)); an owner a
+// loop defer reads (per_execution) is a record that keeps its Place and is
+// destroyed when the exit reaches that record.
 
 // CHECK-LABEL: func.func @sec_fn_2(
 // CHECK-NOT: llvm.alloca
@@ -36,8 +37,16 @@
 // CHECK-NOT: sec.cleanup
 
 // CHECK-LABEL: func.func @per_execution(
-// CHECK: "sec.cleanup.track_owned"
-// CHECK: "sec.cleanup.run_function"
+// CHECK: %[[HEAD:.*]] = llvm.alloca %{{.*}} x !llvm.ptr
+// CHECK: %[[RECORD:.*]] = llvm.alloca %{{.*}} x !llvm.struct<(ptr, i32, array<1 x ptr>)>
+// CHECK: %[[PLACE:.*]] = "sec.place.value"(%arg0)
+// CHECK: %[[ADDRESS:.*]] = "sec.lowered.typed_address"(%[[PLACE]])
+// CHECK: %[[SLOT:.*]] = llvm.getelementptr %[[RECORD]][0, 2, 0]
+// CHECK: llvm.store %[[ADDRESS]], %[[SLOT]]
+// CHECK: llvm.store %[[RECORD]], %[[HEAD]]
+// CHECK: %[[OWNER:.*]] = "sec.lowered.typed_address"(%{{.*}}) : (!llvm.ptr) -> !sec.place
+// CHECK: "sec.own.destroy_place"(%[[OWNER]]) <{cause = "function-exit"
+// CHECK-NOT: sec.cleanup
 
 module attributes {sec.dialect_version = 14 : i32, sec.destruction_plans = [{id = "destroy:main:struct:Handle", type = !sec.struct<identity = "main::Handle", typeArguments = [], fields = [#sec.struct_field<ordinal = 0, name = "id", type = !sec.int, tags = []>]>, kind = "struct", custom_free = true, free_type = "Handle", free_function = @sec_fn_0}], sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", sec.target_data_layout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>, sec.source_files = ["o.sec"]} {
   func.func @sec_fn_0(%v0: !sec.ref_mut<!sec.struct<identity = "main::Handle", typeArguments = [], fields = [#sec.struct_field<ordinal = 0, name = "id", type = !sec.int, tags = []>]>> {sec.reference = {borrow_id = 1 : i32, lifetime_id = 1 : i32, validity_policy = "proven", validity_proof = "caller-owned-borrow", address_stability = "Stable", provenance = "receiver", origin_storages = [11 : i32]}}) attributes {sec.function_id = "main::@free:Handle()", sec.source_name = "@free:Handle", sec.extern = false, sec.unsafe = false, sec.parameter_names = ["self"]} {

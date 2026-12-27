@@ -1,0 +1,65 @@
+// Integer switches whose cases cover the whole value domain need no default.
+// Rules: rules/control-flow/flowcontrol_switch.md.
+module main
+
+type Percent int range 0..100
+
+fn Wide(n: int8) int {
+    switch n {
+        case < 0:
+            return 1
+        case 0..<10:
+            return 2
+        case 10..126:
+            return 3
+        case 127:
+            return 4
+    }
+}
+
+fn Sign(n: int) int {
+    switch n {
+        case < 0:
+            return -1
+        case 0:
+            return 0
+        case > 0:
+            return 1
+    }
+}
+
+fn Grade(p: Percent) int {
+    switch p {
+        case 0..49:
+            return 1
+        case 50, 51..100:
+            return 2
+    }
+}
+
+fn Byte(n: uint8) int {
+    let mut out: int
+    switch n {
+        case <= 9:
+            out = 1
+        case > 9:
+            out = 2
+    }
+    return out
+}
+
+fn main() int {
+    if Wide(-128) != 1 || Wide(0) != 2 || Wide(126) != 3 || Wide(127) != 4 {
+        return 1
+    }
+    if Sign(-5) != -1 || Sign(0) != 0 || Sign(8) != 1 {
+        return 2
+    }
+    if Grade(0) != 1 || Grade(50) != 2 || Grade(100) != 2 {
+        return 3
+    }
+    if Byte(9) != 1 || Byte(255) != 2 {
+        return 4
+    }
+    return 0
+}

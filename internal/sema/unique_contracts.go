@@ -153,6 +153,9 @@ func uniqueDefaultConstant(resolution DefaultResolution) uniqueConstant {
 	switch resolution.Kind {
 	case PrimitiveDefault, NamedDefault, RangeDefault, MembershipDefault, ExplicitTypeDefault, EnumDefault:
 		value := resolution.Value
+		if value.Aggregate != nil {
+			return uniqueConstant{}
+		}
 		return uniqueConstant{known: true, scalar: &value}
 	case StructDefault:
 		value := uniqueConstant{known: true}

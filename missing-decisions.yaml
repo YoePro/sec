@@ -1,6 +1,6 @@
 schema_version: 1
-updated: "2026-12-22"
-last_id: MD-169
+updated: "2026-12-27"
+last_id: MD-171
 purpose: >-
   Tracks normative decisions that are missing or insufficiently precise and
   therefore constrain implementation. Remove an entry only after the owning
@@ -946,4 +946,63 @@ decisions:
       under § 25(10) independently of this decision. Tracked by
       lowering.sec-mlir-package21.
     classification: constraining
+    status: open
+
+  - id: MD-170
+    area: explicit-foreign-retention-and-release-contracts
+    rulebooks:
+      - rules/memory/borrowing.md
+      - rules/memory/lifetime_analysis.md
+      - rules/memory/destruction.md
+      - rules/platform/ffi.md
+    description: >-
+      Open decision (2026-12-27, Claude, closing the FFI items of
+      governance/lifetime.yaml). A ref or ref mut extern parameter is
+      call-bounded "unless an explicit FFI retention contract says
+      otherwise" (borrowing.md § 24(2)), lifetime_analysis.md § 23.2 asks
+      for compiler-visible contracts for retained pointers, returned owned
+      pointers and borrows returned from an input, and destruction.md
+      § 15.4(5) needs a known release effect to prove a double release in
+      free. No rulebook gives any of them a source form. What works without
+      one: call-bounded references, RawPtr with unknown retention inside
+      unsafe, and owning Sec wrappers that transfer on success (ffi.md
+      §§ 35-36). Decide how a binding states the rest. Option A: Sec 0.1 has
+      no such contract; RawPtr and an owning wrapper express every case, and
+      the rule sentences above say so. Option B: attributes on extern
+      parameters and results (retained, owned by the caller, borrowed from a
+      named parameter, releases this argument). Option C: the same facts in
+      the trusted analysis-contracts metadata of MD-045, never in source.
+      Recommendation: A for 0.1. Related: MD-078 asks the same for callback
+      facts. Governance owners: frontend.borrowing, frontend.destruction.
+    classification: localized
+    status: open
+
+  - id: MD-171
+    area: partial-writes-to-a-value-of-a-constrained-type
+    rulebooks:
+      - rules/types/contracts.md
+      - rules/collections/collections.md
+      - rules/memory/borrowing.md
+    description: >-
+      Open decision (2026-12-27, Claude, closing the contract items of
+      governance/types.yaml). contracts.md § 12 checks a contract when a whole
+      value is initialized, converted or assigned. It does not say what a
+      write to a part of the value does when the type's contract covers that
+      part. With `type Ids int[3] unique`, `ids[0] = 7` and
+      `let r := ref mut ids[1]` can both make two elements equal; Sema accepts
+      them and native lowering stops with "element write to the constrained
+      array". The same question decides whether `in [...]` can apply to a
+      struct, a union with a payload or a fixed array (contracts.md § 5(1)
+      names every type with compile-time equality), since `home.X = 5` would
+      then leave the listed values, and what a construction such as
+      `Home { X: n, Y: 2 }` with run-time parts does. Length contracts of a
+      fixed array are unaffected. Option A: a part covered by a contract is
+      read-only; a change goes through a new whole value, `ids = Ids(next)`.
+      Option B: every partial write rechecks the whole contract, panics with
+      ContractFailure or takes `try`, and a mutable borrow of a part is
+      rejected. Option C: `in [...]` is limited to values without parts and
+      `unique` alone follows A or B. Recommendation: A, with run-time
+      construction checked like a conversion; it has no hidden cost and no
+      borrow can bypass it. Governance owner: frontend.type-contracts-v2.
+    classification: localized
     status: open

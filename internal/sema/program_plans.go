@@ -143,8 +143,10 @@ type ProgramShutdownPlan struct {
 	DetachedExecutionShutdown bool
 	// StaticDestructionRequirements name the statics whose destruction
 	// shutdown must account for; StaticDestructionCapability is the
-	// TargetProfile's deterministic static destruction resolution
-	// ("unresolved" until profiles resolve it, MD-034).
+	// TargetProfile's deterministic static destruction resolution: "enabled"
+	// on a hosted profile, "unsupported" on one whose execution environment
+	// defines no return from the program, "unresolved" without a profile
+	// (target_profiles.md § 11).
 	StaticDestructionRequirements []string
 	StaticDestructionCapability   string
 	// StaticDestructionOrder is the deterministic destruction order from
@@ -428,6 +430,19 @@ func topologicalStartup(actions map[string]StartupAction) []StartupAction {
 	return out
 }
 
+// staticDestructionCapability resolves the profile's deterministic static
+// destruction. Only the hosted startup adapter runs the shutdown phases.
+// Rules: rules/platform/target_profiles.md — § 11; rules/memory/destruction.md — § 23(3)-(4).
+func staticDestructionCapability(profile string) string {
+	switch profile {
+	case "hosted":
+		return "enabled"
+	case "":
+		return "unresolved"
+	}
+	return "unsupported"
+}
+
 // programShutdownPlan derives normal shutdown from teardown dependencies:
 // detached execution shuts down first, then each facility is torn down only
 // after every facility that depends on it (§§ 31–36).
@@ -439,7 +454,7 @@ func programShutdownPlan(initialization *ProgramInitializationPlan) *ProgramShut
 		}
 	}
 	if len(plan.StaticDestructionRequirements) > 0 {
-		plan.StaticDestructionCapability = "unresolved"
+		plan.StaticDestructionCapability = staticDestructionCapability(initialization.Profile)
 	}
 	dependents := map[RuntimeFacility][]RuntimeFacility{}
 	required := map[RuntimeFacility]bool{}

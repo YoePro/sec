@@ -112,6 +112,8 @@ integrations:
       - internal/diagnostics/diagnostics.go
       - cmd/yamlstatus/key_order.go
       - cmd/yamlstatus/checklist_policy.go
+      - internal/governance/text_ids.go
+      - internal/governance/decision_text_references.go
     tests:
       - cmd/yamlstatus/index_test.go
       - cmd/yamlstatus/main_test.go
@@ -656,6 +658,7 @@ integrations:
       - internal/governance/point_allocation_edit.go
       - internal/governance/point_allocation_validate.go
       - internal/governance/workspace_integrity.go
+      - internal/governance/yaml_encode.go
     tests:
       - internal/governance/workspace_discovery_test.go
       - internal/governance/workspace_discovery_publication_test.go
@@ -721,8 +724,8 @@ integrations:
 
   - id: governance.yamlstatus-v2-05-queries
     area: governance
-    status: partial
-    revised: "2026-12-26"
+    status: implemented
+    revised: "2026-12-27"
     summary: >-
       V2-05 in yamlstatus-v2-implementation-plan.md revision 1.1. Depends on
       V2-01 and V2-04 for complete workspace queries. Implement version-aware
@@ -735,6 +738,7 @@ integrations:
       - governance/yamlstatus-v2-implementation-plan.md
       - cmd/yamlstatus/V2_DETAILED_STATISTICS.md
       - cmd/yamlstatus/V2_CONTEXT_PRESERVATION.md
+      - cmd/yamlstatus/V2_READ_COMMANDS.md
     code:
       - internal/governance/effective_target.go
       - internal/governance/fragment_v2.go
@@ -748,6 +752,16 @@ integrations:
       - internal/governance/detailed_statistics_output.go
       - internal/governance/effective_references.go
       - internal/governance/point_context_preservation.go
+      - internal/governance/workspace_schema_probe.go
+      - cmd/yamlstatus/v2_read_context.go
+      - cmd/yamlstatus/v2_read_collect.go
+      - cmd/yamlstatus/v2_read_cli.go
+      - cmd/yamlstatus/v2_read_references.go
+      - cmd/yamlstatus/cli.go
+      - cmd/yamlstatus/check.go
+      - cmd/yamlstatus/listfiles.go
+      - cmd/yamlstatus/count_snapshot.go
+      - cmd/yamlstatus/count_git.go
     tests:
       - internal/governance/effective_target_test.go
       - internal/governance/fragment_v2_test.go
@@ -758,6 +772,8 @@ integrations:
       - internal/governance/detailed_statistics_output_test.go
       - internal/governance/effective_references_test.go
       - internal/governance/point_context_preservation_test.go
+      - cmd/yamlstatus/v2_read_test.go
+      - cmd/yamlstatus/index_test.go
     implemented:
       - >-
         Resolve effective targets from point, integration, fragment and index in
@@ -781,8 +797,6 @@ integrations:
         Resolve additive integration and point rule, code and test references
         and provide shared effective-target and reference preservation functions
         for default changes and point movement.
-    partial: []
-    remaining:
       - >-
         Adapt existing listfiles JSON, search, snapshots, diff, selectors and
         other read-only reports to the shared query model without breaking
@@ -792,7 +806,11 @@ integrations:
         Add regression cases for exact and cumulative versions, prereleases,
         inherited and explicit targets, empty and filtered states,
         compiler/library scopes and existing JSON contracts.
+    partial: []
+    remaining: []
     verification:
+      - command: go test -p 1 ./internal/governance ./cmd/yamlstatus -count=1; go test -race -p 1 ./internal/governance ./cmd/yamlstatus -count=1; go vet -p 1 ./internal/governance ./cmd/yamlstatus; GOOS=windows GOARCH=amd64 go test -c -trimpath -p 1 ./cmd/yamlstatus
+        result: "2026-12-27: PASS normal engine1.767s/CLI1.756s; final CLI1.377s after stricter file selection. Full race engine9.472s/CLI17.454s; final CLI race20.246s after final adapter edits. Vet, fresh CLI go build -trimpath and Windows amd64 CLI test-binary compile-only outside checkout passed. Every Go command ran under systemd MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2, GOMEMLIMIT=384MiB. Focused source/docs and both executable private-path scans passed. Closed both remaining intact V2-05 requirements: shared-query read-command adaptation and the combined regression acceptance matrix. One schema probe dispatches registered v2 workspaces to the existing complete integrity/version/status/statistics APIs; all filters follow complete validation. Listfiles reuses the established numeric payload constructor; default/detailed statistics, literal search, source-located selection, recursive references, missing paths, snapshots and diff including isolated HEAD consume the same validated view. Plain/JSON context states scope/filter/coverage; snapshot schema2 comparisons require identical schema/scope/filter, rejecting v1/v2 in both directions. Existing v1 listfiles plain/JSON, default statistics, selection/search JSON and reference/path JSON compared byte-identically old/fresh on the same live inputs (seven command pairs); full v1/Y01/Y14 suites pass. Tests cover exact/cumulative prerelease and build boundaries, inherited/explicit targets, historical versions, every point state, compiler/library/all scope, deterministic rows, original YAML lines, selected point refs, no source rewrites, operational lock artifacts, empty registry and fully filtered vs originally empty integration distinctions, snapshot no-overwrite and positive count deltas, isolated HEAD with unchanged Git state, invalid options and unknown/outside file selectors, malformed/unsupported registries and mixed/colliding/invalid-counter library data hidden outside selected scope/file/version, strict context and writer errors. Existing immutable engine inheritance/SemVer/ref-preservation/concurrency suites complete the documented acceptance matrix in V2_READ_COMMANDS.md. Coverage remains workspace-detailed-statistics-only, with readiness explicitly unevaluated; ordinary remaining selection is not the V2-08 ready-work scheduler. Read-only check exposes workspace-integrity-only. Unsupported v2 audit modes fail explicitly; mutation, external registers, readiness/claims and approved production migration retain separate owners. No live v1 conversion, Sec/manual/language edits or new point subdivision. Owner Remaining2 to0, implemented5 to7, status implemented; governance.yaml Remaining45 to43, implemented73 to75, Partial0 unchanged. Final observed HEAD e8ab2579719f28d0d1535524f3bfac54180abe96; no Codex commit; unrelated Claude work preserved. Ledger check reports 0 problems in 47 fragments; owning fragment fmt/path checks and git diff --check pass."
       - command: go test -p 1 ./internal/governance ./cmd/yamlstatus -count=1; go test -race -p 1 ./internal/governance ./cmd/yamlstatus -count=1; go vet -p 1 ./internal/governance ./cmd/yamlstatus; GOOS=windows GOARCH=amd64 go test -c -trimpath -p 1 ./internal/governance
         result: "2026-12-26: PASS normal engine1.624s/CLI1.268s, full race engine8.568s/CLI14.173s, vet and Windows amd64 engine test-binary compile-only outside checkout. Fresh CLI go build -trimpath and source/executable private-path scans passed. All Go commands ran under systemd MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2, GOMEMLIMIT=384MiB. Closed the intact additive-reference/context-preservation requirement. ResolveEffectiveReferences provides deterministic integration-then-point rules/code/tests, retaining distinct verbatim spelling and source lists while coalescing exact equal reference identities only in the derived view. Empty point lists do not override inheritance; blank references fail, historical missing files require no IO, and evidence/requirements/relationship/bug/decision namespaces are not reinterpreted. The existing version query exposes detached effective references for every source point, including excluded ones. PreservePointContext deep-copies a point, uses shared before/after target resolution, pins the exact old effective version only if required (including equal-precedence build changes), and appends inherited references only when they would otherwise be lost. Destination references may add context. ValidatePointContextPreservation recomputes effective values and checks old-reference retention and unchanged identity/history/evidence/dependencies and all non-context fields. Tests cover additive union/order/empty lists/exact duplicate views vs preserved authored duplicates, paragraph/case/path/whitespace spelling, each blank scope/kind, excluded-point query lookups and concurrent detached views, cross-context moves, index/fragment/integration default changes, no destination target, minimal/no pinning and optional nil/empty preservation, actual implementation history/comments/verifications and other fields, mutable copy isolation, target/ref/identity/legacy/history/evidence/dependency loss and invalid/unknown contexts with no partial result. Shared pure helper/output boundary documented in V2_CONTEXT_PRESERVATION.md. Actual V2-06 default/move/reschedule commands must enumerate affected points, validate complete candidates and use the shared transaction lock; none are claimed here. No CLI adaptation, readiness, live migration, source/register conversion or language/Sec edits. Old/fresh v1 CLI JSON identical on the same inputs and baseline; full v1/Y01/Y14 CLI suites pass. Owner Remaining3 to2, implemented4 to5, status partial; governance.yaml Remaining46 to45, implemented72 to73, Partial0 unchanged. Starting/resulting HEAD d97ea8fb67f9d09ef7c29f1af589be365b96ca11; no commit; unrelated work preserved."
       - command: go test -p 1 ./internal/governance ./cmd/yamlstatus -count=1; go test -race -p 1 ./internal/governance ./cmd/yamlstatus -count=1; go vet -p 1 ./internal/governance ./cmd/yamlstatus; GOOS=windows GOARCH=amd64 go test -c -trimpath -p 1 ./internal/governance
@@ -859,7 +877,8 @@ integrations:
 
   - id: governance.yamlstatus-v2-07-decisions
     area: governance
-    status: planned
+    status: implemented
+    revised: "2026-12-27"
     summary: >-
       V2-07 in yamlstatus-v2-implementation-plan.md revision 1.1. Depends on
       V2-01, V2-02 and V2-04 and the register review in V2-03. Implement
@@ -870,36 +889,94 @@ integrations:
       - cmd/yamlstatus/README.md
       - governance/governance-schema-v2.md
       - governance/yamlstatus-v2-implementation-plan.md
-    implemented: []
-    partial: []
-    remaining:
-      - >-
-        Model the actual existing missing-decision register and preserve
-        compatible fields, decision identities and existing -md read behavior;
-        establish the full-record implemented-decisions.yaml archive without
-        applying the point schema to decisions.
-      - >-
-        Implement md list, show, add, edit, refs and check operations, with
-        active decisions listed by default, explicit archive access, unique IDs
-        across both registers and actionable diagnostics.
-      - >-
-        Implement md close as a transactional transfer of the full normatively
-        resolved and synchronized record into the archive, without asserting
-        compiler implementation completion.
-      - >-
-        Resolve explicit point decision blockers against both registers,
-        distinguish active, archived and unknown IDs, and preserve historical
-        decision metadata separately from active blockers.
+      - bug-reports/README.md
+      - cmd/yamlstatus/V2_BUG_REFERENCES.md
+      - governance/yamlstatus-v2-register-audit.md
+      - cmd/yamlstatus/V2_DECISION_REGISTERS.md
+      - cmd/yamlstatus/V2_DECISION_BLOCKERS.md
+      - cmd/yamlstatus/V2_DECISION_CLOSURE.md
+      - cmd/yamlstatus/V2_MD_COMMANDS.md
+    code:
+      - internal/governance/bug_registry.go
+      - internal/governance/bug_references.go
+      - cmd/yamlstatus/bug_references.go
+      - cmd/yamlstatus/check.go
+      - cmd/yamlstatus/edit.go
+      - internal/governance/decision_register.go
+      - internal/governance/decision_register_io.go
+      - internal/governance/decision_archive_init.go
+      - cmd/yamlstatus/md_archive.go
+      - cmd/yamlstatus/md_references.go
+      - implemented-decisions.yaml
+      - internal/governance/decision_lookup.go
+      - internal/governance/decision_blockers.go
+      - internal/governance/decision_blockers_io.go
+      - cmd/yamlstatus/decision_blockers.go
+      - internal/governance/decision_close.go
+      - internal/governance/decision_close_stage.go
+      - internal/governance/yaml_encode.go
+      - cmd/yamlstatus/md_close.go
+      - internal/governance/decision_query.go
+      - internal/governance/decision_change.go
+      - internal/governance/decision_stage.go
+      - internal/governance/decision_text_references.go
+      - internal/governance/text_ids.go
+      - cmd/yamlstatus/md_read.go
+      - cmd/yamlstatus/md_change.go
+      - cmd/yamlstatus/text_ids.go
+    tests:
+      - internal/governance/bug_references_test.go
+      - cmd/yamlstatus/bug_references_test.go
+      - internal/governance/decision_register_test.go
+      - cmd/yamlstatus/md_archive_test.go
+      - cmd/yamlstatus/md_references_test.go
+      - internal/governance/decision_blockers_test.go
+      - cmd/yamlstatus/decision_blockers_test.go
+      - internal/governance/decision_close_test.go
+      - cmd/yamlstatus/md_close_test.go
+      - internal/governance/decision_admin_test.go
+      - cmd/yamlstatus/md_admin_test.go
+    implemented:
       - >-
         Handle bugs exclusively as references to the independent bug tracker,
         validating against authoritative data when available and distinguishing
         unavailable validation from broken references; do not manage bug
         lifecycles or create bugs from old findings.
       - >-
+        Model the actual existing missing-decision register and preserve
+        compatible fields, decision identities and existing -md read behavior;
+        establish the full-record implemented-decisions.yaml archive without
+        applying the point schema to decisions.
+      - >-
+        Resolve explicit point decision blockers against both registers,
+        distinguish active, archived and unknown IDs, and preserve historical
+        decision metadata separately from active blockers.
+      - >-
+        Implement md close as a transactional transfer of the full normatively
+        resolved and synchronized record into the archive, without asserting
+        compiler implementation completion.
+      - >-
         Add regression tests for existing -md compatibility, active and archived
         decision lookup, unknown and duplicate IDs, complete archive transfer
         and rollback, blocker resolution and unavailable or invalid
         bug-reference verification.
+      - >-
+        Implement md list, show, add, edit, refs and check operations, with
+        active decisions listed by default, explicit archive access, unique IDs
+        across both registers and actionable diagnostics.
+    partial: []
+    remaining: []
+    verification:
+      - command: go test -p 1 ./internal/governance ./cmd/yamlstatus -count=1; go test -race -p 1 ./internal/governance ./cmd/yamlstatus -count=1; go vet -p 1 ./internal/governance ./cmd/yamlstatus; GOOS=windows GOARCH=amd64 go test -c -trimpath -p 1 ./cmd/yamlstatus
+        result: "2026-12-27: PASS final normal engine1.796s/CLI1.306s, full race engine8.895s/CLI14.811s, vet, fresh CLI go build -trimpath and Windows amd64 CLI test-binary compile-only outside checkout. All Go commands used systemd MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2, GOMEMLIMIT=384MiB. Focused source/docs and both executable private-path scans passed. Closed the last intact V2-07 requirement and completed this owner boundary: md list/show/add/edit/refs/check namespace using the shared independent register engine. List/show default to active records with explicit archive views; missing history is never empty authoritative history. Check validates both sources and reports numeric counts/presence/completeness, failing absent/corrupt/duplicate archive data. Refs reuses the extracted existing text scanner and Unicode occurrence helper with explicit textual-only coverage; well-formed unknown IDs remain searchable without invented membership, known archived IDs require explicit archive access, and canonical blocker checks stay separate. Legacy -md uses compatible aliases/wrappers and its original active-membership/advisory semantics. Add/edit consume one complete closed-schema record and default to portable unified-diff previews. Explicit new IDs must advance the reviewed active last_id, all stored markers and known serials using unbounded decimal comparison; gaps/padding do not recycle IDs, absent high-water metadata is not inferred, and no global unseen-history guarantee is claimed. Add appends the authored record and advances only active last_id; edit preserves ID and active membership, unchanged nodes/comments/matching references, headers and archived bytes. Status text never closes a record; archive edits are rejected, identical edits are no-ops. Both registers remain fingerprinted inputs while add/edit write only the active file. Shared paired staging was factored with closure, retaining exact write-set enforcement, full candidate/delta validation, conflict detection, journal/rollback/recovery and committed cleanup semantics. Tests cover active/archive/unknown views, explicit history, missing/duplicate/invalid sources, complete authoring input, explicit high-water/gap/padding and very wide IDs, immutable identity, unchanged and deliberate edits, status versus membership, preview/abort/commit, changed active and late archive conflicts, installed failure rollback, aliases/context cancellation, shared scanner Unicode/scope, read-only register bytes, CLI flags/help and writer errors. All existing closure/full-record/blocker/bug, allocation, diagnostic-audit and v1/Y01/Y14 suites pass. Eight old/fresh real v1 command pairs and three isolated legacy -md plain/JSON pairs matched byte-for-byte; no full real Sec source scan. Real read-only md list/archive/check succeeded; both real MD files stayed byte-identical. V2_MD_COMMANDS.md documents operations and remaining boundaries. No real MD creation/edit/closure, bug lifecycle, point completion/readiness, production migration or Sec/manual/compiler/MLIR edits. Owner Remaining1 to0, implemented5 to6, status implemented; governance.yaml Remaining38 to37, implemented80 to81, Partial0 unchanged. Final observed HEAD e8ab2579719f28d0d1535524f3bfac54180abe96; no Codex commit; unrelated Claude changes preserved."
+      - command: go test -p 1 ./internal/governance ./cmd/yamlstatus -count=1; go test -race -p 1 ./internal/governance ./cmd/yamlstatus -count=1; go vet -p 1 ./internal/governance ./cmd/yamlstatus; GOOS=windows GOARCH=amd64 go test -c -trimpath -p 1 ./cmd/yamlstatus
+        result: "2026-12-27: PASS final normal engine1.778s/CLI1.299s, full race engine8.868s/CLI14.663s, vet, fresh CLI go build -trimpath and Windows amd64 CLI test-binary compile-only outside checkout. All Go commands used systemd MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2, GOMEMLIMIT=384MiB. Focused source/docs and both executable private-path scans passed. Closed two intact V2-07 points: transactional full-record normative closure and the combined regression acceptance matrix. PreviewDecisionClosure requires explicit operator attestations of reviewed normative resolution and synchronized owning rulebooks/governance, not machine-inferred semantic proof or a stored status word. It moves the entire source node into the archive, preserving all typed fields, full multiline description, references, original status, attached comments, unrelated records/order and existing root metadata/dates/last_id. Independent typed validation checks exactly one active removal and identical archived append. StageDecisionClosure reuses both-register snapshots, exclusive lease, candidate/source fingerprint checks and the established staged journal/publication/rollback/recovery protocol. A missing archive is created with only the known reviewed record; shared new-archive wording does not claim reconstructed lost history or an empty initial publication. Unknown IDs, missing confirmations and malformed/duplicate registers fail unchanged. Already-archived IDs are idempotent no-ops; no duplicate or recycled identity. New md close defaults to per-file unified-diff preview/plain or JSON and requires -write plus -resolved/-synchronized to commit. Existing archive initialization and legacy -md behavior remain compatible. Tests demonstrate full payload/comment retention, preview/abort/commit/retry, populated/missing archive, source/destination conflicts, wrong/read-only/cancelled leases, between-file and installed-validation failure rollback with readers excluded, and preservation-validator rejection of a partial payload. Integration test proves MD archival resolves the decision blocker while all compiler point states, evidence and governance bytes stay unchanged. Combined acceptance in V2_DECISION_CLOSURE.md links existing legacy compatibility, active/archive/unknown lookup, duplicate IDs, closure/rollback, blocker history and unavailable/invalid independent bug-reference tests; MD namespace CRUD remains its one separate intact requirement. Existing YAML encoder extracted without behavior change for allocation and closure, with full allocation suites retained and V2-04 source reference synchronized. Eight old/fresh real v1 command pairs and three isolated legacy -md plain/JSON pairs matched byte-for-byte; no full real Sec source scan. Real active/archive decision files were byte-identical across checks: no real MD was closed or changed. No bug lifecycle, point completion/readiness, production migration or Sec/manual/compiler/MLIR edits. Owner Remaining3 to1, implemented3 to5, status partial; governance.yaml Remaining40 to38, implemented78 to80, Partial0 unchanged. Final observed HEAD e8ab2579719f28d0d1535524f3bfac54180abe96; no Codex commit; unrelated Claude changes preserved."
+      - command: go test -p 1 ./internal/governance ./cmd/yamlstatus -count=1; go test -race -p 1 ./internal/governance ./cmd/yamlstatus -count=1; go vet -p 1 ./internal/governance ./cmd/yamlstatus; GOOS=windows GOARCH=amd64 go test -c -trimpath -p 1 ./cmd/yamlstatus
+        result: "2026-12-27: PASS final normal engine1.659s/CLI1.300s, full race engine8.586s/CLI14.666s, vet, fresh CLI go build -trimpath and Windows amd64 CLI test-binary compile-only outside checkout. All Go commands used systemd MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2, GOMEMLIMIT=384MiB. Focused source/docs and both executable private-path scans passed. Closed the intact explicit decision-blocker resolution requirement. DecisionRegisters.Lookup uses the validated independent register pair for exact active/archived/unknown membership and detached complete record/source location, without interpreting stored status or prose as current closure. Missing archive is explicit unavailable history; absent IDs remain unknown and unresolved, never closed-by-absence. CheckWorkspaceDecisionBlockers reuses complete workspace integrity then resolves only canonical point blocked_by_decisions in every state and compiler/library scope. Separate historical reference output preserves id/subject/recorded_status/source context verbatim; historical labels and statuses never become active blockers, unknown-reference failures or completion facts. Reports distinguish known references from resolved blockers and explicitly leave readiness unevaluated. Completed points retain state even with unresolved references. CheckV2WorkspaceDecisionBlockers captures registry, all fragments and both MD registers under one shared reader lease, preventing mixed cooperating-writer snapshots. Invalid/mixed workspace or unavailable/corrupt/duplicate decision authority aborts without a partial report. New opt-in check -decisions [-json] prints deterministic numeric/reference/history data; known active IDs succeed as references while staying unresolved, unknown IDs print the full report then fail. check -bugs remains separate; ordinary check and v1 outputs unchanged. Tests cover all canonical lists/scopes, contradictory stored status versus authoritative membership, full lookup source lines, missing archive, active/archived/unknown IDs, multiple references per point, history-only and empty workspaces, nil/zero/cancelled contexts, complete-source retention, detached concurrent results, coherent-reader exclusion, duplicate/malformed/missing registers, invalid hidden library data, v1 rejection, CLI options/help and writer errors. Eight old/fresh real v1 command pairs and three isolated legacy -md plain/JSON pairs matched byte-for-byte; no full real Sec source scan. V2_DECISION_BLOCKERS.md documents exact boundary. No MD/bug records, point state, evidence or historical metadata were edited; no ready-work scheduler, closure/CRUD, migration or Sec/manual/compiler/MLIR edits. Owner Remaining4 to3, implemented2 to3, status partial; governance.yaml Remaining41 to40, implemented77 to78, Partial0 unchanged. Final observed HEAD e8ab2579719f28d0d1535524f3bfac54180abe96; no Codex commit; unrelated Claude changes preserved."
+      - command: go test -p 1 ./internal/governance ./cmd/yamlstatus -count=1; go test -race -p 1 ./internal/governance ./cmd/yamlstatus -count=1; go vet -p 1 ./internal/governance ./cmd/yamlstatus; GOOS=windows GOARCH=amd64 go test -c -trimpath -p 1 ./cmd/yamlstatus; yamlstatus md init-archive -json; yamlstatus md init-archive -write -json
+        result: "2026-12-27: PASS final normal engine2.157s/CLI2.051s, full race engine10.967s/CLI21.393s, vet, fresh CLI go build -trimpath and Windows amd64 CLI test-binary compile-only outside checkout. All Go commands used systemd MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2, GOMEMLIMIT=384MiB. Focused source/docs/archive and both executable private-path scans passed. Closed the intact actual-decision-register model/archive requirement. Fresh actual-register shape review found31 records with the same six reviewed core fields. Shared independent schema1 models preserve complete text/list order, architectural and stored status strings, optional headers, actual updated value, last_id high-water mark, classification meanings and original source bytes. Unknown fields/types fail explicitly rather than disappearing; no point schema, guessed dates/history or regenerated IDs. Paired immutable reads use the shared read lease; missing archive is explicit missing history, malformed existing data fails, and duplicate IDs within/across sources report source fields/lines and first definition. Shared DecisionIdentities preserves the original narrow active-membership -md wording audit, including historical minimal records and pending status, without upgrading its coverage. New md init-archive previews by default; -write uses existing transaction staging/publication with both register inputs and exact active-byte/fingerprint retention. Existing populated archives are no-ops; conflicting input/destination and installed faults preserve data or roll back. Ran preview then transactional creation of root implemented-decisions.yaml; actual missing-decisions.yaml bytes were identical before/after. No decisions were moved, closed or reconstructed, and no lost historical payloads are asserted. Tests cover typed/source preservation, full versus compatibility readers, missing/empty/populated archive, invalid and duplicate data, preview/abort/commit/idempotence, lease misuse/cancellation, reader blocking, detached concurrent snapshots, input/destination conflicts, post-install rollback, CLI arguments/help and writer errors. Seven old/fresh real v1 command pairs and three isolated legacy -md plain/JSON pairs matched byte-for-byte; no full real Sec source scan. Existing v1/Y01/Y14 and legacy MD suites pass. V2_DECISION_REGISTERS.md records schema and boundaries. General MD CRUD/close/archive-transfer/blocker operations retain separate intact points. No compiler-completion/readiness inference, bug lifecycle, point editing, production governance migration or Sec/manual/compiler/MLIR edits. Owner Remaining5 to4, implemented1 to2, status partial; governance.yaml Remaining42 to41, implemented76 to77, Partial0 unchanged. Final observed HEAD e8ab2579719f28d0d1535524f3bfac54180abe96; no Codex commit; unrelated Claude changes and pre-existing active-register working changes preserved."
+      - command: go test -p 1 ./internal/governance ./cmd/yamlstatus -count=1; go test -race -p 1 ./internal/governance ./cmd/yamlstatus -count=1; go vet -p 1 ./internal/governance ./cmd/yamlstatus; GOOS=windows GOARCH=amd64 go test -c -trimpath -p 1 ./cmd/yamlstatus
+        result: "2026-12-27: PASS final normal engine2.227s/CLI2.287s, full race engine11.417s/CLI23.309s, vet, fresh CLI go build -trimpath and Windows amd64 CLI test-binary compile-only outside checkout. Every Go command ran under systemd MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2, GOMEMLIMIT=384MiB. Focused source/docs and both executable private-path scans passed. Closed the intact V2-07 bug-reference requirement. ReadBugRegistry reads a stable regular-file snapshot of the existing independent schema-1 bug-reports/index.yaml, using the shared strict YAML parser and existing BUG identity grammar; its immutable identity projection accepts tracker-owned metadata without applying point schema or certifying lifecycle/report evidence. Missing/unreadable/nonregular/symlink authority is unavailable, malformed/unsupported/duplicate-ID authority invalid, and neither exposes partial known IDs. CheckWorkspaceBugReferences first reuses complete workspace integrity, then checks only canonical integration and point bugs lists in every state and compiler/library scope, retaining original YAML lines/fields and identities. Exact known IDs, including both open and fixed bugs, verify; only missing IDs in valid available authority are confirmed broken. Absent/invalid authority produces unverifiable occurrences and no successful certificate, including empty workspaces. Detached reports identify authority state and narrow workspace-bug-references-only coverage, numeric counts and explicit verified flag; no readiness, dependency, compiler-completion or decision inference. Opt-in check -bugs [-json] prints the complete reference report and fails unless fully verified; ordinary check and all v1 reads remain unchanged. Eight old/fresh v1 plain/JSON command pairs matched byte-for-byte on the same live inputs. Tests cover all canonical lists/scopes, prose/historical exclusions, strict actual schema identity projection and unknown metadata, empty/zero/nil authority, missing IDs, duplicate/invalid/malformed/unsupported authority, missing/nonregular/symlink files, cancellation, invalid/mixed workspace rejection before reporting, detached concurrent results, deterministic JSON/empty arrays, source-byte preservation, private-root suppression, CLI help and writer errors. Documentation V2_BUG_REFERENCES.md records scope and limits. No bug lifecycle management, creation from findings, bug/MD record rewrites, point editing, production migration or Sec/manual/compiler/MLIR edits. Owner Remaining6 to5, implemented0 to1, status planned to partial; governance.yaml Remaining43 to42, implemented75 to76, Partial0 unchanged. Final observed HEAD e8ab2579719f28d0d1535524f3bfac54180abe96; no Codex commit; unrelated Claude work preserved."
     introduced_by: rules/corrections/applied/governance-yamlstatus-v2-20261226.yaml
 
   - id: governance.yamlstatus-v2-08-selection

@@ -28,13 +28,13 @@ func (a *Analyzer) emptyReceiverFields() []emptyReceiverField {
 		return nil
 	}
 	fields := []emptyReceiverField{}
-	for _, key := range slices.Sorted(maps.Keys(a.moved)) {
+	for _, key := range slices.Sorted(maps.Keys(a.availabilityStates)) {
 		if name, ok := strings.CutPrefix(key, "self."); ok {
-			typ := a.receiverFieldTypes[sourceTokenLocation(a.moved[key])]
+			typ := a.receiverFieldTypes[sourceTokenLocation(a.availabilityStates[key].Source)]
 			if typ.Kind != "" && !requiresOwnershipTransfer(typ) && TriviallyDestructible(typ) {
 				continue // A plain value is copied out, not moved.
 			}
-			fields = append(fields, emptyReceiverField{name: name, typ: typ, ended: a.moved[key], maybe: isConditionallyUnavailable(a.availabilityStates[key])})
+			fields = append(fields, emptyReceiverField{name: name, typ: typ, ended: a.availabilityStates[key].Source, maybe: isConditionallyUnavailable(a.availabilityStates[key])})
 		}
 	}
 	return fields

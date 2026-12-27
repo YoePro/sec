@@ -123,6 +123,14 @@ func copyClassificationOf(typ Type, visiting map[string]bool) CopyClassification
 			visiting[key] = true
 			defer delete(visiting, key)
 		}
+		// copy_move.md § 4.6(1): a collection moves its storage; a shaped value
+		// with constant extents is as copyable as its elements.
+		if isOwnedCollection(typ) {
+			return CopyMoveOnly
+		}
+		if element, ok := inlineShapedElement(typ); ok {
+			return aggregateCopyClassification([]Type{element}, visiting)
+		}
 		fields := make([]Type, 0, len(typ.Fields))
 		for _, field := range typ.Fields {
 			fields = append(fields, field.Type)

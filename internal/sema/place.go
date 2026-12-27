@@ -987,12 +987,12 @@ func (a *Analyzer) checkPlaceAvailableForRead(place Place, token lexer.Token) bo
 // rules/memory/destruction.md — §6.1(3).
 func (a *Analyzer) markPlaceUnavailable(place Place, token lexer.Token, reason string) {
 	a.recordOwnedCleanupCancellation(place, token, reason)
+	a.noteAvailabilityEnd(place, token)
 	if reason == "moved" {
 		a.noteLambdaEnvironmentConsume(place, token)
 	}
 	key := place.String()
-	a.moved[key] = token
-	a.availabilityStates[key] = unavailableState(reason)
+	a.availabilityStates[key] = unavailableState(reason, token)
 	if place.Root == "self" {
 		a.receiverFieldTypes[sourceTokenLocation(token)] = place.Type
 	}
@@ -1003,9 +1003,8 @@ func (a *Analyzer) markPlaceUnavailable(place Place, token lexer.Token, reason s
 
 func (a *Analyzer) markPlaceAvailable(place Place) {
 	key := place.String()
-	for movedKey := range a.moved {
+	for movedKey := range a.availabilityStates {
 		if movedKey == key || strings.HasPrefix(movedKey, key+".") || strings.HasPrefix(movedKey, key+"[") {
-			delete(a.moved, movedKey)
 			delete(a.availabilityStates, movedKey)
 		}
 	}
@@ -1015,10 +1014,10 @@ func (a *Analyzer) markPlaceAvailable(place Place) {
 // any discharged creation obligation belonging to the previous stored value.
 // Rules: rules/memory/ownership.md §§5–6,20–21.
 func (a *Analyzer) clearRootPlaceState(root string) {
-	clearRootPlaceStateMaps(a.moved, a.availabilityStates, root)
+	clearRootPlaceStateMaps(a.availabilityStates, root)
 	if symbol, exists := a.symbols.lookup(root); exists {
 		if symbol.ImplicitMember {
-			clearRootPlaceStateMaps(a.moved, a.availabilityStates, initializerFieldKey(root))
+			clearRootPlaceStateMaps(a.availabilityStates, initializerFieldKey(root))
 		}
 		if _, creation := creationOwnerType(symbol.Type); creation {
 			delete(a.closedResources, root)
@@ -1026,10 +1025,9 @@ func (a *Analyzer) clearRootPlaceState(root string) {
 	}
 }
 
-func clearRootPlaceStateMaps(moved map[string]lexer.Token, availabilityStates placeAvailabilityStates, root string) {
-	for movedKey := range moved {
+func clearRootPlaceStateMaps(availabilityStates placeAvailabilityStates, root string) {
+	for movedKey := range availabilityStates {
 		if movedKey == root || strings.HasPrefix(movedKey, root+".") || strings.HasPrefix(movedKey, root+"[") {
-			delete(moved, movedKey)
 			delete(availabilityStates, movedKey)
 		}
 	}

@@ -296,13 +296,13 @@ func (a *Analyzer) applyBlockExpressionContinuation(frame *blockExpressionFrame,
 		}
 	}
 	for _, edge := range frame.edges {
-		ownershipEdges = append(ownershipEdges, branchAnalysis{continues: true, moved: edge.moved, availabilityStates: edge.availabilityStates})
+		ownershipEdges = append(ownershipEdges, branchAnalysis{continues: true, availabilityStates: edge.availabilityStates})
 		closed = append(closed, edge.closedResources)
 		borrows = append(borrows, edge.borrows)
 		origins = append(origins, edge.localRefContainers)
 		mergeArenaGenerationMaxInto(generations, edge.arenaGenerations)
 	}
-	a.moved, a.availabilityStates = mergeContinuingMoveState(nil, nil, ownershipEdges...)
+	a.availabilityStates = mergeContinuingMoveState(nil, ownershipEdges...)
 	a.assigned = assigned
 	a.closedResources = intersectResourceLifecycleStates(closed...)
 	a.borrows = mergeBorrowStates(borrows...)

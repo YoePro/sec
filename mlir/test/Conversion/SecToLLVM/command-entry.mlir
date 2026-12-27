@@ -29,3 +29,29 @@ module attributes {sec.dialect_version = 11 : i32, sec.semantic_ir_version = 1 :
     return %x : i64
   }
 }
+
+// -----
+
+// Static values end after the entry and before the status (dialect v21 § 25).
+// CHECK-LABEL: func.func @main() -> i32
+// CHECK: %[[S:.*]] = call @sec_fn_0() : () -> i64
+// CHECK-NEXT: call @sec_fn_1() : () -> ()
+// CHECK: return
+module attributes {sec.dialect_version = 21 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", sec.source_files = ["main.sec"], dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
+  func.func @sec_fn_0() -> i64 attributes {sec.function_id = "main::main()", sec.source_name = "main", sec.extern = false, sec.unsafe = false} {
+    %c = arith.constant 0 : i64
+    return %c : i64
+  }
+  func.func private @sec_fn_1() attributes {sec.function_id = "main::$static-teardown", sec.source_name = "$static-teardown", sec.extern = false, sec.unsafe = false, sec.static_teardown = true} {
+    return
+  }
+}
+
+// -----
+
+module attributes {sec.dialect_version = 21 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", sec.source_files = ["main.sec"], dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
+  // expected-error @+1 {{sec.static_teardown must be the marker true on a private func.func definition}}
+  func.func @sec_fn_0() attributes {sec.function_id = "main::end", sec.source_name = "end", sec.extern = false, sec.unsafe = false, sec.static_teardown = true} {
+    return
+  }
+}

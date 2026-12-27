@@ -156,7 +156,7 @@ bool isAddressedRoot(Value root) {
     return storage.getAddressSpace() == "ordinary" && isStored(definition, element);
   if (auto global = dyn_cast<sec::PlaceStaticOp>(definition))
     return global.getAddressSpace() == "ordinary" && isStored(definition, element);
-  return isa<sec::PlaceValueOp>(definition) && isStored(definition, element);
+  return isa<sec::PlaceValueOp, sec::LoweredTypedAddressOp>(definition) && isStored(definition, element);
 }
 
 bool needsNoDestruction(Operation *op, std::optional<StringRef> plan) {
@@ -211,6 +211,16 @@ bool sec::isLoweredReferenceOperation(Operation *op) {
     return !carriesOwner(move.getSource().getType());
   if (auto destroy = dyn_cast<sec::OwnDestroyValueOp>(op))
     return !carriesOwner(destroy.getValue().getType()) && needsNoDestruction(op, destroy.getDestructionPlan());
+  // The address of a captured Place in a defer record, and the Place read back
+  // from it (Cleanups.cpp).
+  if (auto address = dyn_cast<sec::LoweredTypedAddressOp>(op)) {
+    if (isa<sec::PlaceType>(address.getPointer().getType()))
+      return isAddressedRoot(address.getPointer()) || carriesOwner(placeElement(address.getPointer()));
+    Value source = address.getAddress();
+    if (!isa<sec::PlaceType>(source.getType()) || !isa<LLVM::LLVMPointerType>(address.getPointer().getType()))
+      return false;
+    return carriesOwner(placeElement(placeRoot(source))) ? sec::isAddressedPlace(source) : isAddressedRoot(placeRoot(source));
+  }
   // Borrows of an addressed Place, and transfers of a proven reference.
   auto proven = [&]() {
     auto policy = op->getAttrOfType<StringAttr>("validity_policy");
@@ -340,7 +350,8 @@ public:
       progress = false;
       for (Operation *op : llvm::reverse(work)) {
         if (erased.contains(op) || !op->use_empty() || !isa<sec::PlaceStorageOp, sec::PlaceStaticOp, sec::PlaceValueOp, sec::PlaceDerefOp, sec::PlaceFieldOp,
-                                                        sec::PlaceArrayElementOp, sec::PlaceUnionPayloadOp, sec::SliceElementPlaceOp>(op))
+                                                        sec::PlaceArrayElementOp, sec::PlaceUnionPayloadOp, sec::SliceElementPlaceOp,
+                                                        sec::LoweredTypedAddressOp>(op))
           continue;
         erased.insert(op);
         op->erase();
@@ -414,6 +425,10 @@ private:
         mark(op->getResult(0));
       else if (isa<func::ReturnOp>(op) && returnsEpoch(op->getParentOp()))
         mark(op->getOperand(0));
+      // A holder read back from a cleanup record (Cleanups.cpp).
+      else if (auto read = dyn_cast<sec::PlaceReadOp>(op); read && read.getPlace().getDefiningOp<sec::LoweredTypedAddressOp>() &&
+                                                           sec::detail::referenceFacts(read.getResult()).dynamic)
+        mark(read.getPlace());
     });
     while (!pending.empty()) {
       Value value = pending.pop_back_val();
@@ -597,6 +612,13 @@ private:
   Value entrySlot(func::FuncOp function, Type held) {
     OpBuilder::InsertionGuard guard(builder);
     builder.setInsertionPointToStart(&function.getBody().front());
+    return slotHere(held);
+  }
+
+  // A slot for one value at the builder's point. Outside the entry block each
+  // execution is a new instance that lives until the function returns.
+  // Rules: rules/control-flow/defer.md -- § 13; rules/memory/layout.md -- § 24(2).
+  Value slotHere(Type held) {
     DictionaryAttr record = layoutRecord(module, held);
     Type whole = wholeMachineType(held, width);
     if (whole && !layoutFact(record, "align"))
@@ -614,7 +636,13 @@ private:
   void lowerSlot(sec::StorageDeclareOp declare) {
     loc = declare.getLoc();
     Type held = cast<sec::StorageType>(declare.getStorage().getType()).getElementType();
-    Value slot = entrySlot(declare->getParentOfType<func::FuncOp>(), held);
+    Value slot;
+    if (declare->hasAttr(sec::kFrameInstanceAttr)) {
+      builder.setInsertionPoint(declare);
+      slot = slotHere(held);
+    } else {
+      slot = entrySlot(declare->getParentOfType<func::FuncOp>(), held);
+    }
     for (Operation *user : llvm::make_early_inc_range(declare.getStorage().getUsers())) {
       builder.setInsertionPoint(user);
       loc = user->getLoc();
@@ -677,7 +705,15 @@ private:
       else
         result = physical(place, pointer);
     } else if (auto root = dyn_cast<sec::PlaceValueOp>(definition)) {
-      result = spill(root->getOperand(0));
+      if (root->hasAttr(sec::kFrameInstanceAttr)) {
+        Value held = root->getOperand(0);
+        result = slotHere(held.getType());
+        store(result, held.getType(), held);
+      } else {
+        result = spill(root);
+      }
+    } else if (auto root = dyn_cast<sec::LoweredTypedAddressOp>(definition)) {
+      result = root.getAddress();
     } else if (auto root = dyn_cast<sec::PlaceStaticOp>(definition)) {
       // The global exists as an LLVM symbol only once its physical type is
       // selected; sec-finalize-for-llvm turns this into its address.
@@ -750,17 +786,28 @@ private:
     return 0;
   }
 
-  // The slot of an immutable value, written where the value is defined.
-  Value spill(Value value) {
+  // The slot of an immutable value, written where the value is defined. The
+  // branch on a checked operation's failure stays next to it, so its value is
+  // written at each Place root instead.
+  Value spill(sec::PlaceValueOp root) {
+    Value value = root->getOperand(0);
+    Operation *checked = value.getDefiningOp();
+    if (checked && (checked->getNumResults() == 1 || !isa_and_nonnull<cf::CondBranchOp>(checked->getNextNode())))
+      checked = nullptr;
     Value &slot = spilled[value];
-    if (slot)
+    if (slot) {
+      if (checked)
+        store(slot, value.getType(), value);
       return slot;
+    }
     OpBuilder::InsertionGuard guard(builder);
     slot = entrySlot(cast<func::FuncOp>(isa<func::FuncOp>(value.getParentBlock()->getParentOp())
                                             ? value.getParentBlock()->getParentOp()
                                             : value.getParentBlock()->getParentOp()->getParentOfType<func::FuncOp>()),
                      value.getType());
-    if (Operation *definition = value.getDefiningOp())
+    if (checked)
+      builder.setInsertionPointAfter(root);
+    else if (Operation *definition = value.getDefiningOp())
       builder.setInsertionPointAfter(definition);
     else if (value.getParentBlock() == slot.getParentBlock())
       builder.setInsertionPointAfter(slot.getDefiningOp());
@@ -827,6 +874,11 @@ private:
     }
     if (isa<sec::OwnDestroyPlaceOp, sec::OwnDestroyValueOp, sec::RefEndBorrowOp>(op))
       return erase(op);
+    if (auto captured = dyn_cast<sec::LoweredTypedAddressOp>(op)) {
+      if (!isa<sec::PlaceType>(captured.getPointer().getType()))
+        replace(op, address(captured.getAddress()));
+      return;
+    }
     if (auto move = dyn_cast<sec::OwnMoveOp>(op))
       return replace(op, move.getSource());
     if (auto bounds = dyn_cast<sec::PlaceArrayIndexInBoundsOp>(op)) {

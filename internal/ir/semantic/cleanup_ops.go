@@ -14,8 +14,11 @@ import (
 // every remaining entry in reverse registration order. Panic endpoints run
 // no cleanup (§ 46).
 const (
-	OpCleanupTrackOwned    OpKind = "cleanup.track-owned"
-	OpCleanupCancel        OpKind = "cleanup.cancel"
+	OpCleanupTrackOwned OpKind = "cleanup.track-owned"
+	OpCleanupCancel     OpKind = "cleanup.cancel"
+	// OpCleanupRestore makes an outer owner's registration responsible again,
+	// in its own position, for the value a defer body assigned to that owner.
+	OpCleanupRestore       OpKind = "cleanup.restore"
 	OpCleanupDeferRegister OpKind = "cleanup.defer-register"
 	OpCleanupDeferYield    OpKind = "cleanup.defer-yield"
 	OpCleanupRunScope      OpKind = "cleanup.run-scope"
@@ -126,6 +129,10 @@ func verifyCleanupOperation(module *Module, op Operation, values map[ValueID]Val
 		if len(op.Operands) != 0 || facts.Action == 0 || !oneOf(facts.Reason, cleanupCancelReasons) {
 			return fmt.Errorf("cleanup.cancel requires an action identity and a reason (moved, replaced, transferred, discarded, released)")
 		}
+	case OpCleanupRestore:
+		if len(op.Operands) != 0 || facts.Action == 0 {
+			return fmt.Errorf("cleanup.restore requires an action identity")
+		}
 	case OpCleanupDeferRegister:
 		if facts.Action == 0 || facts.Scope == 0 || facts.Ordinal == 0 || facts.Defer == 0 || facts.DestructionPlan != "" {
 			return fmt.Errorf("cleanup.defer-register requires action, scope, ordinal and defer identities and no destruction plan")
@@ -184,6 +191,10 @@ func verifyCleanupFunction(module *Module, fn *Function, functions map[FunctionI
 						if err := walk(op.Region.Blocks, true); err != nil {
 							return err
 						}
+					}
+				case OpCleanupRestore:
+					if !inRegion || !registered[op.Cleanup.Action] {
+						return fmt.Errorf("cleanup.restore of action #%d, which the enclosing invocation has not registered", op.Cleanup.Action)
 					}
 				case OpCleanupCancel:
 					cancels = append(cancels, op.Cleanup.Action)

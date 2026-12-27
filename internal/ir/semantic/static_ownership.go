@@ -9,6 +9,9 @@ import "fmt"
 // Rules: rules/compiler/semantic_ir.md § 28(7); rules/declarations/static.md § 5A;
 // rules/corrections/applied/MD-130-static-storage-ownership-correction-2026-11-30-20261130.md §§ 2, 4, 6(4).
 func verifyStaticOwnership(fn *Function, definitions map[ValueID]Operation) error {
+	if fn.StaticTeardown {
+		return verifyStaticTeardown(fn, definitions)
+	}
 	for _, block := range fn.Blocks {
 		for _, op := range block.Operations {
 			if op.Kind != OpOwnMoveFromPlace && op.Kind != OpOwnDestroyPlace {

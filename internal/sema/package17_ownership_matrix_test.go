@@ -80,7 +80,7 @@ func TestPackage17OwnershipMatrix(t *testing.T) {
 	// actually restored the complete source. Querying must not change that state.
 	reference, _ := analyzeDeferPlanFixture(t, "package17_ownership_matrix.sec")
 	before := reference.ResolvedTransferPlans()
-	beforeMoves := copyMoved(a.moved)
+	beforeMoves := copyAvailabilityStates(a.availabilityStates)
 	beforeBorrows := copyBorrows(a.borrows)
 	beforeTypes, beforePlaces := len(a.expressionTypes), len(a.resolvedPlaces)
 	for _, statement := range program.Statements {
@@ -113,7 +113,7 @@ func TestPackage17OwnershipMatrix(t *testing.T) {
 			place.Type.Fields[0].Name = "changed"
 		}
 	}
-	if !reflect.DeepEqual(before, a.ResolvedTransferPlans()) || !reflect.DeepEqual(beforeMoves, a.moved) || !reflect.DeepEqual(beforeBorrows, a.borrows) ||
+	if !reflect.DeepEqual(before, a.ResolvedTransferPlans()) || !reflect.DeepEqual(beforeMoves, a.availabilityStates) || !reflect.DeepEqual(beforeBorrows, a.borrows) ||
 		beforeTypes != len(a.expressionTypes) || beforePlaces != len(a.resolvedPlaces) {
 		t.Fatal("transfer query aliases source type facts or changes ownership")
 	}

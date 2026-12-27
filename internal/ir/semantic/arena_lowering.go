@@ -239,11 +239,7 @@ func (fb *functionBuilder) buildArenaFromBuffer(call *ast.CallExpression, plan s
 	if !typed {
 		return builtValue{}, fb.unsupported("Arena.FromBuffer backing without a resolved type", token)
 	}
-	sliceType, err := fb.owner.internType(argumentType)
-	if err != nil {
-		return builtValue{}, err
-	}
-	backing, err := fb.buildExpr(call.Arguments[0], sliceType)
+	backing, err := fb.arenaBackingSlice(call.Arguments[0], argumentType)
 	if err != nil {
 		return builtValue{}, err
 	}
@@ -274,6 +270,41 @@ func (fb *functionBuilder) buildArenaFromBuffer(call *ast.CallExpression, plan s
 	}
 	fb.arenaStates[plan.InvalidationDomain] = uint32(plan.StateAfter)
 	return builtValue{id: result.ID, typ: arena}, nil
+}
+
+// arenaBackingSlice borrows the whole buffer of Arena.FromBuffer: a written
+// slice borrow, `ref mut` of a byte array or a slice, or a mutable slice the
+// function received, which is reborrowed as for any other call.
+// Rules: rules/memory/arena.md — § 10(1)-(3), (6)-(8); rules/memory/borrowing.md — § 15.3(2)-(3).
+func (fb *functionBuilder) arenaBackingSlice(argument ast.Expression, typ sema.Type) (builtValue, error) {
+	if sourceSliceType(typ) {
+		view, _, err := fb.owner.internSourceSliceType(typ)
+		if err != nil {
+			return builtValue{}, err
+		}
+		if _, named := argument.(*ast.Identifier); named {
+			return fb.lowerSliceArgument(argument, view)
+		}
+		return fb.buildExpr(argument, view)
+	}
+	if typ.Kind == sema.ReferenceType && typ.Element != nil && typ.Element.Kind == sema.ArrayType && typ.Element.Element != nil {
+		element, err := fb.owner.internType(*typ.Element.Element)
+		if err != nil {
+			return builtValue{}, err
+		}
+		view, err := fb.owner.module.Types.InternSlice(element, true)
+		if err != nil {
+			return builtValue{}, err
+		}
+		if value, handled, err := fb.borrowWholeOwner(argument, view); handled {
+			return value, err
+		}
+	}
+	sliceType, err := fb.owner.internType(typ)
+	if err != nil {
+		return builtValue{}, err
+	}
+	return fb.buildExpr(argument, sliceType)
 }
 
 // arenaParentOf transfers the parent dependency of a nested FromBuffer: the
@@ -443,6 +474,7 @@ func (fb *functionBuilder) buildArenaRelease(call *ast.CallExpression, plan sema
 		return builtValue{}, err
 	}
 	fb.emitAll(fb.ownedCancels(fact.ID, action, "released", false, location(token)))
+	fb.emitAll(fb.availabilityEnds(identifier, call.Token))
 	return released, nil
 }
 

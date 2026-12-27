@@ -16,14 +16,13 @@ func TestPlaceAvailabilityIndependentOfReason(t *testing.T) {
 		state unavailablePlaceState
 		known bool
 	}{
-		{"ordinary definite", unavailableState("moved"), true},
-		{"prefix is just provenance", unavailableState("conditional:moved"), true},
+		{"ordinary definite", unavailableState("moved", token), true},
+		{"prefix is just provenance", unavailableState("conditional:moved", token), true},
 		{"conditional without reason", unavailablePlaceState{Availability: availabilityConditional}, false},
 		{"conditional with reason", unavailablePlaceState{Availability: availabilityConditional, Reasons: "discarded"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := NewAnalyzer()
-			a.moved = map[string]lexer.Token{"value": token}
 			a.availabilityStates = placeAvailabilityStates{"value": tc.state}
 			known, available := a.currentPlaceAvailability(Place{Root: "value"})
 			if known != tc.known || available {
@@ -39,14 +38,14 @@ func TestPlaceAvailabilityIndependentOfReason(t *testing.T) {
 func TestPlaceAvailabilityJoins(t *testing.T) {
 	token := lexer.Token{Line: 1, Column: 1}
 	branch := func(state unavailablePlaceState) branchAnalysis {
-		return branchAnalysis{continues: true, moved: map[string]lexer.Token{"value": token}, availabilityStates: placeAvailabilityStates{"value": state}}
+		return branchAnalysis{continues: true, availabilityStates: placeAvailabilityStates{"value": state}}
 	}
-	moved := branch(unavailableState("moved"))
-	discarded := branch(unavailableState("discarded"))
-	conditional := branch(unavailablePlaceState{Availability: availabilityConditional, Reasons: "returned"})
-	missingReason := branchAnalysis{continues: true, moved: map[string]lexer.Token{"value": token}}
+	moved := branch(unavailableState("moved", token))
+	discarded := branch(unavailableState("discarded", token))
+	conditional := branch(unavailablePlaceState{Source: token, Availability: availabilityConditional, Reasons: "returned"})
+	missingReason := branch(unavailablePlaceState{Source: token})
 	available := branchAnalysis{continues: true}
-	dead := branch(unavailableState("released"))
+	dead := branch(unavailableState("released", token))
 	dead.continues = false
 	for _, tc := range []struct {
 		name      string
@@ -61,9 +60,9 @@ func TestPlaceAvailabilityJoins(t *testing.T) {
 		{"reasonless conditional", []branchAnalysis{missingReason, available}, availabilityConditional, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			joined, states := mergeContinuingMoveState(nil, nil, tc.branches...)
-			if len(joined) != 1 || states["value"].Availability != tc.certainty || states["value"].Reasons != tc.reasons {
-				t.Fatalf("joined=%v states=%+v", joined, states)
+			states := mergeContinuingMoveState(nil, tc.branches...)
+			if len(states) != 1 || states["value"].Source != token || states["value"].Availability != tc.certainty || states["value"].Reasons != tc.reasons {
+				t.Fatalf("states=%+v", states)
 			}
 		})
 	}
@@ -76,10 +75,9 @@ func TestPlaceAvailabilityJoins(t *testing.T) {
 func TestPlaceAvailabilityRefinementAndSnapshots(t *testing.T) {
 	a := NewAnalyzer()
 	a.assigned = map[string]bool{}
-	a.moved = map[string]lexer.Token{"value.field": {Line: 1}, "other.field": {Line: 2}}
 	a.availabilityStates = placeAvailabilityStates{
-		"value.field": {Availability: availabilityConditional, Reasons: "discarded|moved"},
-		"other.field": {Availability: availabilityConditional, Reasons: "returned"},
+		"value.field": {Source: lexer.Token{Line: 1}, Availability: availabilityConditional, Reasons: "discarded|moved"},
+		"other.field": {Source: lexer.Token{Line: 2}, Availability: availabilityConditional, Reasons: "returned"},
 	}
 	before := copyAvailabilityStates(a.availabilityStates)
 	a.applyAvailabilityRefinement(Place{Root: "value"}, false)
@@ -91,9 +89,6 @@ func TestPlaceAvailabilityRefinementAndSnapshots(t *testing.T) {
 	}
 	a.availabilityStates = copyAvailabilityStates(before)
 	a.applyAvailabilityRefinement(Place{Root: "value"}, true)
-	if _, found := a.moved["value.field"]; found {
-		t.Fatal("conditional child mask survived positive refinement")
-	}
 	if _, found := a.availabilityStates["value.field"]; found {
 		t.Fatal("conditional child state survived positive refinement")
 	}

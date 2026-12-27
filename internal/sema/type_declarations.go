@@ -78,6 +78,9 @@ func (a *Analyzer) typeFromDeclarationWithName(name string, stmt *ast.TypeDeclSt
 		// MD-011: the default is an ordinary expression in a
 		// SemanticCompileTimeRequiredContext.
 		constant, outcome := a.semanticCompileTimeConstantVisiting(stmt.Default, map[string]bool{}, typ)
+		if empty, isEmpty := emptyCollectionDefault(stmt.Default, typ); isEmpty {
+			constant, outcome = empty, compileTimeEvaluated
+		}
 		ok := outcome == compileTimeEvaluated
 		if outcome == compileTimeRequiresExecution || outcome == compileTimeForbiddenClock || outcome == compileTimeExecutionFailed {
 			if a.cteProbe && outcome == compileTimeRequiresExecution {
@@ -89,6 +92,13 @@ func (a *Analyzer) typeFromDeclarationWithName(name string, stmt *ast.TypeDeclSt
 				typ.InvalidExplicitDefault = true
 			}
 			previousFact := a.cteFactContext
+			if carrier := typ; carrier.Kind == ArrayType || carrier.Kind == StructType || carrier.Kind == UnionType || carrier.Kind == ResultType {
+				for carrier.NamedBase != nil {
+					carrier = *carrier.NamedBase
+				}
+				a.cteExpected = &carrier
+				defer func() { a.cteExpected = nil }()
+			}
 			a.cteFactContext = &cteFactRequest{TypeIdentity: canonicalTypeIdentity(typ), TypeName: typeDisplayName(typ), Fact: "default"}
 			a.reportCompileTimeRequirement(stmt.Default, outcome, "default", diagnostics.InvalidExplicitDefault, "")
 			a.cteFactContext = previousFact

@@ -47,26 +47,42 @@ func TestDynamicArraysRun(t *testing.T) {
 	})
 }
 
-// TestDynamicArrayRefusedAllocation limits the address space so the backing
-// of a huge fill is refused: the failure is CollectionError.AllocationFailed
-// and the partial array is destroyed, not a trap or a write past the backing.
+// TestDynamicArrayRefusedAllocation limits the address space so a backing is
+// refused: a huge fill and a growing array report CollectionError.AllocationFailed,
+// not a trap or a write past the backing. The array keeps its elements, and each
+// element ends once with its own storage intact before the backing is given back.
+// A size that does not fit fails the same way without asking the allocator.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 33, 63-67;
-// rules/platform/target_profiles.md — § 41A(7).
+// rules/platform/target_profiles.md — § 41A(7); rules/memory/destruction.md — §§ 7-9.
 func TestDynamicArrayRefusedAllocation(t *testing.T) {
 	testsupport.RequireSecMLIROptPath(t)
 	if _, err := exec.LookPath("clang"); err != nil || runtime.GOOS != "linux" {
 		t.Skip("needs clang and an address-space limit")
 	}
-	program := filepath.Join(t.TempDir(), "program")
-	if _, stderr, code := runCLIForDiagnostics(t, "build", dynamicArrayFixtures+"refused.sec", "-o", program); code != 0 {
-		t.Fatalf("build: %d %s", code, stderr)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	// Never run this program unlimited: && keeps it unstarted if the limit fails.
-	err := exec.CommandContext(ctx, "sh", "-c", `ulimit -v 300000 && exec "$1"`, "sh", program).Run()
-	var exit *exec.ExitError
-	if !errors.As(err, &exit) || exit.ExitCode() != 33 {
-		t.Fatalf("status = %v, want 33 (AllocationFailed)", err)
+	for _, test := range []struct {
+		fixture string
+		status  int
+	}{{"refused", 33}, {"refused_growth", 0}, {"oversized_growth", 0}} {
+		t.Run(test.fixture, func(t *testing.T) {
+			t.Parallel()
+			program := filepath.Join(t.TempDir(), "program")
+			if _, stderr, code := runCLIForDiagnostics(t, "build", dynamicArrayFixtures+test.fixture+".sec", "-o", program); code != 0 {
+				t.Fatalf("build: %d %s", code, stderr)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			// Never run these programs unlimited: && keeps them unstarted if the limit fails.
+			err := exec.CommandContext(ctx, "sh", "-c", `ulimit -v 300000 && exec "$1"`, "sh", program).Run()
+			status := 0
+			var exit *exec.ExitError
+			if errors.As(err, &exit) {
+				status = exit.ExitCode()
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if status != test.status {
+				t.Fatalf("status = %d, want %d", status, test.status)
+			}
+		})
 	}
 }

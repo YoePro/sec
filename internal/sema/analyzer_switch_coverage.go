@@ -3,6 +3,7 @@ package sema
 import (
 	"fmt"
 	"math/big"
+	"slices"
 	"strings"
 
 	"sec/internal/ast"
@@ -245,6 +246,9 @@ func (t *switchCoverageTracker) isExhaustive() bool {
 	if t.subjectType.Kind == BoolType {
 		return len(t.boolValues) == 2
 	}
+	if isIntegerType(t.subjectType) {
+		return t.coversIntegers()
+	}
 	if t.subjectType.Kind != EnumType || t.subjectType.BitWidth > 0 {
 		return false
 	}
@@ -255,6 +259,66 @@ func (t *switchCoverageTracker) isExhaustive() bool {
 		}
 	}
 	return len(classes) > 0 && len(t.enumValues) == len(classes)
+}
+
+// coversIntegers reports whether the constant cases together admit every value
+// of an integer subject. The width of int and uint depends on the target, so
+// only a case without an upper (for int also a lower) bound reaches that end.
+// Rules: rules/control-flow/flowcontrol_switch.md — §§ 22-23, 32.
+func (t *switchCoverageTracker) coversIntegers() bool {
+	minimum, maximum, known := integerTypeInterval(t.subjectType)
+	if known && isTargetSizedInteger(t.subjectType) {
+		if t.subjectType.MaxInteger.Cmp(maximum) == 0 {
+			maximum = nil
+		}
+		if t.subjectType.Kind == IntType && t.subjectType.MinInteger.Cmp(minimum) == 0 {
+			minimum = nil
+		}
+	}
+	one := big.NewInt(1)
+	covered := make([]switchConstRange, 0, len(t.ranges)+len(t.values))
+	for _, item := range t.ranges {
+		if item.min != nil && item.minExclusive {
+			item.min = new(big.Int).Add(item.min, one)
+		}
+		if item.max != nil && item.maxExclusive {
+			item.max = new(big.Int).Sub(item.max, one)
+		}
+		covered = append(covered, item)
+	}
+	for key := range t.values {
+		if value, ok := new(big.Int).SetString(key, 10); ok {
+			covered = append(covered, switchConstRange{min: value, max: value})
+		}
+	}
+	slices.SortFunc(covered, func(left, right switchConstRange) int {
+		switch {
+		case left.min == nil && right.min == nil:
+			return 0
+		case left.min == nil:
+			return -1
+		case right.min == nil:
+			return 1
+		}
+		return left.min.Cmp(right.min)
+	})
+	// next is the least value no earlier case admits; nil before the first one.
+	next := minimum
+	for index, item := range covered {
+		if item.min != nil && (next == nil || item.min.Cmp(next) > 0) {
+			return false
+		}
+		if item.max == nil {
+			return true
+		}
+		if after := new(big.Int).Add(item.max, one); index == 0 && next == nil || after.Cmp(next) > 0 {
+			next = after
+		}
+		if maximum != nil && next.Cmp(maximum) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // checkSwitchRangeCoverage distinguishes full coverage from forbidden partial

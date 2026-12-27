@@ -1,0 +1,59 @@
+module main
+
+// Every concrete instance of a generic type or function has its own static
+// storage, and shutdown destroys each one that the program uses. A value
+// whose free uses another static goes first (static.md §§ 14, 20).
+
+unsafe extern "C" fn putchar(c: c::int) c::int
+
+type Log struct {
+    Name: int8,
+}
+
+impl Log {
+    free {
+        discard unsafe putchar(c::int(self.Name))
+    }
+}
+
+let Alpha := Log { Name: 108 }
+
+type Entry struct {
+    Name: int8,
+}
+
+impl Entry {
+    free {
+        if Alpha.Name == 108 {
+            discard unsafe putchar(c::int(self.Name))
+        }
+    }
+}
+
+type Cache[T] struct {
+    Value: T,
+}
+
+impl Cache[T] {
+    static let mut Held: Option[T] := None
+    static let mut Last: Entry     := Entry { Name: 0 }
+}
+
+fn Keep[T](value: T, name: int8) T {
+    static let mut Kept := Entry { Name: 0 }
+    Kept.Name = name
+    return value
+}
+
+fn main() int {
+    if Keep[int](5, 120) != 5 || !Keep[bool](true, 121) {
+        return 2
+    }
+    Cache[Entry].Held = Some(Entry { Name: 98 })
+    Cache[int].Last.Name = 97
+    Cache[bool].Last.Name = 99
+    if Cache[int].Last.Name != 97 {
+        return 1
+    }
+    return 0
+}

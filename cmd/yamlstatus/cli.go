@@ -68,12 +68,18 @@ func runCLI(args []string, out, errOut io.Writer) error {
 	html := flags.Bool("html", false, "Return the output as HTML.")
 	itemOnly := flags.Bool("itemonly", false, "Only show the status for items")
 	listFiles := flags.Bool("listfiles", false, "List YAML files with Implemented, Remaining and Partial counts and per-file percentages (supports -json)")
+	v2 := v2ReadOptions{}
+	flags.BoolVar(&v2.detailed, "detailed", false, "Detailed validated v2 statistics (supports -json)")
+	flags.StringVar(&v2.target, "target", "", "V2 exact effective target version")
+	flags.StringVar(&v2.through, "through", "", "V2 cumulative effective target version (SemVer precedence)")
+	flags.StringVar(&v2.scope, "scope", "", "V2 compiler, library or all scope")
 	flags.Usage = func() {
 		fmt.Fprintln(errOut, "Help: yamlstatus -? | yamlstatus help [command] | yamlstatus COMMAND --help")
 		fmt.Fprintln(errOut, "Usage: yamlstatus [options] [directory]\nWithout selection options, prints implementation statistics.\nWith -file or -id, selects the first matching remaining point; -random randomizes selection.\nWith -uses PATH, lists integrations referencing a file in code/tests/rules.\nWith -paths, checks listed paths for existence; -go restricts to internal/ and cmd/ Go files.")
 		fmt.Fprintln(errOut, "With -snapshot FILE, saves portable counts; -diff FILE|HEAD compares counts by fragment and ID.")
 		fmt.Fprintln(errOut, "With --listfiles, lists per-file checklist counts and percentages (supports -json, -dir or a directory argument).")
 		fmt.Fprintln(errOut, "Use books --indir CHECKOUT --outdir DIRECTORY to generate linked HTML rulebooks; books --help lists publication options.")
+		fmt.Fprintln(errOut, "Registered v2 workspaces support -detailed, -target VERSION, -through VERSION and -scope compiler|library|all. Full workspace validation precedes filtering; v1 data is never migrated implicitly.")
 		flags.PrintDefaults()
 		fmt.Fprintln(errOut, "\n"+editUsage)
 	}
@@ -88,6 +94,9 @@ func runCLI(args []string, out, errOut io.Writer) error {
 	}
 	if flags.NArg() == 1 {
 		*dir = flags.Arg(0)
+	}
+	if handled, err := dispatchV2Read(flags, *dir, v2, out); handled {
+		return err
 	}
 	if *diagnosticAudit {
 		root, err := auditQueryRoot(flags, "diagnostics", *dir)
@@ -192,6 +201,9 @@ func runCLI(args []string, out, errOut io.Writer) error {
 		}
 		if err != nil {
 			return err
+		}
+		if baseline.SchemaVersion != current.SchemaVersion {
+			return fmt.Errorf("cannot compare snapshots with different schema, scope or version filter")
 		}
 		return printCountDiff(out, compareCounts(baseline, current), *jsonOutput)
 	}

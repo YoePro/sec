@@ -207,6 +207,10 @@ func arenaResultType(value Type, err Type) Type {
 func (a *Analyzer) validArenaBackingArgument(argument ast.Expression, argumentType Type) bool {
 	if argumentType.Kind == ReferenceType {
 		if argumentType.ReferenceMutable && argumentType.Element != nil && isByteSequenceType(*argumentType.Element) {
+			// A received reference is passed on, as to a borrowed parameter.
+			if place, known := a.resolvePlace(argument); known && typeCarriesReferenceOrigin(argumentType) {
+				a.recordReferenceUse(argument, ReferenceUsePass, place, true, expressionToken(argument))
+			}
 			return true
 		}
 	} else if isByteSequenceType(argumentType) {
@@ -550,10 +554,10 @@ func (a *Analyzer) inferArenaCall(expr *ast.CallExpression) (Type, expressionVal
 			a.markPlaceUnavailable(place, expr.Token, "released")
 			a.leaveMovedArenas(member.Object)
 		} else {
-			a.moved[receiver.Value] = expr.Token
-			a.availabilityStates[receiver.Value] = unavailableState("released")
+			a.availabilityStates[receiver.Value] = unavailableState("released", expr.Token)
 			if placed {
 				a.recordOwnedCleanupCancellation(place, expr.Token, "released")
+				a.noteAvailabilityEnd(place, expr.Token)
 			}
 			a.endBorrowsHeldBy(receiver.Value)
 		}

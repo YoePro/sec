@@ -31,7 +31,7 @@ const OwnCopyTrivial = "trivial"
 
 // Destruction causes (package17 § 57) and discard origins (§ 56).
 var (
-	ownDestroyCauses  = []string{"scope-exit", "function-exit", "temporary-end", "cleanup", "compiler-generated"}
+	ownDestroyCauses  = []string{"scope-exit", "function-exit", "temporary-end", "cleanup", "compiler-generated", "static-teardown"}
 	ownDiscardOrigins = []string{"explicit", "implicit-call-result", "compiler-temporary"}
 )
 
@@ -104,7 +104,7 @@ type DestructionVariantRecord struct {
 func isOwnershipOperation(kind OpKind) bool {
 	switch kind {
 	case OpOwnCopy, OpOwnMove, OpOwnCopyFromPlace, OpOwnMoveFromPlace,
-		OpOwnInitializePlace, OpOwnReplacePlace, OpOwnDiscard, OpOwnDestroyValue, OpOwnDestroyPlace:
+		OpOwnInitializePlace, OpOwnReplacePlace, OpOwnDiscard, OpOwnDestroyValue, OpOwnDestroyPlace, OpOwnIsAvailable:
 		return true
 	}
 	return false
@@ -254,6 +254,8 @@ func verifyOwnershipOperation(module *Module, op Operation, values map[ValueID]V
 		return nil
 	}
 	switch op.Kind {
+	case OpOwnIsAvailable:
+		return verifyAvailabilityTest(module, op, values)
 	case OpOwnCopy, OpOwnMove:
 		if err := shape(1, 1); err != nil {
 			return err

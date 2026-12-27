@@ -29,9 +29,9 @@ func (a *Analyzer) markMoveSource(expr ast.Expression) bool {
 		}
 		if place, ok := a.rootPlace(expr.Value); ok {
 			a.recordOwnedCleanupCancellation(place, expr.Token, "moved")
+			a.noteAvailabilityEnd(place, expr.Token)
 		}
-		a.moved[expr.Value] = expr.Token
-		a.availabilityStates[expr.Value] = unavailableState("moved")
+		a.availabilityStates[expr.Value] = unavailableState("moved", expr.Token)
 		a.noteSpawnHandleMove(expr.Value, expr.Token)
 		a.recordMoveSource(expr)
 		return true
@@ -112,8 +112,7 @@ func (a *Analyzer) markResourceTransfer(expr ast.Expression) bool {
 			return false
 		}
 		a.rejectSpawnHandleEscape(expr.Value, expr.Token)
-		a.moved[expr.Value] = expr.Token
-		a.availabilityStates[expr.Value] = unavailableState("returned")
+		a.availabilityStates[expr.Value] = unavailableState("returned", expr.Token)
 		if place, ok := a.rootPlace(expr.Value); ok {
 			a.recordOwnedCleanupCancellation(place, expr.Token, "returned")
 		}

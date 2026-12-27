@@ -32,7 +32,7 @@ func TestListIndexingRecordsBoundsEffect(t *testing.T) {
 func TestInterpolatedStringExpressionRecordsEffects(t *testing.T) {
 	_, errors := analyzeSourceWithAnalyzerRaw(t, `module main
 
-fn Pick(values: list[int], index: uint) int {
+fn Pick(values: ref list[int], index: uint) int {
 	return values[index]
 }
 
@@ -40,7 +40,7 @@ fn Pick(values: list[int], index: uint) int {
 // checks but never a panic raised inside a called function.
 @noPanic
 fn Render(values: list[int], index: uint) Result[string, StringError] {
-	return Ok(try $"value={Pick(values, index)}")
+	return Ok(try $"value={Pick(ref values, index)}")
 }
 `)
 	if len(errors) != 1 || !strings.Contains(errors[0].Message, "function Render does not satisfy @noPanic") ||

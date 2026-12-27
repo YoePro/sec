@@ -35,5 +35,30 @@ func (a *Analyzer) checkRawPointerVolatilePointee(element Type, operation string
 			"RawPtr.%s requires an explicit physical layout and access contract for aggregate %s", operation, typeDisplayName(element))
 		return false
 	}
+	if operation == "VolatileRead" {
+		if reason := volatileReadHazard(element); reason != "" {
+			a.reportInvalidRawPointerOperation(token,
+				"Read a raw representation in which every bit pattern is valid, such as byte or a fixed-width integer, and convert the value afterwards with the ordinary checked conversion.",
+				"RawPtr.VolatileRead cannot produce a %s: %s", typeDisplayName(element), reason)
+			return false
+		}
+	}
 	return true
+}
+
+// volatileReadHazard names why bits from physical storage may not become a
+// value of the type: some bit patterns are invalid, or the value would carry
+// managed storage or a borrow. Writes store a valid value and are unaffected.
+// Rules: rules/platform/volatile.md — §§35–36; rules/memory/layout.md — §47.1.
+func volatileReadHazard(element Type) string {
+	if hasContracts(element) {
+		return "the storage may hold a value outside its contracts"
+	}
+	switch element.Kind {
+	case BoolType, RuneType, EnumType:
+		return "not every bit pattern is a valid value"
+	case StringType, ReferenceType:
+		return "physical bits do not create managed storage or a borrow"
+	}
+	return ""
 }

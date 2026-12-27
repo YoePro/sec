@@ -80,3 +80,19 @@ func TestParameterShadowingSeesTypeBesideSameSpelledUnit(t *testing.T) {
 		t.Fatalf("errors = %+v", errors)
 	}
 }
+
+// TestTypeOfAnotherModuleIsNotShadowed checks that a type over a built-in one
+// is visible in its own module only, whatever it inherits from its base.
+// Rules: rules/foundations/names_scopes_visibility.md — §§ 8, 15, 17.
+func TestTypeOfAnotherModuleIsNotShadowed(t *testing.T) {
+	library := sourceFile{name: "lib.sec", source: "module lib\nfn Same[T](x: T) T { return x }\n"}
+	main := "module main\ntype T int\nfn Use() T { return T(1) }\n"
+	_, errors := analyzeSourceFilesRaw(t, library, sourceFile{name: "main.sec", source: main})
+	if len(errors) != 0 {
+		t.Fatal(errors)
+	}
+	_, errors = analyzeSourceFilesRaw(t, library, sourceFile{name: "main.sec", source: main + "fn Own[T](x: T) T { return x }\n"})
+	if len(errors) != 1 || errors[0].ID != diagnostics.GenericParameterShadowsType {
+		t.Fatalf("got %v, want one shadowing error in the declaring module", errors)
+	}
+}

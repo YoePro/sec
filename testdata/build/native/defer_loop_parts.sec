@@ -1,0 +1,52 @@
+// Parts that move out of an owner of each iteration, with defers that read the rest.
+// Rules: rules/memory/destruction.md §§ 10.1, 11.2; rules/control-flow/defer.md § 13.
+module main
+
+let mut seen: int := 0
+
+type Handle struct {
+    id: int,
+}
+
+impl Handle {
+    free {
+        seen = seen * 10 + self.id
+    }
+}
+
+type Pair struct {
+    left:  Handle,
+    right: Handle,
+    size:  int,
+}
+
+fn Take(->h: Handle) int {
+    return h.id
+}
+
+fn Parts(n: int) int {
+    let mut sum := 0
+    for i in 1..n {
+        let mut p := Pair { left: Handle { id: i }, right: Handle { id: i + 4 }, size: i }
+        if i != 2 {
+            sum = sum + Take(<-p.left)
+        }
+        defer {
+            seen = seen * 10 + p.right.id
+        }
+        if i == 3 {
+            p.left = Handle { id: 9 }
+        }
+    }
+    return sum
+}
+
+fn main() int {
+    if Parts(3) != 4 {
+        return 1
+    }
+    if seen != 1377966255 {
+        return 2
+    }
+    return 0
+}

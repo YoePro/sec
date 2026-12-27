@@ -40,7 +40,7 @@ bool oneOf(StringRef value, std::initializer_list<StringRef> allowed) {
 }
 
 bool isDestroyCause(StringRef cause) {
-  return oneOf(cause, {"scope-exit", "function-exit", "temporary-end", "cleanup", "compiler-generated"});
+  return oneOf(cause, {"scope-exit", "function-exit", "temporary-end", "cleanup", "compiler-generated", "static-teardown"});
 }
 
 // verifyExitKind admits the dialect's exit kinds; a function exit is only a
@@ -83,6 +83,18 @@ LogicalResult OwnCopyFromPlaceOp::verify() {
   // Only trivial copies exist: Sec has no semantic copies (amendment v11.41.8).
   if (mode != "trivial")
     return emitOpError("has an invalid copy mode '") << mode << "'";
+  return success();
+}
+
+LogicalResult OwnIsAvailableOp::verify() {
+  if (failed(requireOwnershipSchema(*this)))
+    return failure();
+  unsigned count = getNumOperands();
+  if (count == 0)
+    return emitOpError("requires at least one state");
+  for (auto [index, operand] : llvm::enumerate(getOperands()))
+    if (!operand.getType().isInteger(1) && !(index > 0 && index + 1 == count))
+      return emitOpError("operand ") << index << " is neither a state nor the tested owner";
   return success();
 }
 
@@ -167,6 +179,16 @@ LogicalResult CleanupTrackOwnedOp::verify() {
     for (int32_t action : *unless)
       if (action == 0)
         return emitOpError("unless_active must name non-zero registrations");
+  return success();
+}
+
+// Only a defer body restores a registration: elsewhere an assignment tracks its
+// own (destruction.md section 13.3).
+LogicalResult CleanupRestoreOp::verify() {
+  if (failed(requireOwnershipSchema(*this)))
+    return failure();
+  if (getCleanupActionId() == 0)
+    return emitOpError("requires an action identity");
   return success();
 }
 

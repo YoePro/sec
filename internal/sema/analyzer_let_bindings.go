@@ -283,6 +283,9 @@ func (a *Analyzer) lostSynthesizedType(value ast.Expression, declared Type) bool
 func (a *Analyzer) synthesizeMutableDefault(stmt *ast.LetStatement, declaredType Type) bool {
 	stmt.Value = a.defaultExpression(DefaultValueOf(declaredType), declaredType, stmt.Name.Token)
 	stmt.SynthesizedDefault = stmt.Value != nil
+	if a.cteProbe && stmt.SynthesizedDefault {
+		a.probeDefaults = append(a.probeDefaults, stmt)
+	}
 	a.recordSynthesizedDefaultTypes(stmt.Value, declaredType)
 	if stmt.Value != nil || declaredType.Kind == UnionType {
 		return true

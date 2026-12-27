@@ -105,6 +105,7 @@ func (a *Analyzer) recordOwnedCleanupInitialization(stmt *ast.LetStatement, erro
 		Activation:  CleanupAfterInitialization,
 		Destruction: ResolveDestructionPlans(symbol.Type),
 	}
+	a.noteCleanupOwner(registration)
 	if emptyUnion {
 		if a.ownedCleanupEmptyDeclarations == nil {
 			a.ownedCleanupEmptyDeclarations = map[BindingID]ResolvedOwnedCleanupRegistration{}

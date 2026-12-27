@@ -20,6 +20,8 @@ type ctePendingRequest struct {
 	// Fact is the type fact the request establishes, when it is a range
 	// bound or a type default.
 	Fact *cteFactRequest
+	// Expected is the type of an explicit default, which types its literals.
+	Expected *Type
 }
 
 // prepareCompileTimeEvaluation establishes the values of required positions
@@ -39,6 +41,7 @@ func (a *Analyzer) prepareCompileTimeEvaluation(program *ast.Program) {
 	probe.cteProbe = true
 	// The probe must not change the AST this analysis reads.
 	probe.legacyDefaultAST = false
+	defer probe.withdrawProbeDefaults()
 	_, err := probe.AnalyzeContext(a.cteContext, program)
 	if err != nil {
 		return
@@ -47,6 +50,18 @@ func (a *Analyzer) prepareCompileTimeEvaluation(program *ast.Program) {
 	// belong to the same work request, including on-demand type facts.
 	probe.cteContext = a.cteContext
 	a.cteResults = probe.executePendingCompileTimeRequests(program)
+}
+
+// withdrawProbeDefaults removes the initial values the probe wrote into
+// declarations without one. It knew no default that still had to be executed,
+// so the analysis that does must choose the value itself.
+// Rules: rules/types/default_values.md — §§ 7(3), 20;
+// rules/compiler/compile_time_evaluation.md — § 51.
+func (a *Analyzer) withdrawProbeDefaults() {
+	for _, declaration := range a.probeDefaults {
+		declaration.Value, declaration.SynthesizedDefault = nil, false
+	}
+	a.probeDefaults = nil
 }
 
 // executePendingCompileTimeRequests types each pending root with ordinary Sema
@@ -77,8 +92,19 @@ func (a *Analyzer) executePendingCompileTimeRequests(program *ast.Program) map[a
 		if static, ok := a.staticBindingOfInitializer(request.Root); ok {
 			results[request.Root] = executor.evaluateStatic(static.Name, sourceTokenLocation(static.Declaration.Name.Token), request.Root)
 		} else {
-			a.inferExpression(request.Root)
-			results[request.Root] = executor.evaluate(request.Root)
+			reported := len(a.errors)
+			if request.Expected != nil {
+				a.inferExpressionWithExpected(request.Root, *request.Expected)
+			} else {
+				a.inferExpression(request.Root)
+			}
+			if rejected := a.errors[min(reported, len(a.errors)):]; len(rejected) != 0 {
+				// Only this analysis types the root: its errors are the
+				// position's diagnostics, never an evaluator limitation.
+				results[request.Root] = cteResult{Failure: &cteFailure{Kind: cteSuppressed}, SourceErrors: append([]Error(nil), rejected...)}
+			} else {
+				results[request.Root] = executor.evaluate(request.Root)
+			}
 		}
 		a.currentModule, a.currentSourceFile = previousModule, previousFile
 	}
@@ -101,6 +127,7 @@ func (a *Analyzer) deferCompileTimeExecution(expr ast.Expression) {
 	if a.cteFactContext != nil {
 		fact := *a.cteFactContext
 		request.Fact = &fact
+		request.Expected = a.cteExpected
 	}
 	a.ctePending = append(a.ctePending, request)
 }
@@ -126,6 +153,9 @@ func (a *Analyzer) reportCompileTimeExecutionFailure(expr ast.Expression, positi
 		return false
 	}
 	failure := result.Failure
+	for _, rejected := range result.SourceErrors {
+		a.appendError(rejected)
+	}
 	if failure.Kind == cteSuppressed || failure.Kind == cteCancelled {
 		return true
 	}
@@ -176,8 +206,8 @@ func (a *Analyzer) reportCompileTimeExecutionFailure(expr ast.Expression, positi
 }
 
 // programRequestsSemanticCTE reports whether any type contract or explicit
-// default contains a call or member read (a property getter), the positions
-// whose required value may need execution. It inspects syntax only.
+// default contains a form the executor evaluates, the positions whose
+// required value may need execution. It inspects syntax only.
 func programRequestsSemanticCTE(program *ast.Program) bool {
 	if program == nil {
 		return false
@@ -278,12 +308,21 @@ func namesAnyIdentifier(node any, names map[string]bool) bool {
 	return walk(reflect.ValueOf(node), 0)
 }
 
-var (
-	callExpressionType   = reflect.TypeOf(&ast.CallExpression{})
-	memberExpressionType = reflect.TypeOf(&ast.MemberExpression{})
-)
+// executedExpressionTypes are the forms whose compile-time value may need the
+// executor; compileTimeExpressionExecutes decides with types.
+var executedExpressionTypes = map[reflect.Type]bool{
+	reflect.TypeOf(&ast.CallExpression{}):   true,
+	reflect.TypeOf(&ast.MemberExpression{}): true,
+	reflect.TypeOf(&ast.IndexExpression{}):  true,
+	reflect.TypeOf(&ast.SliceExpression{}):  true,
+	reflect.TypeOf(&ast.TryExpression{}):    true,
+	reflect.TypeOf(&ast.MatchExpression{}):  true,
+	reflect.TypeOf(&ast.ArrayLiteral{}):     true,
+	reflect.TypeOf(&ast.StructLiteral{}):    true,
+	reflect.TypeOf(&ast.NewExpression{}):    true,
+}
 
-// containsExecution walks an AST subtree for calls and member reads.
+// containsExecution walks an AST subtree for forms the executor evaluates.
 func containsExecution(node any) bool {
 	if node == nil {
 		return false
@@ -305,7 +344,7 @@ func reflectContainsExecution(value reflect.Value, depth int) bool {
 		if value.IsNil() {
 			return false
 		}
-		if value.Type() == callExpressionType || value.Type() == memberExpressionType {
+		if executedExpressionTypes[value.Type()] {
 			return true
 		}
 		return reflectContainsExecution(value.Elem(), depth+1)

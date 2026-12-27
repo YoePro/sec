@@ -23,6 +23,14 @@ func (a *Analyzer) markLocalRefContainerFromValue(holder string, value ast.Expre
 	if !hasOrigin && (symbol.Type.Kind == ReferenceType || symbol.Type.Kind == StringViewType) {
 		origin, hasOrigin = a.directReferenceOrigin(value)
 	}
+	if hasOrigin && len(localOriginPlaces(origin)) == 0 {
+		// The joined arms of a match name what they refer to only where the
+		// value was produced. Without it the holder would look unknown and
+		// keep its borrow to the end of the scope.
+		if known, produced := a.expressionReferenceOrigins[value]; produced && len(localOriginPlaces(known)) != 0 {
+			origin = cloneLocalReferenceOrigin(known)
+		}
+	}
 	contained := a.containedReferenceOrigins(value)
 	if !hasOrigin && len(contained) == 0 {
 		return

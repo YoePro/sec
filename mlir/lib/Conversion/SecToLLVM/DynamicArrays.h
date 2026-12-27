@@ -9,6 +9,10 @@
 #include "mlir/IR/BuiltinOps.h"
 
 namespace sec {
+// A local, or the slot of an immutable value, that is a new instance at each
+// execution and lives until the function returns: a defer registered in a loop
+// reads the instance of its own iteration (defer.md § 13).
+inline constexpr llvm::StringLiteral kFrameInstanceAttr = "sec.frame_instance";
 // Whether sec-lower-dynamic-arrays lowers this operation natively: the
 // owning dynamic-array family over an owner in a local slot or an array
 // element, growth in an Arena allocation context, element Places and the

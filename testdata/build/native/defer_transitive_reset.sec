@@ -1,0 +1,42 @@
+// A deferred call that resets the Arena it borrows, once per iteration.
+// Rules: rules/control-flow/defer.md §§ 9, 11, 13; rules/memory/arena.md § 44(1).
+module main
+
+let mut trace: int := 0
+
+fn Empty(arena: ref mut Arena) void {
+    arena.Reset()
+}
+
+fn Run() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(1024)
+    for i in 1..3 {
+        defer {
+            Empty(ref mut arena)
+            trace = trace * 10 + i
+        }
+        let mut n := try arena.New[int]()
+        *n = i
+        trace = trace * 10 + *n
+    }
+    let mut last := try arena.New[int]()
+    *last = 7
+    return Ok(*last)
+}
+
+fn main() int {
+    match Run() {
+        Ok(n) => {
+            if n != 7 {
+                return 1
+            }
+        }
+        Err(_) => {
+            return 2
+        }
+    }
+    if trace != 123321 {
+        return 3
+    }
+    return 0
+}

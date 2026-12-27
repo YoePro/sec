@@ -16,7 +16,6 @@ func (a *Analyzer) analyzeMatchArmBody(arm *ast.MatchArm, info matchPatternInfo)
 	previousSymbols := a.symbols
 	previousConstInts := a.constInts
 	previousAssigned := a.assigned
-	previousMoved := a.moved
 	previousMoveReasons := a.availabilityStates
 	previousClosedResources := a.closedResources
 	previousBorrows := a.borrows
@@ -25,7 +24,6 @@ func (a *Analyzer) analyzeMatchArmBody(arm *ast.MatchArm, info matchPatternInfo)
 	a.symbols = previousSymbols.child()
 	a.constInts = copyConstInts(previousConstInts)
 	a.assigned = copyAssigned(previousAssigned)
-	a.moved = copyMoved(previousMoved)
 	a.availabilityStates = copyAvailabilityStates(previousMoveReasons)
 	a.closedResources = copyResourceLifecycleStates(previousClosedResources)
 	// The arm's proven Err state discharges only this branch's carrier
@@ -61,6 +59,7 @@ func (a *Analyzer) analyzeMatchArmBody(arm *ast.MatchArm, info matchPatternInfo)
 		default:
 			if _, _, _, unavailable := a.unavailablePlace(info.PayloadPlace); !unavailable && !a.checkBorrowedMovePlace(info.PayloadPlace, info.PayloadToken) {
 				a.markPlaceUnavailable(info.PayloadPlace, info.PayloadToken, "moved")
+				a.moveAvailabilityEnd(info.PayloadPlace, info.PayloadToken, arm.Token)
 			}
 		}
 	}
@@ -123,7 +122,6 @@ func (a *Analyzer) analyzeMatchArmBody(arm *ast.MatchArm, info matchPatternInfo)
 		a.symbols = previousSymbols
 		a.restoreConstInts(previousConstInts)
 		a.assigned = previousAssigned
-		a.moved = previousMoved
 		a.availabilityStates = previousMoveReasons
 		a.closedResources = previousClosedResources
 		a.borrows = previousBorrows
@@ -151,7 +149,7 @@ func (a *Analyzer) analyzeMatchArmBody(arm *ast.MatchArm, info matchPatternInfo)
 		if a.inFunctionBody && a.currentTest == nil && !a.inDeferBlock {
 			a.recordCleanupReturn(arm.ReturnBody)
 		}
-		return Type{Kind: InvalidType}, a.finalizeMatchBranch(info, branchAnalysis{assigned: copyAssigned(a.assigned), moved: copyMoved(a.moved), availabilityStates: copyAvailabilityStates(a.availabilityStates), closedResources: copyResourceLifecycleStates(a.closedResources), borrows: copyBorrows(a.borrows), localRefContainers: copyLocalRefContainers(a.localRefContainers), arenaGenerations: copyArenaGenerations(a.arenaGenerations), referenceOrigins: captureReferenceOrigins(a.symbols), continues: false})
+		return Type{Kind: InvalidType}, a.finalizeMatchBranch(info, branchAnalysis{assigned: copyAssigned(a.assigned), availabilityStates: copyAvailabilityStates(a.availabilityStates), closedResources: copyResourceLifecycleStates(a.closedResources), borrows: copyBorrows(a.borrows), localRefContainers: copyLocalRefContainers(a.localRefContainers), arenaGenerations: copyArenaGenerations(a.arenaGenerations), referenceOrigins: captureReferenceOrigins(a.symbols), continues: false})
 	}
 	if arm.BlockBody != nil {
 		armType := Type{Kind: InvalidType}
@@ -162,7 +160,6 @@ func (a *Analyzer) analyzeMatchArmBody(arm *ast.MatchArm, info matchPatternInfo)
 		}
 		return armType, a.finalizeMatchBranch(info, branchAnalysis{
 			assigned:           copyAssigned(a.assigned),
-			moved:              copyMoved(a.moved),
 			availabilityStates: copyAvailabilityStates(a.availabilityStates),
 			closedResources:    copyResourceLifecycleStates(a.closedResources),
 			borrows:            copyBorrows(a.borrows),
@@ -173,7 +170,7 @@ func (a *Analyzer) analyzeMatchArmBody(arm *ast.MatchArm, info matchPatternInfo)
 		})
 	}
 	if arm.Body == nil {
-		return Type{Kind: InvalidType}, a.finalizeMatchBranch(info, branchAnalysis{assigned: copyAssigned(a.assigned), moved: copyMoved(a.moved), availabilityStates: copyAvailabilityStates(a.availabilityStates), closedResources: copyResourceLifecycleStates(a.closedResources), borrows: copyBorrows(a.borrows), localRefContainers: copyLocalRefContainers(a.localRefContainers), arenaGenerations: copyArenaGenerations(a.arenaGenerations), referenceOrigins: captureReferenceOrigins(a.symbols), continues: true})
+		return Type{Kind: InvalidType}, a.finalizeMatchBranch(info, branchAnalysis{assigned: copyAssigned(a.assigned), availabilityStates: copyAvailabilityStates(a.availabilityStates), closedResources: copyResourceLifecycleStates(a.closedResources), borrows: copyBorrows(a.borrows), localRefContainers: copyLocalRefContainers(a.localRefContainers), arenaGenerations: copyArenaGenerations(a.arenaGenerations), referenceOrigins: captureReferenceOrigins(a.symbols), continues: true})
 	}
 	var bodyType Type
 	if !a.matchArmValueContext {
@@ -195,7 +192,7 @@ func (a *Analyzer) analyzeMatchArmBody(arm *ast.MatchArm, info matchPatternInfo)
 			a.markMoveSource(arm.Body)
 		}
 	}
-	return bodyType, a.finalizeMatchBranch(info, branchAnalysis{assigned: copyAssigned(a.assigned), moved: copyMoved(a.moved), availabilityStates: copyAvailabilityStates(a.availabilityStates), closedResources: copyResourceLifecycleStates(a.closedResources), borrows: copyBorrows(a.borrows), localRefContainers: copyLocalRefContainers(a.localRefContainers), arenaGenerations: copyArenaGenerations(a.arenaGenerations), referenceOrigins: captureReferenceOrigins(a.symbols), continues: true})
+	return bodyType, a.finalizeMatchBranch(info, branchAnalysis{assigned: copyAssigned(a.assigned), availabilityStates: copyAvailabilityStates(a.availabilityStates), closedResources: copyResourceLifecycleStates(a.closedResources), borrows: copyBorrows(a.borrows), localRefContainers: copyLocalRefContainers(a.localRefContainers), arenaGenerations: copyArenaGenerations(a.arenaGenerations), referenceOrigins: captureReferenceOrigins(a.symbols), continues: true})
 }
 
 // rejectGuardConsumedBindings rejects a guard that consumes a payload or
@@ -213,8 +210,8 @@ func (a *Analyzer) rejectGuardConsumedBindings(info matchPatternInfo) {
 		names = append(names, field.Name)
 	}
 	for _, name := range names {
-		if token, moved := a.moved[name]; moved {
-			a.addErrorAtTokenWithMetadata(token, diagnostics.GuardConsumesBinding, "A false guard must preserve the value for later arms. Inspect or borrow the binding here and move it only inside the selected arm body.", "match guard must not consume %s before the arm is selected; inspect or borrow it in the guard and move it in the arm body", name)
+		if ended, moved := a.availabilityStates[name]; moved {
+			a.addErrorAtTokenWithMetadata(ended.Source, diagnostics.GuardConsumesBinding, "A false guard must preserve the value for later arms. Inspect or borrow the binding here and move it only inside the selected arm body.", "match guard must not consume %s before the arm is selected; inspect or borrow it in the guard and move it in the arm body", name)
 		}
 	}
 }

@@ -36,8 +36,7 @@ integrations:
       - ordinary fixed-array equality excludes owning T[]
       - implicit initialization preserves fixed-array versus dynamic-owner identity
       - explicit owner-to-slice borrowing remains separate from owner conversion
-    remaining:
-      - audit every ArrayType consumer across Sema, Semantic IR, formatter, LSP, lowering, ABI, FFI, layout, ownership, equality, and destruction
+      - "Every consumer of ArrayType was audited (2026-12-27): Sema, Semantic IR, formatter, LSP, lowering, ABI, FFI, layout, ownership, equality and destruction all tell T[N] from T[]. TestDynamicArrayIdentityRejections locks equality, copying, initialization in both directions, spread and the C boundary (dynamic_array_identity_invalid.sec)"
     required_tests:
       - int[] copy classification is MoveOnly
       - copyable-struct[] copy classification is MoveOnly
@@ -108,8 +107,6 @@ integrations:
       - zero extents produce a canonical zero element count without intermediate overflow
       - static element count is checked against the selected target uint representation
       - the canonical static element count is retained on the resolved Sema type
-    partial:
-      - layout, Semantic IR, and lowering do not yet uniformly consume the retained static element-count fact
     remaining:
       - reuse that fact for Len, SizeOf, dense strides, storage eligibility, Semantic IR, and lowering
     verification:
@@ -161,8 +158,6 @@ integrations:
       - product-term accumulation validated through ordinary scalar addition semantics
       - focused Sema tests exercise the active subset
       - "Canonical static x plans (2026-10-16): ResolvedShapedMultiplyOf publishes the matrix/matrix or matrix/vector kind, operand/result shape and exact retained counts, scalar product/accumulator type surfaces, contraction extents, proven shape check and source location. Queries return detached numeric/unit/shape facts without inference, diagnostics or identity allocation; invalid algebra and overflowing derived result shapes publish no plan. Result counts are recomputed through the canonical target-uint validator instead of inheriting an operand count. Main inference and static extent validation are extracted from the oversized analyzer files. Sema all-depth/reanalysis and 32/64 checks, external Semantic IR query consumption, CLI and unsaved LSP diagnostics are verified; runtime-shaped x and executable shaped IR/lowering are not implemented by these facts."
-    partial:
-      - runtime shaped x and ShapeError behavior remain absent
     remaining:
       - implement runtime-shaped x with ShapeError and try where required
     verification:
@@ -377,7 +372,7 @@ integrations:
       - "MD-137 set literal Semantic IR and lowering (rules/corrections/applied/MD-137-set-literals-channel-capabilities-v0.1.1-correction-2026-11-24-20261201.md § 9(3)): retain collection kind/type, ordered element evaluation, insertion/uniqueness, live-element state, allocation context, size/capacity/allocation failure edges, panic vs recoverable mode and cleanup; no source semantics inferred from MLIR/LLVM allocation; until then set literals stop at a named capability boundary"
       - "MD-149 (open, owner ergonomics decision): whether ref T[N] / ref mut T[N] (and possibly borrowed T[] / list[T]) coerce implicitly to a slice, in which positions, and with which inference/overload and borrow-fact rules; today only the explicit ref values[..] borrow is valid"
       - "MD-058 runtime behaviour: lower Reserve and WithCapacity with the guaranteed Capacity >= Len + n, the no-op path, transactional failure including map/set rehash, allocation-context use and CollectionError classification; verify borrow conflicts, relocation invalidation and fault-injected rollback (collections.md §§ 13.12, 14.8, 15.5); Semantic IR and both legacy backends have no list/map/set operations today, which also blocks the `try map[key] = value` upsert growth with CollectionError (collections.md § 14.5)"
-      - "list operations in Semantic IR and lowering through MLIR and LLVM, and an owning-array fill that reserves its whole count before the first element"
+      - "list operations and iteration over lists, maps, sets and vectors in Semantic IR and lowering through MLIR and LLVM, and an owning-array fill that reserves its whole count before the first element"
       - focused valid, invalid, recovery, analysis, and backend test coverage
     verification:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./internal/diagnostics ./internal/traceability -count=1; go test ./internal/parser -run "SetLiteral|Recovery"; go test -p 4 ./cmd/compiler ./cmd/lsp -run "SetLiteral|Set|TryExpression|Diagnostic" -count=1; go vet ./internal/sema ./internal/parser ./internal/diagnostics ./cmd/lsp

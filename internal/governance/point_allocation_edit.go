@@ -1,7 +1,6 @@
 package governance
 
 import (
-	"bytes"
 	"fmt"
 	"path"
 
@@ -53,26 +52,13 @@ func (plan *pointAllocationPlan) editDocuments() ([]WorkspaceChange, error) {
 		text("id"), text(plan.preview.ID.String()), text("description"), text(plan.request.Description), text("created"), {Kind: yaml.ScalarNode, Tag: "!!str", Value: plan.preview.Created.String(), Style: yaml.DoubleQuotedStyle},
 	}})
 	remaining.Style = 0
-	indexData, err := encodeAllocationDocument(index.Root)
+	indexData, err := encodeYAMLDocument(index.Root)
 	if err != nil {
 		return nil, err
 	}
-	fragmentData, err := encodeAllocationDocument(fragment.Root)
+	fragmentData, err := encodeYAMLDocument(fragment.Root)
 	if err != nil {
 		return nil, err
 	}
 	return []WorkspaceChange{{Path: path.Join(plan.ledgerName, "index.yaml"), Data: indexData}, {Path: path.Join(plan.ledgerName, plan.request.Fragment), Data: fragmentData}}, nil
-}
-
-func encodeAllocationDocument(root *yaml.Node) ([]byte, error) {
-	var out bytes.Buffer
-	encoder := yaml.NewEncoder(&out)
-	encoder.SetIndent(2)
-	if err := encoder.Encode(root); err != nil {
-		return nil, err
-	}
-	if err := encoder.Close(); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
 }

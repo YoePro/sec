@@ -34,7 +34,10 @@ func (a *Analyzer) namedConversionAllocationCovered(call *ast.CallExpression) bo
 			switch element.Kind {
 			case IntType, UintType, CharType, RuneType, BoolType, FloatType, EnumType:
 			default:
-				return false
+				// A resolved element equality compares in place.
+				if predicate.Equality == nil {
+					return false
+				}
 			}
 		}
 		return true

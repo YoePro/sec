@@ -26,8 +26,7 @@ func branchPlaceAvailability(branch branchAnalysis, key string) (placeAvailabili
 	certainty := availabilityAvailable
 	var origins []AvailabilityOrigin
 	for candidate := key; candidate != ""; {
-		if token, exists := branch.moved[candidate]; exists {
-			state := branch.availabilityStates[candidate]
+		if state, exists := branch.availabilityStates[candidate]; exists {
 			if state.Availability == availabilityUnavailable {
 				certainty = availabilityUnavailable
 			} else if certainty == availabilityAvailable {
@@ -36,7 +35,7 @@ func branchPlaceAvailability(branch branchAnalysis, key string) (placeAvailabili
 			if len(state.Origins) > 0 {
 				origins = append(origins, state.Origins...)
 			} else {
-				origins = append(origins, AvailabilityOrigin{Source: token, Reason: state.Reasons})
+				origins = append(origins, AvailabilityOrigin{Source: state.Source, Reason: state.Reasons})
 			}
 		}
 		i := strings.LastIndexAny(candidate, ".[")

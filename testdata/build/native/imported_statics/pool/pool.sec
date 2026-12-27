@@ -1,0 +1,49 @@
+module pool
+
+unsafe extern "C" fn putchar(value: c::int) c::int
+
+type Slot struct {
+    Name: int8,
+}
+
+impl Slot {
+    free {
+        discard unsafe putchar(c::int(self.Name))
+    }
+}
+
+let mut Shared := Slot { Name: 115 }
+let Fixed      := Slot { Name: 102 }
+let Pair       := [Slot { Name: 49 }, Slot { Name: 50 }]
+
+fn Swap() int {
+    static let mut Hidden := Slot { Name: 104 }
+    Hidden = Slot { Name: 72 }
+    Shared = Slot { Name: 83 }
+    return int(Fixed.Name)
+}
+
+type Cell[T] struct {
+    Value: T,
+}
+
+// Each instance is one storage location for the whole program, also when only
+// this module uses it.
+impl Cell[T] {
+    static let mut Held: Option[T] := None
+}
+
+type Tag struct {
+    Name: int8,
+}
+
+impl Tag {
+    free {
+        discard unsafe putchar(c::int(self.Name))
+    }
+}
+
+fn Fill(name: int8) void {
+    Cell[Slot].Held = Some(Slot { Name: name })
+    Cell[Tag].Held = Some(Tag { Name: 116 })
+}

@@ -51,6 +51,21 @@ def Sec_RawPtrWriteOp : Sec_Op<"raw_ptr.write", [MemoryEffects<[MemWrite]>]> {
   let arguments = (ins AnyType:$pointer, AnyType:$value);
   let hasVerifier = 1;
 }
+// Volatile access (volatile.md §§ 9, 14-15, 20-25): exactly one machine access
+// of access_bytes per execution, in program order with the other volatile
+// accesses. Both operations read and write memory, so no pass removes, merges,
+// hoists or reorders them.
+def Sec_VolatileReadOp : Sec_Op<"volatile.read", [MemoryEffects<[MemRead, MemWrite]>]> {
+  let summary = "Observable single read through a raw pointer";
+  let arguments = (ins AnyType:$pointer, I32Attr:$access_bytes);
+  let results = (outs AnyType:$value);
+  let hasVerifier = 1;
+}
+def Sec_VolatileWriteOp : Sec_Op<"volatile.write", [MemoryEffects<[MemRead, MemWrite]>]> {
+  let summary = "Observable single write through a raw pointer";
+  let arguments = (ins AnyType:$pointer, AnyType:$value, I32Attr:$access_bytes);
+  let hasVerifier = 1;
+}
 def Sec_RawPtrOffsetOp : Sec_Op<"raw_ptr.offset", [Pure]> {
   let summary = "Raw pointer moved by a number of pointee elements";
   let arguments = (ins AnyType:$pointer, AnyType:$count);

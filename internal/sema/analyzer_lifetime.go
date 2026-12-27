@@ -489,7 +489,7 @@ func (a *Analyzer) validateCallArgumentBorrows(function Function, sourceArgs []a
 			}
 			readPrepared[i] = true
 			source := prepared.Sources[i].Expression
-			if !a.validatePreparedSpreadSourceRead(source, reservations, expressionToken(source)) {
+			if !a.validatePreparedSpreadSourceRead(source, i, reservations, expressionToken(source)) {
 				valid = false
 			}
 		}
@@ -505,8 +505,12 @@ func (a *Analyzer) validateCallArgumentBorrows(function Function, sourceArgs []a
 		if sourceIndex < len(preparedSpreadValues) && preparedSpreadValues[sourceIndex] {
 			if !a.validatePreparedSpreadBorrow(prepared, sourceIndex, parameter, reservations, readPrepared, blockedPrepared, expressionToken(arg)) {
 				valid = false
+				continue
 			}
-			continue
+			if arg == prepared.Sources[prepared.Expanded[sourceIndex].Source].Expression {
+				// A plain copy keeps no dependency on its source.
+				continue
+			}
 		}
 
 		if a.checkStaleContents(arg) {
@@ -514,6 +518,8 @@ func (a *Analyzer) validateCallArgumentBorrows(function Function, sourceArgs []a
 			continue
 		}
 		mutable, borrowed := callParameterBorrowMode(parameter)
+		// A spread source was evaluated before its first element.
+		expanded := sourceIndex < len(preparedSpreadValues) && preparedSpreadValues[sourceIndex]
 		if borrowed {
 			a.recordTypePackIndexBorrow(arg)
 		}
@@ -527,7 +533,7 @@ func (a *Analyzer) validateCallArgumentBorrows(function Function, sourceArgs []a
 				}
 				continue
 			}
-			if !a.checkArgumentEvaluation(arg, sourceIndex, reservations) || !a.reserveCarriedReferences(arg, sourceIndex, &reservations) {
+			if !expanded && !a.checkArgumentEvaluation(arg, sourceIndex, reservations) || !a.reserveCarriedReferences(arg, sourceIndex, &reservations) {
 				valid = false
 				continue
 			}
@@ -551,7 +557,7 @@ func (a *Analyzer) validateCallArgumentBorrows(function Function, sourceArgs []a
 
 		place, reusable := a.callArgumentBorrowPlace(arg)
 		if !reusable {
-			if !a.checkArgumentEvaluation(arg, sourceIndex, reservations) {
+			if !expanded && !a.checkArgumentEvaluation(arg, sourceIndex, reservations) {
 				valid = false
 			}
 			continue
@@ -580,7 +586,7 @@ func (a *Analyzer) validateCallArgumentBorrows(function Function, sourceArgs []a
 		if conflict {
 			continue
 		}
-		if !a.checkArgumentEvaluation(arg, sourceIndex, reservations) {
+		if !expanded && !a.checkArgumentEvaluation(arg, sourceIndex, reservations) {
 			valid = false
 			continue
 		}
@@ -735,9 +741,7 @@ func (a *Analyzer) markMovedCallArguments(function Function, sourceArgs []ast.Ex
 		if param.Consuming || explicit {
 			if a.markExplicitMoveSource(source) {
 				if ident, ok := source.(*ast.Identifier); ok {
-					if _, rooted := a.moved[ident.Value]; rooted {
-						a.availabilityStates[ident.Value] = unavailableState("consumed by call")
-					}
+					a.renameAvailabilityEnd(ident.Value, "consumed by call")
 					a.endBorrowsHeldBy(ident.Value)
 				}
 			}

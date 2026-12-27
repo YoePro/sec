@@ -319,7 +319,10 @@ private:
     if (!custom || !custom.getValue()) {
       if (plan.entry.contains("free_type") || plan.entry.contains("free_function"))
         return error(plan) << "names a free function without custom free";
-      if (listed.empty())
+      // The open error root is cleaned up as a possible owner even where no
+      // declared error owns anything (errorhandling.md section 29).
+      auto open = dyn_cast<sec::UnionType>(shape);
+      if (listed.empty() && !(open && open.getIdentity().getValue() == "core::error"))
         return error(plan) << "has no custom free and no variant steps, so it is trivial";
       return success();
     }

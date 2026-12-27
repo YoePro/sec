@@ -74,6 +74,22 @@ func TestLLVMPromisesNoMoreThanItsFacts(t *testing.T) {
 	}
 }
 
+// Sec code around a foreign call or callback never starts, catches or resumes
+// an unwind: a panic ends the program where it happens.
+// Rules: rules/platform/ffi.md — § 41; rules/errors/panic.md — §§ 11(5), 19, 27(8).
+func TestForeignBoundariesNeverUnwind(t *testing.T) {
+	testsupport.RequireSecMLIROptPath(t)
+	unwinding := regexp.MustCompile(`personality|landingpad|\binvoke\b|\bresume\b|cleanuppad|catchswitch|_Unwind_|__cxa_|setjmp|longjmp`)
+	for _, name := range []string{"foreign_callbacks", "foreign_callback_panics", "foreign_owner_transfer", "foreign_variadics"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if found := unwinding.FindString(llvmOf(t, name)); found != "" {
+				t.Errorf("LLVM IR contains %q", found)
+			}
+		})
+	}
+}
+
 // A program whose references and ownership are proven carries no handle,
 // generation or domain support, no teardown registry and no unwinding runtime.
 // Rules: rules/memory/reference_model.md — runtime support;

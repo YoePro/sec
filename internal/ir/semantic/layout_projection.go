@@ -155,7 +155,7 @@ func (ctx projectionContext) model(op Operation) (LayoutProjection, bool, error)
 // Rules: rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 34, 37;
 // rules/memory/layout.md — §§ 9, 47.4(1).
 func (ctx projectionContext) element(op Operation, record LayoutRecord) (LayoutProjection, bool, error) {
-	if record.Kind != layout.LayoutArray || record.ElementCount == nil || record.ElementStride == nil || len(op.Operands) < 2 {
+	if record.Kind != layout.LayoutArray && record.Kind != layout.LayoutNamed || record.ElementCount == nil || record.ElementStride == nil || len(op.Operands) < 2 {
 		return LayoutProjection{}, true, fmt.Errorf("%s needs a fixed-array base layout (layout #%d is %s)", op.Kind, record.ID, record.Kind)
 	}
 	projection := LayoutProjection{Kind: LayoutProjectElement, Base: record.ID, Index: op.Operands[1], Stride: new(big.Int).Set(record.ElementStride),

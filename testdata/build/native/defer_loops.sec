@@ -1,0 +1,229 @@
+// A defer in a loop registers one instance per execution; each reads the
+// bindings of its own iteration when the function exits, newest first. The
+// trace holds the pushed digits in order.
+// Rules: rules/control-flow/defer.md §§ 6, 8, 9, 13.
+module main
+
+let mut trace: int := 0
+
+fn Push(digit: int) void {
+    trace = trace * 10 + digit
+}
+
+fn FC1(p: int) void {
+    let k := p + 1
+    if p > 1 {
+        let q := p + 3
+        defer {
+            Push(q)
+            Push(k)
+        }
+    }
+    Push(p)
+}
+fn c1() int {
+    FC1(2)
+    return trace - 253
+}
+
+fn FC2(n: int) void {
+    for _ in 1..n {
+        defer {
+            Push(1)
+        }
+    }
+    Push(9)
+}
+fn c2() int {
+    FC2(3)
+    return trace - 9111
+}
+
+fn FC3(n: int) void {
+    for i in 1..n {
+        let k := i + 1
+        defer {
+            Push(k)
+        }
+    }
+    Push(9)
+}
+fn c3() int {
+    FC3(3)
+    return trace - 9432
+}
+
+fn FC4(n: int) void {
+    let mut i := 0
+    while i < n {
+        let mut k := i
+        defer {
+            Push(k)
+        }
+        k = k + 2
+        i = i + 1
+    }
+    Push(9)
+}
+fn c4() int {
+    FC4(3)
+    return trace - 9432
+}
+
+type PC5 struct {
+    A: int,
+    B: string,
+    C: decimal,
+}
+fn FC5(n: int) int {
+    let mut i := 0
+    while i < n {
+        i = i + 1
+        let mut p := PC5 { A: i, B: "x", C: 1.5m }
+        let text  := "abc"
+        let mut fixed: int[3] := [i, 2, 3]
+        defer {
+            if p.B == "y" && text == "abc" && p.C == 2.5m {
+                Push(p.A + fixed[0])
+            }
+        }
+        p.B = "y"
+        p.C = 2.5m
+        if i == 3 {
+            return trace
+        }
+    }
+    Push(9)
+    return 0
+}
+fn c5() int {
+    if FC5(5) != 0 {
+        return 1
+    }
+    if trace != 642 {
+        return 2
+    }
+    trace = 0
+    if FC5(2) != 0 {
+        return 3
+    }
+    return trace - 942
+}
+
+fn GC6(r: ref mut int) void {
+    for i in 1..3 {
+        defer {
+            *r = *r * 2 + i
+        }
+    }
+}
+fn c6() int {
+    let mut v := 1
+    GC6(ref mut v)
+    return v - ((((1 * 2 + 3) * 2) + 2) * 2 + 1)
+}
+
+fn FC7(n: int) void {
+    for i in 1..n {
+        for j in 1..2 {
+            if j == i {
+                continue
+            }
+            defer {
+                Push(i + j)
+            }
+        }
+        defer {
+            Push(i)
+        }
+    }
+    Push(9)
+}
+fn c7() int {
+    FC7(2)
+    return trace - 92313
+}
+
+fn FG4(values: ref int[], text: ref string) void {
+    for i in 0..1 {
+        let part := ref values[i..]
+        let mut own: int[2] := [i, 7]
+        let cell := ref mut own
+        defer {
+            Push(part[0])
+            Push(cell[0] + 1)
+            if *text == "ab" {
+                Push(8)
+            }
+        }
+        cell[0] = i + 3
+    }
+    Push(9)
+}
+fn g4() int {
+    let numbers: int[2] := [5, 6]
+    let t := "ab"
+    FG4(ref numbers[..], ref t)
+    return trace - 9658548
+}
+
+fn FG3(n: int) Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(256)
+    let r         := try arena.New[int]()
+    defer {
+        Push(*r)
+    }
+    *r = n
+    Push(9)
+    return Ok(n)
+}
+fn g3() int {
+    match FG3(2) {
+        Ok(_) => {
+            return trace - 92
+        }
+        Err(_) => {
+            return 99
+        }
+    }
+}
+
+fn main() int {
+    trace = 0
+    if c1() != 0 {
+        return 1
+    }
+    trace = 0
+    if c2() != 0 {
+        return 2
+    }
+    trace = 0
+    if c3() != 0 {
+        return 3
+    }
+    trace = 0
+    if c4() != 0 {
+        return 4
+    }
+    trace = 0
+    if c5() != 0 {
+        return 5
+    }
+    trace = 0
+    if c6() != 0 {
+        return 6
+    }
+    trace = 0
+    if c7() != 0 {
+        return 7
+    }
+    trace = 0
+    if g4() != 0 {
+        return 8
+    }
+    trace = 0
+    if g3() != 0 {
+        return 9
+    }
+    return 0
+}

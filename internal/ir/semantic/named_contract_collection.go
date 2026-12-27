@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"math/big"
+	"sec/internal/ast"
 	"sec/internal/lexer"
 	"sec/internal/sema"
 )
@@ -28,20 +29,28 @@ func contractElementEqualityCarrier(types *TypeTable, element TypeID) (TypeID, b
 }
 
 // buildFixedArrayUniqueCheck compares every pair of direct elements of a
-// fixed array of represented scalars with the membership equality, in index
+// fixed array with their own equality, a represented scalar directly and any
+// other element through Sema's equality plan, in index
 // order (i < j), and branches to violation at the first equal pair
 // (contracts.md § 9(8)). Two nested bounded loops keep the IR linear in size
 // for any extent; each element read is a guarded extract.
 // Rules: rules/types/contracts.md — §§ 9(8), 13.1; rules/collections/collections.md — § 10.
-func (fb *functionBuilder) buildFixedArrayUniqueCheck(array builtValue, violation *Block, token lexer.Token, loc Location) error {
+func (fb *functionBuilder) buildFixedArrayUniqueCheck(array builtValue, equality *sema.ResolvedStructEqualityField, violation *Block, token lexer.Token, loc Location) error {
 	definition, known := fb.owner.module.Types.Lookup(array.typ)
 	if !known || definition.Kind != TypeArray {
 		return fb.unsupported("unique contract check on a non-fixed-array carrier", token)
 	}
 	element := definition.Element
 	carrier, comparable := contractElementEqualityCarrier(fb.owner.module.Types, element)
-	if !comparable {
+	if !comparable && equality == nil {
 		return fb.unsupported("unique contract without represented direct-element semantic equality", token)
+	}
+	action := ArrayActionCopyTrivial
+	if !comparable {
+		carrier = element
+		if !package14TrivialValue(fb.owner.module, element) {
+			action = ArrayActionObserve
+		}
 	}
 	count, ok := new(big.Int).SetString(definition.Length, 10)
 	if !ok {
@@ -67,7 +76,7 @@ func (fb *functionBuilder) buildFixedArrayUniqueCheck(array builtValue, violatio
 		fb.current = failure
 		fb.emit(Operation{Kind: OpBoundsFailure, ArrayOperation: "fixed-array-index", Location: loc})
 		fb.current = inBounds
-		value := fb.result(Operation{Kind: OpArrayExtract, Operands: []ValueID{array.id, index.id}, ArrayActions: []ArrayTransferAction{ArrayActionCopyTrivial},
+		value := fb.result(Operation{Kind: OpArrayExtract, Operands: []ValueID{array.id, index.id}, ArrayActions: []ArrayTransferAction{action},
 			ArrayCheckKind: ArrayIndexRuntimeCheck, ArrayProofKind: ArrayIndexProofGuarded, ArrayGuard: guard.id, Location: loc}, element)
 		if carrier != element {
 			value = fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: loc}, carrier)
@@ -99,9 +108,21 @@ func (fb *functionBuilder) buildFixedArrayUniqueCheck(array builtValue, violatio
 		Successors: []BranchTarget{{Block: innerBody.ID}, {Block: innerNext.ID}}, Location: loc})
 	fb.current = innerBody
 	second := read(right)
-	equal := fb.membershipScalarEquality(first, second, boolean, loc)
 	advance := fb.newBlock()
-	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{equal.id}, Successors: []BranchTarget{{Block: violation.ID}, {Block: advance.ID}}, Location: loc})
+	if comparable {
+		equal := fb.membershipScalarEquality(first, second, boolean, loc)
+		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{equal.id}, Successors: []BranchTarget{{Block: violation.ID}, {Block: advance.ID}}, Location: loc})
+	} else {
+		source := &ast.InfixExpression{Token: token, Operator: "=="}
+		if err := fb.comparePart(*equality, first, second, BranchTarget{Block: advance.ID}, boolean, source); err != nil {
+			return err
+		}
+		// Elements without parts, such as empty structs, are always equal, so
+		// the loop's next step keeps an edge that is never taken.
+		always := true
+		same := fb.result(Operation{Kind: OpConstBool, Bool: &always, Location: loc}, boolean)
+		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{same.id}, Successors: []BranchTarget{{Block: violation.ID}, {Block: advance.ID}}, Location: loc})
+	}
 	fb.current = advance
 	nextJ, err := fb.forAdd(right, one, indexType, loc)
 	if err != nil {

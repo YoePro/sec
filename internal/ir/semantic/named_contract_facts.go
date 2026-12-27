@@ -169,6 +169,12 @@ func formatContractFacts(facts []ContractFact) string {
 	return "contracts=[" + strings.Join(parts, "; ") + "]"
 }
 
+// isNamedArrayDefault reports the nominal wrapper of a resolved array default.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package22.md — § 21.
+func isNamedArrayDefault(op Operation) bool {
+	return op.Kind == OpNamedConvert && op.DefaultOrigin != nil && op.DefaultOrigin.Kind == sema.ArrayDefault
+}
+
 // verifyNamedConstantContracts proves a constant of a constrained named type
 // against every contract fact of that type: a constant is the compile-time
 // proven form of a constrained value, so a violating one is invalid IR.
@@ -181,8 +187,9 @@ func verifyNamedConstantContracts(module *Module, op Operation) error {
 	if !ok || typ.Kind != TypeNamed || len(typ.Contracts) == 0 {
 		return nil
 	}
-	if op.Kind == OpNamedConvert && op.DefaultOrigin != nil && op.DefaultOrigin.Kind == sema.ArrayDefault {
-		return verifyNamedArrayDefaultContracts(module, typ)
+	if isNamedArrayDefault(op) {
+		// Proved with the constants it is built from (verifyNominalConstruction).
+		return nil
 	}
 	var value constantValue
 	switch op.Kind {

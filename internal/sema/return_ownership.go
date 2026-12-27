@@ -33,6 +33,9 @@ func (a *Analyzer) analyzeReturnStatement(functionName string, returnType Type, 
 	a.terminalReturnDepth++
 	defer func() { a.terminalReturnDepth-- }()
 	defer a.recordReferenceReturnUse(stmt.Value, returnType)
+	previousLambda := a.returnedLambda
+	a.returnedLambda, _ = stmt.Value.(*ast.LambdaExpression)
+	defer func() { a.returnedLambda = previousLambda }()
 
 	if a.currentFunctionMetadata.Initializer && functionName != "lambda" {
 		if stmt.Value == nil {
@@ -41,6 +44,7 @@ func (a *Analyzer) analyzeReturnStatement(functionName string, returnType Type, 
 		}
 		if _, ok := stmt.Value.(*ast.ErrExpression); ok && a.currentFunctionMetadata.ConstructionError != nil {
 			a.analyzeResultReturnStatement("init", returnType, stmt)
+			a.noteInitializerFieldsLeft(nil)
 			return
 		}
 		a.addErrorAtToken(expressionToken(stmt.Value), "initializer cannot return a success value; complete the init body to construct self or return Err(error)")

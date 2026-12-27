@@ -96,7 +96,7 @@ func (a *Analyzer) activeResultStateChecks() []ResolvedStateCheck {
 		if !exists || symbol.Mutable || symbol.Type.Kind != ResultType || !validDefinitionToken(source) {
 			return
 		}
-		if _, moved := a.moved[name]; moved {
+		if _, moved := a.availabilityStates[name]; moved {
 			return
 		}
 		identifier := &ast.Identifier{Token: source, Value: name}

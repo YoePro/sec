@@ -191,11 +191,11 @@ func TestSliceProgramsReachEveryBoundary(t *testing.T) {
 	}
 }
 
-// Ownership programs stop at the inspection boundaries: emit-sec-mlir publishes
-// schema 13 after all three P17 verifiers, and lowering names the missing
-// physical form (a defer inside a loop) instead of failing on the source. Output is deterministic.
+// Ownership programs keep their cleanup operations at the inspection
+// boundary, where emit-sec-mlir publishes them after all three P17 verifiers,
+// and lower completely, defers in loops included. Output is deterministic.
 // Rules: rules/compiler/compiler_pipeline.md — § 59(4); rules/mlir/packages/sec-mlir-dialect_package17.md — §§114-116.
-func TestOwnershipProgramsReachOnlyTheInspectionBoundaries(t *testing.T) {
+func TestOwnershipProgramsLowerAfterTheInspectionBoundary(t *testing.T) {
 	bin := os.Getenv("SEC_MLIR_BIN")
 	if bin == "" {
 		t.Skip("SEC_MLIR_BIN is not set")
@@ -221,7 +221,7 @@ func TestOwnershipProgramsReachOnlyTheInspectionBoundaries(t *testing.T) {
 		}
 	}
 	stdout, stderr, code := runCLIForDiagnostics(t, "emit-mlir", file, "--target", "linux-amd64", "--mlir-bin", bin, "-o", "-")
-	if code != 4 || stdout != "" || !strings.Contains(stderr, "sec.cleanup.defer_yield") {
+	if code != 0 || strings.Contains(stdout, "sec.cleanup.") || strings.Contains(stdout, "sec.own.") {
 		t.Fatal(code, stdout, stderr)
 	}
 }

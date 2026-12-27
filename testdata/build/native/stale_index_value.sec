@@ -1,0 +1,48 @@
+// A value written through `ref mut` is no longer the value the binding was
+// declared with. The first reads use what the path has proven, the loop reads
+// with a changed index inside the array, and the last read must stop at its
+// bounds check. A wrong value on the way ends with status 7 or 8 instead.
+// Rules: rules/errors/panic.md § 15.8(1); rules/memory/borrowing.md § 15.2(3).
+module main
+
+static let mut Shared: uint := 1
+
+fn SetShared(value: uint) void {
+    Shared = value
+}
+
+fn Write(target: ref mut uint, value: uint) void {
+    *target = value
+}
+
+fn main() int {
+    let values := [5, 6, 7]
+    let mut fixed := 0u
+    if values[fixed] != 5 {
+        return 7
+    }
+    fixed = 2
+    if values[fixed] != 7 {
+        return 7
+    }
+
+    SetShared(2)
+    if values[Shared] != 7 {
+        return 7
+    }
+
+    let mut index := 1u
+    Write(ref mut index, 2)
+    if values[index] != 7 {
+        return 7
+    }
+
+    let mut next := 1u
+    while values[next] != 7 {
+        Write(ref mut next, 2)
+    }
+
+    Write(ref mut index, 9)
+    discard values[index]
+    return 8
+}

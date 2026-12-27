@@ -23,8 +23,9 @@ type countEntry struct {
 	Counts checklistCounts `json:"counts"`
 }
 type countSnapshot struct {
-	SchemaVersion int          `json:"schema_version"`
-	Entries       []countEntry `json:"entries"`
+	SchemaVersion int            `json:"schema_version"`
+	Entries       []countEntry   `json:"entries"`
+	Context       *v2ReadContext `json:"context,omitempty"`
 }
 
 // snapshotCounts captures canonical checklist counts, keeping library owners
@@ -52,8 +53,15 @@ func snapshotCounts(dir string, stats Stats) (countSnapshot, error) {
 // malformed counts and nonportable paths before comparison.
 // Contract: cmd/yamlstatus/IDEAS.md — §7; codex.md — Private paths.
 func validateCountSnapshot(snapshot countSnapshot) error {
-	if snapshot.SchemaVersion != 1 {
+	if snapshot.SchemaVersion != 1 && snapshot.SchemaVersion != 2 {
 		return fmt.Errorf("unsupported count snapshot schema version %d", snapshot.SchemaVersion)
+	}
+	if snapshot.SchemaVersion == 2 {
+		if err := validateV2ReadContext(snapshot.Context); err != nil {
+			return err
+		}
+	} else if snapshot.Context != nil {
+		return fmt.Errorf("v1 snapshots cannot carry v2 query context")
 	}
 	ids := map[string]bool{}
 	for _, entry := range snapshot.Entries {
@@ -70,7 +78,7 @@ func validateCountSnapshot(snapshot countSnapshot) error {
 		if entry.Counts.Remaining < 0 || entry.Counts.Implemented < 0 || entry.Counts.Partial < 0 {
 			return fmt.Errorf("negative checklist count for %s", entry.ID)
 		}
-		if entry.Status != "implemented" && entry.Status != "partial" && entry.Status != "planned" {
+		if entry.Status != "implemented" && entry.Status != "partial" && entry.Status != "planned" && !(snapshot.SchemaVersion == 2 && entry.Status == "out-of-scope" && entry.Counts == (checklistCounts{})) {
 			return fmt.Errorf("unknown integration status %q", entry.Status)
 		}
 	}

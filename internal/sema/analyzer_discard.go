@@ -95,6 +95,7 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 			a.recordRedundantDiscard(stmt, place, movedKey, endedAt)
 			state := DiscardSourceUnavailable
 			if isConditionallyUnavailable(a.availabilityStates[movedKey]) {
+				a.recordDeferPlace(place, expressionToken(stmt.Value))
 				priorReasons := a.availabilityStates[movedKey].Reasons
 				priorOrigins := append([]AvailabilityOrigin(nil), a.availabilityStates[movedKey].Origins...)
 				if len(priorOrigins) == 0 {
@@ -107,7 +108,7 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 				// ownership.md §§5-6: convergence changes certainty, not the
 				// cause on a path that already ended ownership. Cleanup itself
 				// is still a discard action only on the remaining owned paths.
-				ended := unavailableState(joinAvailabilityReasons([]string{priorReasons, "discarded"}))
+				ended := unavailableState(joinAvailabilityReasons([]string{priorReasons, "discarded"}), expressionToken(stmt.Value))
 				ended.Origins = canonicalAvailabilityOrigins(append(priorOrigins, AvailabilityOrigin{Source: expressionToken(stmt.Value), Reason: "discarded"}))
 				a.availabilityStates[place.String()] = ended
 			}
@@ -160,6 +161,7 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 		// ownership handling because markMoveSource deliberately does not descend
 		// into call expressions.
 		a.markMoveSource(stmt.Value)
+		a.noteDestroyedTemporary(stmt.Value)
 		a.endTemporaryArenaBacking(stmt.Value)
 		return
 	}
@@ -184,11 +186,11 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 	if placeOK {
 		key = place.String()
 	}
-	a.moved[key] = ident.Token
-	a.availabilityStates[key] = unavailableState("discarded")
+	a.availabilityStates[key] = unavailableState("discarded", ident.Token)
 	a.receiverFieldTypes[sourceTokenLocation(ident.Token)] = place.Type
 	if placeOK {
 		a.recordOwnedCleanupCancellation(place, ident.Token, "discarded")
+		a.noteAvailabilityEnd(place, ident.Token)
 		a.recordDiscardConvergence(stmt, place, DiscardSourceAvailable)
 	}
 	delete(a.constInts, ident.Value)
@@ -210,6 +212,7 @@ func (a *Analyzer) discardIncompleteOwner(stmt *ast.DiscardStatement, place Plac
 	a.expressionTypes[stmt.Value] = place.Type
 	a.recordDiscardedPlaceFacts(stmt.Value)
 	moved, conditional := a.movedFieldPaths(place)
+	a.recordDeferPlace(place, token)
 	a.recordOwnedCleanupCancellation(place, token, "discarded")
 	a.markPlaceUnavailable(place, token, "discarded")
 	a.recordIncompleteDiscard(stmt, place, moved, conditional)

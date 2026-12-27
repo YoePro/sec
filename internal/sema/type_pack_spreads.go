@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"math/big"
 	"sort"
 	"strconv"
 	"strings"
@@ -124,7 +125,7 @@ func (a *Analyzer) markConsumedPackSpreads(call *ast.CallExpression) {
 	for _, argument := range call.Arguments {
 		if _, spread, consuming := consumingPackSpread(argument); consuming && a.markExplicitMoveSource(spread.Value) {
 			if identifier, named := spread.Value.(*ast.Identifier); named {
-				a.availabilityStates[identifier.Value] = unavailableState("consumed by call")
+				a.renameAvailabilityEnd(identifier.Value, "consumed by call")
 				a.endBorrowsHeldBy(identifier.Value)
 			}
 		}
@@ -200,7 +201,7 @@ func (mode typePackSourceMode) String() string {
 // never falls back to ordinary generic semantics (diagnostics.md §24(4h)).
 func (a *Analyzer) typePackForwardUnavailable(token lexer.Token, form string) {
 	a.addErrorAtTokenWithMetadata(token, diagnostics.GenericTypePackExpansionUnavailable,
-		"Pack forwarding currently needs a statically dispatched target with no consuming receiver, one result type, no reference held inside a returned value and no array or slice spread in the same call.",
+		"Pack forwarding currently needs a statically dispatched target with no consuming receiver, one result type and no array or slice spread in the same call.",
 		"compiler capability unavailable: pack forwarding %s", form)
 }
 
@@ -213,12 +214,6 @@ func (a *Analyzer) typePackForwardCandidates(call *ast.CallExpression, functions
 	for _, function := range functions {
 		if function.Extern {
 			a.addErrorAtToken(token, "a native pack cannot be spread into foreign function %s; native packs are not C varargs", function.Name)
-			return nil, receiver, false
-		}
-		// A direct reference gets per-call origins; one held inside an aggregate
-		// has no projection through an expansion yet.
-		if function.ReturnType.Kind != ReferenceType && typeContainsReference(function.ReturnType, map[string]bool{}) {
-			a.typePackForwardUnavailable(token, "into a callable returning a value that contains a reference")
 			return nil, receiver, false
 		}
 		if isMethodCall && dereferenceType(receiver.Type).Kind != StructType {
@@ -444,10 +439,14 @@ func (a *Analyzer) inferTypePackForward(call *ast.CallExpression, functions []Fu
 			a.callGraph.addCall(a.currentCallable, candidate, callCalleeDefinitionToken(call), dispatch, execution)
 		}
 	}
-	a.setTypePackForwardOrigin(call, forward, candidates, prefix, trailing, packIdentifier, receiver.Expr)
+	result := target
+	result.ReturnType = returnType
+	if mayHoldBorrow(producedType(result)) {
+		a.setTypePackForwardOrigin(call, forward, candidates, prefix, trailing, packIdentifier, receiver.Expr)
+	}
 	a.markMovedCallArguments(target, prefix, nil, false)
 	if forward.consuming && a.markExplicitMoveSource(packIdentifier) {
-		a.availabilityStates[packIdentifier.Value] = unavailableState("consumed by call")
+		a.renameAvailabilityEnd(packIdentifier.Value, "consumed by call")
 		a.endBorrowsHeldBy(packIdentifier.Value)
 	}
 	if a.typePackForwards == nil {
@@ -457,17 +456,15 @@ func (a *Analyzer) inferTypePackForward(call *ast.CallExpression, functions []Fu
 	return returnType, value
 }
 
-// setTypePackForwardOrigin gives a forward's returned reference a finite origin
-// set. Which position a specialization returns from is per specialization, so any
-// summary root beyond the ordinary leading arguments stands for the whole pack: a
-// superset that keeps every proof sound and every exclusive grant live. An owned
-// pack's storage ends with the invocation, so its origin is local and cannot be
-// returned, only used.
+// setTypePackForwardOrigin gives what a forward returns, a reference or a value
+// that holds some, the origins its target returns from. A parameter filled from
+// a single spread is one position of the pack in every specialization, so its
+// origin is that position alone. Any other root beyond the ordinary leading
+// arguments stands for the whole pack: a superset that keeps every proof sound
+// and every exclusive grant live. An owned pack's storage ends with the
+// invocation, so its origin is local and cannot be returned, only used.
 // Rules: rules/declarations/functions.md §38A(8)(1–5); rules/memory/lifetime_analysis.md §28.
 func (a *Analyzer) setTypePackForwardOrigin(call *ast.CallExpression, forward *typePackForward, candidates []Function, prefix, trailing []ast.Expression, pack *ast.Identifier, receiver ast.Expression) {
-	if candidates[0].ReturnType.Kind != ReferenceType {
-		return
-	}
 	for index := range candidates {
 		candidate := candidates[index]
 		if a.prepareReferenceSummaryCall(call, &candidate) {
@@ -476,37 +473,123 @@ func (a *Analyzer) setTypePackForwardOrigin(call *ast.CallExpression, forward *t
 		candidates[index] = candidate
 	}
 	delete(a.expressionReferenceOrigins, call)
+	previous := a.forwardedPack
+	a.forwardedPack = &forwardedPackOrigin{leading: len(prefix), whole: a.typePackForwardPackOrigin(forward, pack)}
+	defer func() { a.forwardedPack = previous }()
+	spreads := 0
+	for _, argument := range forward.arguments {
+		if argument.spread {
+			spreads++
+		}
+	}
+	a.forwardedPack.exact = spreads == 1 && len(trailing) == 0
+	after := []localReferenceOrigin{a.forwardedPack.whole}
+	for _, argument := range trailing {
+		if origin, known := a.directReferenceOrigin(argument); known {
+			after = append(after, origin)
+		} else if contents := a.referenceContentsForBinding(argument); len(contents) != 0 {
+			after = append(after, localReferenceOrigin{Contained: contents})
+		}
+	}
+	a.forwardedPack.whole = mergeLocalReferenceOrigins(after, false)
 	origins := []localReferenceOrigin{}
 	for _, candidate := range candidates {
 		if !candidate.HasReturnOrigin {
 			return
 		}
-		leading := []Place{}
-		wholePack := false
-		for _, place := range localOriginPlaces(candidate.ReturnOrigin) {
-			if a.originRootInLeadingArguments(place.Root, len(prefix)) {
-				leading = append(leading, place)
-			} else {
-				wholePack = true
-			}
-		}
-		exact := localOriginWithPlaces(localReferenceOrigin{Mutable: candidate.ReturnOrigin.Mutable}, leading)
-		exact.Unknown, exact.Ambiguous = candidate.ReturnOrigin.Unknown, candidate.ReturnOrigin.Ambiguous
-		if len(leading) != 0 || exact.Unknown {
-			origins = append(origins, a.instantiateFunctionReturnOrigin(exact, prefix, receiver, call))
-		}
-		if wholePack {
-			origins = append(origins, a.typePackForwardPackOrigin(forward, pack))
-			for _, argument := range trailing {
-				if origin, known := a.directReferenceOrigin(argument); known {
-					origins = append(origins, origin)
-				}
-			}
-		}
+		origins = append(origins, a.instantiateFunctionReturnOrigin(a.forwardedSummary(candidate.ReturnOrigin), prefix, receiver, call))
 	}
 	origin := mergeLocalReferenceOrigins(origins, false)
 	a.expressionReferenceOrigins[call] = origin
 	a.recordCallReferenceFacts(call, candidates[0], origin)
+}
+
+// forwardedPackOrigin is what the parameters beyond the leading arguments of a
+// forwarding call refer to, while its result is computed.
+type forwardedPackOrigin struct {
+	leading int
+	whole   localReferenceOrigin
+	// exact: one spread fills every later parameter in order.
+	exact bool
+}
+
+const (
+	forwardedPackRoot     = "$forwarded"
+	forwardedPositionRoot = "$forwarded:"
+)
+
+// forwardedSummary renames the parameters of a summary that a pack expansion
+// fills. What the target returned a part of is dropped: the pack names the
+// referents, not their parts.
+// Rules: rules/declarations/functions.md § 38A(8)(3).
+func (a *Analyzer) forwardedSummary(summary localReferenceOrigin) localReferenceOrigin {
+	summary = cloneLocalReferenceOrigin(summary)
+	places := localOriginPlaces(summary)
+	for index, place := range places {
+		if a.originRootInLeadingArguments(place.Root, a.forwardedPack.leading) {
+			continue
+		}
+		root := forwardedPackRoot
+		if position, single := a.forwardedPosition(place); single {
+			root = forwardedPositionRoot + strconv.Itoa(position)
+		}
+		places[index] = Place{Root: root, Type: place.Type, Mutable: place.Mutable, Addressable: place.Addressable}
+	}
+	summary = localOriginWithPlaces(summary, places)
+	for path, child := range summary.Contained {
+		summary.Contained[path] = a.forwardedSummary(child)
+	}
+	return summary
+}
+
+// forwardedPosition is the pack position that fills the parameter, or the
+// element of the target's own pack, a summary place names.
+// Rules: rules/declarations/functions.md § 38A(8)(3).
+func (a *Analyzer) forwardedPosition(place Place) (int, bool) {
+	if !a.forwardedPack.exact {
+		return 0, false
+	}
+	position, offset := -1, 0
+	if text, fixed := strings.CutPrefix(place.Root, "$param:"); fixed {
+		position, _ = strconv.Atoi(text)
+	} else if text, packed := strings.CutPrefix(place.Root, typePackOriginRoot); packed {
+		index, constant := packPosition(place.Projections)
+		if !constant {
+			return 0, false
+		}
+		position, _ = strconv.Atoi(text)
+		offset = index
+	}
+	position += offset - a.forwardedPack.leading
+	return position, position >= 0
+}
+
+// packPosition is the constant element of a pack a place starts with.
+// Rules: rules/declarations/functions.md § 38A(5), (8)(3).
+func packPosition(projections []PlaceProjection) (int, bool) {
+	if len(projections) == 0 || projections[0].Kind != PlaceIndex || projections[0].ConstantIndex == nil || !projections[0].ConstantIndex.IsInt64() {
+		return 0, false
+	}
+	return int(projections[0].ConstantIndex.Int64()), projections[0].ConstantIndex.Sign() >= 0
+}
+
+// forwardedOrigin resolves a root forwardedSummary has introduced.
+// Rules: rules/declarations/functions.md § 38A(8)(3).
+func (a *Analyzer) forwardedOrigin(root string) localReferenceOrigin {
+	origin := cloneLocalReferenceOrigin(a.forwardedPack.whole)
+	text, single := strings.CutPrefix(root, forwardedPositionRoot)
+	if !single {
+		return origin
+	}
+	position, _ := strconv.Atoi(text)
+	places := localOriginPlaces(origin)
+	for index, place := range places {
+		if len(place.Projections) == 0 {
+			place.Projections = appendIndexProjection(nil, PlaceProjection{Kind: PlaceIndex, ConstantIndex: big.NewInt(int64(position))})
+			places[index] = place
+		}
+	}
+	return localOriginWithPlaces(origin, places)
 }
 
 func (a *Analyzer) originRootInLeadingArguments(root string, leading int) bool {

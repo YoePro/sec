@@ -428,6 +428,30 @@ def SecHideModuleSymbols : Pass<"sec-hide-module-symbols", "mlir::ModuleOp"> {
   }];
 }
 
+// Rules: rules/memory/layout.md — § 12; rules/platform/volatile.md — § 33.
+def SecLowerAggregateMemory : Pass<"sec-lower-aggregate-memory", "mlir::ModuleOp"> {
+  let summary = "Copy and clear large aggregates as memory instead of as LLVM values";
+  let description = [{
+    Replaces ordinary loads and stores of an array or struct larger than 256
+    bytes by memcpy, memmove, memset and element accesses. A copy that is only
+    read before anything writes is dropped, so reading one element does not
+    copy its array. Volatile and atomic accesses are never changed.
+  }];
+  let dependentDialects = ["mlir::LLVM::LLVMDialect"];
+}
+
+// Rules: rules/memory/allocation.md — §§ 22(1), 27; rules/memory/arena.md — § 10(4).
+def SecDropUnusedHelpers : Pass<"sec-drop-unused-helpers", "mlir::ModuleOp"> {
+  let summary = "Drop the compiler's private helpers that no emitted code reaches";
+  let description = [{
+    Removes each module-private `__sec_` function and constant that nothing
+    outside the helpers reaches, and the declarations only such helpers named.
+    A program that never allocates then names no heap symbol. Definitions and
+    declarations of the program itself are never removed.
+  }];
+  let dependentDialects = ["mlir::LLVM::LLVMDialect"];
+}
+
 def SecFinalizeForLLVM : Pass<"sec-finalize-for-llvm", "mlir::ModuleOp"> {
   let summary = "Reject unlowered Sec constructs and drop Sec metadata";
   let description = [{

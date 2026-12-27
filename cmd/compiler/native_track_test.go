@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	mlirtoolchain "sec/internal/mlir"
 	"sec/internal/testsupport"
 )
 
@@ -41,6 +42,9 @@ func TestNativeTrackBuildsAndRuns(t *testing.T) {
 		{"for_loops", 0, false},
 		{"switch", 0, false},
 		{"switch_partial_relations", 0, false},
+		{"availability_paths", 0, false},
+		{"availability_dynamic", 0, false},
+		{"defer_owner_ends", 0, false},
 		{"switch_loop_control", 0, false},
 		{"logical_contexts", 0, false},
 		{"call_transport", 0, false},
@@ -49,6 +53,8 @@ func TestNativeTrackBuildsAndRuns(t *testing.T) {
 		{"foreign_variadics", 0, false},
 		{"foreign_variadic_no_fixed", 0, false},
 		{"foreign_callbacks", 0, false},
+		{"foreign_owner_transfer", 0, false},
+		{"foreign_callback_panics", 0, true},
 		{"generic_callbacks", 0, false},
 		{"generic_enum_members", 0, false},
 		{"generic_self", 0, false},
@@ -154,6 +160,25 @@ func TestNativeTrackBuildsAndRuns(t *testing.T) {
 		{"temporal_values", 0, false},
 		{"float_quantities", 0, false},
 		{"rounded_targets", 0, false},
+		{"result_elements", 0, false},
+		{"computed_borrows", 0, false},
+		{"defer_loops", 0, false},
+		{"defer_loop_parts", 0, false},
+		{"defer_loop_owners", 0, false},
+		{"defer_order_matrix", 0, false},
+		{"defer_views", 0, false},
+		{"defer_loop_releases", 0, false},
+		{"defer_loop_arenas", 0, false},
+		{"defer_loop_moves", 0, false},
+		{"defer_referenced_owners", 0, false},
+		{"defer_arena_invalidation", 0, false},
+		{"defer_transitive_reset", 0, false},
+		{"match_binding_modes", 0, false},
+		{"switch_ownership", 0, false},
+		{"switch_subject_matrix", 0, false},
+		{"switch_integer_coverage", 0, false},
+		{"defer_properties", 0, false},
+		{"defer_rebound_holders", 0, false},
 		{"exact_unit_carriers", 0, false},
 		{"unit_dimension_storage", 0, false},
 		{"quantity_updates", 0, false},
@@ -180,6 +205,26 @@ func TestNativeTrackBuildsAndRuns(t *testing.T) {
 		{"slice_text", 0, false},
 		{"generic_tostring", 0, false},
 		{"pack_forwarding", 0, false},
+		{"pack_forwarded_references", 0, false},
+		{"type_pack_evaluation", 0, false},
+		{"explicit_type_defaults", 0, false},
+		{"named_aggregate_equality", 0, false},
+		{"owned_struct_moves", 0, false},
+		{"static_edges", 0, false},
+		{"volatile_access", 0, false},
+		{"arena_from_buffer", 0, false},
+		{"fixed_storage", 0, false},
+		{"large_arrays", 0, false},
+		{"generic_effects", 0, false},
+		{"over_aligned_storage", 0, false},
+		{"allocation_extremes", 0, false},
+		{"destruction_timing", 0, false},
+		{"struct_spread_updates", 0, false},
+		{"spread_through_reference", 0, false},
+		{"named_aggregate_values", 0, false},
+		{"named_scalar_values", 0, false},
+		{"unique_contract_elements", 0, false},
+		{"unique_contract_trap", 0, true},
 		{"variadic_packs", 0, false},
 		{"variadic_pack_methods", 0, false},
 		{"variadic_pack_elements", 0, false},
@@ -189,7 +234,9 @@ func TestNativeTrackBuildsAndRuns(t *testing.T) {
 		{"fallible_property_compound", 0, false},
 		{"static_cte", 0, false},
 		{"panic_trap", 0, true},
+		{"defer_panic", 0, true},
 		{"assert_trap", 0, true},
+		{"stale_index_value", 0, true},
 		{"integer_enums", 0, false},
 		{"enum_known_narrowing", 0, false},
 		{"enum_known_bindings", 0, false},
@@ -260,9 +307,13 @@ func TestNativeTrackBuildsAndRuns(t *testing.T) {
 	} {
 		t.Run(test.fixture, func(t *testing.T) {
 			program := filepath.Join(t.TempDir(), test.fixture)
-			_, stderr, code := runCLIForDiagnostics(t, "build", "../../testdata/build/native/"+test.fixture+".sec", "-o", program)
+			_, stderr, code := runCLIForDiagnostics(t, "build", "../../testdata/build/native/"+test.fixture+".sec", "-o", program, "--keep-mlir")
 			if code != 0 {
 				t.Fatalf("build: %d %s", code, stderr)
+			}
+			// A build trusts its producer; the inspection checks hold it to that.
+			if err := mlirtoolchain.NewToolchain("").VerifySecInspection(program + ".mlir"); err != nil {
+				t.Fatalf("inspection: %v", err)
 			}
 			// A wrong loop-control target can otherwise hang this regression.
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -294,14 +345,14 @@ func TestNativeTrackBuildsAndRuns(t *testing.T) {
 // program using a construct the track does not lower yet fails as an
 // implementation capability limit naming the construct and its source
 // position, with no output and no fallback backend. A string payload is
-// represented (layout.md § 20(6)) and so are an owning dynamic array and
-// an Arena, also beside a custom free; an Arena over a caller's buffer is not yet.
+// represented (layout.md § 20(6)) and so are an owning dynamic array and an
+// Arena, also over a caller's buffer; a run of Arena elements is not yet (MD-167).
 func TestNativeTrackNamesUnloweredConstructs(t *testing.T) {
 	testsupport.RequireSecMLIROptPath(t)
-	program := filepath.Join(t.TempDir(), "buffer")
-	stdout, stderr, code := runCLIForDiagnostics(t, "build", "../../testdata/build/native/unsupported_arena_buffer.sec", "-o", program)
+	program := filepath.Join(t.TempDir(), "alloc")
+	stdout, stderr, code := runCLIForDiagnostics(t, "build", "../../testdata/build/native/unsupported_arena_alloc.sec", "-o", program)
 	if code != 4 || stdout != "" || !strings.Contains(stderr, "[unsupported-lowering]") ||
-		!strings.Contains(stderr, "sec.arena.create_borrowed") || !strings.Contains(stderr, "unsupported_arena_buffer.sec:") {
+		!strings.Contains(stderr, "sec.arena.alloc") || !strings.Contains(stderr, "unsupported_arena_alloc.sec:") {
 		t.Fatalf("%d %s %s", code, stdout, stderr)
 	}
 	if _, err := exec.LookPath(program); err == nil {

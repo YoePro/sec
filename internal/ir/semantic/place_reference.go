@@ -155,7 +155,7 @@ func placeConsumer(kind OpKind) bool {
 		// verifySubplaceReborrowSource checks where that Place comes from.
 		OpReferenceReborrowShared, OpReferenceReborrowMutable,
 		// P17 ownership operations on a Place (package17 §§ 52–58).
-		OpOwnCopyFromPlace, OpOwnMoveFromPlace, OpOwnInitializePlace, OpOwnReplacePlace, OpOwnDestroyPlace,
+		OpOwnCopyFromPlace, OpOwnMoveFromPlace, OpOwnInitializePlace, OpOwnReplacePlace, OpOwnDestroyPlace, OpOwnIsAvailable,
 		OpRawPointerFromPlace, // `.Ptr` through a safe reference
 		// P17 cleanup registration of a Place and defer captures (§§ 38, 42).
 		OpCleanupTrackOwned, OpCleanupDeferRegister,
@@ -384,7 +384,7 @@ func verifyPlaceReferenceOperation(module *Module, op Operation, values map[Valu
 		}
 	case OpPlaceArrayIndexInBounds:
 		base, baseOK := placeType(types, firstOperandType(op, values))
-		if len(op.Operands) != 2 || !baseOK || len(op.Results) != 1 || !typeHasKind(types, op.Results[0].Type, TypeBool) || !typeHasKind(types, base.Element, TypeArray) || !isBuiltinIntegerType(types, operandType(1)) {
+		if len(op.Operands) != 2 || !baseOK || len(op.Results) != 1 || !typeHasKind(types, op.Results[0].Type, TypeBool) || !typeHasKind(types, integerCarrierOf(types, base.Element), TypeArray) || !isBuiltinIntegerType(types, operandType(1)) {
 			return fmt.Errorf("invalid place.array-index-in-bounds")
 		}
 	case OpPlaceArrayElement:
@@ -393,7 +393,8 @@ func verifyPlaceReferenceOperation(module *Module, op Operation, values map[Valu
 		if len(op.Operands) != 2 || !baseOK || !ok || place.Kind != TypePlace || place.Mutable != base.Mutable || !isBuiltinIntegerType(types, operandType(1)) {
 			return fmt.Errorf("invalid place.array-element: authority must be preserved")
 		}
-		array, arrayOK := types.Lookup(base.Element)
+		// A named array has the elements of the array it names (types.md § 22.1).
+		array, arrayOK := types.Lookup(integerCarrierOf(types, base.Element))
 		if !arrayOK || array.Kind != TypeArray || array.Element != place.Element {
 			return fmt.Errorf("place.array-element projection does not match the array element")
 		}

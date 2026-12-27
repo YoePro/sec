@@ -180,7 +180,9 @@ func (fb *functionBuilder) lowerSliceArgument(arg ast.Expression, param TypeID) 
 // borrowWholeOwner lowers `ref owner` or `ref mut owner` for a slice parameter
 // when owner is an owning T[]: the argument's type is written `ref T[]`, the
 // slice type itself, so the parameter views every element, exactly like
-// `ref owner[..]`. It reports false for any other argument.
+// `ref owner[..]`. The backing of Arena.FromBuffer is written the same way over
+// a fixed byte array (arena.md § 10(1)). It reports false for any other
+// argument.
 // Rules: rules/types/types.md — § 30(4), (7);
 // rules/mlir/packages/sec-mlir-dialect_package16.md — §§ 16, 33-36.
 func (fb *functionBuilder) borrowWholeOwner(arg ast.Expression, param TypeID) (builtValue, bool, error) {
@@ -192,8 +194,15 @@ func (fb *functionBuilder) borrowWholeOwner(arg ast.Expression, param TypeID) (b
 		return builtValue{}, false, nil
 	}
 	owner, typed := fb.owner.analyzer.TypeOf(reference.Value)
-	if !typed || owner.Kind != sema.ArrayType || owner.ArrayLengthDecimal != "" || owner.Element == nil {
+	if !typed || owner.Kind != sema.ArrayType || owner.Element == nil {
 		return builtValue{}, false, nil
+	}
+	source := sema.SliceSourceDynamicArray
+	length, fixed := sema.FixedArrayLength(owner)
+	if fixed {
+		source = sema.SliceSourceFixedArray
+	} else {
+		length = nil
 	}
 	plan, planned := fb.owner.analyzer.ResolvedReferencePlanOf(reference)
 	if !planned {
@@ -205,7 +214,7 @@ func (fb *functionBuilder) borrowWholeOwner(arg ast.Expression, param TypeID) (b
 		mode = sema.SliceMutable
 	}
 	value, err := fb.lowerSliceCreation(whole, sema.ResolvedSliceCreationPlan{
-		EvaluationOrder: []sema.SliceOperand{sema.SliceOperandSource}, Mode: mode, SourceKind: sema.SliceSourceDynamicArray,
+		EvaluationOrder: []sema.SliceOperand{sema.SliceOperandSource}, Mode: mode, SourceKind: source, SourceLength: length,
 		ElementType: *owner.Element, SourcePlace: plan.Place, SourceSliceType: owner,
 		CheckKind: sema.SliceRangeProvenSafe, ProofKind: "source-open-bound",
 		BorrowID: plan.Facts.Borrow, LifetimeID: plan.Facts.Lifetime, ReferenceFacts: plan,

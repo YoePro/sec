@@ -1,0 +1,47 @@
+module main
+
+// An address keeps every bit in a conversion between integers and raw
+// pointers (raw_pointers.md § 9(4)-(7)): what fits depends on the target.
+
+fn FromUint(address: uint) RawPtr[byte] {
+    unsafe { return RawPtr[byte](address) }
+}
+
+fn FromNarrow(address: uint16) RawPtr[byte] {
+    unsafe { return RawPtr[byte](address) }
+}
+
+fn FromConstant() RawPtr[byte] {
+    unsafe { return RawPtr[byte](uint64(0x2000_0000)) }
+}
+
+fn FromGuarded(address: uint64) RawPtr[byte] {
+    if address > 65535u {
+        unsafe { return RawPtr[byte](0u) }
+    }
+    unsafe { return RawPtr[byte](address) }
+}
+
+fn ToUint(pointer: RawPtr[byte]) uint {
+    unsafe { return uint(pointer) }
+}
+
+fn ToWide(pointer: RawPtr[byte]) uint64 {
+    unsafe { return uint64(pointer) }
+}
+
+fn FromWide(address: uint64) RawPtr[byte] {
+    unsafe { return RawPtr[byte](address) }
+}
+
+fn FromWideConstant() RawPtr[byte] {
+    unsafe { return RawPtr[byte](uint64(4294967296)) }
+}
+
+fn ToNarrow(pointer: RawPtr[byte]) uint32 {
+    unsafe { return uint32(pointer) }
+}
+
+fn main() int {
+    return 0
+}

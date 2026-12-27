@@ -84,7 +84,7 @@ module {
 
 module {
   func.func @bad_extract_action(%source: !sec.struct<identity = "main::One", typeArguments = [], fields = [#sec.struct_field<ordinal = 0, name = "value", type = si32, tags = []>]>) {
-    // expected-error@+1 {{schema 9 struct extract action must be copy-trivial}}
+    // expected-error@+1 {{schema 9 struct extract action must be copy-trivial or observe}}
     %bad = "sec.struct.extract"(%source) <{action = "move", field = 0 : i32}> : (!sec.struct<identity = "main::One", typeArguments = [], fields = [#sec.struct_field<ordinal = 0, name = "value", type = si32, tags = []>]>) -> si32
     return
   }

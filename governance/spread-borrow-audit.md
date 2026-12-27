@@ -1,14 +1,12 @@
 # Call-spread borrow and provenance audit
 
 Owner: `frontend.spread-validity-and-ownership` in `declarations.yaml`.
-Audited: 2026-11-20. Defect: `BUG-000031`.
+Audited: 2026-11-20; per-element support completed 2026-12-27. Defect: `BUG-000031`.
 
 The audit covers prepared call arguments, not struct/array literal spread.
 The contracts are `rules/declarations/spread.md` §§3–4,
 `rules/memory/borrowing.md` §§15.2–15.5, and
-`rules/memory/lifetime_analysis.md` §28. An implementation limit is reported
-under `rules/compiler/compiler_pipeline.md` §32 rather than classified as a
-source-language violation.
+`rules/memory/lifetime_analysis.md` §28.
 
 ## Findings and resolution
 
@@ -22,16 +20,18 @@ source-language violation.
    conflict, regardless of its expansion count. The diagnostic is the existing
    mandatory `S1161`, with the earlier argument as its related source.
 
-2. Prepared slots were also skipped by reference-plan and escape recording,
-   while returned-origin instantiation received the repeated whole array or
-   pack expressions. A source table and element index do not themselves prove
-   the lifetime or retention of a prepared reference. Until per-slot borrow,
-   referent and capture-environment plans exist, prepared arguments requiring
-   borrowed destinations or carrying stored references/callable environments
-   stop at `S1239`. No resolved call or returned-origin fact is published for
-   them. This is a conservative implementation boundary, not a rule banning
-   reference-bearing spread in Sec. Passing explicit indexed arguments uses
-   the existing ordinary reference checks and is the suggested alternative.
+2. Prepared slots were also skipped by the returned-origin checks, which saw the
+   repeated whole array or pack. An element that holds a reference or a callable
+   is now named by its own index of the source, `source[i]`, so it has the origin,
+   the call borrow and the returned dependency of the same element written out.
+   The source is still evaluated once. In a source whose length is known only at
+   run time, the element stands for any element, and every argument from the
+   spread onward may supply a later pack position. An index known only at run
+   time may likewise select any argument of a pack.
+
+   A parameter that borrows a plain element (`ref int` from an `int[2]`) is an
+   ordinary source error, `S1169`: spread does not invent implicit borrows
+   (`spread.md` §4.3).
 
 3. Expected-type generic overload selection passed runtime-segment flags to
    ownership/reference helpers where prepared-value flags were needed. That
@@ -45,16 +45,13 @@ source-language violation.
    conservative, and its owned/shared/exclusive forwarding regressions remain
    part of verification. No independent lifetime engine was added.
 
-5. A computed spread source such as `Snapshot(values)...` has no reusable
-   Place describing accesses during its evaluation. If earlier arguments
-   have already prepared borrows, Sema reports `S1239` for missing access-effect
-   provenance. Materializing the source before the call avoids that boundary
-   and lets ordinary borrow checks validate its evaluation separately.
-   Empty spreads retain their source evaluation despite supplying no slots;
-   the same check runs at their original position, including trailing empty
-   sources. An empty computed source before the borrow remains accepted.
+5. A computed spread source such as `Snapshot(values)...` is checked like any
+   other argument: its accesses end before the call, so it may read what an
+   earlier argument borrows, and it is rejected with `S1162` when it relocates or
+   ends that storage. Empty spreads retain their source evaluation despite
+   supplying no slots, at their original position.
 
-## Coverage and remaining capabilities
+## Coverage
 
 | Case | Result |
 | --- | --- |
@@ -66,18 +63,18 @@ source-language violation.
 | Distinct arrays or disjoint struct fields | Accepted |
 | Duplicate scalar spreads, homogeneous forwarding and whole-pack transfer | Accepted |
 | Expected-type consuming generic call followed by original-array use | Accepted |
-| Prepared borrowed destination, stored reference or callable environment | `S1239` pending per-slot provenance |
-| Computed source evaluated after a borrowed argument | `S1239` pending access-effect provenance |
-| Computed source materialized before preparing borrowed arguments | Accepted |
-| Empty computed source after/before preparing a borrowed argument | `S1239` / accepted |
+| Element with a stored reference or a callable | Origin of the element, as written out |
+| Plain element into a `ref` or `ref mut` parameter | `S1169` |
+| Computed source evaluated after a borrowed argument | Accepted, or `S1162` when it relocates the borrowed storage |
+| Fixed array spread through a reference | Accepted; runs natively |
 
 The new source fixtures run at Interactive, Standard and Deep depth on both
 32-bit and 64-bit plans. CLI check/IR and unsaved LSP tests retain the same
 diagnostic identities and source links. Existing pack/reference regressions
 cover the separate forwarding path.
 
-Per-slot reference support remains partial. This audit does not complete
-runtime homogeneous-pack representation, borrowed-array/semantic-copy
-normalization, native array lowering, opaque foreign retention contracts, or
-generic lifetime infrastructure owned elsewhere. Scalar copy facts are not
-borrow/retention facts and must not be reused as such.
+Semantic IR and native code read a fixed array through a reference once and copy
+its elements. An array whose elements are references stops at a named boundary
+until stored references have a native representation, as the same array does
+without a spread. Runtime homogeneous packs belong to the pack items of
+`declarations.yaml`.

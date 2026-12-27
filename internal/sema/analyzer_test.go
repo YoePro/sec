@@ -1172,8 +1172,8 @@ func TestNamedIntegerRangeChecksConstantExpressions(t *testing.T) {
 	input := `
 type Percent int range 0..100
 
-let mut p: Percent := 50
 fn Test() void {
+	let mut p: Percent := 50
 	try p = 100 { Err(error) => { discard error } }
 	try p = 101 { Err(error) => { discard error } }
 	try p = 10 * 10 { Err(error) => { discard error } }

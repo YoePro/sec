@@ -266,7 +266,7 @@ func attributeHover(text string, program *ast.Program, analyzer *sema.Analyzer, 
 	case function != nil && !function.Extern && function.Body == nil && isGuaranteeAttribute(name):
 		// interfaces.md § 6 Amendment MD-053: a requirement's guarantee is a
 		// contract on every conformance, not a proof about a body.
-		lines = append(lines, "Status: interface requirement contract; every conforming implementation must satisfy it (conformance proof is not enforced yet)")
+		lines = append(lines, "Status: interface requirement contract; the compiler proves it for every conforming implementation")
 	case function != nil && function.Extern && isGuaranteeAttribute(name):
 		lines = append(lines, "Status: trusted foreign contract; the compiler cannot verify the foreign body")
 	case isGuaranteeAttribute(name):

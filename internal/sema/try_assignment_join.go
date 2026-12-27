@@ -43,7 +43,6 @@ func (c *tryAssignmentHandlerBranches) analyze(a *Analyzer, body func() Resolved
 func (a *Analyzer) tryAssignmentFailureEntry(target ast.Expression, before, success branchAnalysis) branchAnalysis {
 	failure := success
 	failure.assigned = copyAssigned(success.assigned)
-	failure.moved = copyMoved(success.moved)
 	failure.availabilityStates = copyAvailabilityStates(success.availabilityStates)
 	failure.borrows = copyBorrows(success.borrows)
 	failure.localRefContainers = copyLocalRefContainers(success.localRefContainers)
@@ -63,18 +62,14 @@ func (a *Analyzer) tryAssignmentFailureEntry(target ast.Expression, before, succ
 	covered := func(candidate string) bool {
 		return candidate == key || strings.HasPrefix(candidate, key+".") || strings.HasPrefix(candidate, key+"[")
 	}
-	for moved := range failure.moved {
+	for moved := range failure.availabilityStates {
 		if covered(moved) {
-			delete(failure.moved, moved)
 			delete(failure.availabilityStates, moved)
 		}
 	}
-	for moved, token := range before.moved {
+	for moved, state := range before.availabilityStates {
 		if covered(moved) {
-			failure.moved[moved] = token
-			if reason, ok := before.availabilityStates[moved]; ok {
-				failure.availabilityStates[moved] = reason
-			}
+			failure.availabilityStates[moved] = state
 		}
 	}
 	if symbol, ok := a.symbols.lookup(place.Root); ok && key == place.Root && typeCarriesReferenceOrigin(symbol.Type) {
@@ -101,7 +96,7 @@ func (a *Analyzer) tryAssignmentFailureEntry(target ast.Expression, before, succ
 func (a *Analyzer) joinTryAssignmentEdges(before branchAnalysis, branches ...branchAnalysis) {
 	branches = a.relateBranchEpochs(before.arenaGenerations, branches...)
 	a.assigned = mergeContinuingAssigned(before.assigned, branches...)
-	a.moved, a.availabilityStates = mergeContinuingMoveState(before.moved, before.availabilityStates, branches...)
+	a.availabilityStates = mergeContinuingMoveState(before.availabilityStates, branches...)
 	a.closedResources = mergeContinuingClosedResources(before.closedResources, branches...)
 	a.borrows = mergeContinuingBorrows(before.borrows, branches...)
 	a.localRefContainers = mergeContinuingLocalRefContainers(before.localRefContainers, branches...)
@@ -152,11 +147,10 @@ func (a *Analyzer) sequenceElementFailureEntry(stmt *ast.AssignmentStatement, be
 		}
 		return true
 	})
-	for place, token := range failure.moved {
-		if _, earlier := before.moved[place]; earlier || targetTokens[sourceTokenLocation(token)] {
+	for place, state := range failure.availabilityStates {
+		if _, earlier := before.availabilityStates[place]; earlier || targetTokens[sourceTokenLocation(state.Source)] {
 			continue
 		}
-		delete(failure.moved, place)
 		delete(failure.availabilityStates, place)
 	}
 	return failure
@@ -178,12 +172,11 @@ func (a *Analyzer) mapUpsertFailureEntry(stmt *ast.AssignmentStatement, before, 
 		return failure
 	}
 	key := place.String()
-	for moved := range failure.moved {
-		if _, earlier := before.moved[moved]; earlier {
+	for moved := range failure.availabilityStates {
+		if _, earlier := before.availabilityStates[moved]; earlier {
 			continue
 		}
 		if moved == key || strings.HasPrefix(moved, key+".") || strings.HasPrefix(moved, key+"[") {
-			delete(failure.moved, moved)
 			delete(failure.availabilityStates, moved)
 		}
 	}

@@ -1,0 +1,18 @@
+// A reference to an immutable value that a checked operation computed.
+// Rules: rules/memory/references.md § 3; rules/analysis/runtime_checks.md § 2.
+module main
+
+fn read(value: ref int) int {
+    return *value
+}
+
+fn both(p: int) int {
+    let sum   := p + 1
+    let first := read(ref sum)
+    return first + read(ref sum)
+}
+
+fn main() int {
+    static let mut start := 3
+    return both(start) - 8
+}

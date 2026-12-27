@@ -127,6 +127,9 @@ func namedContractReadiness(types *TypeTable, carrier TypeID, plan sema.Resolved
 		return "contract carrier is not represented"
 	}
 	for _, predicate := range plan.Predicates {
+		if typ.Kind == TypeUnion && predicate.Kind == "In" && len(predicate.Variants) != 0 {
+			continue
+		}
 		var capability *ContractCapability
 		for i := range capabilities {
 			if capabilities[i].Kind == predicate.Kind {
@@ -137,7 +140,7 @@ func namedContractReadiness(types *TypeTable, carrier TypeID, plan sema.Resolved
 		if capability == nil {
 			return "unknown contract predicate " + predicate.Kind
 		}
-		if !capability.Runtime {
+		if !capability.Runtime && (predicate.Kind != "Unique" || predicate.Equality == nil || typ.Kind != TypeArray) {
 			return predicate.Kind + ": " + capability.Dependency
 		}
 		if typ.Kind == TypeFloat && predicate.FormatBits != typ.BitWidth || typ.Kind != TypeFloat && predicate.FormatBits != 0 {

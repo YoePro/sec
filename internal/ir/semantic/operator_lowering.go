@@ -146,6 +146,16 @@ func (fb *functionBuilder) buildResolvedOperatorWithFailure(expr ast.Expression,
 			}
 		}
 	}
+	if kind := resolved.LeftType.Kind; rightExpr != nil && (kind == sema.CharType || kind == sema.RuneType) {
+		// operators.md § 43: named char and rune values compare as their
+		// builtin scalar; the nominal identity adds no operation.
+		if left, err = fb.readCharacterBase(left, kind, loc); err != nil {
+			return builtValue{}, err
+		}
+		if right, err = fb.readCharacterBase(right, kind, loc); err != nil {
+			return builtValue{}, err
+		}
+	}
 	if rightExpr != nil {
 		right = fb.shiftCount(resolved, right, loc)
 	}
@@ -200,6 +210,21 @@ func (fb *functionBuilder) buildResolvedOperatorWithFailure(expr ast.Expression,
 		return fb.publishCarrier(value, publish, loc), nil
 	}
 	return value, nil
+}
+
+// readCharacterBase reads a named char or rune as its builtin type; a value
+// that already has it is unchanged.
+// Rules: rules/compiler/semantic_ir.md — § 7(4).
+func (fb *functionBuilder) readCharacterBase(value builtValue, kind sema.TypeKind, loc Location) (builtValue, error) {
+	name := "rune"
+	if kind == sema.CharType {
+		name = "char"
+	}
+	base, err := fb.owner.internType(sema.Type{Name: name, Kind: kind})
+	if err != nil {
+		return builtValue{}, err
+	}
+	return fb.readAs(value, base, loc), nil
 }
 
 // shiftCount reads a named or constrained shift count as its integer carrier:

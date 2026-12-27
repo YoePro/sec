@@ -19,11 +19,32 @@ type CompactArenaDefaultPlan struct {
 	Source  lexer.Token
 }
 
-// needsCompactArenaDefault detects an Arena-bearing default with a repetition
-// beyond the bounded syntax preview, including inside fields and nested arrays.
-// Rules: rules/types/default_values.md §65B(3); P14 §§24-25.
+// needsCompactArenaDefault detects a default whose repetition lies beyond the
+// bounded syntax preview, including inside fields and nested arrays, and an
+// Arena-bearing union default.
+// Rules: rules/types/default_values.md §§29, 65B(3); P14 §§24-25.
 func needsCompactArenaDefault(value DefaultResolution) bool {
-	return arenaDefaultContainsUnion(value) || arenaDefaultConstructionCount(value).Cmp(big.NewInt(4096)) > 0
+	return arenaDefaultContainsUnion(value) || defaultExpansionCount(value).Cmp(big.NewInt(4096)) > 0
+}
+
+// defaultExpansionCount counts symbolically the leaf values that writing the
+// default out as syntax would need. An array default without elements is one
+// leaf, so an ordinary nesting of fields stays below the bound.
+// Rules: rules/types/default_values.md §29; P14 §§24-25.
+func defaultExpansionCount(value DefaultResolution) *big.Int {
+	count := big.NewInt(1)
+	if value.Payload != nil {
+		count.Add(count, defaultExpansionCount(*value.Payload))
+	}
+	if value.ArrayElementDefault != nil {
+		if n, ok := new(big.Int).SetString(value.ArrayLengthDecimal, 10); ok {
+			count.Add(count, n.Mul(n, defaultExpansionCount(*value.ArrayElementDefault)))
+		}
+	}
+	for _, field := range value.Fields {
+		count.Add(count, defaultExpansionCount(field.Value))
+	}
+	return count
 }
 
 // arenaDefaultContainsUnion keeps fresh union payload constructors explicit;
@@ -44,35 +65,11 @@ func arenaDefaultContainsUnion(value DefaultResolution) bool {
 	return false
 }
 
-// arenaDefaultConstructionCount counts constructor evaluations symbolically,
-// including products of individually small nested extents. It never walks the
-// bounded compatibility Elements preview, which shares repeated subtrees.
-// Rules: rules/memory/arena.md §131(3)-(4); P14 §§24-25.
-func arenaDefaultConstructionCount(value DefaultResolution) *big.Int {
-	if value.Kind == ArenaDefault {
-		return big.NewInt(1)
-	}
-	count := new(big.Int)
-	if value.Payload != nil {
-		count.Add(count, arenaDefaultConstructionCount(*value.Payload))
-	}
-	if value.ArrayElementDefault != nil {
-		n, ok := new(big.Int).SetString(value.ArrayLengthDecimal, 10)
-		if ok {
-			count.Mul(n, arenaDefaultConstructionCount(*value.ArrayElementDefault))
-		}
-	}
-	for _, field := range value.Fields {
-		count.Add(count, arenaDefaultConstructionCount(field.Value))
-	}
-	return count
-}
-
 // compactArenaDefaultResolution discards only bounded syntax-preview copies;
 // ArrayElementDefault and ArrayLengthDecimal retain the full canonical value.
 // Rules: rules/types/default_values.md §65B(3); P14 §§24-26.
 func compactArenaDefaultResolution(value DefaultResolution) DefaultResolution {
-	if value.Kind == ArrayDefault {
+	if value.Kind == ArrayDefault && value.ArrayElementDefault != nil {
 		value.Elements = nil
 	}
 	if value.Payload != nil {

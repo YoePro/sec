@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// Unsaved documents retain canonical borrow origins and implementation-limit
-// identities without a second editor borrow/provenance engine.
+// Unsaved documents retain canonical borrow origins and diagnostic identities
+// without a second editor borrow/provenance engine.
 // Rules: rules/tooling/lsp.md — Snapshots; rules/declarations/spread.md §4.2.
 func TestSpreadBorrowAuditLSP(t *testing.T) {
 	data, err := os.ReadFile("../../testdata/sema/spread_borrow_audit_invalid.sec")
@@ -16,7 +16,7 @@ func TestSpreadBorrowAuditLSP(t *testing.T) {
 	}
 	uri := uriFromPath(t.TempDir() + "/main.sec")
 	values := analyze(uri, string(data))
-	want := []string{"S1161", "S1239", "S1239", "S1239", "S1161", "S1161", "S1239", "S1239"}
+	want := []string{"S1161", "S1169", "S1161", "S1161"}
 	if len(values) != len(want) {
 		t.Fatalf("diagnostics: %+v", values)
 	}

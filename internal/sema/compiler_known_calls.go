@@ -168,6 +168,15 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 	if member.StructuralMutation && a.structurallyMutatesIteratedCollection(memberExpr.Object, member.Name, memberExpr.Property.Token) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 	}
+	if member.StructuralMutation && (member.Name == "Clear" || strings.HasPrefix(member.Name, "Remove")) {
+		// The elements it drops are destroyed here (collections.md § 6).
+		for _, element := range lookupType.TypeArgs {
+			a.noteDestroyed(element, memberExpr.Property.Token)
+		}
+		if lookupType.Element != nil {
+			a.noteDestroyed(*lookupType.Element, memberExpr.Property.Token)
+		}
+	}
 	if lookupType.Kind == StringViewType {
 		return a.inferStringViewCall(expr, member)
 	}

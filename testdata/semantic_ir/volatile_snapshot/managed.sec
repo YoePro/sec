@@ -1,5 +1,5 @@
 module main
 
-fn Managed(pointer: RawPtr[string]) string {
-    unsafe { return pointer.VolatileRead() }
+fn Managed(pointer: RawPtr[string], text: string) void {
+    unsafe { pointer.VolatileWrite(text) }
 }

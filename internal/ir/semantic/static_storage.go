@@ -231,6 +231,11 @@ type staticInstance struct {
 // staticRegistry maps Sema static bindings to module statics.
 type staticRegistry struct {
 	ids map[staticInstance]StaticID
+	// instances lists the storage of concrete generic instances in the order
+	// of its first use.
+	instances []sema.StaticInstance
+	// owners holds the concrete generic type of an instance by its identity.
+	owners map[string]sema.Type
 	// moduleLets maps each module-level binding to its declaring module.
 	moduleLets map[*ast.LetStatement]string
 }
@@ -277,13 +282,17 @@ func (b *builder) registerStatic(static sema.ResolvedStatic, owner string) (Stat
 	}
 	if static.Function != "" {
 		name = b.module.Identity + "::" + static.Function + "::" + static.Name
+		if owner == "" && static.Module != "" {
+			name = static.Module + "::" + static.Function + "::" + static.Name
+		}
 	}
 	if owner != "" {
 		name = owner + "::" + static.Name[strings.LastIndex(static.Name, ".")+1:]
 	}
 	// An immutable value of another module is read from this module's own
 	// constant copy; mutable storage is one location for the whole program.
-	shared := static.Mutable && (owner != "" || static.Function == "") &&
+	// The entry module destroys a static of another module's function.
+	shared := static.Mutable && (owner != "" || static.Function == "" || !sema.TriviallyDestructible(static.Type)) &&
 		(b.exported || !strings.HasPrefix(name, b.module.Identity+"::"))
 	id := StaticID(len(b.module.Statics) + 1)
 	b.module.Statics = append(b.module.Statics, Static{
@@ -294,6 +303,9 @@ func (b *builder) registerStatic(static sema.ResolvedStatic, owner string) (Stat
 		b.statics.ids = map[staticInstance]StaticID{}
 	}
 	b.statics.ids[instance] = id
+	if owner != "" {
+		b.statics.instances = append(b.statics.instances, sema.StaticInstance{Static: static, Name: owner, Owner: b.statics.owners[owner]})
+	}
 	return id, nil
 }
 
@@ -426,6 +438,10 @@ func (fb *functionBuilder) staticInstanceOf(identifier *ast.Identifier, static s
 	}
 	static = b.analyzer.SpecializeStatic(static, substitution)
 	_, identity := b.semanticIdentity(owner)
+	if b.statics.owners == nil {
+		b.statics.owners = map[string]sema.Type{}
+	}
+	b.statics.owners[identity] = owner
 	return static, identity, nil
 }
 

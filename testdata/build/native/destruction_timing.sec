@@ -1,0 +1,55 @@
+module main
+
+// A deferred use keeps the value it reads alive, a borrow keeps its owner
+// alive to the borrow's end, and unrelated locals end with their own block
+// (destruction.md §§ 6.2-6.3, 7.1, 35.6(2)-(3); borrowing.md § 22.4).
+
+static let mut Trace: int := 0
+
+fn Note(step: int) void { Trace = Trace * 10 + step }
+
+type Held struct {
+    Id: int,
+}
+
+impl Held {
+    free { Note(self.Id) }
+}
+
+fn Read(held: ref Held) int { return held.Id }
+
+// The deferred block reads `kept` at function exit; `other` ends with its
+// block, before the statement after it.
+fn Deferred() void {
+    let kept := Held { Id: 1 }
+    defer { Note(Read(ref kept) + 4) }
+    if Trace == 0 {
+        let other := Held { Id: 2 }
+        Note(3)
+        discard Read(ref other)
+    }
+    Note(4)
+}
+
+fn Borrowed() void {
+    let first := Held { Id: 1 }
+    let mut seen := 0
+    if first.Id == 1 {
+        let inner := Held { Id: 2 }
+        let view := ref inner
+        seen = Read(view)
+        Note(3)
+        seen += Read(view)
+    }
+    Note(seen)
+    Note(5)
+}
+
+fn main() int {
+    Deferred()
+    if Trace != 32451 { return 1 }
+    Trace = 0
+    Borrowed()
+    if Trace != 32451 { return 2 }
+    return 0
+}

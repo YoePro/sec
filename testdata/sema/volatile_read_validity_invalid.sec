@@ -1,0 +1,28 @@
+// A volatile read may only produce types for which every bit pattern is valid.
+// Rules: rules/platform/volatile.md §§ 35-36.
+module main
+
+type Level int range 0..100
+type Mode enum: byte { Off = 0, On = 1 }
+
+fn Flag(p: RawPtr[bool]) bool { return unsafe p.VolatileRead() }
+fn Scalar(p: RawPtr[rune]) rune { return unsafe p.VolatileRead() }
+fn Closed(p: RawPtr[Mode]) Mode { return unsafe p.VolatileRead() }
+fn Constrained(p: RawPtr[Level]) Level { return unsafe p.VolatileRead() }
+fn Managed(p: RawPtr[string]) string { return unsafe p.VolatileRead() }
+
+fn Written(flag: RawPtr[bool], mode: RawPtr[Mode], level: RawPtr[Level]) void {
+    unsafe {
+        flag.VolatileWrite(true)
+        mode.VolatileWrite(Mode.On)
+        level.VolatileWrite(Level(3))
+    }
+}
+type Plain uint32
+fn Raw(p: RawPtr[byte], text: RawPtr[char], plain: RawPtr[Plain]) Plain {
+    unsafe {
+        discard p.VolatileRead()
+        discard text.VolatileRead()
+        return plain.VolatileRead()
+    }
+}

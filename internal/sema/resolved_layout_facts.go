@@ -82,7 +82,7 @@ func (a *Analyzer) resolvedLayoutFact(resolver *layout.Resolver, requirement lay
 		if resolved.Kind == layout.LayoutStruct {
 			fact.FieldSizes = fieldSizesOf(resolver, resolved)
 		}
-		if resolved.Kind == layout.LayoutArray {
+		if resolved.Kind == layout.LayoutArray || resolved.Kind == layout.LayoutNamed {
 			// AlignUp(Size(T), Align(T)), zero for a zero-sized element; it
 			// exists for N = 0 too, which still has no element address.
 			if element, ok := resolver.Layout(resolved.Element); ok && element.Complete() && element.SizeBytes != nil && element.AlignBytes != nil && element.AlignBytes.Sign() > 0 {

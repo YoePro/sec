@@ -19,7 +19,7 @@ func UnresolvedSourceImport(stmt *ast.ImportStatement) Error {
 		token = stmt.Token
 	}
 	endLine, endColumn := token.EndPosition()
-	return Error{ID: diagnostics.UnresolvedImport, Severity: diagnostics.SeverityError,
+	return Error{ID: diagnostics.UnresolvedImport, Severity: diagnostics.SeverityError, Arguments: importArguments(stmt),
 		Message: fmt.Sprintf("unresolved import %q", stmt.Path),
 		Help:    "Verify the canonical import path and ensure the module exists in the selected standard-library, platform, or project source root.",
 		File:    token.File, Line: token.Line, Column: token.Column, EndLine: endLine, EndColumn: endColumn}
@@ -173,6 +173,9 @@ func ImportCycleIssues(cycles []sourceimports.Cycle) []Error {
 		issue := UnresolvedSourceImport(cycle.Imports[0])
 		issue.ID = diagnostics.ModuleImportCycle
 		issue.Message = "module import cycle: " + strings.Join(names, " -> ")
+		if len(cycle.Path) > 1 {
+			issue.Arguments[importIdentityArgument] = cycle.Path[1].String()
+		}
 		issue.Help = "Modules may not import each other in a circle. Move the shared declarations to a module that both sides import, or let one side receive what it needs as a parameter."
 		if closing := cycle.Imports[len(cycle.Imports)-1]; closing != nil {
 			issue.PreviousFile, issue.PreviousLine, issue.PreviousColumn = closing.PathToken.File, closing.PathToken.Line, closing.PathToken.Column

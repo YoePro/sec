@@ -97,3 +97,29 @@ func TestArenaDemandPolicy(t *testing.T) {
 		}
 	}
 }
+
+// Under strict the domain record of a borrowed backing is part of its demand:
+// one int needs at most 15 bytes and the record at most 15 more, so 30 bytes
+// are proven and 29 are not. An Arena without demand needs no room.
+// Rules: rules/memory/arena.md — §114A(2)–(4), (10); rules/memory/layout.md — §21(8).
+func TestArenaDemandCountsDomainRecord(t *testing.T) {
+	definition, _ := target.Find(target.Target{OS: "linux", Arch: "amd64"})
+	plan, err := definition.ScalarPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan.BoundedMemory = layout.BoundedMemoryFacts{Policy: layout.BoundedMemoryStrict, Provenance: "variant.test.allocation"}
+	source, err := os.ReadFile("../../testdata/sema/arena_demand_domain_record.sec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed := parser.New(lexer.NewWithFile(string(source), "arena_demand_domain_record.sec")).Parse()
+	if parsed.HasErrors {
+		t.Fatal(parsed.Diagnostics)
+	}
+	errors := NewAnalyzerWithScalarPlanAndDepth(plan, AnalysisStandard).Analyze(parsed.Program)
+	if len(errors) != 1 || errors[0].ID != diagnostics.ArenaDemandProofUnavailable ||
+		!strings.Contains(errors[0].Message, "in Short") || !strings.Contains(errors[0].Message, "domain record") {
+		t.Fatalf("want one unproven fit in Short, got %v", errors)
+	}
+}

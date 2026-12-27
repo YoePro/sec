@@ -1,0 +1,28 @@
+module main
+
+// The epoch record of a borrowed Arena consumes its buffer (layout.md
+// § 21(8), arena.md § 114A(10)): up to 15 bytes beside the int's 15.
+
+fn Fits() Result[int, AllocationError] {
+    let mut buffer: byte[30]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    let value := try arena.New[int]()
+    return Ok(*value)
+}
+
+fn Short() Result[int, AllocationError] {
+    let mut buffer: byte[29]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    let value := try arena.New[int]()
+    return Ok(*value)
+}
+
+fn Unused() void {
+    let mut buffer: byte[4]
+    let mut arena := Arena.FromBuffer(ref mut buffer)
+    arena.Release()
+}
+
+fn main() int {
+    return 0
+}

@@ -4,12 +4,12 @@ purpose: Statements, loops, matching, try, defer, and flow facts.
 integrations:
   - id: frontend.defer-cleanup-state-isolation
     area: frontend-control-flow-and-lifetime
-    status: partial
+    status: implemented
     audited: "2026-12-10"
     revised: "2026-12-11"
     document_revision: "2.0"
     repository_baseline: c515862
-    summary: Defer registration isolates current flow state and publishes future direct Arena invalidation sites. Resource lifecycle snapshots now retain independent executed-resolution and guaranteed-exit-resolution dimensions, qualified by binding identity. Validated cleanup can discharge an ordinary exit obligation without closing a resource, consuming a join, releasing a child retention or advancing an Arena epoch at registration. Joins, branch/block/loop merges and invocation-exit checks consume the appropriate dimension. Queried defer/cleanup plans now include linked callable may/unknown effect summaries and causal call paths. Semantic IR keeps those facts on the explicit defer registration beside its action/scope/ordinal and executable body region; unknown effects remain unknown, and nested callable effects remain separate. Direct owned-root File/Directory.Close and Task/Thread join sites now retain their canonical binding/Place, body and source in Sema and frontend-neutral IR facts. Conditional and repeated sites stay governed by the body CFG; immediate and nested-callable operations are excluded. Deferred plans also carry detached, body-qualified ownership cancellations for moves, discard and release, including exact subobjects. Semantic IR selects writable consumed captures from canonical cleanup registrations and these validated facts instead of searching nested source syntax. Generalized ownership/borrow/write and transitive resource modelling, cleanup-edge application and native execution remain open; the original generalized-effect representation point is partial.
+    summary: Defer registration isolates current flow state and publishes future direct Arena invalidation sites. Resource lifecycle snapshots now retain independent executed-resolution and guaranteed-exit-resolution dimensions, qualified by binding identity. Validated cleanup can discharge an ordinary exit obligation without closing a resource, consuming a join, releasing a child retention or advancing an Arena epoch at registration. Joins, branch/block/loop merges and invocation-exit checks consume the appropriate dimension. Queried defer/cleanup plans now include linked callable may/unknown effect summaries and causal call paths. Semantic IR keeps those facts on the explicit defer registration beside its action/scope/ordinal and executable body region; unknown effects remain unknown, and nested callable effects remain separate. Direct owned-root File/Directory.Close and Task/Thread join sites now retain their canonical binding/Place, body and source in Sema and frontend-neutral IR facts. Conditional and repeated sites stay governed by the body CFG; immediate and nested-callable operations are excluded. Deferred plans also carry detached, body-qualified ownership cancellations for moves, discard and release, including exact subobjects. Semantic IR selects writable consumed captures from canonical cleanup registrations and these validated facts instead of searching nested source syntax. Deferred invalidation is applied on cleanup edges only, natively too.
     rules:
       - rules/control-flow/defer.md
       - rules/memory/ownership.md
@@ -79,6 +79,9 @@ integrations:
       - internal/ir/semantic/deferred_ownership_test.go
       - testdata/control_flow/deferred_ownership/valid.sec
       - testdata/control_flow/deferred_ownership/ir.sec
+      - testdata/build/native/defer_arena_invalidation.sec
+      - testdata/build/native/defer_transitive_reset.sec
+      - testdata/build/native/defer_loop_arenas.sec
     implemented:
       - defer body is analyzed in copied symbol state
       - defer body is analyzed in copied definite-assignment state
@@ -92,11 +95,11 @@ integrations:
       - Validated ResolvedDeferPlan now publishes future direct Arena.Reset/Release sites with canonical receiver Places, source locations and body effect indices under the existing defer registration/action identity. Sites are deterministically ordered and detached on query; enclosing calls and nested lambda bodies are excluded. These sites preserve conditional/loop execution through the body rather than asserting unconditional invalidation, and do not commit registration-time epoch transitions to ordinary continuation. Cleanup-edge execution, transitive resource effects and Semantic IR propagation remain open.
       - audit every mutable Sema flow domain touched by defer-body analysis for registration-time versus cleanup-time semantics
       - separate current resource lifecycle state from registered future cleanup where the present closedResources model conflates them
-    partial:
-      - Direct deferred Arena invalidations and owned-root Close/join sites are explicit, detached Sema facts; callable may/unknown summaries and direct resource sites propagate to Semantic IR. Generalized ownership and precise transitive resource transitions, cleanup-edge application and native execution remain incomplete.
-      - preserve deferred cleanup effects explicitly in resolved Sema/Semantic IR facts with registration point and canonical cleanup order
-    remaining:
-      - apply arena/resource invalidation only on cleanup edges in later flow analysis and lowering
+      - "Deferred ownership, resource and Arena effects are explicit from Sema to execution (closed 2026-12-27): direct invalidation, Close and join sites and ownership ends are detached facts of the defer plan, callable summaries carry the transitive ones, and Semantic IR keeps them in the cleanup.defer_register body."
+      - "Registration point and canonical order of deferred effects are carried explicitly (closed 2026-12-27): every registration names its action, scope and ordinal, and the cleanup verifier rejects any other order."
+      - "Arena and resource invalidation is applied only on cleanup edges (closed 2026-12-27; defer.md §§ 9, 11; arena.md § 44(1)): the epoch advances when the body runs, directly or through a called function, so references formed after registration stay valid until then. Native defer_arena_invalidation, defer_transitive_reset, defer_loop_arenas."
+    partial: []
+    remaining: []
     required_tests:
       - deferred Arena.Reset does not stale a pre-existing arena reference before cleanup
       - immediate Arena.Reset still stales an older arena reference
@@ -206,12 +209,12 @@ integrations:
 
   - id: frontend.discard-v2
     area: frontend-ownership-and-lowering
-    status: partial
+    status: implemented
     integrated: "2026-09-04"
     revised: "2026-12-11"
     document_revision: "2.0"
     repository_baseline: 56be75d
-    summary: Revision-2.0 explicit and implicit discard supports invalidation, reinitialization, borrow-holder release, recursive discardability and Task/Thread safety without retired A3001 advice. Canonical IR retains all three discard origins. Accepted Place convergence plans and a shared continuing-path availability lattice preserve path-specific destruction/cancellation across branches, loop entry/backedges/exits and block-expression returns; IR consumes the resolved policy. Task/Thread creation obligations follow nested Result success payloads, with proven failure payloads discharged and mutable replacement invalidating the proof; child result types stay opaque. Arbitrary Place and complete field-sensitive aggregate support, Process lifecycle integration and the complete cross-layer execution matrix remain.
+    summary: Revision-2.0 explicit and implicit discard supports invalidation, reinitialization, borrow-holder release, recursive discardability and Task/Thread safety without retired A3001 advice. Canonical IR retains all three discard origins. Accepted Place convergence plans and a shared continuing-path availability lattice preserve path-specific destruction/cancellation across branches, loop entry/backedges/exits and block-expression returns; IR consumes the resolved policy. Task/Thread creation obligations follow nested Result success payloads, with proven failure payloads discharged and mutable replacement invalidating the proof; child result types stay opaque. Process lifecycle integration remains.
     rules:
       - rules/control-flow/discard.md
       - rules/types/types.md
@@ -383,9 +386,8 @@ integrations:
       - complete conditional discard convergence with an explicit availability lattice and path-specific destruction responsibility
       - complete recursive Result of lifecycle-handle spawn modelling for every supported spawn kind
       - "explicit discard of Places below an owner (2026-12-25): a stored field at any depth, an owner or an enclosing field that already lost some fields (only the rest is destroyed, also where a field ended on some paths only), reinitialization afterwards, and rejection of a part reached through a reference or an array element that still needs destruction by its owner (TestDiscardPlaces, testdata/build/native/discard_places.sec)"
-    remaining:
-      - add non-discardable unresolved Process handling when Process becomes a complete compiler-known lifecycle type
-      - complete parser, Sema, ownership, borrow, destruction, formatter, diagnostics, LSP, Semantic IR, MLIR, and backend regression coverage
+      - "Regression matrix closed 2026-12-27: every row of required_tests has a test, among them TestDiscard* and TestSpawnDiscard* in Sema, CLI and LSP, TestCanonicalDiscardProvenance and TestDiscardProvenanceRejectsForgery in Semantic IR, and native discard, discard_places, discard_receiver_fields and try_discard_heterogeneous."
+    remaining: []
     required_tests:
       - explicit discard of trivial local binding
       - explicit discard of move-only local resource
@@ -492,7 +494,7 @@ integrations:
 
   - id: frontend.defer-v2
     area: frontend-control-flow-ownership-and-lowering
-    status: partial
+    status: implemented
     integrated: "2026-08-16"
     revised: "2026-11-21"
     document_revision: "2.0"
@@ -502,11 +504,10 @@ integrations:
       Sema support block-form defer, delayed outer-Place uses, later move and
       discard conflicts, loop-registration diagnostics, forbidden loop/switch
       transfer, nested-defer rejection, and local handling of fallible cleanup.
-      MLIR provides a usable static defer stack with reached-registration flags
-      and reverse defer order. Unified ordering with automatic destruction,
-      exact lifetime shortening, all callable-context boundaries, dynamic loop
-      registration, Semantic IR cleanup regions, and complete backend lowering
-      remain incomplete.
+      Registrations and automatic destruction share one order from Semantic IR
+      to native code, including registrations in loops and inner blocks and
+      bodies that read Arenas and references. The native
+      root panic policy runs no cleanup.
     rules:
       - rules/control-flow/defer.md
       - rules/memory/destruction.md
@@ -529,6 +530,10 @@ integrations:
       - internal/sema/analyzer_try_assignment.go
       - mlir/lib/Conversion/SecToLLVM/Defers.cpp
       - internal/ir/semantic/defer_producer.go
+      - mlir/lib/Conversion/SecToLLVM/Cleanups.cpp
+      - internal/sema/defer_plans.go
+      - internal/sema/defer_required_owners.go
+      - internal/sema/loop_fixed_point.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
@@ -549,6 +554,22 @@ integrations:
       - cmd/compiler/defer_native_test.go
       - testdata/build/native/defer/main.sec
       - mlir/test/Conversion/SecToLLVM/defers.mlir
+      - internal/sema/defer_required_owners_test.go
+      - mlir/test/Conversion/SecToLLVM/cleanups.mlir
+      - testdata/build/native/defer_loop_arenas.sec
+      - testdata/build/native/defer_loop_releases.sec
+      - testdata/build/native/defer_arena_invalidation.sec
+      - testdata/build/native/defer_transitive_reset.sec
+      - testdata/build/native/defer_referenced_owners.sec
+      - testdata/build/native/defer_loop_moves.sec
+      - testdata/build/native/defer_loop_parts.sec
+      - testdata/build/native/defer_rebound_holders.sec
+      - testdata/build/native/defer_views.sec
+      - testdata/build/native/defer_properties.sec
+      - testdata/build/native/defer_loops.sec
+      - testdata/build/native/defer_loop_owners.sec
+      - testdata/build/native/defer_order_matrix.sec
+      - testdata/build/native/defer_panic.sec
     implemented:
       - block-form defer syntax and dedicated AST statement
       - registration represented when execution reaches the defer statement
@@ -575,10 +596,11 @@ integrations:
       - "Local fallible cleanup handling completed 2026-11-21 (defer.md §15, errorhandling.md §§7,12,15–16,22,32): ordinary Result/Option recovery with exhaustive local handlers, match, retained bindings and legal explicit discard works without a cleanup-specific discard requirement. Discardable ordinary call results remain legal implicitly. Bare Result/Option try, partial and guarded handlers, failures raised inside handlers, and naked or partially handled fallible assignment cannot escape cleanup even when the enclosing return channel matches. Nested lambda invocation keeps its own propagation boundary. Naked try assignment now reports registered S1093 with cleanup-local repair text; S1005 ignored-result help no longer suggests the forbidden enclosing return. Paired source matrices verify seven mandatory errors and valid replacement in Sema, CLI JSON and unsaved LSP; rejected bodies publish no executable defer/assignment plan. Physical cleanup lowering and panic policy remain separate points."
       - "Deferred Reset/Release registration-state isolation closed by verification 2026-11-21 (defer.md §§2–3,9,29; arena.md §§35–38,43–44): existing child symbols and copied assignment, ownership/move reasons, resource-close, borrow, reference-container and epoch state validate cleanup separately and restore ordinary continuation, including on deferred-body errors. The new Release-body rejection fixture keeps only its cleanup-local stale-use error while subsequent Arena allocation and reference use remain valid. Paired existing Reset/Release, conditional/multiple registrations and immediate invalidations pass at all three mandatory analysis depths on 32/64-bit plans; CLI JSON and unsaved LSP preserve the single cleanup error without continuation cascades. Broader mutable-domain auditing, future resource effects and cleanup-edge execution remain under frontend.defer-cleanup-state-isolation; no runtime cleanup lowering is claimed."
       - "2026-12-20 native defer, capture-free and outside loops (defer.md §§ 5-15; P17 §§ 39-44, 101-102): BuildOptions.NativeDefer admits defer registration and scope/function cleanup exits below package 17 on the native track (owned-value tracking keeps its package-17 boundary); modules with a registration emit at schema 13; the new sec-lower-defers pass (mlir/lib/Conversion/SecToLLVM/Defers.cpp, first after the contract pass) turns each cleanup.defer_register into an i1 registration flag and each cleanup.run_function into the registered bodies latest-first behind their flags, erases cleanup.run_scope (function-scoped defers, P17 § 101) and leaves functions with track_owned/cancel, a registration on a CFG cycle or non-dominating captures untouched for the gate. Tests: cmd/compiler TestDeferRuns (testdata/build/native/defer: reverse order, early return, branch registration, return value before defers, try propagation), TestDeferNativeBoundaries (loop and capture stop at named boundaries), lit mlir/test/Conversion/SecToLLVM/defers.mlir"
-    remaining:
-      - "lower the remaining defer forms physically through the Sec MLIR to LLVM track (narrowed 2026-12-20; capture-free defers outside loops lower natively, see implemented): one runtime instance per loop registration (the native track keeps one flag per registration and rejects 'defer inside a loop'), defer bodies that capture local bindings (Places of scalar locals have no native representation yet; 'defer capturing a local binding'), and owners of a loop body that a defer reads"
-      - define and lower defer behavior only on panic or abnormal paths where the canonical panic/unwind policy requires cleanup
-      - complete the revision-2.0 parser, Sema, ownership, borrow, destruction, formatter, diagnostics, LSP, Semantic IR, and backend regression matrix
+      - "2026-12-27 native defer in loops, inner blocks and over owners (defer.md §§ 5-15; sec_mlir_lowering.md v11.34): sec-lower-cleanups makes one frame record per execution of a registration that can repeat while live or whose captured values do not reach every exit, links the records newest first, and drains them in exact reverse registration order together with the flagged registrations and owned values. A loop binding or owner a defer reads has one storage instance per iteration and is destroyed at its own record. Tests: testdata/build/native/defer_loops, defer_loop_owners and defer_order_matrix (random nestings against a direct model), TestDeferRuns, TestOwnershipProgramsLowerAfterTheInspectionBoundary, lit defers.mlir and cleanups.mlir. Fixed on the way, a borrow of a computed immutable value and Result values as array elements and fields (computed_borrows, result_elements)."
+      - "2026-12-27 native defer over Arenas, reference holders and moved parts in loops and inner blocks (defer.md §§ 8-13; arena.md §§ 38, 44(1); sec_mlir_lowering.md v11.34): a record may hold a spilled reference holder with its epoch, an owner a later statement of the iteration ends (Release, a consuming call) marks its own record ended, and a part moved out of a loop owner is flagged per iteration. An owner or Arena that a defer reaches only through a reference outlives its block. No known defer form is refused by name. Tests: native defer_loop_arenas, defer_loop_releases, defer_arena_invalidation, defer_transitive_reset, defer_referenced_owners, defer_loop_moves, defer_loop_parts, defer_rebound_holders, defer_views and defer_properties, TestDeferRequiresReferencedOwners, TestDeferHoldsOnlyItsOwnIteration."
+      - "Revision-2.0 regression matrix closed 2026-12-27: every row of required_tests has a source, Sema, CLI, LSP or native test; run-time order is checked against a direct model over random nestings (defer_order_matrix) and in the native fixtures above, and the rejections in TestDeferInvalidControlFlow, TestDeferRejectsReturn, TestRejectDeferReturnShorthand, TestDeferFallibleHandling and TestDeferDelayedUseRejectsLaterMove."
+      - "Defer on panic paths follows the root policy (closed 2026-12-27; defer.md § 20; panic.md §§ 8.2(3), 11(5)-(6)): the native root policy ends the program at the panic without unwinding, so pending defers do not run and nothing is assumed about them. Native defer_panic. A profile that selects cleanup before termination is part of the target-profile cleanup-policy item in errors.yaml."
+    remaining: []
     required_tests:
       - defer runs on ordinary return
       - defer return shorthand rejected
@@ -1001,12 +1023,12 @@ integrations:
 
   - id: frontend.switch-statements-v2
     area: frontend-control-flow
-    status: partial
+    status: implemented
     integrated: "2026-08-16"
     revised: "2026-12-11"
     document_revision: "2.0"
     repository_baseline: 56be75d
-    summary: Tracks revision-2.0 subject and subjectless switch statements. Parser and Sema support ordered value, range, relational, and comma-separated alternatives, default and explicit fallthrough validation, independent case scopes, continuing-path assignment merges, termination analysis, compiler-owned ResolvedSwitchFlow coverage facts, and substantial compile-time duplicate and coverage diagnostics. Semantic IR and the compilation track lower integer, integer-enum, bool, eligible named-integer and primitive binary-float subject switches and subjectless switches, with lazy alternatives and explicit fallthrough. Primitive float cases use strict ordered comparisons for value, relational and range cases; range literals receive the subject scalar context. Source-backed tests verify IR and MLIR emission on 32/64-bit scalar plans. String and decimal subjects, generalized named/unit and mixed-width operands, cleanup edges and the complete regression matrix remain; the new native float execution test requires configured MLIR tools.
+    summary: Tracks revision-2.0 subject and subjectless switch statements. Parser and Sema support ordered value, range, relational, and comma-separated alternatives, default and explicit fallthrough validation, independent case scopes, continuing-path assignment merges, termination analysis, compiler-owned ResolvedSwitchFlow coverage facts, and substantial compile-time duplicate and coverage diagnostics. Semantic IR and the compilation track lower integer, integer-enum, bool, eligible named-integer and primitive binary-float subject switches and subjectless switches, with lazy alternatives and explicit fallthrough. Primitive float cases use strict ordered comparisons for value, relational and range cases; range literals receive the subject scalar context. Source-backed tests verify IR and MLIR emission on 32/64-bit scalar plans. String, char, rune, decimal and enum subjects, owned values in cases and integer cases that cover their whole domain run natively.
     rules:
       - rules/control-flow/flowcontrol_switch.md
       - rules/control-flow/flowcontrol_if.md
@@ -1073,6 +1095,10 @@ integrations:
       - internal/lowering/secmlir/switch_float_test.go
       - cmd/compiler/switch_float_test.go
       - testdata/control_flow/switch_float/valid.sec
+      - internal/sema/control_flow_rejection_test.go
+      - testdata/build/native/switch_ownership.sec
+      - testdata/build/native/switch_subject_matrix.sec
+      - testdata/build/native/switch_integer_coverage.sec
     implemented:
       - "Dynamic relational switch coverage (2026-11-11; flowcontrol_switch.md §§ 22–23): the unmatched path keeps the negation of every earlier pure alternative (value, range bounds, relational, subjectless comparison) as a versioned path fact for later tests and directly entered bodies, so a later case already covered by dynamic operands (`case < limit` twice, `< limit` after `<= limit`, repeated `x < y`) is proven unreachable with S3001; fallthrough-entered bodies see none of these facts, impure alternatives add none, and clauses already carrying a coverage diagnostic are not reported twice. TestSwitchUnmatchedPathFactsCoverDynamicCases"
       - "Unit- and named-type-aware switch overlap (2026-11-10; flowcontrol_switch.md §§ 20–21, 26): duplicate, covered and overlapping case values compare in the subject representation — quantity literals with exactly the subject unit and conversions into the subject named semantic type are compile-time coordinates; compatible-but-different units are not compared by raw coefficient and incompatible units stay rejected; messages keep the source spelling (55<m>, Speed(1)). analyzer_switch_coverage.go switchCaseConstant; TestSwitchOverlapIsUnitAndNamedTypeAware"
@@ -1107,10 +1133,10 @@ integrations:
       - "enum switch subjects (2026-10-18): Semantic IR tests each enum case alternative with same-enum equality (enum.compare eq); a Sema-proven exhaustive enum switch without default ends in a synthesized unreachable; built and executed with integer enums (TestNativeTrackBuildsAndRuns/enums)"
       - "string switch subjects (2026-12-25; flowcontrol_switch.md § 25): value, range and relational cases over string and named strings use ordinary content equality and order and run natively (switch_subjects.sec)"
       - "every switch subject family runs natively (2026-12-25; flowcontrol_switch.md §§ 6-10, 25-26): Sema publishes the subject type own equality and ordered comparisons on the resolved switch flow, and lowering follows them for char, rune, decimal, unit-bearing numbers, structs, unions, Option and fixed arrays besides the integer, float, bool, enum and string subjects; range bounds take the subject type like value cases (switch_subjects.sec). A subject type whose equality has no plan stops where its == does"
+      - "Every later stage consumes the resolved switch flow (closed 2026-12-27): termination, unreachability and definite assignment read its exhaustiveness, Semantic IR takes subject, alternatives, equality, order and fallthrough from it, and ownership and cleanup of case bodies follow its edges down to native code. Native switch, switch_ownership and switch_subject_matrix."
+      - "Revision-2.0 regression matrix closed 2026-12-27: the forbidden forms are the switch rows of TestControlFlowRejections, coverage is in TestSwitchIntegerDomainCoverage, TestSwitchFlowRegressionMatrix and TestResolvedSwitchCFG, and evaluation order, laziness and fallthrough run natively in switch_subject_matrix. Fixed on the way, integer cases that together cover the whole value domain are exhaustive (switch_integer_coverage)."
     partial: []
-    remaining:
-      - make ownership, destruction, cleanup, Semantic IR, lowering, and interprocedural analyses consume the resolved switch flow and future canonical switch plan
-      - complete the revision-2.0 parser, Sema, CFG, formatter, diagnostics, LSP, Semantic IR, ownership, and backend regression matrix
+    remaining: []
     required_tests:
       - subject expression evaluated exactly once
       - cases evaluated in source order
@@ -1180,13 +1206,13 @@ integrations:
 
   - id: frontend.match-v2
     area: frontend-control-flow-ownership-and-lowering
-    status: partial
+    status: implemented
     integrated: "2026-08-17"
     audited: "2026-08-18"
     revised: "2026-12-11"
     document_revision: "2.0"
     repository_baseline: 56be75d
-    summary: Revision-2.0 structural/variant matching covers source-ordered patterns, guards, payload ownership and coverage. Continuing ownership joins preserve whole-Place/field coverage, separate certainty from reasons, retain every contributing source witness and ignore terminated arms. Deterministic witness selection and detached Place-use provenance feed shared CLI/LSP diagnostics. Reachable empty state uses one canonical subject storage Place through verified Semantic IR and Sec MLIR. Remaining work includes the complete binding-action and LSP ownership surfaces, complete cross-layer execution coverage and the separately tracked physical P17 empty-storage route.
+    summary: Revision-2.0 structural/variant matching covers source-ordered patterns, guards, payload ownership and coverage. Continuing ownership joins preserve whole-Place/field coverage, separate certainty from reasons, retain every contributing source witness and ignore terminated arms. Deterministic witness selection and detached Place-use provenance feed shared CLI/LSP diagnostics. Reachable empty state uses one canonical subject storage Place through verified Semantic IR and Sec MLIR. Every binding mode, the empty state and the LSP presentation are complete, and the forms run natively.
     rules:
       - rules/control-flow/flowcontrol_match.md
       - rules/foundations/grammar.md
@@ -1249,6 +1275,8 @@ integrations:
       - internal/sema/place_use_facts.go
       - internal/sema/partial_place_uses.go
       - internal/sema/analyzer_discard.go
+      - cmd/lsp/match_binding_hover.go
+      - cmd/lsp/union_state_hover.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
@@ -1303,6 +1331,9 @@ integrations:
       - cmd/lsp/match_ownership_state_test.go
       - testdata/control_flow/match_ownership/valid.sec
       - testdata/control_flow/match_ownership/invalid.sec
+      - cmd/lsp/match_binding_hover_test.go
+      - internal/sema/control_flow_rejection_test.go
+      - testdata/build/native/match_binding_modes.sec
     implemented:
       - "guard consumption (2026-10-30, internal/sema/match_arm_bindings.go rejectGuardConsumedBindings): a match guard that consumes its arm's payload or field binding is rejected, as for try-handler guards, so a false guard leaves the subject and payload for later arms (TestErrorPatternGuardOwnership)"
       - "MD-042 IR and tooling (2026-10-30; semantic_ir.md § 71(6), lsp.md \"Error patterns, inactive arms and Some\"): ResolvedMatchPlan.ProvenActive keeps the proven variant with its provenance (immutable binding, basis construction or state-test, source token) and ResolvedMatchArm.ProvenInactive marks the arms the proof excludes; Semantic IR MatchRecord.ProvenActive/MatchArmRecord.ProvenInactive carry the reachable subset separately from the declared domain and arm coverage, the verifier rejects a proof on a non-union subject, an unknown basis or an inactive arm on the proven variant, the inactive arm keeps its lowered body and the residual stays the verbatim exhaustive-match-fallthrough; LSP hover on an inactive arm shows the proof; CLI JSON/human and LSP report the same A2008 identity, Information severity and pattern location (TestReachableStateProofProvenance, TestMatchRecordsCarryReachableStateProof, TestInactiveMatchArmCLI, TestInactiveMatchArmLSP). Semantic IR does not yet lower `is` tests, so state-test proofs reach IR once that operation exists."
@@ -1365,13 +1396,13 @@ integrations:
       - "BUG-000074 fixed (2026-12-05; return-context-ownership-forwarding correction § 6, flowcontrol_match.md § 20(1)-(3), § 21, errorhandling.md § 5): a value-producing match with an expected Result type (a Result return or typed Result initializer) analyzes every continuing arm result, expression arm or final arm-block value, against that Result, so `return match found { Some(_) => Ok(true) None => Ok(false) }` no longer reports \"Ok can only be returned from Result-returning function\". Payload checks are unchanged (`Ok(1)` for Result[bool, E] is rejected); `Ok` without a Result context stays rejected; other expected types are unaffected. Test: TestMatchArmsConstructExpectedResult."
       - extend explicit source-order CFG with reachable compiler-known empty state once frontend initialization-state facts exist
       - retain precise Moved, PartiallyAvailable, and ConditionallyAvailable states and provenance across every continuing arm
-    partial:
-      - "Started (verified 2026-11-20): Semantic IR lowers the empty union state and the `empty` pattern (storage.init-empty, storage.is-empty; union_empty_state.go), and emit-sec-mlir carries them. Remaining: the runtime initialization flag below Sec MLIR so the native track runs it (today a package-14 boundary 'mutable local declaration without initializer (empty union state)'), and empty-state facts in the LSP."
-    remaining:
-      - complete ownership, destruction, Semantic IR, lowering, and LSP facts for discarded Err payloads beyond the represented frontend subset
-      - expose compiler-resolved binding action, prospective guarded move, commit location, post-match availability, and coverage through LSP hover, diagnostics, hints, completion, and refactoring
-      - extend ResolvedMatchPlan and CFG binding actions beyond none, discard, and copy-trivial to Move, SharedBorrow, MutableBorrow, TemporaryForward, field bindings, guard-success commit, and ownership merges
-      - "complete parser, Sema, ownership, borrowing, formatter, diagnostics, LSP, Semantic IR, MLIR, LLVM, and end-to-end coverage (the 2026-11-09 parser rejection of a final value expression in an expression-match arm block - a move expression, literal or sign - was fixed 2026-11-12 per grammar.md § 56(2)/§ 87(1): internal/parser/expression.go parseMatchArm, TestParseMatchArmBlockFinalValueExpressions, TestParseNestedMatchKeepsArmResultPosition, TestParseMatchArmBlockFinalValueStaysContextual)"
+      - "The empty union state runs natively and is shown by the LSP (closed 2026-12-27; unions.md § 10): native union_empty_state and union_empty_owned; hover states whether a subject may be empty and which arm covers it."
+      - "Discarded and bound Err payloads are owned and destroyed once in every form (closed 2026-12-27): Err(_), a named payload that is moved, read or discarded, and narrowed variants. Native match_binding_modes, error_variant_patterns, open_error_ownership."
+      - "The LSP presents resolved match ownership (closed 2026-12-27; lsp.md § 20.5): hover on a payload or field binding gives its type and binding mode, a move is described as happening if the arm is selected and after its guard, later uses name the moving arm, and hover on match shows coverage. TestMatchBindingHover, TestMatchContinuingOwnershipLSP, inlay hints and pattern completion."
+      - "ResolvedMatchPlan carries move, shared borrow, mutable borrow, conditional copy and field bindings, guard-success commit and ownership merges (closed 2026-12-27). A temporary subject is moved into its binding without leaving a reusable moved-from Place. Native match_binding_modes."
+      - "Regression matrix closed 2026-12-27: the forbidden forms are the match rows of TestControlFlowRejections, and the ownership, guard, borrow and value forms run natively in match_binding_modes, match_diverging, match_loop_control, payload_borrows, variant_field_borrows and generic_owned_unions."
+    partial: []
+    remaining: []
     required_tests:
       - match subject expression evaluates exactly once
       - source arm order is preserved
@@ -1476,7 +1507,7 @@ integrations:
 
   - id: frontend.for-loops-v2
     area: frontend-control-flow-ownership-and-lowering
-    status: partial
+    status: implemented
     integrated: "2026-09-03"
     revised: "2026-12-22"
     document_revision: "2.1"
@@ -1489,10 +1520,10 @@ integrations:
       zero/non-continuing path analysis, and explicit compiler-known Iterator[T]
       conformance with a Sema-owned static Next plan. Semantic IR and the
       compilation track lower infinite loops and integer ranges with the
-      implicit step (2026-10-17); fixed arrays and explicit floating ranges.
-      Explicit ref/ref-mut binding modes, copy-only value iteration, canonical
-      ascending default steps, structural iteration borrows, and broad
-      collection lowering remain incomplete.
+      implicit step (2026-10-17), explicit steps, floating and decimal ranges,
+      fixed and dynamic arrays, slices, strings and iterators. Runtime dispatch
+      through a borrowed iterator view (MD-057) remains; list, map, set and
+      vector loops are lowered with frontend.collections.
     rules:
       - rules/corrections/applied/md117-heterogeneous-variadic-type-packs-correction-20261121.md
       - rules/control-flow/flowcontrol_for.md
@@ -1583,6 +1614,9 @@ integrations:
       - testdata/build/native/iterator_temporaries.sec
       - testdata/build/native/iterator_owned_values.sec
       - internal/lowering/secmlir/iterator_loops_test.go
+      - internal/ir/semantic/for_iteration_facts_test.go
+      - internal/sema/control_flow_rejection_test.go
+      - testdata/build/native/sequence_for_ref.sec
     implemented:
       - "MD-117 pack loop modes and constant indexing (2026-11-01; functions.md §38A(5)(2),(4)-(6), semantic_ir.md §27A(5)-(6)): for ref mut reborrows each ref mut parameter per use; for ref over an owned position borrows through a read-only value root with Sema's loop borrow; values[k] requires a non-negative compile-time constant index (never a flow-known let mut), has the opaque element Types[k] so different positions do not unify, is checked per selected call for existence and for copyability of an owned by-value read, and lowers to the expanded parameter as a holder pass, reborrow, copy or value-root borrow; moving an element or a ref mut holder out of the pack and mutable borrows through shared or owned positions are rejected (TestPackLoopBindingModes, TestPackIndexSelectsPosition, TestTypePackIndexing)"
       - "MD-117 pack loop backfill (2026-11-01; functions.md §38A(5)(7), flowcontrol_for.md §13A(3)): each loop has its own opaque element Types[binding], so nested loops over one pack do not unify their elements; by-value diagnostics follow source order; nested loops, switch, continue, break, try, panic and return in the body and empty-pack iteration are verified in Semantic IR; the LSP reports the same rules (TestTypePackIterationTemplate, TestTypePackByValueDiagnosticsAreOrdered, TestPackLoopBodyControlFlow, TestPackLoopLSP)"
@@ -1639,12 +1673,10 @@ integrations:
       - "float and decimal ranges run natively (2026-12-25; flowcontrol_for.md § 29): the value advances in the resolved element type with an explicit constant step, inclusive and exclusive ends compare in that type, and a step that is zero or points away from the end is judged on its exact value (scalar_ranges.sec, for_range_progression_test.go). A step known only at run time remains the separate step item"
       - "2026-12-25: structural stability reaches through calls. Every function records which storage below its parameters and receiver it changes structurally, directly or by passing it on, and a fixed point over all bodies resolves recursion. A call, method, setter or bare own-method call inside a loop that may restructure the iterated collection or storage enclosing it is rejected; calls without a known body (function values, interface views, constraints, extern) count as changing all they can reach. Element writes, sibling fields, collections inside one element and shared arguments stay valid. A collection behind an Iterator[T] source is protected by the borrow the iterator holds. flowcontrol_for.md §§ 7, 8, 16, 41; structural_mutation_summaries.go"
       - "MD-117 heterogeneous iteration step 4 complete (2026-12-26; flowcontrol_for.md § 13A): loops over reference and owned packs execute on the 64-bit and the 32-bit plan, and each copy of a loop body registers its own owned locals. TestTypePacksRunOnThirtyTwoBitPlan, native owned_type_packs.sec."
-    partial:
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): MD-057 borrowed iterator views (flowcontrol_for.md § 37.1). Sema implemented 2026-10-18: `for value in values` over `values: ref mut Iterator[T]` yields T with a ResolvedForIteration whose Source is borrowed-interface-view, records the Next call as an interface graph call, and rejects a shared ref Iterator[T] source. Known hole (verified 2026-10-18): Semantic IR/lowering of runtime Next dispatch is not implemented; readiness reports it as Unproven with the reason naming the missing view representation (MD-108)"
-    remaining:
-      - lower dynamic arrays, lists, slices, strings, maps, sets, and vectors through Semantic IR and the compilation track
-      - represent yielded component modes, iteration state, source authority, structural stability, and cleanup edges explicitly in Semantic IR
-      - complete the revision-2.0 parser, Sema, ownership, borrowing, flow, cleanup, formatter, diagnostics, LSP, Semantic IR, and backend regression matrix
+      - "Semantic IR states what each loop yields (closed 2026-12-27; semantic_ir.md §§ 65(3)-(5), 66): cursor and index storage, a copy or a shared or mutable borrow of each element with the authority and stability of its source, and the cleanup of the body on continue, break, return and normal edges. TestForLoopsCarryTheirIterationFacts."
+      - "Revision-2.0 regression matrix closed 2026-12-27: the forbidden forms are the for rows of TestControlFlowRejections with for_binding_modes and map_iteration, and ranges, steps, fixed and dynamic arrays, slices, strings and iterators run natively in for_loops, scalar_ranges, range_steps, sequence_for, sequence_for_ref, string_traversal and iterator_owned_values. Lowering of list, map, set and vector iteration is owned by frontend.collections."
+      - "MD-057 borrowed iterator views in Sema (2026-10-18; flowcontrol_for.md § 37.1): `for value in values` over `values: ref mut Iterator[T]` yields T with a ResolvedForIteration whose Source is borrowed-interface-view, records the Next call as an interface graph call, and rejects a shared ref Iterator[T] source. The dispatch of Next at run time is the dispatch of every borrowed view and stays with frontend.interfaces in declarations.yaml (MD-057, MD-108), which already lists view iteration"
+    remaining: []
     required_tests:
       - plain iteration over copyable element copies the element
       - plain iteration over move-only element is rejected
@@ -2073,12 +2105,12 @@ integrations:
 
   - id: frontend.switch-cfg-and-enum-coverage
     area: frontend-control-flow
-    status: partial
+    status: implemented
     audited: "2026-08-20"
     revised: "2026-12-10"
     document_revision: "2.0"
     repository_baseline: c515862
-    summary: "Canonical ResolvedSwitchFlow now owns a typed source-ordered dispatch CFG: each comma alternative has distinct match/miss edges, fallthrough targets the next body, normal completion reaches the continuation, and normalized coverage excludes impossible unmatched paths. Subject evaluation has one entry and nodes retain stable construct-local IDs, source and reachability. Migrating every flow domain, Semantic IR, diagnostics and lowering to this graph remains incomplete."
+    summary: "Canonical ResolvedSwitchFlow now owns a typed source-ordered dispatch CFG: each comma alternative has distinct match/miss edges, fallthrough targets the next body, normal completion reaches the continuation, and normalized coverage excludes impossible unmatched paths. Subject evaluation has one entry and nodes retain stable construct-local IDs, source and reachability. Flow domains, Semantic IR, diagnostics and lowering agree on this plan."
     rules:
       - rules/control-flow/flowcontrol_switch.md
       - rules/control-flow/flowcontrol_if.md
@@ -2104,6 +2136,10 @@ integrations:
       - internal/sema/switch_flow_matrix_test.go
       - testdata/sema/switch_cfg_valid.sec
       - testdata/sema/switch_cfg_invalid.sec
+      - internal/sema/control_flow_rejection_test.go
+      - testdata/build/native/switch_ownership.sec
+      - testdata/build/native/switch_subject_matrix.sec
+      - testdata/build/native/switch_integer_coverage.sec
     implemented:
       - "Comma-alternative short-circuit state (2026-11-10): the state after each alternative is a separate body-entry edge merged at the case body, while the unmatched continuation keeps the state after every alternative; an always-matching subjectless alternative makes later alternatives and case tests call-graph unreachable, and a body is reachable only through its own reachable test or a reachable fallthrough edge (analyzer_switch.go)"
       - "Switch flow regression matrix (2026-11-10): lazy later consuming case tests, short-circuit comma alternatives, move and assignment state across fallthrough, destination tests skipped on the fallthrough edge, no reachable effect from case tests after an always-matching subjectless alternative, and open bit-backed enum non-exhaustiveness; enum alias/value-class/closed-enum rows remain covered by switch_coverage_test, analyzer_test and analyzer_switch_flow_test. TestSwitchFlowRegressionMatrix"
@@ -2123,11 +2159,11 @@ integrations:
       - complete closed-enum coverage removes the unmatched path and participates in return analysis
       - immutable ResolvedSwitchFlow facts retain resolved subject type, exhaustive versus unmatched continuation, source-ordered clause summaries, and explicit fallthrough; ordinary function and lambda return analysis consume recorded exhaustiveness instead of rebuilding enum coverage from AST spellings
       - build a canonical path-sensitive resolved switch CFG
-    partial:
-      - Per-alternative dispatch CFG edges are resolved; ownership/assignment/resource/borrow state consumers still use clause aggregates and have not all migrated to the canonical graph.
-      - The canonical frontend switch CFG is published through ResolvedSwitchFlow; cross-layer Semantic IR/lowering publication and all-consumer migration remain incomplete.
-    remaining:
-      - make definite assignment, ownership, resources, borrows, termination, call/effect reachability, Semantic IR, diagnostics, and lowering consume the same resolved switch plan
+      - "Per-alternative dispatch edges carry ownership, assignment, resource, borrow and Arena state (closed 2026-12-27): each alternative enters the body with the state after its own test, and fallthrough merges into the destination body. TestSwitchFlowRegressionMatrix, native switch_ownership."
+      - "The switch CFG is published through ResolvedSwitchFlow and used across layers (closed 2026-12-27): resolved statement flow, Semantic IR and lowering read it, and none rebuilds coverage from source."
+      - "Definite assignment, ownership, termination, effect reachability, Semantic IR, diagnostics and lowering agree on one resolved switch plan (closed 2026-12-27). TestLambdaReturnUsesResolvedSwitchFlow, TestSwitchIntegerDomainCoverage, native switch_subject_matrix."
+    partial: []
+    remaining: []
     required_tests:
       - skipped later consuming case call leaves source available
       - skipped later case call does not register reachable effect

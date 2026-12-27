@@ -22,11 +22,16 @@ import (
 // ref mut parameter also accepts an owned compatible Place through the
 // call-bounded implicit borrow, so its referent pattern is matched against
 // the argument's type; the instantiated call still checks borrow authority.
+// A concrete parameter gives nothing to infer: that call also checks its
+// argument, by value for a literal.
 //
 // Rules:
 //   - rules/memory/borrowing.md — §15.2 "Call-site borrow creation"
 //   - rules/declarations/generics.md — generic argument inference
 func inferGenericArgumentSubstitution(parameter Type, argument Type, substitution map[string]Type) bool {
+	if !typePackPatternNeedsInference(parameter) {
+		return true
+	}
 	if parameter.Kind == ReferenceType && parameter.Element != nil && argument.Kind != ReferenceType {
 		return inferGenericTypeSubstitution(*parameter.Element, argument, substitution)
 	}
@@ -112,6 +117,7 @@ func (a *Analyzer) inferAvailabilityExpression(expr *ast.AvailabilityExpression)
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	a.bindAvailabilityPlaceRoot(expr.Place)
+	a.recordDiscardedPlaceFacts(expr.Place)
 	known, available := a.currentPlaceAvailability(place)
 	value := available
 	if expr.Negated {
@@ -139,6 +145,7 @@ func (a *Analyzer) inferExpression(expr ast.Expression) (Type, expressionValue) 
 		a.recordResolvedOperatorEffect(expr)
 		a.recordReferenceExpressionUse(expr, typ)
 		a.recordDecimalExpressionPlans(expr, typ)
+		a.noteObservedTemporaries(expr)
 		if success, unwrapped := a.unwrapTryChainReceiver(expr, typ); unwrapped {
 			return success, value
 		}
@@ -346,6 +353,8 @@ func (a *Analyzer) inferExpressionUnrecorded(expr ast.Expression) (Type, express
 				return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 			}
 			a.recordDeferPlace(place, expr.Property.Token)
+		} else {
+			a.recordDeferPropertyBase(expr)
 		}
 		if typeCarriesReferenceOrigin(typ) && a.checkStaleHeldReference(expr, expr.Property.Token) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
@@ -1264,6 +1273,7 @@ func (a *Analyzer) inferIndexExpression(expr *ast.IndexExpression) (Type, expres
 		return a.inferMapIndexExpression(expr, leftType)
 	}
 	indexType, _ := a.inferExpression(expr.Index)
+	a.noteIntegerLiteralContext(expr.Index, Type{Kind: InvalidType})
 	if indexType.Kind == InvalidType {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
@@ -1336,6 +1346,7 @@ func (a *Analyzer) inferStringPointerIndex(expr *ast.IndexExpression) (Type, boo
 		return Type{Kind: InvalidType}, true
 	}
 	indexType, _ := a.inferExpression(expr.Index)
+	a.noteIntegerLiteralContext(expr.Index, Type{Kind: InvalidType})
 	if indexType.Kind == InvalidType {
 		return Type{Kind: InvalidType}, true
 	}
@@ -1432,7 +1443,10 @@ func (a *Analyzer) inferEnumValueExpression(expr *ast.MemberExpression) (Type, b
 }
 
 func (a *Analyzer) inferConversionExpression(expr *ast.ConversionExpression) (result Type, display expressionValue) {
-	defer func() { a.recordDecimalConversionPlan(expr, result) }()
+	defer func() {
+		a.recordDecimalConversionPlan(expr, result)
+		a.noteIntegerLiteralContext(expr.Value, result)
+	}()
 	targetType, ok := a.resolveType(expr.Type)
 	if !ok {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
@@ -1463,6 +1477,9 @@ func (a *Analyzer) inferConversionExpression(expr *ast.ConversionExpression) (re
 
 	if !a.canExplicitConvert(targetType, valueType) {
 		a.reportUnavailableConversion(expr.Token, targetType, valueType)
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	}
+	if !a.checkRawAddressWidth(expr.Token, targetType, valueType, expr.Value) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	a.recordNamedFunctionTypeIntroduction(expr, expr.Token, expr.Value, targetType, valueType)
@@ -2175,7 +2192,7 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 		if template, partial := partialTemplates[sourceTokenLocation(best[0].Function.Token)]; partial {
 			completed, known := a.completeGenericOverload(template, best[0].Function.GenericSubstitution, a.expectedExpressionTypes[expr])
 			if !known {
-				a.addErrorAtToken(expr.Token, "cannot infer generic arguments for %s", name)
+				a.reportUninferredGenericCall(expr, name)
 				return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 			}
 			if failure := completed.GenericConstraintFailure; failure != nil {
@@ -2332,7 +2349,7 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 	}
 
 	if hadGenericArityMatch && !hadGenericInference {
-		a.addErrorAtToken(expr.Token, "cannot infer generic arguments for %s", name)
+		a.reportUninferredGenericCall(expr, name)
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	if receiverError != "" {
@@ -2913,7 +2930,12 @@ func (a *Analyzer) calleeNamesModuleType(expr *ast.CallExpression) bool {
 }
 
 func (a *Analyzer) inferCallAsConversion(expr *ast.CallExpression) (result Type, display expressionValue) {
-	defer func() { a.recordDecimalConversionPlan(expr, result) }()
+	defer func() {
+		a.recordDecimalConversionPlan(expr, result)
+		if len(expr.Arguments) == 1 {
+			a.noteIntegerLiteralContext(expr.Arguments[0], result)
+		}
+	}()
 	name := callExpressionName(expr)
 	var targetType Type
 	if reference, qualified := expr.Callee.(*ast.UnitReferenceExpression); qualified {
@@ -2991,6 +3013,9 @@ func (a *Analyzer) inferCallAsConversion(expr *ast.CallExpression) (result Type,
 
 	if !a.canExplicitConvert(targetType, valueType) {
 		a.reportUnavailableConversion(expr.Token, targetType, valueType)
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	}
+	if !a.checkRawAddressWidth(expr.Token, targetType, valueType, expr.Arguments[0]) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	a.recordNamedFunctionTypeIntroduction(expr, expr.Token, expr.Arguments[0], targetType, valueType)

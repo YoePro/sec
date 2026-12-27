@@ -1,0 +1,71 @@
+module main
+
+// A request that no storage can hold fails as a value: the size arithmetic
+// does not wrap, no allocation is dropped as unused, and the Arena stays
+// usable (allocation.md §§ 10(3), 26(4)-(5); arena.md § 17).
+
+type Largest struct {
+    Bytes: byte[9223372036854775807],
+}
+
+type Huge struct {
+    Bytes: byte[4611686018427387904],
+}
+
+fn Try(arena: ref mut Arena) int {
+    match arena.New[Huge]() {
+        Ok(_) => return 1
+        Err(err) => {
+            match err {
+                AllocationError.InvalidSize => return 2
+                AllocationError.OutOfMemory => return 3
+                _ => return 4
+            }
+        }
+    }
+}
+
+fn TryLargest(arena: ref mut Arena) int {
+    match arena.New[Largest]() {
+        Ok(_) => return 1
+        Err(err) => {
+            match err {
+                AllocationError.InvalidSize => return 2
+                AllocationError.OutOfMemory => return 3
+                _ => return 4
+            }
+        }
+    }
+}
+
+fn Run() Result[int, AllocationError] {
+    let mut fixed   := try Arena.WithCapacity(4096)
+    let first       := Try(ref mut fixed)
+    let mut growing := try Arena.Growable(16)
+    let second      := Try(ref mut growing)
+    let mut buffer: byte[256]
+    let mut lent := Arena.FromBuffer(ref mut buffer)
+    let third    := Try(ref mut lent)
+    if TryLargest(ref mut fixed) != 3 {
+        return Ok(1)
+    }
+    if TryLargest(ref mut growing) != 3 {
+        return Ok(2)
+    }
+    if TryLargest(ref mut lent) != 3 {
+        return Ok(3)
+    }
+    if first != 3 || second != 3 || third != 3 {
+        return Ok(4)
+    }
+    let small := try fixed.New[int]()
+    let other := try growing.New[int]()
+    return Ok(*small + *other)
+}
+
+fn main() int {
+    match Run() {
+        Ok(status) => return status
+        Err(_)     => return 99
+    }
+}

@@ -83,7 +83,7 @@ func (a *Analyzer) inferLogicalExpression(expr *ast.InfixExpression, leftType Ty
 	rightType, _ := a.inferExpression(expr.Right)
 	if !shortCircuits && testsAvailability(expr) {
 		a.logicalRHSAvailability[expr] = branchAnalysis{
-			assigned: copyAssigned(a.assigned), moved: copyMoved(a.moved), availabilityStates: copyAvailabilityStates(a.availabilityStates),
+			assigned: copyAssigned(a.assigned), availabilityStates: copyAvailabilityStates(a.availabilityStates),
 		}
 	}
 	a.activeConditionFacts = a.activeConditionFacts[:refinementCount]
@@ -95,7 +95,7 @@ func (a *Analyzer) inferLogicalExpression(expr *ast.InfixExpression, leftType Ty
 		related := a.relateBranchEpochs(before.arenaGenerations, before, a.currentBranchAnalysisState())
 		before, rhs := related[0], related[1]
 		a.assigned = mergeContinuingAssigned(before.assigned, before, rhs)
-		a.moved, a.availabilityStates = mergeContinuingMoveState(before.moved, before.availabilityStates, before, rhs)
+		a.availabilityStates = mergeContinuingMoveState(before.availabilityStates, before, rhs)
 		a.closedResources = mergeContinuingClosedResources(before.closedResources, before, rhs)
 		a.borrows = mergeContinuingBorrows(before.borrows, before, rhs)
 		a.localRefContainers = mergeContinuingLocalRefContainers(before.localRefContainers, before, rhs)

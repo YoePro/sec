@@ -17,10 +17,11 @@ func (a *Analyzer) analyzeWhileStatement(stmt *ast.WhileStatement) {
 	// The condition runs before every iteration, so places it consumes are
 	// backedge state, not loop-entry state; keep the pre-condition moves for
 	// the backedge fixed point (rules/memory/ownership.md, loop fixed point).
-	preConditionMoved := copyMoved(a.moved)
 	preConditionReasons := copyAvailabilityStates(a.availabilityStates)
 	if stmt.Condition != nil {
+		leaveCondition := a.enterLoopCondition(stmt.Body)
 		conditionType, _ := a.inferExpression(stmt.Condition)
+		leaveCondition()
 		if conditionType.Kind != InvalidType && conditionType.Kind != BoolType {
 			a.addErrorAtToken(expressionToken(stmt.Condition), "%s", nonBoolConditionMessage(stmt.Condition, "while", conditionType))
 		}
@@ -60,7 +61,6 @@ func (a *Analyzer) analyzeWhileStatement(stmt *ast.WhileStatement) {
 	previousSymbols := a.symbols
 	previousConstInts := a.constInts
 	previousAssigned := a.assigned
-	previousMoved := a.moved
 	previousMoveReasons := a.availabilityStates
 	previousClosedResources := a.closedResources
 	previousBorrows := a.borrows
@@ -74,7 +74,6 @@ func (a *Analyzer) analyzeWhileStatement(stmt *ast.WhileStatement) {
 	endFirstIteration := a.forgetLoopAssignedConstants(stmt.Body, !constantConditionKnown || constantCondition, stmt.Condition)
 	defer endFirstIteration()
 	a.assigned = copyAssigned(previousAssigned)
-	a.moved = copyMoved(previousMoved)
 	a.availabilityStates = copyAvailabilityStates(previousMoveReasons)
 	a.closedResources = copyResourceLifecycleStates(previousClosedResources)
 	a.borrows = copyBorrows(previousBorrows)
@@ -121,7 +120,6 @@ func (a *Analyzer) analyzeWhileStatement(stmt *ast.WhileStatement) {
 		a.symbols = previousSymbols
 		a.constInts = previousConstInts
 		a.assigned = previousAssigned
-		a.moved = previousMoved
 		a.availabilityStates = previousMoveReasons
 		a.closedResources = previousClosedResources
 		a.borrows = previousBorrows
@@ -133,18 +131,17 @@ func (a *Analyzer) analyzeWhileStatement(stmt *ast.WhileStatement) {
 
 	loopConstInts := a.constInts
 	loopAssigned := a.assigned
-	loopMoved := a.moved
 	loopMoveReasons := a.availabilityStates
 	loopClosedResources := a.closedResources
 	loopEnd := a.captureLoopEdgeState()
 	frameState := a.loopBreakFrames[frame]
 	bodyFallsThrough := a.blockCanFallThrough(stmt.Body)
-	headerMoved, headerReasons := loopBackedgeMoveState(preConditionMoved, preConditionReasons, loopMoved, loopMoveReasons, frameState, bodyFallsThrough)
+	headerReasons := loopBackedgeMoveState(preConditionReasons, loopMoveReasons, frameState, bodyFallsThrough)
 	headerClosedResources := loopBackedgeClosedResourceState(iterationEntry.closedResources, loopClosedResources, frameState, bodyFallsThrough)
 	backedgeEntry := iterationEntry
-	backedgeEntry.moved = preConditionMoved
+	backedgeEntry.availabilityStates = preConditionReasons
 	leaving := a.settleLoop(loopFlow{
-		condition: stmt.Condition, body: stmt.Body, entry: backedgeEntry, moved: headerMoved, reasons: headerReasons, closed: headerClosedResources,
+		condition: stmt.Condition, body: stmt.Body, entry: backedgeEntry, reasons: headerReasons, closed: headerClosedResources,
 		end: loopEnd, frame: frameState, fallsThrough: bodyFallsThrough,
 	})
 	a.callGraphPathReachable = previousCallGraphPathReachable
@@ -194,7 +191,7 @@ func (a *Analyzer) analyzeWhileStatement(stmt *ast.WhileStatement) {
 		assignedExits = append(assignedExits, breakFrame.breakAssigned()...)
 	}
 	a.assigned = intersectExitAssigned(previousAssigned, refinedBinding, assignedExits)
-	a.moved, a.availabilityStates = mergeLoopMoveState(previousMoved, previousMoveReasons, loopMoved, loopMoveReasons, breakFrame, !conditionAlwaysTrue && (!firstEntryKnown || !firstEntryHolds), !conditionAlwaysTrue, bodyFallsThrough)
+	a.availabilityStates = mergeLoopMoveState(previousMoveReasons, loopMoveReasons, breakFrame, !conditionAlwaysTrue && (!firstEntryKnown || !firstEntryHolds), !conditionAlwaysTrue, bodyFallsThrough)
 	a.closedResources = mergeLoopClosedResourceState(previousClosedResources, loopClosedResources, breakFrame, bodyFallsThrough, conditionAlwaysTrue)
 	a.localRefContainers, a.arenaGenerations = previousLocalRefContainers, previousArenaGenerations
 	a.leaveLoop(previousBorrows, loopEnd, leaving)

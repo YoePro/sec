@@ -44,6 +44,7 @@ func (a *Analyzer) analyzeExpressionStatement(stmt *ast.ExpressionStatement) Typ
 			return exprType
 		}
 		a.endTemporaryArenaBacking(stmt.Expression)
+		a.noteDestroyedTemporary(stmt.Expression)
 		return exprType
 	}
 	if a.inDeferBlock && exprType.Kind == ResultType {

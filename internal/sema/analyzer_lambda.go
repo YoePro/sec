@@ -87,6 +87,7 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 
 	a.validateLambdaCaptureOwnership(expr)
 	a.recordLambdaCaptureFacts(expr)
+	a.noteClosureEnvironment(expr)
 	a.recordLambdaCallableIdentity(expr)
 	lambdaCallable := CallableID("")
 	if identity, exists := a.resolvedCallableIdentities[expr]; exists {
@@ -96,7 +97,6 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 	previousSymbols := a.symbols
 	previousConstInts := a.constInts
 	previousAssigned := a.assigned
-	previousMoved := a.moved
 	previousMoveReasons := a.availabilityStates
 	previousFunctionName := a.currentFunctionName
 	previousCallable := a.currentCallable
@@ -119,11 +119,10 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 	a.symbols = previousSymbols.child()
 	a.constInts = map[string]*big.Int{}
 	a.assigned = map[string]bool{}
-	a.moved = copyMoved(previousMoved)
 	a.availabilityStates = copyAvailabilityStates(previousMoveReasons)
 	for _, capture := range expr.Captures {
 		if capture.Name != nil {
-			clearRootPlaceStateMaps(a.moved, a.availabilityStates, capture.Name.Value)
+			clearRootPlaceStateMaps(a.availabilityStates, capture.Name.Value)
 		}
 	}
 	for name, symbol := range previousSymbols.all() {
@@ -158,7 +157,6 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 		a.symbols = previousSymbols
 		a.constInts = previousConstInts
 		a.assigned = previousAssigned
-		a.moved = previousMoved
 		a.availabilityStates = previousMoveReasons
 		a.currentFunctionName = previousFunctionName
 		a.currentCallable = previousCallable
@@ -201,7 +199,9 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 		a.assigned[param.Name.Value] = true
 	}
 
+	endExposure := a.exposeConstantWrites(expr.Parameters, expr.Body)
 	a.analyzeBlockStatements(expr.Body)
+	endExposure()
 
 	if !a.blockDefinitelyReturns(expr.Body) && returnType.Kind != VoidType {
 		a.addErrorAtToken(expr.Token, "%s must return %s", a.lambdaReturnSubject(), typeDisplayName(returnType))

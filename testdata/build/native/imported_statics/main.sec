@@ -1,0 +1,9 @@
+module main
+
+import "pool"
+
+fn main() int {
+    pool.Fill(88)
+    pool.Cell[pool.Slot].Held = Some(pool.Slot { Name: 89 })
+    return pool.Swap() - 102
+}

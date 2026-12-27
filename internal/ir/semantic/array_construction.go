@@ -23,6 +23,58 @@ func (fb *functionBuilder) readArrayCarrier(value builtValue, at lexer.Token) bu
 	}
 }
 
+// partWriteAllowed stops a write to, or a mutable borrow of, a part of an array
+// whose type has a contract over its elements: the write could break it
+// unseen. The length contracts of a fixed array hold for every element value.
+// Rules: rules/types/contracts.md — §§ 9(8), 12.
+func (fb *functionBuilder) partWriteAllowed(target ast.Expression) error {
+	for {
+		switch step := fb.pathStep(target).(type) {
+		case *ast.RefExpression:
+			target = step.Value
+		case *ast.MemberExpression:
+			target = step.Object
+		case *ast.IndexExpression:
+			target = step.Left
+			array, _ := fb.owner.analyzer.ResolvedTypeOf(target)
+			if array.Kind == sema.ReferenceType && array.Element != nil {
+				array = *array.Element
+			}
+			for _, contract := range array.Contracts {
+				if marker, ok := contract.(sema.MarkerContract); ok && marker.Name == "unique" {
+					return fb.unsupported("element write to the constrained array "+array.Name, step.Token)
+				}
+			}
+		default:
+			return nil
+		}
+	}
+}
+
+// replaceArrayElement rebuilds an array with one element replaced. op carries
+// the operands over the carrier array; a named array takes its name back. An
+// element write can break a contract over the elements, so a constrained array
+// stays a named boundary.
+// Rules: rules/types/types.md — §§ 22.1, 26; rules/types/contracts.md — § 12;
+// rules/mlir/packages/sec-mlir-dialect_package14.md — §§ 43, 46–47.
+func (fb *functionBuilder) replaceArrayElement(op Operation, carrier, result TypeID, at lexer.Token) (builtValue, error) {
+	if carrier == result {
+		return fb.result(op, result), nil
+	}
+	for id := result; id != carrier; {
+		named, ok := fb.owner.module.Types.Lookup(id)
+		if !ok || named.Kind != TypeNamed {
+			return builtValue{}, fmt.Errorf("element write to a value that is not an array")
+		}
+		if len(named.Contracts) != 0 {
+			return builtValue{}, fb.unsupported("element write to the constrained array "+named.Name, at)
+		}
+		id = named.Base
+	}
+	value := fb.result(op, carrier)
+	return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: op.Location}, result), nil
+}
+
 // namedArrayLiteral reports an array literal bound to an unconstrained named
 // fixed-array type, whose value takes the nominal identity where it is built.
 // Rules: rules/types/types.md — §§ 22.1, 26; rules/types/contracts.md — § 12.

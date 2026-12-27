@@ -296,9 +296,11 @@ nested elements. The element type must support equality.
 named Semantic IR type over its array. Its extent decides every length and
 `notEmpty` contract, so converting into it is not a checked conversion. For
 more than one element, `unique` is checked at run time by comparing every
-pair of direct scalar elements in index order. Owning dynamic arrays, slices
-and non-scalar elements are not lowered yet (governance
-`frontend.type-contracts-v2`).
+pair of direct elements in index order with the element type's own `==`
+(2026-12-27). Owning dynamic arrays, slices and elements that need
+destruction are not lowered yet (governance `frontend.type-contracts-v2`).
+A write to one element of a `unique` array is not lowered either; its meaning
+is open (MD-171).
 
 ## § 10 Finite
 

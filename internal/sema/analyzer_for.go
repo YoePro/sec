@@ -23,7 +23,6 @@ func (a *Analyzer) analyzeForStatement(stmt *ast.ForStatement) {
 	previousSymbols := a.symbols
 	previousConstInts := a.constInts
 	previousAssigned := a.assigned
-	previousMoved := a.moved
 	previousMoveReasons := a.availabilityStates
 	previousClosedResources := a.closedResources
 	previousBorrows := a.borrows
@@ -37,7 +36,6 @@ func (a *Analyzer) analyzeForStatement(stmt *ast.ForStatement) {
 	endFirstIteration := a.forgetLoopAssignedConstants(stmt.Body, true, nil)
 	defer endFirstIteration()
 	a.assigned = copyAssigned(previousAssigned)
-	a.moved = copyMoved(previousMoved)
 	a.availabilityStates = copyAvailabilityStates(previousMoveReasons)
 	a.closedResources = copyResourceLifecycleStates(previousClosedResources)
 	a.borrows = copyBorrows(previousBorrows)
@@ -74,8 +72,6 @@ func (a *Analyzer) analyzeForStatement(stmt *ast.ForStatement) {
 		endFirstIteration()
 	}
 	a.activeCollectionIterations = a.activeCollectionIterations[:activeIterations]
-
-	loopMoved := a.moved
 	loopMoveReasons := a.availabilityStates
 	loopClosedResources := a.closedResources
 	loopBorrows := a.borrows
@@ -89,7 +85,7 @@ func (a *Analyzer) analyzeForStatement(stmt *ast.ForStatement) {
 		}
 		bindings = append(bindings, binding.Name)
 		loopEnd.clearBinding(binding.Name, true)
-		clearRootPlaceStateMaps(loopMoved, loopMoveReasons, binding.Name)
+		clearRootPlaceStateMaps(loopMoveReasons, binding.Name)
 		delete(loopClosedResources, binding.Name)
 		clearLoopBindingReferenceState(loopBorrows, loopLocalRefContainers, binding.Name)
 		for _, edge := range frameState.edges() {
@@ -98,21 +94,21 @@ func (a *Analyzer) analyzeForStatement(stmt *ast.ForStatement) {
 	}
 	a.loopBreakFrames[frame] = frameState
 	bodyFallsThrough := a.blockCanFallThrough(stmt.Body)
-	headerMoved, headerReasons := loopBackedgeMoveState(iterationEntry.moved, iterationEntry.availabilityStates, loopMoved, loopMoveReasons, frameState, bodyFallsThrough)
+	headerReasons := loopBackedgeMoveState(iterationEntry.availabilityStates, loopMoveReasons, frameState, bodyFallsThrough)
 	headerClosedResources := loopBackedgeClosedResourceState(iterationEntry.closedResources, loopClosedResources, frameState, bodyFallsThrough)
 	headerBorrows := loopBackedgeBorrowState(iterationEntry.borrows, loopBorrows, frameState, bodyFallsThrough)
 	if dependencyBoundary {
 		a.recordIterationBorrowState("backedge", headerBorrows)
 	}
 	exits := a.settleLoop(loopFlow{
-		body: stmt.Body, entry: iterationEntry, moved: headerMoved, reasons: headerReasons, closed: headerClosedResources,
+		body: stmt.Body, entry: iterationEntry, reasons: headerReasons, closed: headerClosedResources,
 		end: loopEnd, frame: frameState, fallsThrough: bodyFallsThrough, bindings: bindings,
 	})
 	breakFrame := a.popLoopBreakFrame(frame)
 	a.symbols = previousSymbols
 	a.restoreConstInts(previousConstInts)
 	a.assigned = previousAssigned
-	a.moved, a.availabilityStates = mergeLoopMoveState(previousMoved, previousMoveReasons, loopMoved, loopMoveReasons, breakFrame, true, true, bodyFallsThrough)
+	a.availabilityStates = mergeLoopMoveState(previousMoveReasons, loopMoveReasons, breakFrame, true, true, bodyFallsThrough)
 	a.closedResources = mergeLoopClosedResourceState(previousClosedResources, loopClosedResources, breakFrame, bodyFallsThrough, false)
 	a.localRefContainers, a.arenaGenerations = previousLocalRefContainers, previousArenaGenerations
 	a.leaveLoop(previousBorrows, loopEnd, exits)
@@ -133,6 +129,15 @@ func (a *Analyzer) analyzeForIterable(stmt *ast.ForStatement) {
 
 	bindingTypes, ok := a.inferForIterableBindingTypes(stmt)
 	if !ok {
+		// The iterable carries the error; its bindings exist all the same, so
+		// that the body does not report them as undefined.
+		if len(a.errors) > errorsBefore {
+			for _, binding := range stmt.Bindings {
+				if !binding.Discard && a.defineSymbol(binding.Name, Type{Kind: InvalidType}, false, binding.Token) {
+					a.assigned[binding.Name] = true
+				}
+			}
+		}
 		return
 	}
 

@@ -1,0 +1,72 @@
+// A defer in a loop that releases the Arena of its own iteration.
+// Rules: rules/control-flow/defer.md §§ 10, 13; rules/memory/arena.md § 43.
+module main
+
+let mut trace: int := 0
+
+type Node struct {
+    a: int,
+    b: int,
+}
+
+fn Push(d: int) void {
+    trace = trace * 10 + d
+}
+
+fn Fields(n: int) Result[int, AllocationError] {
+    let mut keep := try Arena.WithCapacity(1024)
+    for i in 1..n {
+        let node := try keep.New[Node]()
+        node.a = i
+        node.b = i + 1
+        if i == 2 {
+            defer {
+                node.a = node.a + node.b
+                Push(node.a)
+            }
+        }
+        defer {
+            Push(node.b)
+        }
+    }
+    return Ok(n)
+}
+
+fn Hands(n: int) Result[int, AllocationError] {
+    for i in 1..n {
+        let mut arena := try Arena.WithCapacity(64)
+        let slot      := try arena.New[int]()
+        *slot = i
+        defer {
+            let copy := *slot
+            arena.Release()
+            Push(copy)
+        }
+        if i == 2 {
+            return Ok(i)
+        }
+    }
+    return Ok(0)
+}
+
+fn Good(r: Result[int, AllocationError], want: int) bool {
+    match r {
+        Ok(v) => {
+            return v == want
+        }
+        Err(_) => {
+            return false
+        }
+    }
+}
+
+fn main() int {
+    if !Good(Fields(4), 4) || trace != 54352 {
+        return 1
+    }
+    trace = 0
+    if !Good(Hands(5), 2) || trace != 21 {
+        return 2
+    }
+    return 0
+}

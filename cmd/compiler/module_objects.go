@@ -22,7 +22,7 @@ func importedModuleObjects(analyzed analyzedProgram, inputFile string, target Co
 			_ = os.Remove(path)
 		}
 	}
-	units := demandedModuleUnits(analyzed, inputFile, entry)
+	units := demandedModuleUnits(analyzed, inputFile, entry, nil)
 	names := make([]string, 0, len(units))
 	for name := range units {
 		names = append(names, name)
@@ -105,7 +105,7 @@ func importedModulesOf(module *semantic.Module, built map[string]bool) []string 
 // importers demand. A module is rebuilt whenever a later importer demands
 // more, until no demand grows; the result is independent of visiting order.
 // Rules: rules/compiler/linking.md — §§ 13, 35, 40; rules/compiler/semantic_ir.md — § 5(1).
-func demandedModuleUnits(analyzed analyzedProgram, inputFile string, entry *semantic.Module) map[string]*semantic.Module {
+func demandedModuleUnits(analyzed analyzedProgram, inputFile string, entry *semantic.Module, instances *semantic.StaticInstances) map[string]*semantic.Module {
 	demands := map[string]map[semantic.FunctionID]bool{}
 	record := func(module *semantic.Module) {
 		for _, function := range module.Functions {
@@ -138,7 +138,7 @@ func demandedModuleUnits(analyzed analyzedProgram, inputFile string, entry *sema
 			wanted[id] = true
 		}
 		builtWith[name] = len(wanted)
-		units[name] = buildSemanticUnit(analyzed, inputFile, nativeTrackMaxPackage, name, true, func(id semantic.FunctionID) bool { return wanted[id] })
+		units[name] = buildSemanticUnit(analyzed, inputFile, nativeTrackMaxPackage, name, true, func(id semantic.FunctionID) bool { return wanted[id] }, instances)
 		record(units[name])
 	}
 }

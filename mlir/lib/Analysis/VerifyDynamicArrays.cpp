@@ -113,7 +113,7 @@ LogicalResult verifyFunction(func::FuncOp function) {
       // deferred source move and its cleanup cancellation, may precede it.
       bool opensBlock = true;
       for (Operation *before = op->getPrevNode(); before; before = before->getPrevNode())
-        opensBlock &= isa<sec::OwnMoveOp, sec::OwnMoveFromPlaceOp, sec::CleanupCancelOp>(before);
+        opensBlock &= isa<sec::OwnMoveOp, sec::OwnMoveFromPlaceOp, sec::CleanupCancelOp, sec::StorageStoreOp>(before);
       if (!opensBlock || block->hasNoPredecessors())
         return op->emitOpError("must open a block entered after capacity is ensured"), WalkResult::interrupt();
       for (Block *predecessor : block->getPredecessors()) {

@@ -153,7 +153,7 @@ func (a *Analyzer) childLifecyclePending(symbol Symbol) bool {
 	if assigned, tracked := a.assigned[name]; tracked && !assigned {
 		return false
 	}
-	if _, moved := a.moved[name]; moved {
+	if _, moved := a.availabilityStates[name]; moved {
 		return false
 	}
 	return true

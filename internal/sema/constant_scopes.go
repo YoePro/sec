@@ -71,6 +71,37 @@ func (a *Analyzer) forgetLoopAssignedConstants(body *ast.BlockStatement, firstIt
 	return restore
 }
 
+// enterLoopCondition prepares the state in which a loop condition is checked.
+// The condition runs before every iteration, so a value or comparison from
+// before the loop is no proof for what the body may have changed. The returned
+// function brings the entry state back for the questions asked about the first
+// test alone; what the condition's own calls ended stays ended.
+//
+// Rules:
+//   - rules/control-flow/flowcontrol_while.md — §§ 28-29
+//   - rules/errors/panic.md — § 15.8(1) proof on every path
+func (a *Analyzer) enterLoopCondition(body *ast.BlockStatement) func() {
+	if body == nil {
+		return func() {}
+	}
+	before := map[string]*big.Int{}
+	for _, name := range a.loopAssignedNames(body) {
+		if value, known := a.constInts[name]; known {
+			before[name] = value
+			delete(a.constInts, name)
+		}
+	}
+	a.enterLoopBodyFacts()
+	return func() {
+		a.arrayIndexMutationEpoch--
+		a.conditionProofBarrier--
+		a.arenaHeadroomBarrier--
+		for name, value := range before {
+			a.constInts[name] = value
+		}
+	}
+}
+
 // firstIterationAssignmentValue evaluates an assignment to a loop-assigned
 // binding with its first-iteration value, which is still exact while every
 // earlier write in the body ran unconditionally at the body's top level.

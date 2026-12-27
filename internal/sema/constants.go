@@ -191,7 +191,7 @@ func (a *Analyzer) setConstInt(name string, expr ast.Expression) {
 		a.symbols.set(name, symbol)
 	}
 	value, ok := a.integerConstantValue(expr)
-	if !ok {
+	if !ok || !a.constantTracked(name) {
 		delete(a.constInts, name)
 		return
 	}
@@ -212,7 +212,7 @@ func (a *Analyzer) updateAssignedConstInt(name string, stmt *ast.AssignmentState
 			}
 		}
 	}
-	if !ok {
+	if !ok || !a.constantTracked(name) {
 		delete(a.constInts, name)
 		return
 	}

@@ -1,0 +1,63 @@
+// Properties and compiler-known members read when the defer runs.
+// Rules: rules/control-flow/defer.md § 9.
+module main
+
+let mut trace: uint := 0
+
+fn Push(d: uint) void {
+    trace = trace * 10 + d
+}
+
+type Box struct {
+    text: string,
+    items: int[],
+}
+
+type Meter struct {
+    base: uint,
+}
+
+impl Meter {
+    property Double: uint {
+        get {
+            return self.base * 2
+        }
+    }
+}
+
+fn Strings() void {
+    let mut name  := "c"
+    let mut box   := Box { text: "x", items: [] }
+    let mut meter := Meter { base: 1 }
+    let mut items: int[] := []
+    defer {
+        Push(name.Len)
+        if name.StartsWith("ab") {
+            Push(3)
+        }
+    }
+    defer {
+        Push(box.text.Len)
+        Push(box.items.Len)
+    }
+    defer {
+        Push(meter.Double)
+    }
+    defer {
+        Push(items.Len)
+    }
+    discard items.Append(4)
+    discard box.items.Append(4)
+    discard box.items.Append(4)
+    box.text = "xyzw"
+    meter.base = 4
+    name = "ab"
+}
+
+fn main() int {
+    Strings()
+    if trace != 184223 {
+        return 1
+    }
+    return 0
+}

@@ -15,9 +15,6 @@ import (
 func TestEmptySetDefaults(t *testing.T) {
 	const source = `module main
  type Holder[T] struct { dynamic: set[T], bounded: set[T, 3], }
- @noAlloc
- @noPanic
- @noBlock
  fn Defaults[T]() void {
    let mut dynamic: set[T]
    discard dynamic
@@ -32,7 +29,21 @@ func TestEmptySetDefaults(t *testing.T) {
    let contextual: set[T, 3] := {}
    discard contextual
  }
- fn Use() void { Defaults[fn() void]() }
+ // Ending set[T] ends its T values, so only a concrete element proves effects.
+ @noAlloc
+ @noPanic
+ @noBlock
+ fn Concrete() void {
+   let mut dynamic: set[int]
+   discard dynamic
+   let mut holder: Holder[int]
+   discard holder
+   let contextual: set[int, 3] := {}
+   discard contextual
+ }
+ fn Use() void {
+   Concrete()
+   Defaults[fn() void]() }
  `
 	_, errors := analyzeSourceWithAnalyzer(t, source)
 	if len(errors) != 0 {

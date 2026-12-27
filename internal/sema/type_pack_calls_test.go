@@ -162,9 +162,9 @@ func TestSharedTypePackChecksAndBoundaries(t *testing.T) {
 			}
 		}
 		// A fixed-array spread into a shared pack is the ordinary per-element
-		// borrow boundary of spread arguments (S1239), as for ref parameters.
+		// borrow boundary of spread arguments (S1169), as for ref parameters.
 		if name == "shared_fixed_spread_boundary.sec" {
-			if len(errors) != 1 || errors[0].ID != diagnostics.CompilerCapabilityUnavailable {
+			if len(errors) != 1 || errors[0].ID != diagnostics.BorrowExplicitRefRequired {
 				t.Fatalf("wrong capability boundary: %s %v", name, errors)
 			}
 			continue
@@ -203,4 +203,46 @@ func TestSharedTypePackKeepsFixedOverloadPreference(t *testing.T) {
 		}
 		return true
 	})
+}
+
+// TestTypePackCallErrorsNamePosition checks that an argument a pack call
+// rejects is named with its position, and its type where it has one.
+// Rules: rules/declarations/functions.md — § 38A(3)(3)-(4), (4)(2)-(4), (10)(1).
+func TestTypePackCallErrorsNamePosition(t *testing.T) {
+	const prelude = `module main
+type O struct { X: int }
+impl O { free { } }
+fn Count[...Types](values: ...Types) uint { return values.Len }
+fn Look[...Types](values: ...ref Types) uint { return values.Len }
+fn Edit[...Types](values: ...ref mut Types) uint { return values.Len }
+fn main() int {
+    let mut n := 1
+    n += 1
+    let o := O { X: n }
+    BODY
+    return o.X
+}
+`
+	for _, test := range []struct{ name, body, want string }{
+		{"no type of its own", "discard Count(1, None)", "argument 2, None, has no concrete type of its own"},
+		{"empty literal", "discard Count(\"a\", true, [])", "argument 3, [], has no concrete type of its own"},
+		{"literal range", "discard Count(1, 9223372036854775808)", "value 9223372036854775808 overflows int"},
+		{"copied owner", "discard Count(1, o)", "values[1] (O) of Count"},
+		{"moved into a borrow", "discard Look(1, <-o)", "values[1] (ref O)"},
+		{"two exclusive borrows", "discard Edit(n, 2, n)", "argument 3 overlaps mutable borrow prepared for argument 1"},
+		{"shared into exclusive", "let r := ref n\n    discard Edit(1, r)", "argument 2 to Edit must be ref mut int, got ref int"},
+		{"generic function", "discard Count(1, Look)", "generic function Look is not one value"},
+		{"runtime length", "let xs: int[] := []\n    discard Count(1, xs...)", "a runtime-length int[] cannot be spread"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			errors := analyzeSourceRaw(t, strings.Replace(prelude, "BODY", test.body, 1))
+			found := false
+			for _, reported := range errors {
+				found = found || strings.Contains(reported.Message, test.want)
+			}
+			if !found {
+				t.Fatalf("want %q, got %v", test.want, errors)
+			}
+		})
+	}
 }

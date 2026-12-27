@@ -11,9 +11,8 @@ import (
 // rules/memory/ownership.md §§20–23; destruction.md §§11–12.
 func TestLoopAvailabilityUsesReachableExits(t *testing.T) {
 	token := lexer.Token{Line: 1, Column: 1}
-	moved := map[string]lexer.Token{"value": token}
-	reasons := placeAvailabilityStates{"value": unavailableState("discarded")}
-	ended := loopEdgeState{moved: moved, availabilityStates: reasons}
+	reasons := placeAvailabilityStates{"value": unavailableState("discarded", token)}
+	ended := loopEdgeState{availabilityStates: reasons}
 	for _, tc := range []struct {
 		name                   string
 		zero, condition, falls bool
@@ -27,17 +26,17 @@ func TestLoopAvailabilityUsesReachableExits(t *testing.T) {
 		{"continue cannot leave true loop", false, false, false, loopBreakFrame{continues: []loopEdgeState{ended}, breaks: []loopEdgeState{{}}}, availabilityAvailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			result, states := mergeLoopMoveState(nil, nil, moved, reasons, tc.frame, tc.zero, tc.condition, tc.falls)
+			states := mergeLoopMoveState(nil, reasons, tc.frame, tc.zero, tc.condition, tc.falls)
 			got := availabilityAvailable
-			if _, exists := result["value"]; exists {
-				got = states["value"].Availability
+			if state, exists := states["value"]; exists {
+				got = state.Availability
 			}
 			if got != tc.want {
 				t.Fatalf("availability=%v want %v", got, tc.want)
 			}
 		})
 	}
-	_, header := loopBackedgeMoveState(nil, nil, moved, reasons, loopBreakFrame{}, true)
+	header := loopBackedgeMoveState(nil, reasons, loopBreakFrame{}, true)
 	if header["value"].Availability != availabilityConditional {
 		t.Fatal("header lost initial owner", header)
 	}

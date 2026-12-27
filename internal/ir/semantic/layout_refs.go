@@ -166,6 +166,16 @@ func (b *builder) attachLayoutRefs() {
 			plan := fact.Plan
 			b.module.LayoutPlan = &plan
 		}
+		if named, ok := b.module.Types.Lookup(id); ok && fact.Layout.Kind == layout.LayoutNamed {
+			// A named struct or union is that aggregate itself in Semantic IR,
+			// with the fields and variants of its carrier (layout.md § 18).
+			switch named.Kind {
+			case TypeStruct:
+				fact.Layout.Kind = layout.LayoutStruct
+			case TypeUnion, TypeResult:
+				fact.Layout.Kind = layout.LayoutVariant
+			}
+		}
 		record := layoutRecordOf(LayoutRefID(len(b.module.Layouts)+1), id, fact.Requirement, fact.Plan, fact.Layout)
 		if record.Proof == LayoutProofResolved {
 			if fact.Padding != nil {
@@ -180,7 +190,7 @@ func (b *builder) attachLayoutRefs() {
 					record.FieldSizes = append(record.FieldSizes, new(big.Int).Set(size))
 				}
 			}
-			if record.Kind == layout.LayoutArray && fact.Layout.Count != nil && fact.ElementStride != nil {
+			if (record.Kind == layout.LayoutArray || record.Kind == layout.LayoutNamed) && fact.Layout.Count != nil && fact.ElementStride != nil {
 				record.ElementCount = new(big.Int).Set(fact.Layout.Count)
 				record.ElementStride = new(big.Int).Set(fact.ElementStride)
 			}
@@ -263,6 +273,11 @@ func (b *builder) attachLayoutRefs() {
 				}
 			}
 		}
+	}
+	// Destruction reads the parts of a value where they lie, also a part that
+	// no operation here names (package24 § 31).
+	for _, plan := range b.module.DestructionPlans {
+		resolve(plan.Type, nil)
 	}
 }
 

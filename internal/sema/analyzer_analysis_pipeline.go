@@ -117,6 +117,7 @@ func (a *Analyzer) semanticAnalysisPasses(program *ast.Program) []analysisPass {
 func (a *Analyzer) analyzeModuleBodies(program *ast.Program) {
 	a.expressionTypes = a.associatedInitializerTypes(program)
 	a.expressionReferenceOrigins = map[ast.Expression]localReferenceOrigin{}
+	a.spreadReferents = map[*ast.SpreadExpression]ast.Expression{}
 	a.withProgramModules(importedModulesFirst(program), func(stmt ast.Statement) {
 		switch stmt.(type) {
 		case *ast.CAliasDeclaration, *ast.TargetDirective, *ast.TypeDeclStatement, *ast.UnitDeclStatement, *ast.EnumDeclaration, *ast.InterfaceDeclaration, *ast.ImplStatement, *ast.FunctionDeclaration, *ast.TestDeclaration, *ast.HardwareDeclaration:

@@ -349,7 +349,7 @@ func (fb *functionBuilder) trackOwned(token lexer.Token, registration sema.Resol
 	// In a loop each iteration's owner is its own instance, which registers
 	// anew in the function scope (defer.md § 13).
 	perExecution := false
-	if root, ok := fb.cleanupPlan(); ok && fb.deferReadOwners[registration.Binding] {
+	if root, ok := fb.cleanupPlan(); ok && (fb.deferReadOwners[registration.Binding] || fb.owner.analyzer.DeferRequiresOwner(registration.Binding)) {
 		registration.Scope = root.Root
 		perExecution = len(fb.loops) > 0
 	}
@@ -364,6 +364,15 @@ func (fb *functionBuilder) trackOwned(token lexer.Token, registration sema.Resol
 		Action: uint32(registration.Action), Scope: uint32(registration.Scope), Ordinal: fb.cleanupOrdinal, DestructionPlan: planID, PerExecution: perExecution,
 	}, Location: location(token)})
 	return nil
+}
+
+// invocationCleanupPlan is the plan of the invocation around a defer body.
+// Rules: rules/control-flow/defer.md — § 10.
+func (fb *functionBuilder) invocationCleanupPlan() (sema.ResolvedCleanupPlan, bool) {
+	body := fb.bodyCleanupPlan
+	fb.bodyCleanupPlan = nil
+	defer func() { fb.bodyCleanupPlan = body }()
+	return fb.cleanupPlan()
 }
 
 // cleanupPlan is Sema's cleanup plan of the function being built.
@@ -676,6 +685,8 @@ type ownedStorage struct {
 	// storage of its field; zero when the storage holds the value itself.
 	instance TypeID
 	field    StructFieldID
+	// capture is the Place a defer body reaches the captured owner through.
+	capture ValueID
 }
 
 // declareOwnedStorage lowers `let mut x := value` of an owned value:
@@ -707,6 +718,9 @@ func (fb *functionBuilder) declareOwnedStorageAt(name string, token lexer.Token,
 // A field of the instance an init builds is a field Place of that instance.
 // Rules: rules/declarations/impl.md — § 18; rules/mlir/packages/sec-mlir-dialect_package17.md — § 54.
 func (fb *functionBuilder) ownedStoragePlace(owned ownedStorage, token lexer.Token) builtValue {
+	if owned.capture != 0 {
+		return builtValue{id: owned.capture, typ: fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: owned.typ, Mutable: true})}
+	}
 	if owned.instance != 0 {
 		rootType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: owned.instance, Mutable: true})
 		root := fb.placeResult(Operation{Kind: OpPlaceStorageRoot, Storage: owned.storage, Place: placeMetadataOf(owned.place), Location: location(token)}, rootType)
@@ -770,7 +784,7 @@ func (fb *functionBuilder) assignOwnedStorage(stmt *ast.AssignmentStatement, bin
 	if fb.currentCleanupScope() != owned.scope && !fb.pathDependent[binding] {
 		return fb.unsupported("P17 owned reassignment outside its declaring scope that the path scan missed", stmt.Token)
 	}
-	if fb.deferCaptured[binding] && assignment.Previous == sema.CleanupPreviousConditional {
+	if fb.deferCaptured[binding] && !fb.inDeferBody && assignment.Previous == sema.CleanupPreviousConditional {
 		// On a path without a live registration the new value would register
 		// after the defer and so be destroyed before the defer reads it
 		// (destruction.md §§ 6.3(3), 35.6(2)). A replacement keeps the live
@@ -788,6 +802,9 @@ func (fb *functionBuilder) assignOwnedStorage(stmt *ast.AssignmentStatement, bin
 	// (destruction.md §§ 6.1(4)–(5), 13.2(5)–(8), 13.3(5); semantic_ir.md § 40(7)–(10)).
 	if assignment.Previous != sema.CleanupPreviousUnavailable && assignment.Cleanup.Inherit != binding {
 		return fb.unsupported("P17 owned replacement without an inherited registration", stmt.Token)
+	}
+	if owned.capture != 0 && (assignment.Previous == sema.CleanupPreviousConditional || assignment.Previous == sema.CleanupPreviousUnavailable) {
+		return fb.restoreCapturedOwner(stmt, binding, place, value, assignment, typ)
 	}
 	switch assignment.Previous {
 	case sema.CleanupPreviousAvailable:
@@ -869,6 +886,28 @@ func (fb *functionBuilder) assignOwnedStorage(stmt *ast.AssignmentStatement, bin
 		return fb.unsupported("P17 "+string(assignment.Previous)+" owned assignment (path/subobject plans)", stmt.Token)
 	}
 	return fb.trackOwned(stmt.Token, registration, place, typ)
+}
+
+// restoreCapturedOwner lowers an assignment in a defer body to an outer owner
+// that may hold nothing: the new value belongs to the invocation around the
+// body, whose registration of that owner runs after the defer.
+// Rules: rules/control-flow/defer.md — §§ 9-11, 25; rules/memory/destruction.md — §§ 13.2-13.3.
+func (fb *functionBuilder) restoreCapturedOwner(stmt *ast.AssignmentStatement, binding sema.BindingID, place, value builtValue, assignment sema.ResolvedOwnedCleanupAssignment, typ sema.Type) error {
+	action, tracked := fb.trackedActions[binding]
+	if !tracked {
+		return fb.unsupported("defer body assigning a captured owner without a registration", stmt.Token)
+	}
+	loc := location(stmt.Token)
+	if assignment.Previous == sema.CleanupPreviousConditional {
+		planID, err := fb.owner.importDestructionPlans(assignment.Registration.Destruction, typ)
+		if err != nil {
+			return err
+		}
+		fb.emit(Operation{Kind: OpOwnDestroyPlace, Operands: []ValueID{place.id}, Ownership: &OwnershipFacts{Cause: "cleanup", DestructionPlan: planID, IfOwned: true}, Location: loc})
+	}
+	fb.emit(Operation{Kind: OpOwnInitializePlace, Operands: []ValueID{place.id, value.id}, Ownership: &OwnershipFacts{NewCleanup: action}, Location: loc})
+	fb.emit(Operation{Kind: OpCleanupRestore, Cleanup: &CleanupFacts{Action: action}, Location: loc})
+	return nil
 }
 
 // fieldMoveLowerable reports a move of a stored field (`<-p.left`, `p.a.b`) out of
@@ -1229,6 +1268,11 @@ func (fb *functionBuilder) ownedCancels(binding sema.BindingID, action uint32, r
 		return []Operation{{Kind: OpCleanupCancel, Cleanup: &CleanupFacts{Action: action, Reason: reason, IfActive: ifActive}, Location: loc}}
 	}
 	plan, _ := fb.cleanupPlan()
+	if fb.bindings[binding].capture != 0 {
+		// A captured owner's registrations are those of the invocation around
+		// the defer body.
+		plan, _ = fb.invocationCleanupPlan()
+	}
 	var cancels []Operation
 	for _, registration := range plan.Registrations {
 		if registration.Binding == binding && registration.Kind != sema.CleanupRegisterDefer && registration.Kind != sema.CleanupRegisterMatchBinding {
@@ -1274,8 +1318,7 @@ func (fb *functionBuilder) ownedStorageOf(expr ast.Expression) (ownedStorage, bo
 		return ownedStorage{}, false
 	}
 	fact, ok := fb.owner.analyzer.ResolvedBindingOf(identifier)
-	if !ok || fb.bindings[fact.ID].capture != 0 {
-		// Inside a defer body the binding is its capture Place.
+	if !ok {
 		return ownedStorage{}, false
 	}
 	owned, ok := fb.ownedStorages[fact.ID]

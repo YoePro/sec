@@ -28,6 +28,7 @@ integrations:
       - internal/sema/types.go
       - internal/sema/escape_analysis.go
     tests:
+      - internal/sema/foreign_retention_test.go
       - cmd/compiler/imported_borrow_summary_test.go::TestImportedFunctionsKeepBorrowFacts
       - internal/sema/reference_composition_conformance_test.go::TestSymbolicRangeProvenanceConformance
       - internal/sema/reference_composition_conformance_test.go::TestReferenceCompositionConformance
@@ -56,7 +57,7 @@ integrations:
       - selected closure/reference escape rejection and explicit capture facts
       - delayed defer root uses preventing earlier incompatible move/discard
       - match branch-scoped ref/ref mut payload provenance for named unions and Result variants
-      - "MD-117 returned references through packs (2026-11-01; functions.md §38A(8); correction MD-119 §5): a variadic parameter's summary root is $pack:N, instantiated at a call as the join of every expanded argument's origin, so the result holds a finite origin set and returning it with a local argument reports S1128. A forward into a callee returning a direct reference gets its origin from the callee's summary: leading arguments and the receiver stay exact, any other root widens to the whole pack and later reference arguments. A mutable result keeps every position exclusively borrowed for its live range; an owned pack's origin is local, usable in the body and never returnable. Semantic IR lists every position in returns-from and traces through the callee summary; verified in Sec MLIR, execution after P24."
+      - "MD-117 returned references through packs (2026-11-01; functions.md §38A(8); correction MD-119 §5): a variadic parameter's summary root is $pack:N, instantiated at a call as the join of every expanded argument's origin, so the result holds a finite origin set and returning it with a local argument reports S1128. A forward into a callee returning a direct reference gets its origin from the callee's summary: leading arguments and the receiver stay exact, any other root widens to the whole pack and later reference arguments. A mutable result keeps the positions it may refer to exclusively borrowed for its live range; an owned pack's origin is local, usable in the body and never returnable. Semantic IR lists every position in returns-from and traces through the callee summary; verified in Sec MLIR, execution after P24."
       - "returned references of callees without a visible body (2026-12-25): an interface requirement, a constraint member and a function value return a reference that depends on the receiver, every argument that carries a reference and every borrow a called closure holds; the value a try unwraps from a Result or an Option keeps the origins of the protected call, handled or propagated (TestOpaqueReturnOrigins)"
       - "2026-12-25: safe references and views form after any condition that proves the Place available (is available through !, && and ||, loops, assertions and subjectless switches), while borrow conflicts and Arena generations are checked separately. ownership.md §§ 5.6, 20-21; refineConditionAvailability; availability_condition_refinement_test.go"
       - "non-lexical final use for every holder, reborrow, capture and defer dependency (2026-12-25): closed with frontend.borrowing; a deferred use keeps its borrows to the end of the function. lifetime_analysis.md §§ 11, 14, 28; tests TestAggregateBorrowEndsAfterItsLastUse, TestAggregateHoldersKeepTheirBorrows, TestClosureBorrowsEndAfterItsLastUse"
@@ -64,11 +65,11 @@ integrations:
       - "Mentor diagnostics for every lifetime failure (2026-12-26; diagnostics.md §§ 8-9; escape_analysis.md, Cause paths): each error carries a stable ID, a repair and the source that caused it, including borrows of temporaries and missing authority. TestLifetimeDiagnosticMatrix covers 67 forms."
       - "Closure and callback retention (2026-12-26; lifetime_analysis.md §§ 14.7, 28; lambda-functions.md §§ 23-24): a closure keeps what it borrows inside arrays, lists, maps, Option, Result, unions, generic values, structs and other closures, and through interface, constraint, function-value and higher-order calls. Values taken out by try, match, a property or a loop element keep the borrows, and a store through *r is checked like a store to a field of r. TestClosureCarrierEscapeConformance."
       - "provenance follows recursive aggregates, dynamic arrays, symbolic slices and ranges, and imported, generic, interface and unknown callees; foreign retention and returned-borrow contracts stay in the FFI item below (2026-12-26)"
+      - "Foreign lifetimes (2026-12-27; lifetime_analysis.md §§ 13.3, 23; borrowing.md § 24): a ref or ref mut extern parameter is borrowed for the call and no longer, a foreign reference result is refused, and a raw pointer borrows nothing and has unknown retention. Contracts that say more have no source form (MD-170). TestForeignBorrowsEndWithTheCall, TestForeignRetentionStaysUnknown."
+      - "MD-117 pack provenance through forwards (2026-12-27; functions.md § 38A(8)(3); MD-119 § 5(3); lifetime_analysis.md § 14.1(4)): a forward returns the origin of the one pack position that fills the target parameter, also for references held inside a returned value and through chains; an origin that cannot be placed stays the whole pack. Element origins of homogeneous packs are exact too. TestTypePackReturnedReferenceOrigins, TestHomogeneousPackElementOrigin, native pack_forwarded_references.sec."
+      - "No parallel lifetime state (2026-12-27): the separate map of moved places is gone; one availability state per place holds certainty, reasons, origins and where ownership ended. Borrows, reference origins, cleanup plans and escape facts were audited and each has one source. A probe over the complete Sema suite showed the two old maps held the same places everywhere except in a loop condition, where they came from different moments; the state before the condition now serves both."
     remaining:
-      - "MD-117 pack provenance remainder (lifetime_analysis.md §14.1(4); references.md §9(11); correction §8): references held inside a value returned through a forward; narrowing a forward's origin set to the position a specialization actually returns from, which needs per-specialization summaries."
-      - replace remaining legacy lifetime-analysis bookkeeping with canonical ownership-v2 availability, borrowing-v2 live-range, destruction-v2 cleanup, storage, reference-model, and escape-analysis facts rather than parallel state
       - integrate runtime hardware mapping/view ownership and lifetime dependencies, fixed-address storage contracts, remap invalidation, and mapping-versus-device-liveness separation
-      - complete FFI retain/no-retain and returned-borrow lifetime contracts
     required_tests:
       - borrow ends after final proven use and later owner move is accepted
       - copied shared-reference holder keeps referent lifetime dependency live
@@ -152,6 +153,13 @@ integrations:
       - internal/ir/semantic/builder.go
       - internal/ir/semantic/cleanup_producers.go
       - mlir/lib/Analysis/VerifyCleanups.cpp
+      - internal/sema/runtime_ownership.go
+      - internal/sema/availability_ends.go
+      - internal/ir/semantic/availability_state.go
+      - mlir/lib/Conversion/SecToLLVM/Cleanups.cpp
+      - mlir/lib/Analysis/VerifyOwnership.cpp
+      - cmd/lsp/availability_hover.go
+      - cmd/lsp/ownership_operation_hover.go
     tests:
       - internal/sema/ownership_diagnostics_test.go
       - internal/sema/copy_classification_classes_test.go
@@ -196,6 +204,15 @@ integrations:
       - internal/lowering/secmlir/defer_consumed_owner_test.go
       - mlir/test/Analysis/schema13-defer-consumed-owner.mlir
       - mlir/test/Analysis/invalid-schema13-cleanups.mlir
+      - internal/sema/runtime_ownership_test.go
+      - internal/sema/storage_transfer_matrix_test.go
+      - internal/ir/semantic/availability_state_test.go
+      - cmd/lsp/availability_hover_test.go
+      - cmd/lsp/ownership_operation_hover_test.go
+      - mlir/test/Analysis/schema13-runtime-ownership.mlir
+      - testdata/build/native/availability_paths.sec
+      - testdata/build/native/availability_dynamic.sec
+      - testdata/build/native/defer_owner_ends.sec
     implemented:
       - "defer-consumed-owner-cleanup closed 2026-12-07 (defer.md §§ 9-11, 25; destruction.md § 8): a defer body that consumes a captured owner (`defer { Take(<-r) }`, an owned parameter, an immutable local, `defer { arena.Release() }`) moves it out of the capture Place with own.move-from-place and cancels the owner's automatic cleanup inside the defer region, so the owner is never destroyed a second time after the defer. Semantic IR keeps every owner a defer consumes in tracked storage (markDeferConsumedOwners from Sema's in-defer cleanup cancellations, ownerInStorage) and reads captured owners by move (readCapturedBinding); a conditional consume cancels only on its consuming path, and a conditionally registered defer cancels a cleanup that is active on its path. The schema-13 cleanup verifier accepts a defer-body cancel of an outer owned action only after a dominating consume of the matching capture and only when that action is active wherever the defer registers. Tests: TestDeferConsumedOwnerCancelsOwnerCleanup (move, conditional consume, conditional registration, immutable local, owned parameter; Semantic IR and dialect verified), schema13-defer-consumed-owner.mlir, invalid-schema13-cleanups.mlir (two defer cancel cases)."
       - "Owner.Commit and Owner.Take (2026-12-02; owner.md §§ 5(3)-(4), 6(1), 6(6), 9(1)-(2)): compiler-known static Owner[T] members CKM-OWNER-COMMIT `static fn Commit(-> prepared: PreparedOwner[T], -> value: T) Owner[T]` and CKM-OWNER-TAKE `static fn Take(-> owner: Owner[T]) T` are installed as ordinary static methods with consuming parameters, so call-entry transfer, explicit <- for reusable named sources, availability, borrow conflicts (Take while a Borrow reference is live) and the existing move restrictions decide every call; Commit returns exactly Owner[T] infallibly (try over it is rejected), Take returns T with its destruction obligation, wrong payloads and a PreparedOwner passed to Take are type errors, and neither adds allocation, panic or blocking effects (the still-unknown cleanup of owned Owner/PreparedOwner values stays with the 'Owner termination' item). Semantic IR keeps its named Owner boundary (internal/sema/owner_borrow.go; TestOwnerCommitAndTake, TestOwnerCommitAndTakeRejections; OC-T08 commit part, OC-T09, OC-T10, Take)."
@@ -269,16 +286,16 @@ integrations:
       - "Lowering: verify Sec MLIR and LLVM ownership and cleanup behavior (2026-12-22: VerifyOwnership.cpp runs before and after conversion; owned-destruction.mlir, custom-free.mlir, cleanups.mlir)"
       - "Lowering: keep local ownership bookkeeping out of public ABI unless an ABI rule requires it (2026-12-22: the flags are allocas of the function; the resolved ABI plan sees only parameter and result types (call-abi.mlir, call_abi_test.go))"
       - "A method or accessor may not end while a field of self it moved out of or discarded holds no value (owner decision 2026-12-25; ownership.md § 9): S1315 ownership.receiver-field-left-empty at the move, for each return, the end of the body and each error try passes on; a field of generic type is decided per concrete call. A field written without self shares the state of self.f, so a use after Eat(<-t) is found under both names. receiver_completion.go; TestMethodLeavesNoReceiverFieldEmpty"
+      - "ownership-is-available-dynamic-state-and-complete-recursive-refinement (closed 2026-12-27; ownership.md §§ 21.1-21.3): a test that control flow does not decide reads run-time state natively, for whole owners, nested fields, payloads, parameters, loop owners, Arenas and owners a defer body ends. A positive test repairs every conditional part; a negative one ends a part only when a single part can be the cause. Native availability_paths (13 cases) and availability_dynamic, TestRuntimeOwnershipRequirements, availability_condition_refinement_test.go."
+      - "Semantic IR represents Availability with recursive partial and conditional masks (closed 2026-12-27; semantic_ir.md §§ 38(5), 44(4a)): own.is-available reads one state for each part some path ends, conditional discards, replacements and exits act per part, and cleanup.restore returns responsibility to an outer owner a defer body reassigns. TestRuntimeAvailabilityOperations, TestAvailabilityTestOperands, schema13-runtime-ownership.mlir."
+      - "runtime-ownership-state-requirement-analysis (closed 2026-12-27; ownership.md §§ 21.3, 22, 35(67)-(69)): Analyzer.RuntimeOwnershipRequirements lists every availability test, discard, replacement and scope exit whose Place some but not all paths still hold, whether or not the program tests availability. TestRuntimeOwnershipRequirements (30 forms)."
+      - "fixed-address-register-volatile-foreign-transfer-policy (closed 2026-12-27; ownership.md § 30; copy_move.md §§ 19.1-19.2; ffi.md §§ 13, 35-36): no transfer position takes ownership out of an addressed register, a raw pointer neither dereferences nor reads a move-only value, and foreign signatures reject owned values. Runtime hardware mappings stay with frontend.lifetime-analysis. TestNonOwningStorageTransferMatrix, TestExplicitMoveRejectsAddressedVolatileStorageButAllowsLocalSnapshot, TestForeignSignaturesRejectOwnedSecValues."
+      - "ownership-lsp-v2 (closed 2026-12-27; ownership.md § 34): hover names copy, move and borrow for arguments, returns, initializations and captures, diagnostics give the reason and source of unavailability and the missing <-, and availability hover covers the rest of the list; the policy rejection is part of dynamic-ownership-state-policy. TestOwnershipOperationHover, TestAvailabilityHover."
+      - "Tooling exposes pending versus committed transfer (closed 2026-12-27; ownership.md § 14): hover on a consumed argument says that its source is reserved until every argument has succeeded and that the move commits when the call starts. TestOwnershipOperationHover."
+      - "Tooling exposes static versus run-time availability (closed 2026-12-27; ownership.md §§ 21.3, 34): hover on is available says always true, always false or tested at run time, and hover on a discard, a replacement or an exit that needs run-time state names the Place and the lines where its value may have ended. TestAvailabilityHover."
     remaining:
-      - ownership-is-available-dynamic-state-and-complete-recursive-refinement
-      - dynamic-ownership-state-policy
-      - runtime-ownership-state-requirement-analysis
-      - fixed-address-register-volatile-foreign-transfer-policy
-      - ownership-lsp-v2
-      - "ownership-mentor-diagnostics: registered ID and mentor help for the static-ownership target policy (§ 33.4) once that policy is enforced (missing move markers, move while borrowed and invalid overlap are verified with IDs and help since 2026-11-10)"
-      - "Semantic IR: represent Availability plus recursive partial and conditional masks where lowering needs them"
-      - "Tooling: expose pending versus committed transfer where useful"
-      - "Tooling: expose static versus runtime-dependent availability and target-policy rejection"
+      - "ownership-mentor-diagnostics: registered ID and mentor help for the static-ownership target policy (§ 33.4) once MD-154 is decided and that policy is enforced (missing move markers, move while borrowed and invalid overlap are verified with IDs and help since 2026-11-10)"
+      - "dynamic-ownership-state-policy (blocked by the open decision MD-154, which selects the policy and its default): reject each operation of RuntimeOwnershipRequirements under a static-ownership policy, and show the rejection in the editor (ownership.md § 22, § 34, § 35(39), (47), (70))"
     required_tests:
       - ordinary copy of copyable reusable source preserves source availability
       - ordinary value syntax never silently moves a reusable @noCopy/move-only source
@@ -565,7 +582,9 @@ integrations:
       - internal/sema/reference_store_lifetimes.go
       - internal/sema/escape_diagnostics.go
       - internal/sema/reference_contained_origins.go
+      - internal/sema/copy_classification.go
     tests:
+      - testdata/build/native/foreign_owner_transfer.sec
       - internal/sema/destruction_test.go
       - internal/sema/custom_free_test.go
       - internal/formatter/declaration_forms_test.go
@@ -586,6 +605,8 @@ integrations:
       - cmd/lsp/reference_store_lifetimes_test.go
       - testdata/sema/reference_stores/valid.sec
       - testdata/sema/reference_stores/invalid.sec
+      - internal/sema/collection_ownership_test.go
+      - internal/ir/semantic/hardware_snapshot_end_test.go
     implemented:
       - "Owner termination (2026-12-02; owner.md §§ 2(7), 6(3)-(4), 6(7)-(8), 6(12), destruction.md § 29(6)): destruction plans replace the Owner/PreparedOwner unsupported boundary: Owner[T] is an 'owner' plan whose element is T's own plan (custom free, then fields; non-trivial even for trivial T; no backing reclamation or Arena reset/release), PreparedOwner[T] is a 'prepared-owner' plan with no payload step (infallible, panic-free, no allocation, never initializes or frees a T). Cleanup effect linking therefore follows exactly the payload's effects: dropping Owner[Node] or a PreparedOwner satisfies @noPanic/@noAlloc/@noBlock, Owner[Guard] reaches Guard.free's panic path, a recursive Owner[Chain] graph has a finite plan, a generic Owner[T] stays unproven, and moved-from or Taken owners keep the ordinary no-duplicate-cleanup rule. LSP destruction hover names both plans; Semantic IR stops at its named destruction-plan boundary (internal/sema/destruction_plans.go, cmd/lsp/destruction_hover.go; TestOwnerTermination, TestOwnerDestructionPlans, updated TestOwnerTypesCleanupBoundary; OC-T11 destruction, OC-T12 destruction part). Physical eligible-tail capacity restoration stays with lowering.arena."
       - Established frontend ownership/move state for direct Places, nested fields, selected union payloads, static slice intervals, branches, loops, break/continue, and local aliases.
@@ -616,11 +637,11 @@ integrations:
       - "try-return-cleanup: integrate bodyless try, partial handlers, handler-produced failures, and return try with exact transferred-payload exclusion from local cleanup (2026-12-22: TestSchema13EmitsTryChainsAndOwnedErrorPayloads, TestSchema13GuardedTryHandlersOnOwnedErrors, TestPackage17TryHandlersEndOwnedErrors, TestTryChainOwnedIntermediateReceiver)"
       - "static-global-destruction: defer to canonical ProgramShutdownPlan/TargetProfile support instead of applying the old blanket global-destruction restriction (2026-12-22: ProgramShutdownPlan orders static destruction by use; TestProgramShutdownPlanRecordsStaticDestruction, TestStaticDestructionOrderFollowsUse)"
       - "construction-failure-cleanup: track staged init field/resource acquisition and clean only successfully initialized obligations without invoking completed-value free (2026-12-22: native init_owned_fields.sec: a failing init destroys the fields set so far in reverse order and does not run the custom free of the instance)"
+      - "destruction-classification-completion (closed 2026-12-27; destruction.md §§ 3.1-3.3, 27-28; copy_move.md § 4.6(1)): list, map, set and run-time shaped tensor values were classified as trivially destructible and implicitly copyable; they now need an end and only move, also through named types, fields, Option and arrays, and their plans name the element, key and value plans so that a free of an element counts as an effect. vector, matrix and constant tensor values follow their elements. Every compiler-known aggregate has a decided classification, generic instances and imported types with free resolve from their concrete type, and owned interface values do not exist until MD-107 is decided. TestCollectionOwnershipClassification, TestCollectionOwnershipUse, TestCompilerKnownTypesHaveDecidedDestruction, native imported_free."
+      - "volatile-boundary (closed 2026-12-27; destruction.md § 26(1)-(3)): discarding, moving, copying, replacing or leaving a register snapshot adds no hardware access. TestEndingRegisterSnapshotAddsNoHardwareAccess (8 forms)."
+      - "ffi-allocator-authority (2026-12-27; destruction.md § 22; ffi.md §§ 35-36): no foreign signature takes or returns an owned Sec value, so an owning wrapper keeps both the right to release and the matching deallocator, and keeps ownership until foreign code has accepted the resource; each block is released exactly once on success and on failure. TestForeignSignaturesRejectOwnedSecValues, foreign_owner_transfer.sec."
     remaining:
-      - "destruction-classification-completion: derive custom-free, imported/foreign owner, concrete interface, generic-instantiation, and every remaining compiler-known lifecycle classification from canonical resolved facts"
-      - "custom-free-release-effects: § 15.4(4) proofs beyond discard of self fields inside free need trusted release/consume effect summaries with resource identity and provenance (MD-025 § 6(7)); opaque FFI or named functions are never treated as proven releases, and a new effect annotation would need its own MD"
-      - "ffi-allocator-authority: preserve release/deallocator authority and accepted-ownership state for foreign transfers"
-      - "volatile-boundary: ensure ending local snapshots never creates additional volatile/MMIO accesses or hardware reset/clear behavior"
+      - "custom-free-release-effects (blocked by the open decision MD-170, which selects how a release effect is stated): § 15.4(4) proofs beyond discard of self fields inside free need trusted release/consume effect summaries with resource identity and provenance (MD-025 § 6(7)); opaque FFI or named functions are never treated as proven releases"
     required_tests:
       - trivial scalar has no required runtime destruction operation
       - opaque compiler-known lifecycle owners are non-trivially destructible and propagate that classification through aggregates
@@ -693,7 +714,7 @@ integrations:
 
   - id: sema.place-analysis
     area: frontend-analysis
-    status: partial
+    status: implemented
     integrated: "2026-08-07"
     summary: >-
       Introduces compile-time storage-place identity and structural overlap for
@@ -707,9 +728,13 @@ integrations:
       - rules/collections/collections.md
       - rules/declarations/properties.md
     code:
+      - internal/sema/constant_exposure.go
       - internal/sema/place.go
       - internal/sema/analyzer.go
     tests:
+      - internal/sema/stale_value_test.go
+      - internal/sema/place_overlap_matrix_test.go
+      - testdata/build/native/stale_index_value.sec
       - internal/sema/place_availability_conformance_test.go
       - testdata/build/native/variant_field_borrows.sec
       - internal/sema/variant_field_borrows_test.go
@@ -765,9 +790,10 @@ integrations:
       - "recursive aggregate availability masks (2026-12-22: TestNestedPlaceMoveKeepsSiblingAvailableAndReinitializesParent, TestPartialAggregateNegativeAvailabilityPreservesSibling)"
       - "multi-field active-variant borrowed payload destructuring (2026-12-25): each named payload field is its own Place, disjoint fields are borrowed together, and the subject may be a local, a stored field, the receiver, an element or a reference; a ref mut field binding makes the method's receiver mutable (TestVariantPayloadFieldBorrows, variant_field_borrows.sec)"
       - "Moves beyond roots, fields and payloads (2026-12-26; ownership.md § 18.5; collections.md § 8.5): an element, a slice element, a part behind a reference and a part of an element cannot be moved out on their own, and the error says so and names what to do; the other parts stay usable. TestPlaceAvailabilityConformance."
-    remaining:
-      - symbolic slice-range and imported or opaque foreign alias/provenance overlap
-      - persisted summary metadata, function-value calls, recursive summary cycles, and all generic reference calls
+      - "Symbolic slice ranges (2026-12-27; borrowing.md §§ 14.3(4), 36(8)): two ranges are disjoint only when one unchanged name separates them; an assignment, a reference, a field method or a static that a call may change ends that proof, and unrelated bounds overlap. Imported functions keep their borrow facts and an opaque foreign result keeps every argument borrowed. TestSymbolicRangeOverlap, TestImportedFunctionsKeepBorrowFacts, TestOpaqueReturnOrigins."
+      - "Reference results of every kind of call (2026-12-27; borrowing.md §§ 15, 36): direct, generic, recursive, mutually recursive and function-value calls keep the source borrowed until the last use of the result. Persisted summaries belong to analysis.yaml. TestCallResultKeepsSourceBorrowed, TestRecursiveReferenceSummaries."
+      - "Written values are no proof (2026-12-27; panic.md § 15.8(1); borrowing.md § 15.2(3)): a value or comparison Sema remembers for a mutable binding ends when a reference, a method, a raw address, a capture or a call on a static may have written it, and a loop condition is checked as every iteration sees it. Earlier such an index could be read outside its array without a check. TestWrittenValueIsNoIndexProof, TestUnwrittenValueKeepsIndexProof, stale_index_value.sec."
+    remaining: []
     verification:
       - command: go test ./...
         result: passed
@@ -843,6 +869,7 @@ integrations:
       - internal/sema/reference_origin_join.go
       - internal/sema/reference_place_origins.go
     tests:
+      - internal/sema/string_view_borrow_matrix_test.go
       - TestBorrowConflictExplainsWhyItIsLive (internal/sema/borrow_required_use_test.go)
       - TestStorageInvalidationConformance (internal/sema/storage_invalidation_conformance_test.go)
       - TestImportedFunctionsKeepBorrowFacts (cmd/compiler/imported_borrow_summary_test.go)
@@ -903,11 +930,11 @@ integrations:
       - "returned-reference-summary-completeness (2026-12-25; lifetime_analysis.md § 28, borrowing.md § 28): returned-origin summaries are consumed by borrow checking for function values, generic instances, functions of imported modules, recursive and mutually recursive functions and opaque callees. Persisting them for separate compilation is the remaining metadata item of the returned-reference and lifetime analyses in analysis.yaml"
       - "storage-invalidation-integration (2026-12-25; borrowing.md §§ 4(1), 14.5, 22, collections.md §§ 6.5, 19, arena.md §§ 4.2, 36, 38, 44): every structural operation of a dynamic array, list, map and set, a method call that changes its receiver, a getter or setter, replacement, move and discard conflict with a live reference into the storage, also behind a callee, a closure or a defer. Reset, Release, discard, replacement, a consuming call and the scope end of an Arena end its domain, also when it was moved into another owner or a struct, or replaced on one path only; a reference, struct or closure that still refers to it is rejected at its use (S1222). A physical-address remap has no source operation in 0.1; hardware addressing owns it"
       - "mentor-diagnostic-completeness (2026-12-25; borrowing.md § 32): every borrow conflict names the Place and action, the borrow kind, its origin and holder, why the Places overlap, and the use that keeps it live: a later use, a derived reference, the next loop iteration, a defer or closure, or cleanup at scope end; the help names the restructuring that fits, and a move or discard says that the value cannot leave while a reference needs it"
+      - "StringView borrows (2026-12-27; MD-126; borrowing.md §§ 5.5, 12(7), 17; references.md § 3.3(5)-(6)): a view keeps its source borrowed through copies, calls, joins, match and try values, structs, arrays, Option, Result and unions, closures, defer, loops and Arena storage, and releases it after its last use; a view of the function's own storage may not leave it. A temporary is no source for a view (§ 5.5(2)). The value of a match earlier dropped the source of a view, and kept a ref borrowed to the end of the scope. TestStringViewKeepsSourceBorrowed, TestStringViewReleasesSourceAfterLastUse, TestStringViewNeedsLiveSource, TestMatchValueReferenceEndsAtLastUse."
     remaining:
       - "Borrows of mutable statics across indirect, foreign and unknown callees (split 2026-12-01; blocked by MD-158): function-value and closure calls, interface dispatch, extern functions, foreign callbacks and lambda bodies run at invocation are not yet checked against the caller's live borrows of mutable statics; the known-callee part is implemented"
-      - "ffi-retention-contracts: integrate explicit foreign retain/no-retain contracts and conservatively reject safe-borrow assumptions for unknown retained foreign pointers"
+      - "ffi-retention-contracts (blocked by the open decision MD-170, which selects whether a binding can state it): accept an explicit foreign retain, returned-owner or returned-borrow contract (borrowing.md § 24(2)); without one the call-bounded and unknown-retention rules are implemented"
       - "concurrency-integration: reuse Place/provenance/borrow facts in send/share/data-race analysis without treating borrow exclusivity as sufficient synchronization"
-      - MD-126 complete the general StringView returned-origin, alias/join/contained-reference and temporary-retention conformance matrix, including all applicable Arena validity dependencies. Direct/nested and caller-sourced views, independent copy-holder edges, mutation conflicts and local/owned-parameter escape rejection are implemented and tested (2026-11-05); fresh non-addressable string sources still fail closed until their for-lifetime retention is modeled.
     required_tests:
       - multiple shared borrows of overlapping Place accepted
       - shared plus overlapping mutable borrow rejected

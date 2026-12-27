@@ -205,3 +205,23 @@ fungerar den: `decimal(value, RoundingMode.Floor)` behåller så många decimale
 som får plats, till exempel 1/3 → 0.3333333333333333333.
 **Mitt förslag:** ja, avrunda en gång direkt till typens skala. Det är vad man
 väntar sig av ett pris, och dubbel avrundning undviks.
+
+### 19. Får en namngiven `bool` stå direkt i ett villkor?
+
+```sec
+type Flag bool
+
+fn Run(f: Flag) {
+    if f { ... }          // tillåtet?
+    if bool(f) { ... }    // alltid tillåtet
+}
+```
+
+`flowcontrol_if.md` säger att villkoret måste ha typen `bool`, och `Flag` är en
+egen typ. Samma fråga gäller `!f`, `f && g` och `while f`.
+
+**Så länge:** kontrollen godtar `if f`, men kompilatorn stannar vid översättningen.
+`bool(f)` och `f == g` fungerar hela vägen.
+**Mitt förslag:** tillåt det. En `Flag` har bara två värden, så inget kan
+misstolkas, och `bool(f)` överallt tillför inget. Vill du vara strikt blir `if f`
+i stället ett vanligt typfel.

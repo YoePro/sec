@@ -622,6 +622,7 @@ func (a *Analyzer) checkIntegerExpressionRange(typ Type, expr ast.Expression) bo
 	if !ok {
 		return false
 	}
+	a.noteIntegerLiteralContext(expr, typ)
 
 	return a.checkIntegerValueRange(typ, value, expressionToken(expr))
 }
@@ -698,6 +699,7 @@ func (a *Analyzer) checkIntegerLiteralRange(typ Type, expr ast.Expression) bool 
 		return false
 	}
 
+	a.noteIntegerLiteralContext(expr, typ)
 	return a.checkIntegerValueRange(typ, value, expressionToken(expr))
 }
 

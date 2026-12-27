@@ -59,6 +59,7 @@ integrations:
     remaining:
       - add compiler-known/core declarations for Process[T], ExitStatus, ProcessTerminationKind, ProcessTermination, ProcessCompletionError, ProcessSpawnError, ProcessTerminationError, ProcessObserver, Command, CommandConfigurationError, CommandValidationError, CommandStartError, and ProcessPlatform
       - make every process/core declaration expose exactly the properties, methods, modifiers, enum variants, return types, and availability constraints defined by processes.md
+      - reject discard of an unresolved Process and of a spawn result that carries one, as for Task and Thread (discard.md § 15(1); moved from control_flow.yaml frontend.discard-v2 on 2026-12-27)
       - type spawn process Callable(...) as Result[Process[T], ProcessSpawnError] while preserving the callable's complete declared return type T
       - make spawn process eager and reject any implementation that exposes an unstarted Process[T] or hidden ProcessConfig semantics
       - implement process-callable materialization for named functions, concrete generic specializations, eligible methods, and eligible callable values/lambdas

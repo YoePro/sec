@@ -43,6 +43,16 @@ func SourceLocation(root, source string) (string, error) {
 	return path, nil
 }
 
+// ImportAccessCause names the rule that restricts a refused project import:
+// reserved storage at the project root, or an internal access marker.
+// Rules: rules/projects/modules.md — §§ 13, 21.
+func ImportAccessCause(path string) string {
+	if first, _, _ := strings.Cut(path, "/"); first == "bin" || first == ".sec" {
+		return "reserved project storage"
+	}
+	return "internal module"
+}
+
 // ProjectImportAccess checks reserved root storage and every internal marker
 // before imported declarations can make an inaccessible module appear public.
 // Rules: rules/projects/projects.md — §15.3(3),§15.4(2),§15.5(5–7);

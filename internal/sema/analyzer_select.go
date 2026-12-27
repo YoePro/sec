@@ -70,7 +70,6 @@ func (a *Analyzer) analyzeSelectStatement(stmt *ast.SelectStatement) {
 	}
 	// Ordinary preparation effects happen regardless of which branch commits.
 	beforeAssigned := copyAssigned(a.assigned)
-	beforeMoved := copyMoved(a.moved)
 	beforeMoveReasons := copyAvailabilityStates(a.availabilityStates)
 	beforeClosedResources := copyResourceLifecycleStates(a.closedResources)
 	beforeBorrows := copyBorrows(a.borrows)
@@ -86,7 +85,7 @@ func (a *Analyzer) analyzeSelectStatement(stmt *ast.SelectStatement) {
 	// after the select. Every branch already models its own path.
 	branches = a.relateBranchEpochs(beforeArenaGenerations, branches...)
 	a.assigned = mergeContinuingAssigned(beforeAssigned, branches...)
-	a.moved, a.availabilityStates = mergeContinuingMoveState(beforeMoved, beforeMoveReasons, branches...)
+	a.availabilityStates = mergeContinuingMoveState(beforeMoveReasons, branches...)
 	a.closedResources = mergeContinuingClosedResources(beforeClosedResources, branches...)
 	a.borrows = mergeContinuingBorrows(beforeBorrows, branches...)
 	a.localRefContainers = mergeContinuingLocalRefContainers(beforeLocalRefContainers, branches...)

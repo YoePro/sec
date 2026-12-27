@@ -91,8 +91,7 @@ func (a *Analyzer) enterInitializer(function Function) func() {
 			continue
 		}
 		unset := initializerFieldKey(field.Name)
-		a.moved[unset] = function.Token
-		a.availabilityStates[unset] = unavailableState(fieldNotSet)
+		a.availabilityStates[unset] = unavailableState(fieldNotSet, function.Token)
 	}
 	a.currentInitializer = state
 	return restore
@@ -197,6 +196,7 @@ func (a *Analyzer) recordInitializerFields(root CleanupScopeID) {
 			Place: cloneSlicePlanPlace(field.Place), Activation: CleanupAtFunctionEntry,
 			Destruction: ResolveDestructionPlans(field.Type),
 		}
+		a.noteCleanupOwner(field.Registration)
 	}
 	if a.summaryPass {
 		return
@@ -273,13 +273,13 @@ func (a *Analyzer) commitInitializerField(stmt *ast.AssignmentStatement) {
 	}
 	previous := CleanupPreviousAvailable
 	key := initializerFieldKey(field.Name)
-	if _, unavailable := a.moved[key]; unavailable {
+	if _, unavailable := a.availabilityStates[key]; unavailable {
 		previous = a.reassignedPerIteration(key, CleanupPreviousUnavailable)
 		if isConditionallyUnavailable(a.availabilityStates[key]) {
 			previous = CleanupPreviousConditional
 		}
 	}
-	clearRootPlaceStateMaps(a.moved, a.availabilityStates, key)
+	clearRootPlaceStateMaps(a.availabilityStates, key)
 	if !field.Owned || stmt.Operator != "=" && stmt.Operator != "<-" {
 		return
 	}
@@ -310,7 +310,7 @@ func (a *Analyzer) checkInitializerComplete(token lexer.Token) {
 	}
 	if a.summaryPass {
 		for _, field := range a.currentInitializer.fields {
-			if _, unset := a.moved[initializerFieldKey(field.Name)]; unset {
+			if _, unset := a.availabilityStates[initializerFieldKey(field.Name)]; unset {
 				a.needInitializerDefault(field.Name)
 			}
 		}
@@ -324,7 +324,7 @@ func (a *Analyzer) checkInitializerComplete(token lexer.Token) {
 	}
 	for _, field := range a.currentInitializer.fields {
 		key := initializerFieldKey(field.Name)
-		if _, unset := a.moved[key]; !unset {
+		if _, unset := a.availabilityStates[key]; !unset {
 			continue
 		}
 		problem := "init completes without setting field %s"
@@ -349,7 +349,7 @@ func (a *Analyzer) reportUnsetInitializerField(place Place, movedKey string, tok
 	if a.summaryPass && a.currentInitializer != nil {
 		if place.Root == "self" && len(place.Projections) == 0 {
 			for _, field := range a.currentInitializer.fields {
-				if _, unset := a.moved[initializerFieldKey(field.Name)]; unset {
+				if _, unset := a.availabilityStates[initializerFieldKey(field.Name)]; unset {
 					a.needInitializerDefault(field.Name)
 				}
 			}

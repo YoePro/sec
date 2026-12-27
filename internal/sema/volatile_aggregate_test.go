@@ -52,3 +52,23 @@ func TestVolatileAggregateEligibility(t *testing.T) {
 		})
 	}
 }
+
+// A volatile read produces only types for which every bit pattern is valid;
+// writes of the same types store a valid value and are accepted.
+// Rules: rules/platform/volatile.md — §§35–36.
+func TestVolatileReadValidity(t *testing.T) {
+	source, err := os.ReadFile("../../testdata/sema/volatile_read_validity_invalid.sec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	errors := analyzeSourceRaw(t, string(source))
+	want := []string{"produce a bool", "produce a rune", "produce a Mode", "produce a Level", "produce a string"}
+	if len(errors) != len(want) {
+		t.Fatalf("diagnostics: %+v", errors)
+	}
+	for index, text := range want {
+		if errors[index].ID != diagnostics.RawPointerInvalidOperation || !strings.Contains(errors[index].Message, text) || errors[index].Line != index+8 {
+			t.Errorf("diagnostic %d = %+v, want %q", index, errors[index], text)
+		}
+	}
+}

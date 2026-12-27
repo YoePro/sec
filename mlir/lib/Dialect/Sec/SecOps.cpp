@@ -912,9 +912,44 @@ LogicalResult NumericConvertExactOp::verify() {
   return verifyConversionProof(*this);
 }
 
+// Whether two aggregate types differ only in nominal identity: a named struct
+// or union repeats the fields or variants of the type it names (types.md
+// § 22.1; layout.md § 18), including the synthetic structs of its payloads.
+static bool sameAggregateShape(Type left, Type right) {
+  if (left == right)
+    return true;
+  if (auto first = dyn_cast_or_null<StructType>(left)) {
+    auto second = dyn_cast_or_null<StructType>(right);
+    if (!second || first.getFields().size() != second.getFields().size())
+      return false;
+    for (auto [a, b] : llvm::zip_equal(first.getFields(), second.getFields())) {
+      auto fieldA = cast<StructFieldAttr>(a), fieldB = cast<StructFieldAttr>(b);
+      if (fieldA.getName() != fieldB.getName() || fieldA.getType() != fieldB.getType())
+        return false;
+    }
+    return true;
+  }
+  auto first = dyn_cast_or_null<UnionType>(left), second = dyn_cast_or_null<UnionType>(right);
+  if (!first || !second || first.getVariants().size() != second.getVariants().size())
+    return false;
+  for (auto [a, b] : llvm::zip_equal(first.getVariants(), second.getVariants())) {
+    auto variantA = cast<UnionVariantAttr>(a), variantB = cast<UnionVariantAttr>(b);
+    if (variantA.getName() != variantB.getName() || variantA.getKind() != variantB.getKind() ||
+        variantA.getFields() != variantB.getFields() || !variantA.getPayload() != !variantB.getPayload() ||
+        (variantA.getPayload() && !sameAggregateShape(variantA.getPayload(), variantB.getPayload())))
+      return false;
+  }
+  return true;
+}
+
 LogicalResult NamedConvertOp::verify() {
   Type source = getValue().getType();
   Type result = getResult().getType();
+  if (isa<StructType, UnionType>(source) || isa<StructType, UnionType>(result)) {
+    if (source == result || !sameAggregateShape(source, result))
+      return emitOpError("must change only the nominal identity of its aggregate operand");
+    return success();
+  }
   if (source == result || (!isa<NamedType>(source) && !isa<NamedType>(result)))
     return emitOpError("must change the nominal identity of its operand");
   // The carrier is a builtin integer or, since P22, a binary float; a
@@ -923,10 +958,11 @@ LogicalResult NamedConvertOp::verify() {
   // (P23 section 6); a constrained named fixed array reads and publishes its
   // array (contracts.md section 9); a constrained named enum reads and
   // publishes its enum (contracts.md section 5); a named raw pointer its
-  // address (raw_pointers.md section 3).
+  // address (raw_pointers.md section 3); a named bool, char or rune its scalar
+  // (types.md section 22.1).
   Type carrier = namedIntegerCarrier(source);
   if (!(isBuiltinIntegerSemanticType(carrier) || isSecFloatSemanticType(carrier) ||
-        isa<DecimalType, Decimal128Type, StringType, ArrayType, EnumType, RawPtrType>(carrier)) ||
+        carrier.isInteger(1) || isa<CharType, RuneType, DecimalType, Decimal128Type, StringType, ArrayType, EnumType, RawPtrType>(carrier)) ||
       carrier != namedIntegerCarrier(result))
     return emitOpError("operand and result must share one builtin Sec integer or float carrier");
   return success();
@@ -1521,8 +1557,9 @@ LogicalResult ArrayExtractOp::verify() {
   auto array = cast<ArrayType>(getArray().getType());
   if (getResult().getType() != array.getElementType())
     return emitOpError("result type must match the array element type");
-  if (getAction() != "copy-trivial")
-    return emitOpError("action must be copy-trivial");
+  // An element that owns something is only observed: compared, never taken.
+  if (getAction() != "copy-trivial" && getAction() != "observe")
+    return emitOpError("action must be copy-trivial or observe");
   return verifyArrayBoundsMetadata(*this, getBoundsKind(), getBoundsProof());
 }
 
@@ -1682,11 +1719,18 @@ LogicalResult PlaceFieldOp::verify() {
   return success();
 }
 
+// A named array has the elements of the array it names (types.md section 22.1).
+static Type namedArrayCarrier(Type type) {
+  while (auto named = dyn_cast<NamedType>(type))
+    type = named.getBase();
+  return type;
+}
+
 LogicalResult PlaceArrayIndexInBoundsOp::verify() {
   auto base = requirePlace(*this, getBase().getType(), "base");
   if (failed(base))
     return failure();
-  if (!isa<ArrayType>(base->getElementType()))
+  if (!isa<ArrayType>(namedArrayCarrier(base->getElementType())))
     return emitOpError("base Place must denote a fixed !sec.array");
   if (!isBuiltinIntegerSemanticType(getIndex().getType()))
     return emitOpError("index must have a builtin Sec integer semantic type");
@@ -1700,7 +1744,7 @@ LogicalResult PlaceArrayElementOp::verify() {
   auto place = requirePlace(*this, getPlace().getType(), "result");
   if (failed(base) || failed(place))
     return failure();
-  auto array = dyn_cast<ArrayType>(base->getElementType());
+  auto array = dyn_cast<ArrayType>(namedArrayCarrier(base->getElementType()));
   if (!array)
     return emitOpError("base Place must denote a fixed !sec.array");
   if (!isBuiltinIntegerSemanticType(getIndex().getType()))

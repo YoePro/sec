@@ -95,7 +95,7 @@ func (a *Analyzer) activeIntegerLowerBound(target ast.Expression) (*big.Int, boo
 	var strongest *big.Int
 	excluded := map[string]bool{}
 	for _, refinement := range a.activeConditionFacts {
-		if refinement.epoch != a.arrayIndexMutationEpoch {
+		if !a.boundsFactValid(refinement) {
 			continue
 		}
 		truth := refinement.fact.Kind != ConditionFactLogicalRHSFalse

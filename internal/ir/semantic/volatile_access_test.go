@@ -3,13 +3,70 @@ package semantic
 import (
 	"strings"
 	"testing"
+
+	"sec/internal/ast"
+	"sec/internal/layout"
+	"sec/internal/sema"
 )
+
+// volatileInput analyzes a fixture for a target with the given pointer width,
+// which decides which volatile accesses are one machine access.
+// Rules: rules/platform/volatile.md §§14–15.
+func volatileInput(t *testing.T, width uint16, file string) (*ast.Program, *sema.Analyzer) {
+	t.Helper()
+	program := sliceBoundaryProgram(t, file)
+	a := sema.NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{PointerWidthBits: width})
+	if errs := a.Analyze(program); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	return program, a
+}
+
+// The access width is the pointee's exact width on the selected target. A
+// value wider than one machine access, and a register with its own access
+// contract, keep the unverified plan.
+// Rules: rules/platform/volatile.md §§14–15,37,42.
+func TestVolatilePlanFollowsTarget(t *testing.T) {
+	for _, tc := range []struct {
+		width uint16
+		want  []string
+	}{
+		{64, []string{"single-access access-bytes=8", "single-access access-bytes=8", "single-access access-bytes=2", "single-access access-bytes=1", "unverified"}},
+		{32, []string{"unverified", "single-access access-bytes=4", "single-access access-bytes=2", "single-access access-bytes=1", "unverified"}},
+	} {
+		program, a := volatileInput(t, tc.width, "semantic_ir/volatile_snapshot/register.sec")
+		module, err := Build(program, a, BuildOptions{RequestedModule: "main", MaxPackage: 23})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := Verify(module); err != nil {
+			t.Fatal(err)
+		}
+		for index, name := range []string{"Wide", "Native", "Half", "Flag", "Read"} {
+			fn := loopFunction(t, module, name)
+			text := ""
+			for _, block := range fn.Blocks {
+				for _, op := range block.Operations {
+					if op.Volatile != nil {
+						text = op.Volatile.PhysicalPlan
+						if op.Volatile.AccessBytes != 0 {
+							text += " access-bytes=" + string(rune('0'+op.Volatile.AccessBytes))
+						}
+					}
+				}
+			}
+			if text != tc.want[index] {
+				t.Errorf("%d-bit %s: plan %q, want %q", tc.width, name, text, tc.want[index])
+			}
+		}
+	}
+}
 
 // A copied local snapshot causes no new physical read; distinct reads remain
 // distinct operations and never become own.move-from-place on external storage.
 // Rules: rules/memory/copy_move.md §§19,30.6; rules/platform/volatile.md §§3,9.
 func TestVolatileSnapshotBoundary(t *testing.T) {
-	program, a := sliceBoundaryInput(t, "semantic_ir/volatile_snapshot/main.sec")
+	program, a := volatileInput(t, 64, "semantic_ir/volatile_snapshot/main.sec")
 	module, err := Build(program, a, BuildOptions{RequestedModule: "main", MaxPackage: 23})
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +90,7 @@ func TestVolatileSnapshotBoundary(t *testing.T) {
 		t.Fatal("volatile facts lost in serialization")
 	}
 	text := Format(module)
-	for _, want := range []string{"volatile.read", "volatile.write", "physical-plan=unverified", "authorization=call-prefix@", "authorization=unsafe-block@"} {
+	for _, want := range []string{"volatile.read", "volatile.write", "physical-plan=single-access access-bytes=4", "authorization=call-prefix@", "authorization=unsafe-block@"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %s in %s", want, text)
 		}
@@ -84,6 +141,8 @@ func TestVolatileAccessVerifierRejectsContradictions(t *testing.T) {
 	cases := map[string]func(*Operation){
 		"missing contract":          func(op *Operation) { op.Volatile = nil },
 		"invented plan":             func(op *Operation) { op.Volatile.PhysicalPlan = "verified" },
+		"plan without proof":        func(op *Operation) { op.Volatile.PhysicalPlan = VolatilePlanUnverified },
+		"wrong access width":        func(op *Operation) { op.Volatile.AccessBytes = 8 },
 		"missing unsafe provenance": func(op *Operation) { op.Volatile.Authorization = "" },
 		"wrong member":              func(op *Operation) { op.Volatile.MemberID = "CKM-RAWPTR-READ" },
 		"ownership move":            func(op *Operation) { op.Ownership = &OwnershipFacts{} },
@@ -97,7 +156,7 @@ func TestVolatileAccessVerifierRejectsContradictions(t *testing.T) {
 	// Each mutation starts from an independently parsed, verified source module.
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
-			program, a := sliceBoundaryInput(t, "semantic_ir/volatile_snapshot/main.sec")
+			program, a := volatileInput(t, 64, "semantic_ir/volatile_snapshot/main.sec")
 			module, err := Build(program, a, BuildOptions{RequestedModule: "main", MaxPackage: 23})
 			if err != nil {
 				t.Fatal(err)
@@ -129,8 +188,8 @@ func TestVolatileAccessVerifierRejectsContradictions(t *testing.T) {
 	}
 }
 
-// A raw read cannot manufacture managed ownership or borrowed string storage
-// from unvalidated physical bits. No partial Semantic IR escapes this boundary.
+// A string is managed storage of several words, so one physical access cannot
+// store it (Sema already rejects the read). No partial Semantic IR escapes this boundary.
 // Rules: rules/memory/copy_move.md §19.3; rules/platform/volatile.md §§9–11.
 func TestVolatileManagedDecodeBoundary(t *testing.T) {
 	program, a := sliceBoundaryInput(t, "semantic_ir/volatile_snapshot/managed.sec")

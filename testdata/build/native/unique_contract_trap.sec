@@ -1,0 +1,14 @@
+// Without try a violated unique contract panics (contracts.md § 12(2)).
+module main
+
+type Names string[2] unique
+
+fn Take(values: string[2]) void {
+    let names := Names(values)
+    discard names
+}
+
+fn main() int {
+    Take(["a", "a"])
+    return 0
+}

@@ -188,14 +188,13 @@ func (a *Analyzer) resolvedCleanupPlanOfInvocation(invocation CallableID) (Resol
 		if try.Invocation != invocation {
 			continue
 		}
-		resolved, ok := a.resolvedTries[expr]
+		if !a.tryLeavesScopes(expr, try) {
+			continue
+		}
 		if try.InBlock {
 			// grammar.md § 67A(5)–(6): the failure becomes the block
 			// result; its edge leaves the block's scopes and continues.
 			// Residual failures of partial handlers take the same edge.
-			if !ok || !tryPropagates(resolved.Kind) && !a.resolvedTryPlans[expr].ResidualPropagates {
-				continue
-			}
 			plan.Exits = append(plan.Exits, ResolvedCleanupExit{Kind: CleanupExitErrorPropagation, Source: expr.Token, Invocation: invocation,
 				Scope: try.Scope, Exited: a.cleanupScopeChain(try.Scope, try.BlockEntry), RunsCleanup: true,
 				Protected: expr.Token, ProtectedKind: "error"})
@@ -203,9 +202,6 @@ func (a *Analyzer) resolvedCleanupPlanOfInvocation(invocation CallableID) (Resol
 		}
 		// A test-boundary propagation leaves the test invocation through
 		// ordinary cleanup too (testing.md §§ 10.2, 21.1).
-		if !ok || !tryPropagates(resolved.Kind) && !a.resolvedTryPlans[expr].ResidualTestBoundary {
-			continue
-		}
 		plan.Exits = append(plan.Exits, ResolvedCleanupExit{Kind: CleanupExitErrorPropagation, Source: expr.Token, Invocation: invocation,
 			Scope: try.Scope, Exited: a.cleanupScopeChain(try.Scope, 0), FunctionExit: true, RunsCleanup: true,
 			Protected: expr.Token, ProtectedKind: "error"})

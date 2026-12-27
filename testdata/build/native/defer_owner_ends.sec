@@ -1,0 +1,775 @@
+// A defer body ends, empties and fills owners of the function around it, and
+// cleans up owned locals of its own on every path.
+// Rules: rules/control-flow/defer.md — §§ 9-11, 25; rules/memory/destruction.md — §§ 6, 11.2, 12, 13.3.
+module main
+
+let mut trace: int := 0
+
+type Handle struct {
+    id: int,
+}
+
+impl Handle {
+    free {
+        trace = trace * 10 + self.id
+    }
+}
+
+@noCopy
+type Token struct {
+    n: int,
+}
+
+type Slot union {
+    Full(Handle),
+    Empty,
+}
+
+type Pair struct {
+    a: Handle,
+    b: Handle,
+    n: int,
+}
+
+fn Make(id: int) Handle {
+    return Handle { id: id }
+}
+
+fn Take(->h: Handle) int {
+    return h.id
+}
+
+fn Use(->t: Token) int {
+    return t.n
+}
+
+fn N2Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn N2Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn N2F(c: bool) int {
+    for i in 1..2 {
+        defer {
+            let h := Make(1)
+            if c && i == 2 {
+                discard h
+            }
+            trace = trace * 10 + 8
+        }
+    }
+    return 0
+}
+fn N2() int {
+    trace = 0
+    discard N2F(true)
+    trace = trace * 10 + 7
+    discard N2F(false)
+    if trace != 188178181 {
+        return 1
+    }
+    return 0
+}
+
+fn N3Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn N3Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn N3F(c: bool) int {
+    defer {
+        for i in 1..2 {
+            let h := Make(i)
+            if c {
+                discard h
+            }
+            trace = trace * 10 + 8
+        }
+    }
+    return 0
+}
+fn N3() int {
+    trace = 0
+    discard N3F(true)
+    trace = trace * 10 + 7
+    discard N3F(false)
+    if trace != 182878182 {
+        return 1
+    }
+    return 0
+}
+
+fn N5Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn N5Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn N5F(c: bool) int {
+    let outer := Make(5)
+    defer {
+        let h := Make(1)
+        if c {
+            discard h
+        }
+        discard outer
+    }
+    return 0
+}
+fn N5() int {
+    trace = 0
+    discard N5F(true)
+    trace = trace * 10 + 7
+    discard N5F(false)
+    if trace != 15751 {
+        return 1
+    }
+    return 0
+}
+
+fn N6Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn N6Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn N6F(c: bool) int {
+    if c {
+        trace = trace * 1
+    }
+    let outer := Make(5)
+    defer {
+        discard outer
+    }
+    return 0
+}
+fn N6() int {
+    trace = 0
+    discard N6F(true)
+    trace = trace * 10 + 7
+    discard N6F(false)
+    if trace != 575 {
+        return 1
+    }
+    return 0
+}
+
+fn N7Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn N7Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn N7F(c: bool) int {
+    if c {
+        trace = trace * 1
+    }
+    let outer := Make(5)
+    defer {
+        trace = trace * 10 + Take(<-outer)
+    }
+    return 0
+}
+fn N7() int {
+    trace = 0
+    discard N7F(true)
+    trace = trace * 10 + 7
+    discard N7F(false)
+    if trace != 575 {
+        return 1
+    }
+    return 0
+}
+
+fn N8Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn N8Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn N8F(c: bool) int {
+    let outer := Make(5)
+    defer {
+        if c {
+            discard outer
+        }
+    }
+    return 0
+}
+fn N8() int {
+    trace = 0
+    discard N8F(true)
+    trace = trace * 10 + 7
+    discard N8F(false)
+    if trace != 575 {
+        return 1
+    }
+    return 0
+}
+
+fn N9Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn N9Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn N9F(c: bool) int {
+    if c {
+        trace = trace * 1
+    }
+    let outer := Make(5)
+    defer {
+        let h := Make(1)
+        discard outer
+    }
+    return 0
+}
+fn N9() int {
+    trace = 0
+    discard N9F(true)
+    trace = trace * 10 + 7
+    discard N9F(false)
+    if trace != 51751 {
+        return 1
+    }
+    return 0
+}
+
+fn N10Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn N10Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn N10F(c: bool) int {
+    let outer := Make(5)
+    defer {
+        let h := Make(1)
+        if c {
+            discard h
+        }
+        trace = trace * 10 + outer.id
+    }
+    return 0
+}
+fn N10() int {
+    trace = 0
+    discard N10F(true)
+    trace = trace * 10 + 7
+    discard N10F(false)
+    if trace != 1557515 {
+        return 1
+    }
+    return 0
+}
+
+fn M1Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn M1Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn M1F(c: bool) int {
+    let p := Pair { a: Make(1), b: Make(2), n: 0 }
+    defer {
+        if c {
+            discard p.a
+        }
+    }
+    return 0
+}
+fn M1() int {
+    trace = 0
+    discard M1F(true)
+    trace = trace * 10 + 7
+    discard M1F(false)
+    if trace != 12721 {
+        return 1
+    }
+    return 0
+}
+
+fn M2Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn M2Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn M2F(c: bool) int {
+    let p := Pair { a: Make(1), b: Make(2), n: 0 }
+    defer {
+        if c {
+            discard p.a
+        }
+        discard p
+    }
+    return 0
+}
+fn M2() int {
+    trace = 0
+    discard M2F(true)
+    trace = trace * 10 + 7
+    discard M2F(false)
+    if trace != 12721 {
+        return 1
+    }
+    return 0
+}
+
+fn M3Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn M3Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn M3F(c: bool) int {
+    let x := Make(4)
+    defer {
+        if c {
+            discard x
+        }
+        trace = trace * 10 + 9
+        discard x
+    }
+    return 0
+}
+fn M3() int {
+    trace = 0
+    discard M3F(true)
+    trace = trace * 10 + 7
+    discard M3F(false)
+    if trace != 49794 {
+        return 1
+    }
+    return 0
+}
+
+fn M4Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn M4Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn M4F(c: bool) int {
+    for i in 1..2 {
+        let x := Make(i)
+        defer {
+            if c {
+                discard x
+            }
+        }
+    }
+    return 0
+}
+fn M4() int {
+    trace = 0
+    discard M4F(true)
+    trace = trace * 10 + 7
+    discard M4F(false)
+    if trace != 21721 {
+        return 1
+    }
+    return 0
+}
+
+fn M5Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn M5Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn M5F(c: bool) int {
+    let p := Pair { a: Make(1), b: Make(2), n: 0 }
+    defer {
+        trace = trace * 10 + Take(<-p.b)
+        if c {
+            trace = trace * 10 + 9
+        }
+    }
+    return 0
+}
+fn M5() int {
+    trace = 0
+    discard M5F(true)
+    trace = trace * 10 + 7
+    discard M5F(false)
+    if trace != 291721 {
+        return 1
+    }
+    return 0
+}
+
+fn M6Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn M6Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn M6F(c: bool) int {
+    let mut x := Make(4)
+    defer {
+        if c {
+            discard x
+        }
+        x = Make(3)
+        trace = trace * 10 + 9
+    }
+    return 0
+}
+fn M6() int {
+    trace = 0
+    discard M6F(true)
+    trace = trace * 10 + 7
+    discard M6F(false)
+    if trace != 4937493 {
+        return 1
+    }
+    return 0
+}
+
+fn M7Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn M7Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn M7F(c: bool) int {
+    let mut x := Make(4)
+    defer {
+        discard x
+        if c {
+            trace = trace * 10 + 8
+        }
+        x = Make(3)
+        trace = trace * 10 + 9
+    }
+    return 0
+}
+fn M7() int {
+    trace = 0
+    discard M7F(true)
+    trace = trace * 10 + 7
+    discard M7F(false)
+    if trace != 48937493 {
+        return 1
+    }
+    return 0
+}
+
+fn M8Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn M8Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn M8F(c: bool) int {
+    let mut x := Make(4)
+    defer {
+        if c {
+            x = Make(3)
+        }
+        trace = trace * 10 + 9
+    }
+    return 0
+}
+fn M8() int {
+    trace = 0
+    discard M8F(true)
+    trace = trace * 10 + 7
+    discard M8F(false)
+    if trace != 493794 {
+        return 1
+    }
+    return 0
+}
+
+fn K1Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn K1Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn K1F(c: bool) int {
+    let mut x := Make(4)
+    defer {
+        trace = trace * 10 + Take(<-x)
+        if c {
+            x = Make(3)
+        }
+    }
+    return 0
+}
+fn K1() int {
+    trace = 0
+    discard K1F(true)
+    trace = trace * 10 + 7
+    discard K1F(false)
+    if trace != 4374 {
+        return 1
+    }
+    return 0
+}
+
+fn K2Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn K2Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn K2F(c: bool) int {
+    let mut x := Make(4)
+    defer {
+        discard x
+        if c {
+            x = Make(3)
+        }
+    }
+    return 0
+}
+fn K2() int {
+    trace = 0
+    discard K2F(true)
+    trace = trace * 10 + 7
+    discard K2F(false)
+    if trace != 4374 {
+        return 1
+    }
+    return 0
+}
+
+fn K3Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn K3Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn K3F(c: bool) int {
+    let mut x := Make(4)
+    discard x
+    defer {
+        if c {
+            x = Make(3)
+        }
+    }
+    return 0
+}
+fn K3() int {
+    trace = 0
+    discard K3F(true)
+    trace = trace * 10 + 7
+    discard K3F(false)
+    if trace != 4374 {
+        return 1
+    }
+    return 0
+}
+
+fn K4Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn K4Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn K4F(c: bool) int {
+    let mut x := Make(4)
+    if c {
+        discard x
+    }
+    defer {
+        x = Make(3)
+    }
+    return 0
+}
+fn K4() int {
+    trace = 0
+    discard K4F(true)
+    trace = trace * 10 + 7
+    discard K4F(false)
+    if trace != 43743 {
+        return 1
+    }
+    return 0
+}
+
+fn K5Fail(bad: bool) Result[int, ArithmeticError] {
+    if bad {
+        return Err(ArithmeticError.Overflow)
+    }
+    return Ok(1)
+}
+
+fn K5Two(->h: Handle, n: int) int {
+    return h.id + n
+}
+fn K5F(c: bool) int {
+    if c {
+        trace = trace * 1
+    }
+    let mut x := Make(4)
+    discard x
+    x = Make(5)
+    defer {
+        discard x
+        x = Make(3)
+    }
+    return 0
+}
+fn K5() int {
+    trace = 0
+    discard K5F(true)
+    trace = trace * 10 + 7
+    discard K5F(false)
+    if trace != 4537453 {
+        return 1
+    }
+    return 0
+}
+
+fn main() int {
+    if N2() != 0 {
+        return 1
+    }
+    if N3() != 0 {
+        return 2
+    }
+    if N5() != 0 {
+        return 3
+    }
+    if N6() != 0 {
+        return 4
+    }
+    if N7() != 0 {
+        return 5
+    }
+    if N8() != 0 {
+        return 6
+    }
+    if N9() != 0 {
+        return 7
+    }
+    if N10() != 0 {
+        return 8
+    }
+    if M1() != 0 {
+        return 9
+    }
+    if M2() != 0 {
+        return 10
+    }
+    if M3() != 0 {
+        return 11
+    }
+    if M4() != 0 {
+        return 12
+    }
+    if M5() != 0 {
+        return 13
+    }
+    if M6() != 0 {
+        return 14
+    }
+    if M7() != 0 {
+        return 15
+    }
+    if M8() != 0 {
+        return 16
+    }
+    if K1() != 0 {
+        return 17
+    }
+    if K2() != 0 {
+        return 18
+    }
+    if K3() != 0 {
+        return 19
+    }
+    if K4() != 0 {
+        return 20
+    }
+    if K5() != 0 {
+        return 21
+    }
+    return 0
+}

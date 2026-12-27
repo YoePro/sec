@@ -12,13 +12,17 @@
 // owns; the same flags decide a conditional destruction, discard or
 // replacement (if_owned) and a registration that only some paths need
 // (unless_active). A flag whose value every path agrees on is resolved here
-// and leaves no runtime state. A function is left untouched for the support gate when a
-// possibly live registration does not dominate a run point or a registration
-// may execute again while still live (loop instances, per_execution).
+// and leaves no runtime state. A registration that may execute again while still
+// live, or whose values do not dominate a run point, instead pushes a record
+// with its captured addresses on a list in the function's frame; a run point
+// drains the list in between the flagged entries, in reverse registration order.
+// An owned value such a defer reads is a record as well. A function is left
+// untouched for the support gate when a record cannot hold what it captures.
 // Rules: rules/memory/destruction.md -- §§ 6-13, 10.1, 11.2, 13.3, 35;
 // rules/control-flow/defer.md -- §§ 5-15, 25;
 // rules/mlir/packages/sec-mlir-dialect_package17.md -- §§ 38-44, 74, 77, 99-102.
 #include "DynamicArrays.h"
+#include "OwnedArenas.h"
 #include "sec/Conversion/SecToLLVM/Passes.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
@@ -54,6 +58,40 @@ struct Entry {
   StringRef plan;
   int32_t action, scope, ordinal;
   Value flag;
+  // A registration kept as a record, and for any other entry the slot of the
+  // newest record at its own registration.
+  bool listed = false;
+  Value mark;
+  bool repeated = false;
+  // Which captures every record of a listed defer shares (isShared).
+  SmallVector<bool> shared;
+  // The record of a listed owner's latest registration, which a cancellation
+  // marks as ended, and the cancellations in a listed defer's body with the
+  // index of the owner each one ends.
+  Value record;
+  bool ends = false;
+  SmallVector<std::pair<Operation *, unsigned>> ended;
+  // The parts that move out of a listed owner; its record holds their flags.
+  SmallVector<unsigned> parts;
+
+  // The Places a record holds: a defer's captures or the owned value.
+  SmallVector<Value> captures() {
+    if (defer)
+      return SmallVector<Value>(defer.getCaptures().begin(), defer.getCaptures().end());
+    return {tracked};
+  }
+};
+
+// The entry index of a record whose owner is gone.
+constexpr int32_t kEndedRecord = -1;
+
+// The newest record of a function's listed registrations. A record is
+// {previous record, entry index, captured addresses}, allocated where the
+// registration executes, so it lives until the function returns.
+// Rules: rules/control-flow/defer.md -- §§ 6, 13.
+struct Records {
+  Value head;
+  LLVM::LLVMStructType shape;
 };
 
 // One path that moves out of an owner (`field#0`, `payload#1.field#2`) and
@@ -76,10 +114,18 @@ Value loadFlag(OpBuilder &builder, Location loc, Value flag) {
 
 // The storage a Place projects from and its path below it in the spelling of
 // own.destroy_place's `skipped`; false for a Place through an element, a
-// reference or a value.
+// reference or a value. A defer body names what it captured.
 bool storedPath(Value place, Value &storage, std::string &path) {
   SmallVector<std::string> steps;
-  while (Operation *definition = place.getDefiningOp()) {
+  while (true) {
+    if (auto argument = dyn_cast<BlockArgument>(place)) {
+      auto defer = dyn_cast_or_null<sec::CleanupDeferRegisterOp>(argument.getOwner()->getParentOp());
+      if (!defer || !argument.getOwner()->isEntryBlock())
+        return false;
+      place = defer.getCaptures()[argument.getArgNumber()];
+      continue;
+    }
+    Operation *definition = place.getDefiningOp();
     if (auto root = dyn_cast<sec::PlaceStorageOp>(definition)) {
       storage = root.getStorage();
       path = llvm::join(llvm::reverse(steps), ".");
@@ -95,7 +141,6 @@ bool storedPath(Value place, Value &storage, std::string &path) {
       return false;
     }
   }
-  return false;
 }
 
 // Whether `path` lies strictly below `base`.
@@ -123,6 +168,30 @@ Value formAgain(OpBuilder &builder, Value place) {
   if (auto field = place.getDefiningOp<sec::PlaceFieldOp>())
     mapping.map(field.getBase(), formAgain(builder, field.getBase()));
   return builder.clone(*place.getDefiningOp(), mapping)->getResult(0);
+}
+
+// answerAvailability replaces an availability test, whose proof the verifiers
+// have used, by the conjunction of the states it names.
+// Rules: rules/memory/ownership.md section 21.3.
+void answerAvailability(sec::OwnIsAvailableOp test) {
+  OpBuilder builder(test);
+  Value answer;
+  SmallVector<Value> operands(test.getOperands());
+  for (Value operand : operands)
+    if (operand.getType().isInteger(1))
+      answer = answer ? builder.create<arith::AndIOp>(test.getLoc(), answer, operand).getResult() : operand;
+  test.getResult().replaceAllUsesWith(answer);
+  test.erase();
+  for (Value place = operands.back(); isa<sec::PlaceType>(place.getType());) {
+    Operation *definer = place.getDefiningOp();
+    if (!definer || !definer->use_empty())
+      return;
+    Value base = definer->getNumOperands() == 1 ? definer->getOperand(0) : Value();
+    definer->erase();
+    if (!base)
+      return;
+    place = base;
+  }
 }
 
 // Writes the destruction of what a Place still owns.
@@ -288,32 +357,304 @@ bool runs(Operation *point, const Entry &entry) {
   return true;
 }
 
+// Whether a block may execute again within one invocation.
+bool repeats(Block *block) {
+  llvm::SmallPtrSet<Block *, 16> seen;
+  SmallVector<Block *> work(block->succ_begin(), block->succ_end());
+  while (!work.empty()) {
+    Block *next = work.pop_back_val();
+    if (next == block)
+      return true;
+    if (seen.insert(next).second)
+      work.append(next->succ_begin(), next->succ_end());
+  }
+  return false;
+}
+
+// Whether a defer body validates the epoch of a reference it reads.
+bool readsEpoch(sec::CleanupDeferRegisterOp defer) {
+  return defer.getBody().walk([](sec::RefIsValidOp) { return WalkResult::interrupt(); }).wasInterrupted();
+}
+
+// The operation a captured Place starts from.
+Operation *capturedRoot(Value place) {
+  while (Operation *definition = place.getDefiningOp()) {
+    if (!isa<sec::PlaceFieldOp, sec::PlaceArrayElementOp, sec::PlaceUnionPayloadOp>(definition))
+      return definition;
+    place = definition->getOperand(0);
+  }
+  return nullptr;
+}
+
+// A capture every record shares: a value of the invocation, such as its
+// allocation context, that reaches every run point, or a Place of such a value
+// or storage, which is formed again there.
+bool isShared(Value capture, ArrayRef<Operation *> points, DominanceInfo &dominance) {
+  if (isa<sec::PlaceType>(capture.getType())) {
+    Value place = capture;
+    while (auto field = place.getDefiningOp<sec::PlaceFieldOp>())
+      place = field.getBase();
+    if (!isa_and_nonnull<sec::PlaceStorageOp, sec::PlaceValueOp>(place.getDefiningOp()))
+      return false;
+    capture = place.getDefiningOp()->getOperand(0);
+  }
+  return !repeats(capture.getParentBlock()) &&
+         llvm::all_of(points, [&](Operation *point) { return dominance.dominates(capture, point); });
+}
+
+// Whether the Place starts at a root a record can address.
+bool isRecordable(Value place) {
+  return isa<sec::PlaceType>(place.getType()) && capturedRoot(place);
+}
+
+// Classify what a listed registration captures; false when it cannot be read
+// back from a record, or when an owner may end before the function does.
+// Rules: rules/control-flow/defer.md -- §§ 8, 10, 13.
+bool canList(func::FuncOp function, Entry &entry, ArrayRef<Operation *> points, ArrayRef<Operation *> transitions, DominanceInfo &dominance) {
+  if (entry.defer)
+    return llvm::all_of(entry.defer.getCaptures(), [&](Value capture) {
+      entry.shared.push_back(isShared(capture, points, dominance));
+      return entry.shared.back() || isRecordable(capture);
+    });
+  entry.shared.push_back(false);
+  auto track = cast<sec::CleanupTrackOwnedOp>(entry.op);
+  if (track.getUnlessActive() || llvm::any_of(points, [&](Operation *point) { return isa<sec::CleanupRunScopeOp>(point) && runs(point, entry); }))
+    return false;
+  // A cancellation ends the instance registered last, so it must follow it.
+  bool follows = true;
+  function.walk([&](sec::CleanupCancelOp cancel) {
+    if (static_cast<int32_t>(cancel.getCleanupActionId()) != entry.action)
+      return;
+    entry.ends = true;
+    Operation *at = isa<sec::CleanupDeferRegisterOp>(cancel->getParentOp()) ? cancel->getParentOp() : cancel.getOperation();
+    follows = follows && dominance.dominates(entry.op, at);
+  });
+  if (!follows)
+    return false;
+  if (!isa<sec::PlaceType>(entry.tracked.getType()))
+    return true;
+  Value storage;
+  std::string path;
+  if (!isRecordable(entry.tracked) || !storedPath(entry.tracked, storage, path))
+    return false;
+  // A replacement keeps the registration (destruction.md § 13.2(5)); a part
+  // that moves out has a flag of its own in the record (§ 10.1).
+  return llvm::all_of(transitions, [&](Operation *op) {
+    Value root;
+    std::string part;
+    if (isa<sec::OwnDiscardOp>(op) || !storedPath(op->getOperand(0), root, part) || root != storage)
+      return true;
+    if (below(part, path) && !dominance.dominates(entry.op, op))
+      return false;
+    if (auto destroy = dyn_cast<sec::OwnDestroyPlaceOp>(op))
+      return below(part, path) && !(destroy.getIfOwned() && entry.ends);
+    if (isa<sec::OwnMoveFromPlaceOp>(op))
+      return true;
+    auto replace = dyn_cast<sec::OwnReplacePlaceOp>(op);
+    return isa<sec::OwnInitializePlaceOp>(op) ||
+           (replace && !(replace.getIfOwned() && entry.ends) && replace.getOldCleanupActionId() == replace.getNewCleanupActionId());
+  });
+}
+
+// A reference into an Arena is {address, domain, epoch}: give the holder this
+// execution read a frame slot of its own, so that a record can address it.
+// Rules: rules/control-flow/defer.md -- §§ 9, 13; rules/memory/layout.md -- § 22(6).
+Value holderSlot(OpBuilder &builder, sec::PlaceValueOp root) {
+  Location loc = root.getLoc();
+  Type held = root.getValue().getType();
+  OperationState state(loc, sec::StorageDeclareOp::getOperationName());
+  state.addTypes(sec::StorageType::get(builder.getContext(), held));
+  state.addAttribute("sec.storage_id", builder.getI32IntegerAttr(static_cast<int32_t>(root.getStorageIdentity())));
+  state.addAttribute("sec.source_name", builder.getStringAttr(""));
+  state.addAttribute("sec.synthesized", builder.getBoolAttr(true));
+  state.addAttribute("sec.storage_class", builder.getStringAttr("local-automatic"));
+  state.addAttribute("sec.mutable", builder.getBoolAttr(false));
+  state.addAttribute(sec::kFrameInstanceAttr, builder.getUnitAttr());
+  Value storage = builder.create(state)->getResult(0);
+  builder.create<sec::StorageInitOp>(loc, storage, root.getValue());
+  return builder.create<sec::PlaceStorageOp>(loc, root.getResult().getType(), root.getPlaceRootId(), root.getStorageIdentity(), "ordinary", storage);
+}
+
+// Push the record of one listed registration. What the body reads must be the
+// instance of this execution, so a repeated root gets a slot of its own.
+// Rules: rules/control-flow/defer.md -- §§ 8, 9, 13.
+void pushRecord(Entry &entry, unsigned index, ArrayRef<Entry> entries, ArrayRef<Part> parts, const Records &records) {
+  OpBuilder builder(entry.op);
+  Location loc = entry.op->getLoc();
+  auto pointer = LLVM::LLVMPointerType::get(builder.getContext());
+  Value one = builder.create<LLVM::ConstantOp>(loc, builder.getI64Type(), 1);
+  Value record = builder.create<LLVM::AllocaOp>(loc, pointer, records.shape, one);
+  entry.record = record;
+  auto store = [&](Value value, ArrayRef<LLVM::GEPArg> path) {
+    builder.create<LLVM::StoreOp>(loc, value, builder.create<LLVM::GEPOp>(loc, pointer, records.shape, record, path));
+  };
+  store(builder.create<LLVM::LoadOp>(loc, pointer, records.head), {0, 0});
+  store(builder.create<LLVM::ConstantOp>(loc, builder.getI32Type(), static_cast<int32_t>(index)), {0, 1});
+  // An owned value lives in its record's slot from here on.
+  if (!entry.defer && !isa<sec::PlaceType>(entry.tracked.getType()))
+    entry.tracked = builder.create<sec::PlaceValueOp>(
+        loc, sec::PlaceType::get(builder.getContext(), entry.tracked.getType(), builder.getStringAttr("ro")), static_cast<uint32_t>(entry.action),
+        static_cast<uint32_t>(entry.action), "ordinary", entry.tracked);
+  int32_t slot = 0;
+  for (auto [capture, shared] : llvm::zip(entry.captures(), entry.shared)) {
+    if (shared)
+      continue;
+    Operation *root = capturedRoot(capture);
+    if (auto storage = dyn_cast<sec::PlaceStorageOp>(root)) {
+      Operation *declaration = storage.getStorage().getDefiningOp();
+      if (declaration && repeats(declaration->getBlock()))
+        declaration->setAttr(sec::kFrameInstanceAttr, builder.getUnitAttr());
+    } else if (isa<sec::PlaceValueOp>(root) && repeats(root->getOperand(0).getParentBlock())) {
+      root->setAttr(sec::kFrameInstanceAttr, builder.getUnitAttr());
+    }
+    if (auto held = dyn_cast<sec::PlaceValueOp>(root); held && root == capture.getDefiningOp() && sec::isEpochReferenceType(held.getValue().getType()) &&
+                                                       entry.defer && readsEpoch(entry.defer))
+      capture = holderSlot(builder, held);
+    store(builder.create<sec::LoweredTypedAddressOp>(loc, pointer, capture), {0, 2, slot++});
+  }
+  for (auto &[cancel, owner] : entry.ended)
+    store(entries[owner].record, {0, 2, slot++});
+  for (unsigned part : entry.parts)
+    store(parts[part].flag, {0, 2, slot++});
+  builder.create<LLVM::StoreOp>(loc, record, records.head);
+}
+
+// The registration a cancellation or restoration names.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package17.md -- §§ 38, 40.
+int32_t actionOf(Operation *op) {
+  if (auto restore = dyn_cast<sec::CleanupRestoreOp>(op))
+    return static_cast<int32_t>(restore.getCleanupActionId());
+  return static_cast<int32_t>(cast<sec::CleanupCancelOp>(op).getCleanupActionId());
+}
+
+// Mark a record so that nothing runs for it, or so that `kind` runs again.
+// Rules: rules/memory/destruction.md -- §§ 7, 12.
+void endRecord(OpBuilder &builder, Location loc, Value record, const Records &records, int32_t kind = kEndedRecord) {
+  Value index = builder.create<LLVM::GEPOp>(loc, LLVM::LLVMPointerType::get(builder.getContext()), records.shape, record, ArrayRef<LLVM::GEPArg>{0, 1});
+  builder.create<LLVM::StoreOp>(loc, builder.create<LLVM::ConstantOp>(loc, builder.getI32Type(), kind), index);
+}
+
+// Clone a defer body before `next`, reading its captures through `captured`;
+// returns its first block. The body continues in `after`. `ended` are the
+// records of the owners the body ends.
+Block *cloneBody(OpBuilder &builder, Entry &entry, Block *next, Block *after, ArrayRef<Value> captured, ArrayRef<Value> ended, const Records &records) {
+  Region &source = entry.defer.getBody();
+  IRMapping mapping;
+  for (auto [argument, capture] : llvm::zip(source.front().getArguments(), captured))
+    mapping.map(argument, capture);
+  source.cloneInto(next->getParent(), Region::iterator(next), mapping);
+  // The body's own flags need one slot per function, not one per run.
+  Block &frame = next->getParent()->front();
+  for (Operation &op : llvm::make_early_inc_range(*mapping.lookup(&source.front())))
+    if (auto slot = dyn_cast<LLVM::AllocaOp>(op))
+      if (Operation *size = slot.getArraySize().getDefiningOp(); size && size->hasTrait<OpTrait::ConstantLike>()) {
+        OpBuilder top(&frame, frame.begin());
+        Value single = top.clone(*size)->getResult(0);
+        slot.getArraySizeMutable().assign(single);
+        slot->moveAfter(single.getDefiningOp());
+      }
+  for (Block &block : source)
+    if (auto yield = dyn_cast<sec::CleanupDeferYieldOp>(block.getTerminator())) {
+      Operation *cloned = mapping.lookup(yield.getOperation());
+      builder.setInsertionPoint(cloned);
+      if (entry.flag)
+        storeFlag(builder, cloned->getLoc(), entry.flag, false);
+      builder.create<cf::BranchOp>(cloned->getLoc(), after);
+      cloned->erase();
+    }
+  for (auto [cancel, record] : llvm::zip(entry.ended, ended)) {
+    Operation *cloned = mapping.lookup(cancel.first);
+    builder.setInsertionPoint(cloned);
+    endRecord(builder, cloned->getLoc(), record, records, isa<sec::CleanupRestoreOp>(cloned) ? static_cast<int32_t>(cancel.second) : kEndedRecord);
+    cloned->erase();
+  }
+  return mapping.lookup(&source.front());
+}
+
+// Run the records newer than `until` (all of them when it is null), newest
+// first, from the end of current; continues in next. A record leaves the list
+// before its body runs.
+// Rules: rules/control-flow/defer.md -- §§ 6-7, 13.
+void drain(OpBuilder &builder, Block *current, Block *next, MutableArrayRef<Entry *> listed, ArrayRef<unsigned> indices,
+           ArrayRef<Part> parts, const Records &records, Value until, Location loc) {
+  auto pointer = LLVM::LLVMPointerType::get(builder.getContext());
+  Block *head = builder.createBlock(next), *open = builder.createBlock(next);
+  builder.setInsertionPointToEnd(current);
+  Value bound = until ? builder.create<LLVM::LoadOp>(loc, pointer, until).getResult() : builder.create<LLVM::ZeroOp>(loc, pointer).getResult();
+  builder.create<cf::BranchOp>(loc, head);
+  builder.setInsertionPointToEnd(head);
+  Value record = builder.create<LLVM::LoadOp>(loc, pointer, records.head);
+  Value done = builder.create<LLVM::ICmpOp>(loc, LLVM::ICmpPredicate::eq, record, bound);
+  builder.create<cf::CondBranchOp>(loc, done, next, ValueRange{}, open, ValueRange{});
+  builder.setInsertionPointToEnd(open);
+  auto load = [&](Type type, ArrayRef<LLVM::GEPArg> path) -> Value {
+    return builder.create<LLVM::LoadOp>(loc, type, builder.create<LLVM::GEPOp>(loc, pointer, records.shape, record, path));
+  };
+  builder.create<LLVM::StoreOp>(loc, load(pointer, {0, 0}), records.head);
+  Value kind = load(builder.getI32Type(), {0, 1});
+  for (auto [position, entry] : llvm::enumerate(listed)) {
+    Block *read = builder.createBlock(next);
+    SmallVector<Value> captured;
+    int32_t slot = 0;
+    for (auto [capture, shared] : llvm::zip(entry->captures(), entry->shared)) {
+      if (shared) {
+        captured.push_back(isa<sec::PlaceType>(capture.getType()) ? formAgain(builder, capture) : capture);
+        continue;
+      }
+      auto place = cast<sec::PlaceType>(capture.getType());
+      if (!entry->defer)
+        place = sec::PlaceType::get(builder.getContext(), place.getElementType(), builder.getStringAttr("rw"));
+      captured.push_back(builder.create<sec::LoweredTypedAddressOp>(loc, place, load(pointer, {0, 2, slot++})));
+    }
+    if (entry->defer) {
+      SmallVector<Value> ended;
+      for (size_t owner = 0; owner < entry->ended.size(); ++owner)
+        ended.push_back(load(pointer, {0, 2, slot++}));
+      Block *body = cloneBody(builder, *entry, next, head, captured, ended, records);
+      builder.setInsertionPointToEnd(read);
+      builder.create<cf::BranchOp>(loc, body);
+    } else {
+      SmallVector<Part> held;
+      for (unsigned part : entry->parts)
+        held.push_back({parts[part].storage, parts[part].path, load(pointer, {0, 2, slot++})});
+      Value storage;
+      std::string path;
+      Block *end = read;
+      if (held.empty())
+        builder.create<sec::OwnDestroyPlaceOp>(loc, captured.front(), entry->plan, "function-exit", ArrayAttr(), false);
+      else if (storedPath(entry->tracked, storage, path))
+        end = PartialDestroyer(builder, loc, held, "function-exit").destroy(read, next, storage, captured.front(), entry->plan, path);
+      builder.setInsertionPointToEnd(end);
+      builder.create<cf::BranchOp>(loc, head);
+    }
+    builder.setInsertionPointToEnd(open);
+    bool last = position + 1 == listed.size();
+    if (last && llvm::none_of(listed, [](Entry *owner) { return owner->ends; })) {
+      builder.create<cf::BranchOp>(loc, read);
+      break;
+    }
+    // A record whose owner is gone matches no entry.
+    Block *other = last ? head : builder.createBlock(next);
+    builder.setInsertionPointToEnd(open);
+    Value matches = builder.create<LLVM::ICmpOp>(
+        loc, LLVM::ICmpPredicate::eq, kind, builder.create<LLVM::ConstantOp>(loc, builder.getI32Type(), static_cast<int32_t>(indices[position])));
+    builder.create<cf::CondBranchOp>(loc, matches, read, ValueRange{}, other, ValueRange{});
+    if (last)
+      break;
+    open = other;
+    builder.setInsertionPointToEnd(open);
+  }
+}
+
 // Emit one entry at the end of current, continuing in next: test the flag,
 // run the defer body or destroy the owned value, clear the flag.
 // Rules: rules/memory/destruction.md -- §§ 6, 9; rules/control-flow/defer.md -- §§ 6-7.
 void emitEntry(OpBuilder &builder, Block *current, Block *next, Entry &entry,
-               ArrayRef<Part> parts, bool scopeExit, Location loc) {
-  Region *region = current->getParent();
+               ArrayRef<Part> parts, bool scopeExit, Location loc, const Records &records) {
   Block *body;
   if (entry.defer) {
-    Region &source = entry.defer.getBody();
-    IRMapping mapping;
-    Block &first = source.front();
-    for (auto [argument, capture] :
-         llvm::zip(first.getArguments(), entry.defer.getCaptures()))
-      mapping.map(argument, capture);
-    source.cloneInto(region, Region::iterator(next), mapping);
-    body = mapping.lookup(&first);
-    SmallVector<Operation *> yields;
-    for (Block &block : source)
-      if (auto yield = dyn_cast<sec::CleanupDeferYieldOp>(block.getTerminator()))
-        yields.push_back(mapping.lookup(yield.getOperation()));
-    for (Operation *yield : yields) {
-      builder.setInsertionPoint(yield);
-      storeFlag(builder, yield->getLoc(), entry.flag, false);
-      builder.create<cf::BranchOp>(yield->getLoc(), next);
-      yield->erase();
-    }
+    SmallVector<Value> captured(entry.defer.getCaptures().begin(), entry.defer.getCaptures().end());
+    body = cloneBody(builder, entry, next, next, captured, {}, records);
   } else {
     body = builder.createBlock(next);
     builder.setInsertionPointToEnd(body);
@@ -341,17 +682,45 @@ void emitEntry(OpBuilder &builder, Block *current, Block *next, Entry &entry,
 }
 
 // Replace one run point by its selected entries, latest registration first.
-void runAt(Operation *point, ArrayRef<Entry *> selected, ArrayRef<Part> parts) {
+// Records registered after a flagged entry run before it.
+void runAt(Operation *point, ArrayRef<Entry *> selected, ArrayRef<Part> parts, ArrayRef<Entry> entries, const Records &records) {
   Block *current = point->getBlock();
   Block *rest = current->splitBlock(point);
   Location loc = point->getLoc();
   bool scopeExit = isa<sec::CleanupRunScopeOp>(point);
   OpBuilder builder(point->getContext());
-  for (Entry *entry : selected) {
+  SmallVector<Entry *> listed;
+  SmallVector<unsigned> indices;
+  for (Entry *entry : selected)
+    if (entry->listed) {
+      listed.push_back(entry);
+      indices.push_back(entry - entries.data());
+    }
+  auto drainTo = [&](Block *from, Value until) {
     Block *next = builder.createBlock(rest);
-    emitEntry(builder, current, next, *entry, parts, scopeExit, loc);
+    drain(builder, from, next, listed, indices, parts, records, until, loc);
+    return next;
+  };
+  for (Entry *entry : selected) {
+    if (entry->listed)
+      continue;
+    if (llvm::any_of(listed, [&](Entry *other) { return entry->mark && (entry->repeated || other->ordinal > entry->ordinal); })) {
+      // Only an active registration has a mark to stop at.
+      Block *newer = builder.createBlock(rest), *own = builder.createBlock(rest);
+      builder.setInsertionPointToEnd(current);
+      builder.create<cf::CondBranchOp>(loc, loadFlag(builder, loc, entry->flag), newer, ValueRange{}, own, ValueRange{});
+      Block *drained = builder.createBlock(own);
+      drain(builder, newer, drained, listed, indices, parts, records, entry->mark, loc);
+      builder.setInsertionPointToEnd(drained);
+      builder.create<cf::BranchOp>(loc, own);
+      current = own;
+    }
+    Block *next = builder.createBlock(rest);
+    emitEntry(builder, current, next, *entry, parts, scopeExit, loc, records);
     current = next;
   }
+  if (!listed.empty())
+    current = drainTo(current, Value());
   builder.setInsertionPointToEnd(current);
   builder.create<cf::BranchOp>(loc, rest);
   point->erase();
@@ -409,7 +778,7 @@ void dropIdleCleanup(func::FuncOp function) {
 // storage. A conditional form elsewhere is not lowered here.
 // Rules: rules/memory/destruction.md -- §§ 10.1, 11.2, 12, 13.3.
 bool collectParts(func::FuncOp function, ArrayRef<Entry> entries, SmallVector<Part> &parts,
-                  SmallVector<Operation *> &transitions) {
+                  SmallVector<Operation *> &transitions, bool deferBody) {
   SmallVector<std::pair<Value, std::string>> owners;
   for (const Entry &entry : entries) {
     Value storage;
@@ -437,12 +806,13 @@ bool collectParts(func::FuncOp function, ArrayRef<Entry> entries, SmallVector<Pa
       return;
     Value storage;
     std::string path;
-    bool nested = op->getParentOp() != function.getOperation();
-    if (nested || !storedPath(op->getOperand(0), storage, path) ||
+    if (!storedPath(op->getOperand(0), storage, path) ||
         llvm::none_of(owners, [&](const auto &owner) { return owner.first == storage && within(path, owner.second); })) {
-      // A defer body reaches its owner through a capture; a part moved there
-      // has no flag yet.
-      if (conditional || (nested && removes && op->getOperand(0).getDefiningOp()))
+      // The function around a defer body settles what the body captured.
+      Value root = op->getOperand(0);
+      while (auto field = root.getDefiningOp<sec::PlaceFieldOp>())
+        root = field.getBase();
+      if (conditional && !(deferBody && isa<BlockArgument>(root)))
         supported = false;
       return;
     }
@@ -473,7 +843,8 @@ void lowerTransition(Operation *op, ArrayRef<Entry> entries, ArrayRef<Part> part
     Value any;
     for (const Entry &entry : entries)
       if (entry.tracked && belongs(entry)) {
-        Value flag = loadFlag(builder, loc, entry.flag);
+        // Nothing ends a listed owner before its record (canList).
+        Value flag = entry.listed ? builder.create<arith::ConstantIntOp>(loc, 1, 1).getResult() : loadFlag(builder, loc, entry.flag);
         any = any ? builder.create<arith::OrIOp>(loc, any, flag).getResult() : flag;
       }
     return any;
@@ -649,20 +1020,21 @@ void settleFlags(func::FuncOp function, ArrayRef<Value> flags) {
   }
 }
 
-// Lower the cleanup plan of one function; false leaves it untouched.
+// Lower the cleanup plan of one function; false leaves it untouched. A defer
+// body stands in as a function of its own (lowerDeferBodies); it may end
+// owners of the function around it, which stay for that function's own plan.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package17.md -- §§ 38-44, 99-102.
-bool lowerFunction(func::FuncOp function) {
-  SmallVector<Entry> entries;
+bool lowerFunction(func::FuncOp function, bool deferBody = false) {
+  SmallVector<Entry, 0> entries;
   llvm::DenseMap<int32_t, unsigned> byAction;
   bool supported = true;
   function.walk([&](Operation *op) {
     if (auto track = dyn_cast<sec::CleanupTrackOwnedOp>(op)) {
-      if (track.getPerExecution())
-        supported = false;
       entries.push_back({op, {}, track.getTracked(), track.getDestructionPlan(),
                          static_cast<int32_t>(track.getCleanupActionId()),
                          static_cast<int32_t>(track.getCleanupScopeId()),
                          static_cast<int32_t>(track.getCleanupRegistrationOrdinal()), Value()});
+      entries.back().listed = track.getPerExecution();
     } else if (auto defer = dyn_cast<sec::CleanupDeferRegisterOp>(op)) {
       if (defer.getBody().empty())
         supported = false;
@@ -681,16 +1053,25 @@ bool lowerFunction(func::FuncOp function) {
   }
   SmallVector<Part> parts;
   SmallVector<Operation *> transitions;
-  if (!collectParts(function, entries, parts, transitions))
+  if (!collectParts(function, entries, parts, transitions, deferBody))
     return false;
-  SmallVector<Operation *> cancels, points;
+  // `deferredCancels` are the cancellations and restorations in defer bodies.
+  SmallVector<Operation *> cancels, deferredCancels, points;
   bool foreign = false;
   function.walk([&](Operation *op) {
     if (auto cancel = dyn_cast<sec::CleanupCancelOp>(op)) {
-      if (op->getParentOp() != function.getOperation() ||
-          !byAction.count(static_cast<int32_t>(cancel.getCleanupActionId())))
+      bool deferred = isa<sec::CleanupDeferRegisterOp>(op->getParentOp());
+      if (deferBody && !byAction.count(static_cast<int32_t>(cancel.getCleanupActionId())))
+        return;
+      if ((!deferred && op->getParentOp() != function.getOperation()) || !byAction.count(static_cast<int32_t>(cancel.getCleanupActionId())))
         foreign = true;
-      cancels.push_back(op);
+      (deferred ? deferredCancels : cancels).push_back(op);
+    } else if (auto restore = dyn_cast<sec::CleanupRestoreOp>(op)) {
+      if (deferBody)
+        return;
+      if (!byAction.count(static_cast<int32_t>(restore.getCleanupActionId())))
+        foreign = true;
+      deferredCancels.push_back(op);
     } else if (isa<sec::CleanupRunScopeOp, sec::CleanupRunFunctionOp>(op) &&
                op->getParentOp() == function.getOperation()) {
       points.push_back(op);
@@ -714,10 +1095,17 @@ bool lowerFunction(func::FuncOp function) {
       // A second live instance (defer.md § 13), unless this registration
       // only takes effect where none of its incarnations is live (MD-125).
       if (live.test(index) && !keepsLive(op))
-        return false;
+        entries[index].listed = true;
       live.set(index);
+      // The run point reaches an owner this defer gives a value again.
+      if (auto defer = dyn_cast<sec::CleanupDeferRegisterOp>(op); defer && !deferBody)
+        defer.getBody().walk([&](sec::CleanupRestoreOp restore) {
+          if (auto owner = byAction.find(static_cast<int32_t>(restore.getCleanupActionId())); owner != byAction.end())
+            live.set(owner->second);
+        });
     } else if (auto cancel = dyn_cast<sec::CleanupCancelOp>(op)) {
-      live.reset(byAction.lookup(static_cast<int32_t>(cancel.getCleanupActionId())));
+      if (auto ended = byAction.find(static_cast<int32_t>(cancel.getCleanupActionId())); ended != byAction.end())
+        live.reset(ended->second);
     } else if (isa<sec::CleanupRunScopeOp, sec::CleanupRunFunctionOp>(op)) {
       for (unsigned index = 0; index < count; ++index)
         if (runs(op, entries[index]))
@@ -761,11 +1149,68 @@ bool lowerFunction(func::FuncOp function) {
         continue;
       for (Value needed : neededAt(entries[index]))
         if (!dominance.dominates(needed, point))
-          return false;
+          entries[index].listed = true;
       selected.push_back(&entries[index]);
     }
     llvm::sort(selected, [](Entry *left, Entry *right) { return left->ordinal > right->ordinal; });
     plans.push_back(std::move(selected));
+  }
+
+  // A defer that ends a listed owner has to find that owner's record.
+  for (Operation *cancel : deferredCancels) {
+    unsigned owner = byAction.lookup(actionOf(cancel));
+    if (!entries[owner].listed)
+      continue;
+    Entry *defer = llvm::find_if(entries, [&](const Entry &entry) { return entry.op == cancel->getParentOp(); });
+    if (defer == entries.end() || entries[owner].defer)
+      return false;
+    defer->listed = true;
+    defer->ended.emplace_back(cancel, owner);
+  }
+  // A defer body ends parts of an owner through flags of the function's frame;
+  // a listed owner has flags for each instance instead, which it cannot name.
+  SmallVector<Operation *> outer;
+  for (Operation *op : transitions) {
+    if (op->getParentOp() == function.getOperation()) {
+      outer.push_back(op);
+      continue;
+    }
+    Value storage;
+    std::string path;
+    if (!storedPath(op->getOperand(0), storage, path))
+      return false;
+    auto destroy = dyn_cast<sec::OwnDestroyPlaceOp>(op);
+    auto replace = dyn_cast<sec::OwnReplacePlaceOp>(op);
+    bool conditional = (destroy && destroy.getIfOwned()) || (replace && replace.getIfOwned());
+    bool flagged = llvm::any_of(parts, [&](const Part &part) { return part.storage == storage; });
+    for (const Entry &entry : entries) {
+      Value root;
+      std::string base;
+      if (entry.listed && entry.tracked && isa<sec::PlaceType>(entry.tracked.getType()) && storedPath(entry.tracked, root, base) &&
+          root == storage && (conditional || flagged))
+        return false;
+    }
+  }
+  size_t captures = 0;
+  bool recorded = false;
+  for (Entry &entry : entries) {
+    if (!entry.listed)
+      continue;
+    // Only the exits that run this entry read what it captured.
+    SmallVector<Operation *> reached;
+    for (auto [point, selected] : llvm::zip(points, plans))
+      if (llvm::is_contained(selected, &entry))
+        reached.push_back(point);
+    if (!canList(function, entry, reached, outer, dominance))
+      return false;
+    recorded = true;
+    Value storage;
+    std::string path;
+    if (!entry.defer && isa<sec::PlaceType>(entry.tracked.getType()) && storedPath(entry.tracked, storage, path))
+      for (auto [index, part] : llvm::enumerate(parts))
+        if (part.storage == storage && below(part.path, path))
+          entry.parts.push_back(index);
+    captures = std::max(captures, entry.captures().size() + entry.ended.size() + entry.parts.size());
   }
 
   Block &first = function.getBody().front();
@@ -773,32 +1218,89 @@ bool lowerFunction(func::FuncOp function) {
   Location loc = function.getLoc();
   auto pointer = LLVM::LLVMPointerType::get(function.getContext());
   Value one = builder.create<LLVM::ConstantOp>(loc, builder.getI64Type(), 1);
+  Records records;
+  if (recorded) {
+    records.shape = LLVM::LLVMStructType::getLiteral(
+        function.getContext(), {pointer, builder.getI32Type(), LLVM::LLVMArrayType::get(pointer, captures)});
+    records.head = builder.create<LLVM::AllocaOp>(loc, pointer, pointer, one);
+    builder.create<LLVM::StoreOp>(loc, builder.create<LLVM::ZeroOp>(loc, pointer), records.head);
+    for (Entry &entry : entries)
+      if (!entry.listed) {
+        entry.repeated = repeats(entry.op->getBlock());
+        entry.mark = builder.create<LLVM::AllocaOp>(loc, pointer, pointer, one);
+      }
+  }
   for (Entry &entry : entries) {
+    if (entry.listed)
+      continue;
     entry.flag = builder.create<LLVM::AllocaOp>(loc, pointer, builder.getI1Type(), one);
     storeFlag(builder, loc, entry.flag, false);
   }
+  // The parts of a listed owner get flags with each instance of its storage.
+  for (Entry &entry : entries)
+    for (unsigned part : entry.parts) {
+      OpBuilder at(entry.op);
+      at.setInsertionPointAfterValue(parts[part].storage);
+      Value single = at.create<LLVM::ConstantOp>(entry.op->getLoc(), at.getI64Type(), 1);
+      parts[part].flag = at.create<LLVM::AllocaOp>(entry.op->getLoc(), pointer, at.getI1Type(), single);
+      storeFlag(at, entry.op->getLoc(), parts[part].flag, false);
+    }
+  SmallVector<Value> partFlags;
   for (Part &part : parts) {
+    if (part.flag)
+      continue;
     part.flag = builder.create<LLVM::AllocaOp>(loc, pointer, builder.getI1Type(), one);
     storeFlag(builder, loc, part.flag, false);
+    partFlags.push_back(part.flag);
   }
   for (Operation *op : transitions)
     lowerTransition(op, entries, parts);
+  for (auto [index, entry] : llvm::enumerate(entries))
+    if (entry.listed)
+      pushRecord(entry, index, entries, parts, records);
+  auto lowerCancels = [&](ArrayRef<Operation *> ended) {
+    for (Operation *cancel : ended) {
+      OpBuilder at(cancel);
+      Entry &entry = entries[byAction.lookup(actionOf(cancel))];
+      bool deferred = isa<sec::CleanupDeferRegisterOp>(cancel->getParentOp());
+      if (entry.listed && deferred)
+        continue; // cloneBody ends the record of the instance it captured.
+      if (entry.listed)
+        endRecord(at, cancel->getLoc(), entry.record, records);
+      else
+        storeFlag(at, cancel->getLoc(), entry.flag, isa<sec::CleanupRestoreOp>(cancel));
+      cancel->erase();
+    }
+  };
+  // An owner a defer body ends is gone before the run point reaches it.
+  lowerCancels(deferredCancels);
   for (auto [point, selected] : llvm::zip(points, plans)) {
     if (selected.empty())
       point->erase();
     else
-      runAt(point, selected, parts);
+      runAt(point, selected, parts, entries, records);
   }
-  for (Operation *cancel : cancels) {
-    OpBuilder at(cancel);
-    auto op = cast<sec::CleanupCancelOp>(cancel);
-    storeFlag(at, cancel->getLoc(), entries[byAction.lookup(static_cast<int32_t>(op.getCleanupActionId()))].flag, false);
-    cancel->erase();
-  }
+  lowerCancels(cancels);
   for (Entry &entry : entries) {
     OpBuilder at(entry.op);
     Location where = entry.op->getLoc();
+    if (entry.listed) {
+      SmallVector<Value> captured = entry.defer ? entry.captures() : SmallVector<Value>();
+      entry.op->erase();
+      // A holder the record keeps in a slot of its own leaves no other use.
+      for (Value capture : captured)
+        if (auto root = capture.getDefiningOp<sec::PlaceValueOp>(); root && root->use_empty())
+          root->erase();
+      continue;
+    }
     auto track = dyn_cast<sec::CleanupTrackOwnedOp>(entry.op);
+    if (entry.mark) {
+      // An incarnation that stays keeps its place among the records.
+      Value newest = at.create<LLVM::LoadOp>(where, pointer, records.head);
+      if (track && track.getUnlessActive())
+        newest = at.create<arith::SelectOp>(where, loadFlag(at, where, entry.flag), at.create<LLVM::LoadOp>(where, pointer, entry.mark), newest);
+      at.create<LLVM::StoreOp>(where, newest, entry.mark);
+    }
     if (track && track.getUnlessActive()) {
       // Register only where no named incarnation is live; a live one of its
       // own stays (destruction.md § 13.3(5)).
@@ -826,19 +1328,43 @@ bool lowerFunction(func::FuncOp function) {
     op->erase();
   SmallVector<Value> flags;
   for (const Entry &entry : entries)
-    flags.push_back(entry.flag);
-  for (const Part &part : parts)
-    flags.push_back(part.flag);
+    if (entry.flag)
+      flags.push_back(entry.flag);
+  flags.append(partFlags);
   settleFlags(function, flags);
   return true;
 }
 
+// Lower the registrations inside each defer body first: its owned locals live
+// and end with one run of the body.
+// Rules: rules/control-flow/defer.md -- §§ 5-7; rules/memory/destruction.md -- §§ 6, 11.2.
+void lowerDeferBodies(func::FuncOp function) {
+  SmallVector<sec::CleanupDeferRegisterOp> defers;
+  function.walk([&](sec::CleanupDeferRegisterOp defer) {
+    bool registers = false;
+    defer.getBody().walk([&](Operation *op) { registers = registers || isa<sec::CleanupTrackOwnedOp>(op); });
+    if (registers)
+      defers.push_back(defer);
+  });
+  for (sec::CleanupDeferRegisterOp defer : defers) {
+    OpBuilder builder(function);
+    auto type = builder.getFunctionType(defer.getBody().front().getArgumentTypes(), {});
+    auto body = builder.create<func::FuncOp>(defer.getLoc(), "sec_defer_body", type);
+    body.getBody().takeBody(defer.getBody());
+    (void)lowerFunction(body, true);
+    defer.getBody().takeBody(body.getBody());
+    body.erase();
+  }
+}
+
 struct LowerCleanupsPass : sec::impl::SecLowerCleanupsBase<LowerCleanupsPass> {
   void runOnOperation() override {
+    getOperation().walk([](sec::OwnIsAvailableOp test) { answerAvailability(test); });
     getOperation().walk([](func::FuncOp function) {
       if (function.isExternal())
         return;
       dropIdleCleanup(function);
+      lowerDeferBodies(function);
       (void)lowerFunction(function);
     });
   }

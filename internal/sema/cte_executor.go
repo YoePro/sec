@@ -80,6 +80,9 @@ type cteResult struct {
 	Type Type
 	// Dependencies are the conservative inputs of the outcome (§ 58).
 	Dependencies []CompileTimeDependency
+	// SourceErrors are the ordinary diagnostics of a root that was typed only
+	// for this evaluation and is not a legal expression.
+	SourceErrors []Error
 }
 
 // Evaluator budgets (§ 48(4)). They protect the compiler process and are not
@@ -671,6 +674,9 @@ func (x *cteExecutor) convert(expr ast.Expression, value DefaultConstant) (Defau
 			return DefaultConstant{}, false
 		}
 		return converted, true
+	}
+	if underlying, ok := x.enumUnderlying(expr, value); ok {
+		value = underlying
 	}
 	if _, _, integer := scalarIntegerDomain(target); integer && value.Integer != nil {
 		return x.inDomain(value, target, expressionToken(expr), "conversion out of range")

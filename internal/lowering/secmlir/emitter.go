@@ -199,7 +199,7 @@ func (e *emitter) emitModule() error {
 func (e *emitter) emitFunction(function *semantic.Function) error {
 	symbol := e.functions[function.ID]
 	e.out.WriteString("  func.func ")
-	if function.DefaultFactory || function.CallbackOf != "" || function.Extern || function.Imported || e.exportSymbols && (function.Specialization != nil || function.TypePack != nil) {
+	if function.DefaultFactory || function.StaticTeardown || function.CallbackOf != "" || function.Extern || function.Imported || e.exportSymbols && (function.Specialization != nil || function.TypePack != nil) {
 		e.out.WriteString("private ")
 	}
 	fmt.Fprintf(&e.out, "@%s(", symbol)
@@ -251,6 +251,9 @@ func (e *emitter) emitFunction(function *semantic.Function) error {
 		mlirString(string(function.ID)), mlirString(function.Name), function.Extern, function.Unsafe)
 	if function.DefaultFactory {
 		e.out.WriteString(", sec.default_factory = true")
+	}
+	if function.StaticTeardown {
+		e.out.WriteString(", sec.static_teardown = true")
 	}
 	if e.schemaVersion >= 15 {
 		// P19 § 130: compile-time allocation summary metadata.
@@ -392,9 +395,7 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 	}
 	switch operation.Kind {
 	case semantic.OpVolatileRead, semantic.OpVolatileWrite:
-		// copy_move.md §19 / volatile.md §§9–11: do not erase the physical
-		// effect as a value copy or an ordinary load/store without its plan.
-		return &UnsupportedLoweringError{Feature: string(operation.Kind) + " needs a verified physical volatile access plan", Function: function.ID}
+		return e.emitVolatileAccess(function, operation, values)
 	case semantic.OpRegisterValueFitsBits, semantic.OpRegisterValueFromBits, semantic.OpRegisterValueToBits:
 		return e.emitRegisterConversion(operation, values)
 	case semantic.OpRegisterValueExtract, semantic.OpRegisterValueUpdate:
@@ -960,8 +961,8 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		return e.emitPlaceReference(function, operation, values, storages)
 	case semantic.OpOwnCopy, semantic.OpOwnMove, semantic.OpOwnCopyFromPlace,
 		semantic.OpOwnMoveFromPlace, semantic.OpOwnInitializePlace, semantic.OpOwnReplacePlace, semantic.OpOwnDiscard,
-		semantic.OpOwnDestroyValue, semantic.OpOwnDestroyPlace,
-		semantic.OpCleanupTrackOwned, semantic.OpCleanupCancel, semantic.OpCleanupDeferRegister,
+		semantic.OpOwnDestroyValue, semantic.OpOwnDestroyPlace, semantic.OpOwnIsAvailable,
+		semantic.OpCleanupTrackOwned, semantic.OpCleanupCancel, semantic.OpCleanupRestore, semantic.OpCleanupDeferRegister,
 		semantic.OpCleanupDeferYield, semantic.OpCleanupRunScope, semantic.OpCleanupRunFunction:
 		return e.emitOwnership(function, operation, values, storages)
 	case semantic.OpDynamicArrayEmpty, semantic.OpDynamicArrayAllocate, semantic.OpDynamicArrayLength,

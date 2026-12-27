@@ -144,6 +144,10 @@ LogicalResult checkLoan(Operation *producer, Value reference,
       if (isa<RefMoveOp, SliceMoveMutOp>(op) && sameSource(op->getOperand(0), reference)) {
         ended = true; break;
       }
+      // Replacing the referent through this holder keeps its Place alive.
+      if (auto replace = dyn_cast<OwnReplacePlaceOp>(op))
+        if (auto through = replace.getPlace().getDefiningOp<PlaceDerefOp>(); through && sameSource(through.getReference(), reference))
+          continue;
       if (Value destroyed = destroyedOperand(op)) {
         auto targets = origins(destroyed);
         for (const Origin &borrowed : referents)

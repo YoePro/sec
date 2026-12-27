@@ -64,7 +64,7 @@ func (a *Analyzer) inferSpawnExpression(expr *ast.SpawnExpression) (result Type,
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	execution, graphSpawn := spawnExecutionRelation(expr.Kind)
-	previousMoved, previousReasons := copyMoved(a.moved), copyAvailabilityStates(a.availabilityStates)
+	previousReasons := copyAvailabilityStates(a.availabilityStates)
 	previousBorrows := copyBorrows(a.borrows)
 	configurationCommitted := false
 	if expr.Configuration != nil {
@@ -72,7 +72,7 @@ func (a *Analyzer) inferSpawnExpression(expr *ast.SpawnExpression) (result Type,
 		// the configuration or child arguments spuriously consumed.
 		defer func() {
 			if !configurationCommitted {
-				a.moved, a.availabilityStates, a.borrows = previousMoved, previousReasons, previousBorrows
+				a.availabilityStates, a.borrows = previousReasons, previousBorrows
 			}
 		}()
 	}
@@ -94,7 +94,7 @@ func (a *Analyzer) inferSpawnExpression(expr *ast.SpawnExpression) (result Type,
 		returnType = *spawnedType.FunctionReturnType
 	}
 	if a.checkMutexGuardSpawn(expr, returnType) {
-		a.moved, a.availabilityStates, a.borrows = previousMoved, previousReasons, previousBorrows
+		a.availabilityStates, a.borrows = previousReasons, previousBorrows
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	switch expr.Kind {

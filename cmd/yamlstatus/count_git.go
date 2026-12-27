@@ -14,6 +14,16 @@ import (
 // additions/deletions in the current ledger are compared normally.
 // Contract: cmd/yamlstatus/IDEAS.md — §7.
 func headCountSnapshot(dir string) (countSnapshot, error) {
+	return headCountSnapshotWith(dir, func(temporary string) (countSnapshot, error) {
+		stats, err := collectStats(temporary)
+		if err != nil {
+			return countSnapshot{}, fmt.Errorf("cannot read HEAD governance: %w", err)
+		}
+		return snapshotCounts(temporary, stats)
+	})
+}
+
+func headCountSnapshotWith(dir string, collect func(string) (countSnapshot, error)) (countSnapshot, error) {
 	absolute, err := filepath.Abs(dir)
 	if err != nil {
 		return countSnapshot{}, err
@@ -70,9 +80,5 @@ func headCountSnapshot(dir string) (countSnapshot, error) {
 	if files == 0 {
 		return countSnapshot{}, fmt.Errorf("HEAD contains no YAML fragments in the governance directory")
 	}
-	stats, err := collectStats(temporary)
-	if err != nil {
-		return countSnapshot{}, fmt.Errorf("cannot read HEAD governance: %w", err)
-	}
-	return snapshotCounts(temporary, stats)
+	return collect(temporary)
 }

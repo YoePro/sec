@@ -25,7 +25,7 @@ const (
 // Rules: rules/memory/arena.md — §§ 4.2(5), 8, 36(1)-(2), 38, 44;
 // rules/memory/lifetime_analysis.md — §§ 8.1(2), 9.3(1), 18.1(1).
 func (a *Analyzer) endArenaOwner(name string, kind ArenaEffectKind, token lexer.Token) bool {
-	if _, unavailable := a.moved[name]; unavailable || !a.assigned[name] {
+	if _, unavailable := a.availabilityStates[name]; unavailable || !a.assigned[name] {
 		return false
 	}
 	domains := a.ownedArenaDomains(name)
@@ -105,7 +105,7 @@ func (a *Analyzer) endScopedArenas(declaredBefore map[string]bool) {
 		if declaredBefore[name] {
 			continue
 		}
-		if _, moved := a.moved[name]; moved {
+		if _, moved := a.availabilityStates[name]; moved {
 			continue
 		}
 		for _, domain := range a.ownedArenaDomains(name) {

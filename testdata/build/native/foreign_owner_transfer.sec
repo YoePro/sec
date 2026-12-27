@@ -1,0 +1,93 @@
+// A Sec wrapper owns a block of the C heap. `realloc` takes the old block over
+// only when it succeeds: then the wrapper must not release it, and otherwise
+// the wrapper still owns it. Every block is released exactly once, by its own
+// deallocator. A wrong count ends with status 1 to 5.
+// Rules: rules/platform/ffi.md §§ 35-36; rules/memory/destruction.md § 22.
+module main
+
+@link_name("malloc")
+unsafe extern "C" fn blockNew(size: c::ulong) RawPtr[c::int]
+
+@link_name("realloc")
+unsafe extern "C" fn blockGrow(block: RawPtr[c::int], size: c::ulong) RawPtr[c::int]
+
+@link_name("free")
+unsafe extern "C" fn blockFree(block: RawPtr[c::int]) void
+
+static let mut Released: int := 0
+
+type Block struct {
+    raw: RawPtr[c::int],
+    owned: bool,
+}
+
+impl Block {
+    free {
+        if owned {
+            unsafe {
+                blockFree(raw)
+            }
+            Released = Released + 1
+        }
+    }
+}
+
+type Grown struct {
+    block: Block,
+    moved: bool,
+}
+
+fn NewBlock(value: c::int) Block {
+    unsafe {
+        let raw := blockNew(4)
+        assert raw is not null
+        raw.Write(value)
+        return Block { raw: raw, owned: true }
+    }
+}
+
+// The call takes the wrapper. On success the C heap owns the old block, so the
+// old wrapper lets go of it; on failure the caller gets its own block back.
+fn Grow(->block: Block, size: c::ulong) Grown {
+    let mut old :<- block
+    unsafe {
+        let raw := blockGrow(old.raw, size)
+        if raw is null {
+            return Grown { block: <-old, moved: false }
+        }
+        old.owned = false
+        return Grown { block: Block { raw: raw, owned: true }, moved: true }
+    }
+}
+
+fn Value(block: ref Block) c::int {
+    unsafe {
+        return block.raw.Read()
+    }
+}
+
+fn Accepted() bool {
+    let grown := Grow(NewBlock(41), 4096)
+    return grown.moved && Value(ref grown.block) == 41
+}
+
+fn Refused() bool {
+    let grown := Grow(NewBlock(42), 0x7fffffffffffff00)
+    return !grown.moved && Value(ref grown.block) == 42
+}
+
+fn main() int {
+    if !Accepted() {
+        return 1
+    }
+    if Released != 1 {
+        return 2
+    }
+    if !Refused() {
+        return 3
+    }
+    if Released != 2 {
+        return 4
+    }
+    return 0
+}

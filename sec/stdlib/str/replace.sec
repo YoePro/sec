@@ -154,11 +154,7 @@ fn ReplaceN(value: string, search: string, replacement: string, count: uint) Res
     while replaced < count {
         match value.IndexOf(search, position) {
             Some(found) => {
-                let before := try value.Slice(position, found) {
-                    Err(_) => {
-                        panic "ReplaceN: invalid match bounds"
-                    }
-                }
+                let before := value[position..<found]
 
                 try builder.Append(before)
                 try builder.Append(replacement)
@@ -173,11 +169,7 @@ fn ReplaceN(value: string, search: string, replacement: string, count: uint) Res
     }
 
     // Preserve the remainder without searching it again.
-    let remainder := try value.Slice(position, value.Len) {
-        Err(_) => {
-            panic "ReplaceN: invalid remainder bounds"
-        }
-    }
+    let remainder := value[position..<value.Len]
 
     try builder.Append(remainder)
 
@@ -252,18 +244,10 @@ fn ReplaceLast(value: string, search: string, replacement: string) Result[string
         Some(position) => {
             let mut builder := try new Builder(value.SizeOf)
 
-            let before := try value.Slice(0, position) {
-                Err(_) => {
-                    panic "ReplaceLast: invalid prefix bounds"
-                }
-            }
+            let before := value[0..<position]
 
             let afterStart := position + search.Len
-            let suffix := try value.Slice(afterStart, value.Len) {
-                Err(_) => {
-                    panic "ReplaceLast: invalid suffix bounds"
-                }
-            }
+            let suffix := value[afterStart..<value.Len]
 
             try builder.Append(before)
             try builder.Append(replacement)

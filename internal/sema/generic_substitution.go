@@ -1,6 +1,9 @@
 package sema
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // substituteGenericType replaces parameters in representation, element and
 // callable facts while retaining each named declaration identity. Specialized
@@ -108,6 +111,13 @@ func substituteGenericType(typ Type, substitution map[string]Type) Type {
 		out := typ
 		element := substituteGenericType(*typ.Element, substitution)
 		out.Element = &element
+		// An unnamed array is spelled by its element: T[2] with T=int is the
+		// one type int[2] (monomorphization.md § 8.1).
+		if typ.Kind == ArrayType && !typ.Named {
+			if suffix, spelled := strings.CutPrefix(typ.Name, typeDisplayName(*typ.Element)); spelled && strings.HasPrefix(suffix, "[") {
+				out.Name = typeDisplayName(element) + suffix
+			}
+		}
 		return out
 	}
 

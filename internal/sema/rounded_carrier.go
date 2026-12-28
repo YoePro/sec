@@ -73,6 +73,15 @@ func (a *Analyzer) roundCarrierConstant(plan *RoundedConversionPlan, exact *big.
 		rounded, _ := roundRat(value, plan.Mode)
 		return rounded
 	}
+	if plan.Target.Kind == DecimalType && plan.FixedScale != nil {
+		coefficient := round(new(big.Rat).Mul(exact, constant.PowerOfTen(int(*plan.FixedScale))))
+		limit := new(big.Int).Lsh(big.NewInt(1), uint(decimalCoefficientBits(plan.Target)-1))
+		if coefficient.Cmp(limit) >= 0 || coefficient.Cmp(new(big.Int).Neg(limit)) < 0 {
+			return false
+		}
+		plan.Decimal = &DecimalValue{Coefficient: coefficient, Scale: *plan.FixedScale}
+		return true
+	}
 	if plan.Target.Kind == DecimalType {
 		coefficient, scale, ok := constant.RoundDecimal(exact, preferred, int(decimalCoefficientBits(plan.Target)), round)
 		if !ok {
@@ -119,7 +128,7 @@ func (a *Analyzer) roundedCarrierFailures(plan RoundedConversionPlan, target, so
 		// Rounding is monotonic, and a decimal holds every smaller integer
 		// part of an interval whose ends it holds.
 		low, high, known := a.scalarValueInterval(valueExpr, source)
-		if known && fits(new(big.Rat).SetInt(low), new(big.Rat).SetInt(high)) && (target.Kind == FloatType || wholeIntervalFits(plan, target, low, high)) {
+		if known && fits(new(big.Rat).SetInt(low), new(big.Rat).SetInt(high)) && (target.Kind == FloatType || plan.FixedScale != nil || wholeIntervalFits(plan, target, low, high)) {
 			return nil
 		}
 		return outOfRange
@@ -140,7 +149,7 @@ func (a *Analyzer) roundedCarrierFailures(plan RoundedConversionPlan, target, so
 			return nil
 		}
 		return outOfRange
-	case target.Kind == DecimalType && identity && decimalCoefficientBits(target) >= decimalCoefficientBits(source):
+	case target.Kind == DecimalType && plan.FixedScale == nil && identity && decimalCoefficientBits(target) >= decimalCoefficientBits(source):
 		return nil
 	}
 	return outOfRange
@@ -167,7 +176,7 @@ func wholeIntervalFits(plan RoundedConversionPlan, target Type, low, high *big.I
 //
 // Rules: rules/types/contracts.md — §§ 12, 13, 13.1; rules/types/units.md — § 30(5).
 func (a *Analyzer) finishRoundedContracts(expr, valueExpr ast.Expression, target Type) bool {
-	if !hasContracts(target) {
+	if !hasContracts(target) || onlyScaleContract(target) {
 		return true
 	}
 	plan := a.roundedConversions[expr]
@@ -224,4 +233,14 @@ func (a *Analyzer) reportRoundedContractGap(expr ast.Expression, target Type) bo
 		"Convert to the plain carrier type with the RoundingMode first, then convert that value to the constrained type.",
 		"rounded conversion to constrained %s is not implemented yet", typeDisplayName(target))
 	return false
+}
+
+// onlyScaleContract reports a type whose only contract is the scale its
+// rounding already placed the value on.
+// Rules: rules/types/contracts.md — § 16; rules/types/units.md — § 30(4).
+func onlyScaleContract(target Type) bool {
+	return !slices.ContainsFunc(target.Contracts, func(contract Contract) bool {
+		_, scale := contract.(ScaleContract)
+		return !scale
+	})
 }

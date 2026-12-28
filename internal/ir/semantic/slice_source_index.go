@@ -151,10 +151,12 @@ func (fb *functionBuilder) lowerSliceIndexWrite(stmt *ast.AssignmentStatement, i
 
 // lowerSliceElementBorrow applies the resolved P15 borrow facts to a bounded
 // element Place, retaining the parent borrow without increasing authority.
+// site is the expression Sema planned the borrow for: expr itself, or the
+// element when the call borrows it as its receiver.
 // Rules: rules/compiler/semantic_ir.md — §126.19;
 // rules/mlir/packages/sec-mlir-dialect_package16.md — §§50–58,60–63.
-func (fb *functionBuilder) lowerSliceElementBorrow(expr *ast.RefExpression, index *ast.IndexExpression, plan sema.ResolvedSliceIndexPlan) (builtValue, error) {
-	reference, ok := fb.owner.analyzer.ResolvedReferencePlanOf(expr)
+func (fb *functionBuilder) lowerSliceElementBorrow(expr *ast.RefExpression, site ast.Expression, index *ast.IndexExpression, plan sema.ResolvedSliceIndexPlan) (builtValue, error) {
+	reference, ok := fb.owner.analyzer.ResolvedReferencePlanOf(site)
 	if !ok || !reference.Facts.Checkable() || reference.Facts.MutableAuthority != expr.Mutable {
 		return builtValue{}, fb.unsupported("slice element borrow without complete resolved reference facts", expr.Token)
 	}

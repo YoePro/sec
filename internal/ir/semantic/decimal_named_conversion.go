@@ -242,11 +242,22 @@ func (fb *functionBuilder) buildFixedScaleDecimalConversion(call *ast.CallExpres
 		}
 	}
 
+	return fb.finishFixedScaleContracts(call, plan, value, targetType, point, protected)
+}
+
+// finishFixedScaleContracts constructs the fixed-scale decimal T from its
+// carrier value, already placed at T's scale, and checks T's value contracts
+// in declaration order. A violation goes to the conversion's try, or is the
+// ContractFailure panic without one.
+// Rules: rules/types/contracts.md — §§ 12, 13.1, 16(4); rules/types/units.md — § 30(5).
+func (fb *functionBuilder) finishFixedScaleContracts(call *ast.CallExpression, plan sema.ResolvedNamedContractConversion, value builtValue, targetType TypeID, point sema.TryFailurePoint, protected bool) (builtValue, error) {
+	token := call.Token
+	loc := location(token)
 	if len(plan.DecimalChecks) == 0 {
-		// The scale is T's only contract and the placement above proved it.
+		// The scale is T's only contract and the placement of the value proved it.
 		return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: loc}, targetType), nil
 	}
-	return fb.emitFixedScaleChecksWith(value, carrier, targetType, scale, plan.DecimalChecks, loc, func(check sema.FixedScaleDecimalCheck) error {
+	return fb.emitFixedScaleChecksWith(value, value.typ, targetType, *plan.FixedScale, plan.DecimalChecks, loc, func(check sema.FixedScaleDecimalCheck) error {
 		if !protected {
 			return fb.emitPanic(diagnostics.PanicReasonContractFailure, "", false, loc)
 		}

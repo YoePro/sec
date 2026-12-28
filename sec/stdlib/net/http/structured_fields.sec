@@ -232,7 +232,7 @@ impl _StructuredFieldParser {
 
     /**
      * Translates a byte position on a scalar boundary of the input to its
-     * rune index, because string.Slice takes rune indexes (MD-071). Key
+     * rune index, because string ranges take rune indexes (MD-071). Key
      * bytes are ASCII, so every key boundary is a scalar boundary.
      */
     fn _RuneIndexAt(byteOffset: uint) uint {
@@ -279,9 +279,11 @@ impl _StructuredFieldParser {
             self._position += 1
         }
 
-        // The parser scans bytes; string.Slice takes rune indexes (MD-071).
-        let key := try self._input.Slice(self._RuneIndexAt(start), self._RuneIndexAt(self._position)) {
-            Err(error) => return Err(StructuredFieldError.InvalidSyntax)
+        // The parser scans bytes; string ranges take rune indexes (MD-071).
+        // The bounds are scalar boundaries, so only storage can fail here.
+        let keyView := self._input[self._RuneIndexAt(start)..<self._RuneIndexAt(self._position)]
+        let key := try keyView.ToString() {
+            Err(_) => return Err(StructuredFieldError.AllocationFailed)
         }
 
         return Ok(key)

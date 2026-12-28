@@ -1,0 +1,32 @@
+module main
+
+import "shapes"
+import "use"
+
+// Views of imported interfaces over imported and local types, passed on to
+// imported functions, with upcasts across modules.
+// Rules: rules/declarations/interfaces.md § 7.2(2), (5), (7);
+// rules/projects/modules.md §§ 7-9.
+
+type Field struct { width: int, scale: int }
+
+impl Field implements shapes.Measured {
+    fn Name() string { return "field" }
+    fn Area() int { return self.width * self.scale }
+    property Scale: int {
+        get { return self.scale }
+        set value { self.scale = value }
+    }
+}
+
+fn main() int {
+    let mut square := shapes.NewSquare(3)
+    if use.Total(ref square) != 9 || use.Ours() != 4 { return 1 }
+    if shapes.Grow(ref mut square, 2) != 18 { return 2 }
+    let mut field := Field { width: 5, scale: 1 }
+    if use.Total(ref field) != -1 || shapes.Describe(ref field) != "field" { return 3 }
+    if shapes.Grow(ref mut field, 3) != 15 || field.scale != 3 { return 4 }
+    let box := shapes.Box[int] { Value: 1 }
+    if shapes.Describe(ref box) != "box" { return 5 }
+    return 0
+}

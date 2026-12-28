@@ -42,7 +42,7 @@ func TypeName(ref *ast.TypeReference) string {
 		for _, arg := range ref.TypeArgs {
 			args = append(args, TypeName(arg))
 		}
-		name += "[" + strings.Join(args, ", ") + "]"
+		name = ast.TypeArgumentText(name, ref.OwnerArguments, args)
 	}
 	return name
 }

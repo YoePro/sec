@@ -193,7 +193,7 @@ func TestRuntimeInterpolationUserToString(t *testing.T) {
 }
 
 // Char and rune sequences are builtin-formatted segments with their sequence
-// formatter; list, map and set holes have no Semantic IR value yet.
+// formatter; a list hole has no formatter there yet.
 // Rules: rules/compiler/compiler_known_members.md — § 8(4);
 // rules/foundations/operators.md — § 29.4(3).
 func TestRuntimeInterpolationSequences(t *testing.T) {
@@ -206,7 +206,7 @@ func TestRuntimeInterpolationSequences(t *testing.T) {
 	}
 	source := "module main\n\nfn Values(values: list[int]) Result[string, StringError] {\n    return Ok(try $\"v={values}\")\n}\n"
 	module, err := analyzedModule(t, source, 19)
-	if module != nil || err == nil || !strings.Contains(err.Error(), "type list") {
-		t.Fatalf("a list hole must stop at the collection representation boundary: %v", err)
+	if module != nil || err == nil || !strings.Contains(err.Error(), "formatting a list value") {
+		t.Fatalf("a list hole must stop at its formatting boundary: %v", err)
 	}
 }

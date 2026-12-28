@@ -157,6 +157,7 @@ var stringProducerOrigins = map[OpKind]StringOrigin{
 	OpOwnMove:                 StringOriginCopy,
 	OpOwnCopyFromPlace:        StringOriginPlaceRead,
 	OpOwnMoveFromPlace:        StringOriginPlaceRead,
+	OpDynamicArrayRemoveAt:    StringOriginPlaceRead,
 	OpStringMaterialize:       StringOriginMaterialized,
 	OpStringSubrangeUnchecked: StringOriginSubrange,
 	OpStringViewText:          StringOriginView,

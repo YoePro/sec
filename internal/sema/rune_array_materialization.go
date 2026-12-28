@@ -60,11 +60,19 @@ func (a *Analyzer) recordRuneArrayMaterialization(call *ast.CallExpression, memb
 // Rules: rules/library/core-library.md — § 5.3;
 // rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 20-37, 72-73.
 func (a *Analyzer) coreArrayMaterializationOwner(call *ast.CallExpression, member *ast.MemberExpression, contract CompilerKnownMember, element string, kind AllocationOperationKind, keyPrefix string) (DynamicArrayOwner, ResolvedAllocationOperationPlan, Type, bool) {
+	return a.materializedArrayOwner(call, member, contract, compilerKnownDynamicArray(builtinType(element)), kind, keyPrefix)
+}
+
+// materializedArrayOwner is coreArrayMaterializationOwner for any owner with
+// growable backing, such as the list a WithCapacity call creates.
+// Rules: rules/collections/collections.md — § 13.12;
+// rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 20-37, 72-73.
+func (a *Analyzer) materializedArrayOwner(call *ast.CallExpression, member *ast.MemberExpression, contract CompilerKnownMember, created Type, kind AllocationOperationKind, keyPrefix string) (DynamicArrayOwner, ResolvedAllocationOperationPlan, Type, bool) {
 	resultType := a.refinedCompilerKnownType(contract.Result)
 	if resultType.Kind != ResultType {
 		return DynamicArrayOwner{}, ResolvedAllocationOperationPlan{}, Type{}, false
 	}
-	array, dynamic := ResolveDynamicArrayPlan(compilerKnownDynamicArray(builtinType(element)))
+	array, dynamic := ResolveDynamicArrayPlan(created)
 	if !dynamic {
 		return DynamicArrayOwner{}, ResolvedAllocationOperationPlan{}, Type{}, false
 	}

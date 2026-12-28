@@ -66,3 +66,24 @@ module {
     return %0 : f64
   }
 }
+
+// -----
+
+// A fixed scale is the grid of a rounded decimal candidate only.
+module {
+  func.func @fixed_scale_exact(%d: !sec.decimal) -> !sec.decimal {
+    // expected-error @+1 {{a fixed scale requires a rounded decimal candidate}}
+    %0, %f0, %p0 = "sec.unit.round"(%d) <{factor = "1", failures = ["PrecisionLoss"], fixed_scale = 2 : i32, mode = "exact", offset = "0"}> : (!sec.decimal) -> (!sec.decimal, i1, i1)
+    return %0 : !sec.decimal
+  }
+}
+
+// -----
+
+module {
+  func.func @fixed_scale_float(%d: !sec.decimal) -> f64 {
+    // expected-error @+1 {{a fixed scale requires a rounded decimal candidate}}
+    %0, %f0, %o0 = "sec.unit.round"(%d) <{factor = "1", failures = ["OutOfRange"], fixed_scale = 2 : i32, mode = "floor", offset = "0"}> : (!sec.decimal) -> (f64, i1, i1)
+    return %0 : f64
+  }
+}

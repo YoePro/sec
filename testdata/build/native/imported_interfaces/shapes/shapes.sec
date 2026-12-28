@@ -1,0 +1,40 @@
+module shapes
+
+// Interfaces, a conforming type and a function that takes a view, all used
+// from other modules.
+
+interface Named {
+    fn Name() string
+}
+
+interface Measured implements Named {
+    fn Area() int
+    property Scale: int { get
+        set value }
+}
+
+type Square struct { Side: int, Factor: int }
+
+impl Square implements Measured {
+    fn Name() string { return "square" }
+    fn Area() int { return self.Side * self.Side * self.Factor }
+    property Scale: int {
+        get { return self.Factor }
+        set value { self.Factor = value }
+    }
+}
+
+type Box[T] struct { Value: T }
+
+impl Box[T] implements Named {
+    fn Name() string { return "box" }
+}
+
+fn NewSquare(side: int) Square { return Square { Side: side, Factor: 1 } }
+
+fn Describe(value: ref Named) string { return value.Name() }
+
+fn Grow(value: ref mut Measured, by: int) int {
+    value.Scale = value.Scale * by
+    return value.Area()
+}

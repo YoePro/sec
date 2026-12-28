@@ -531,7 +531,8 @@ func (a *Analyzer) callRequiresMutableTargetReceiver(call *ast.CallExpression, t
 		return false
 	}
 	switch known.ID {
-	case "CKM-ARENA-NEW", "CKM-ARENA-ALLOC", "CKM-ARENA-RESET", "CKM-ARENA-RELEASE":
+	case "CKM-ARENA-NEW", "CKM-ARENA-ALLOC", "CKM-ARENA-RESET", "CKM-ARENA-RELEASE",
+		"CKM-ARENA-NEWOWNER", "CKM-ARENA-PREPAREOWNER", "CKM-ARENA-ABANDONPREPARED":
 		return true
 	}
 	return known.MutatesReceiver()

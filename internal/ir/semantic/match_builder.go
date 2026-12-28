@@ -264,7 +264,7 @@ func (fb *functionBuilder) buildResolvedMatch(expr *ast.MatchExpression, resultT
 		}
 		armBlocksFrom := len(fb.fn.Blocks)
 		if armPlan.Guarded {
-			guard, err := fb.buildExpr(arm.Guard, boolType)
+			guard, err := fb.buildCondition(arm.Guard)
 			if err != nil {
 				restore()
 				return builtValue{}, err

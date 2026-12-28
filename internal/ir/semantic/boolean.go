@@ -47,7 +47,7 @@ func (fb *functionBuilder) buildBooleanOperator(expr ast.Expression) (builtValue
 			if err != nil {
 				return builtValue{}, true, err
 			}
-			operand, err := fb.buildExpr(expression.Right, boolType)
+			operand, err := fb.buildCondition(expression.Right)
 			if err != nil {
 				return builtValue{}, true, err
 			}
@@ -55,6 +55,33 @@ func (fb *functionBuilder) buildBooleanOperator(expr ast.Expression) (builtValue
 		}
 	}
 	return builtValue{}, false, nil
+}
+
+// buildCondition builds a truth value: a bool, or a value of a named type over
+// bool, which is read as its bool. The operators and statements that take one
+// see an ordinary bool.
+// Rules: rules/control-flow/flowcontrol_if.md — § 4; rules/foundations/operators.md — § 37.
+func (fb *functionBuilder) buildCondition(expr ast.Expression) (builtValue, error) {
+	boolType, err := fb.boolType()
+	if err != nil {
+		return builtValue{}, err
+	}
+	condition, err := fb.buildExpr(expr, 0)
+	if err != nil {
+		return builtValue{}, err
+	}
+	carrier := condition.typ
+	for {
+		typ, ok := fb.owner.module.Types.Lookup(carrier)
+		if !ok || typ.Kind != TypeNamed {
+			break
+		}
+		carrier = typ.Base
+	}
+	if carrier != boolType {
+		return builtValue{}, fb.unsupported("non-boolean condition", expressionToken(expr))
+	}
+	return fb.readAs(condition, boolType, location(expressionToken(expr))), nil
 }
 
 // buildLogical lowers `left && right` and `left || right` with guaranteed
@@ -78,7 +105,7 @@ func (fb *functionBuilder) buildLogical(expr *ast.InfixExpression, flow sema.Res
 	if err != nil {
 		return builtValue{}, err
 	}
-	left, err := fb.buildExpr(expr.Left, boolType)
+	left, err := fb.buildCondition(expr.Left)
 	if err != nil {
 		return builtValue{}, err
 	}
@@ -86,7 +113,7 @@ func (fb *functionBuilder) buildLogical(expr *ast.InfixExpression, flow sema.Res
 	case sema.LogicalRHSNever:
 		return left, nil
 	case sema.LogicalRHSAlways:
-		return fb.buildExpr(expr.Right, boolType)
+		return fb.buildCondition(expr.Right)
 	}
 	loc := location(expr.Token)
 	rhs := fb.newBlock()
@@ -101,7 +128,7 @@ func (fb *functionBuilder) buildLogical(expr *ast.InfixExpression, flow sema.Res
 	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{left.id}, Successors: successors, Operator: flow.Operator, Location: loc})
 	fb.current = rhs
 	depth := len(fb.temporaries)
-	right, err := fb.buildExpr(expr.Right, boolType)
+	right, err := fb.buildCondition(expr.Right)
 	if err != nil {
 		return builtValue{}, err
 	}

@@ -1,6 +1,6 @@
 schema_version: 1
-updated: "2026-12-27"
-last_id: MD-171
+updated: "2026-12-28"
+last_id: MD-172
 purpose: >-
   Tracks normative decisions that are missing or insufficiently precise and
   therefore constrain implementation. Remove an entry only after the owning
@@ -14,6 +14,7 @@ classification_scale:
 decisions:
   - id: MD-010
     area: regular-expressions
+    version: 0.1.1
     rulebooks:
       - rules/types/contracts.md
       - "dedicated regex rulebook (not yet written)"
@@ -39,42 +40,9 @@ decisions:
       every regex contract with S1058.
     classification: constraining
     status: open
-  - id: MD-016
-    area: compiler-known-declarations
-    rulebooks:
-      - rules/compiler/compiler_known_members.md
-      - rules/library/core-library.md
-      - rules/collections/shaped-types.md
-      - rules/corrections/applied/compiler-known-fundamentals-cross-rulebook-correction-20260907.md
-    description: >-
-      Correction § 21 requires every rulebook that names a compiler-known Sec
-      type or member only by name, prose shape, or partial pseudodeclaration
-      to choose exactly one: (A) a real Sec declaration with its complete
-      canonical declaration and owning module, or (B) compiler-semantic only
-      with a complete structural contract. § 21(4) explicitly does not invent
-      the missing declarations. Each affected rulebook (shaped, storage, and
-      compiler-known metadata in particular) needs that A/B decision; the
-      implementation registry already classifies member authority (§ 6) but
-      cannot choose a declaration form on the rulebooks' behalf.
-      Part 1 applied 2026-10-18
-      (rules/corrections/applied/md016-shaped-metadata-declarations-correction-20261018.md):
-      Shape[Rank], Strides[Rank], TensorLayout[Rank], Axes[Rank],
-      AxisList[Count] and the closed nine-variant ShapeError now have exact
-      declarations in shaped-types.md §§ 4.1, 6.0, 7.1, 15.3, 29.3 and
-      compiler_known_members.md. Shaped portion applied 2026-10-21
-      (rules/corrections/applied/md016-shaped-public-surface-closure-20261021.md):
-      shaped families, init overloads, static ToShape, MemorySpace identity,
-      StorageRequest/ShapedStorageRequest, StorageError and the ShapeError
-      error union are decided and in shaped-types.md, storage.md and
-      compiler_known_members.md. Still open (closure § 18): the independent
-      A/B audit of the non-shaped compiler-known declarations
-      (Ptr/SizeOf/Len/IsEmpty/len, ToString and text conversions, numeric
-      associated properties, collection members, RawPtr, Arena/allocation
-      members, Iterator/Next).
-    classification: constraining
-    status: open
   - id: MD-026
     area: stdlib-io-root
+    version: 0.1.1
     rulebooks:
       - sec/stdlib/io/std-io.md
       - rules/declarations/interfaces.md
@@ -107,6 +75,7 @@ decisions:
     status: open
   - id: MD-052
     area: privileged-core-low-level-function-bodies
+    version: 0.1.0
     rulebooks:
       - rules/library/core-library.md
       - rules/compiler/compiler_known_members.md
@@ -136,6 +105,7 @@ decisions:
 
   - id: MD-075
     area: webassembly-target-identity-and-profile
+    version: 0.1.60
     rulebooks:
       - rules/platform/platform_model.md
       - rules/platform/target_profiles.md
@@ -161,6 +131,7 @@ decisions:
     status: open
   - id: MD-078
     area: ffi-callback-trusted-fact-encoding
+    version: 0.1.1
     rulebooks:
       - rules/platform/ffi.md
       - rules/memory/unsafe.md
@@ -180,94 +151,9 @@ decisions:
       (rules/platform/ffi.md § 57) supply none of these callback facts.
     classification: localized
     status: open
-  - id: MD-101
-    area: single-compilation-track-sec-mlir-to-llvm
-    rulebooks:
-      - rules/compiler/compiler_pipeline.md
-      - rules/compiler/initialization.md
-      - rules/errors/panic.md
-      - rules/mlir/sec_mlir_lowering.md
-    description: >-
-      User decisions 2026-10-17: there is one compilation track, Semantic IR
-      -> Sec dialect (where Sec semantics need it) -> standard MLIR (where it
-      suffices) -> LLVM dialect -> LLVM IR -> clang; the legacy direct LLVM
-      and AST-to-LLVM-dialect paths (internal/codegen/llvm, /mlir,
-      /readiness) and `sec build --pipeline` are removed now, accepting that
-      constructs outside the track stop building until the track covers them.
-      No numbered SEC-MLIR package owns LLVM finalization (P24/P25 exclude
-      it), so the track is an interim basic path that later packages widen.
-      Implementation choices awaiting confirmation:
-      (1) the minimal hosted panic endpoint for every deterministic Sec
-      failure (fail.arithmetic, fail.bounds, fail.reference_generation,
-      synthesized unreachable) is llvm.intr.trap + unreachable, with no
-      panic message or policy hook yet (panic.md § 8.1(3), § 12(2));
-      (2) arithmetic failure reasons are i8 codes none=0, overflow=1,
-      division-by-zero=2, invalid-shift=3, kept for a later reporting stage;
-      (3) the hosted startup adapter is a generated C `main` returning the
-      Sec `int` status truncated/sign-extended to the target C int
-      (initialization.md § 23 leaves the physical mapping open);
-      (4) the command entry is identified as "<entry module>::main()";
-      (5) internal Sec functions use the default func-to-llvm calling
-      convention and keep their sec_fn_N symbols (no ABI package yet, P25);
-      (6) the emitter admits Semantic IR up to package level 14 (was 12),
-      which brings while loops, compound assignment and &&/||/! into the
-      track;
-      (7) two gates bound the track: sec-check-lowering-support (entry; an
-      explicit set of lowered Sec operations) and sec-finalize-for-llvm
-      (no Sec operation, type or sec.* attribute reaches LLVM conversion);
-      their capability errors surface as [unsupported-lowering];
-      (8) emit-mlir now prints the track's LLVM dialect and lost --verify
-      (always verified); emit-llvm gained --mlir-bin;
-      (9) mlir-translate is looked up in --mlir-bin/SEC_MLIR_BIN, then the
-      default LLVM/MLIR build directory, then PATH.
-      Known holes (verified 2026-10-17), capabilities the removed paths had
-      or that the track lacks: Semantic IR P14 rejects for, switch, floating
-      operations, rune comparison, explicit conversions such as int(x),
-      extern calls and inline asm; the LLVM track rejects structs, arrays,
-      enum conversions and bit-backed enums, unions and union matches,
-      Result/Option, references, strings and statics. Ordinary integer enum
-      constants, equality, match CFG, storage and direct calls now reach
-      binaries through the dedicated sec-lower-integer-enums representation
-      stage (2026-10-17; lowering.integer-enum-representation); this does not
-      resolve the open startup, panic-policy or ABI choices above.
-    classification: architectural
-    status: open
-  - id: MD-103
-    area: semantic-ir-for-and-switch-lowering
-    rulebooks:
-      - rules/compiler/semantic_ir.md
-      - rules/control-flow/flowcontrol_for.md
-      - rules/control-flow/flowcontrol_switch.md
-    description: >-
-      Implementation choices awaiting confirmation (2026-10-17), made while
-      lowering `for` and `switch` into the single compilation track.
-      (1) Loop kinds: semantic_ir.md § 65(2) asks to distinguish infinite
-      and numeric range iteration; Semantic IR spells them LoopForInfinite
-      "for-infinite" and LoopForRange "for-range" next to "while".
-      (2) Range progression: a range loop keeps its state in two
-      compiler-generated mutable storages named "<binding>.cursor" and
-      "<binding>.more" (a discard binding uses "_"); the body entry yields
-      the cursor and advances it before user code, so `continue` returns
-      to the condition; the increment is a checked add whose failure edge
-      is provably dead (value < end) rather than an unchecked add, because
-      Semantic IR has no unchecked integer add.
-      (3) Not lowered yet (Known hole): explicit `step`, float/decimal
-      ranges, collections, strings, Iterator[T], ref/ref mut bindings, ranges
-      over named numeric types; switch subjects of enum, bool, string and
-      named types.
-      (4) switch: § 68(2) permits explicit comparisons/branches, so no
-      semantic switch operation exists; a two-sided range alternative
-      evaluates both bounds, in order, before its tests; a switch Sema proves
-      to have no unmatched path and no default ends its failed-test path in a
-      synthesized unreachable "switch-unmatched-excluded-by-sema".
-      (5) Bug fixed on the way: an untyped literal operand of a compound
-      assignment (`count += 1` on uint) was recorded with type int, giving a
-      mixed-type operation that Semantic IR rejected; it now takes the
-      target's type by context.
-    classification: localized
-    status: open
   - id: MD-106
     area: stdlib-str-iterator-parameter-ownership
+    version: 0.1.1
     rulebooks:
       - sec/stdlib/str/stdlib_str.md
       - rules/declarations/interfaces.md
@@ -284,54 +170,12 @@ decisions:
       iterator by value as I). Decide per operation whether that ownership
       is intended, or whether Join/Concat/FromRunes/AppendJoin should borrow
       through ref mut Iterator[T] (or offer both overloads).
+      Governance owner: the str items in governance/core.yaml.
     classification: localized
-    status: open
-  - id: MD-107
-    area: by-value-interface-parameters
-    rulebooks:
-      - rules/declarations/interfaces.md
-      - rules/memory/ownership.md
-    description: >-
-      Found 2026-10-18 while implementing MD-057. Sema accepts a parameter of
-      an ordinary interface type written by value (fn F(handler: Handler),
-      used throughout sec/stdlib/net/http, and by existing Sema tests such as
-      an owned `value: Resource` passed to a consuming interface method), but
-      no rule defines an owned interface value: interfaces.md § 7.1 (MD-057)
-      says borrowed views do not create a generally owned, unsized, by-value
-      interface object, and the correction (§ 5.4) leaves first-class
-      interface values outside its scope. Only Iterator[T] by value is now
-      rejected (S1172, correction § 8.9). Decide whether a by-value
-      interface parameter is invalid (and the stdlib/tests must move to
-      ref/ref mut views or named generics), an implicit generic, or a new
-      owned interface value with defined ownership, layout and dispatch.
-    classification: localized
-    status: open
-  - id: MD-108
-    area: borrowed-interface-view-representation
-    rulebooks:
-      - rules/declarations/interfaces.md
-      - rules/compiler/semantic_ir.md
-      - rules/mlir/sec_mlir_lowering.md
-    description: >-
-      Open 2026-10-18. MD-057 requires runtime dispatch through borrowed
-      interface views without heap allocation and leaves the representation
-      implementation-defined ("such as a data reference and dispatch
-      table"), and requires Semantic IR to distinguish a view and its
-      interface method call from a statically resolved call, preserving
-      interface identity, generic arguments, borrow authority and witness.
-      No package owns this lowering (P25 owns callable ABI classification;
-      P24 physical layout). Decide: the view representation (fat
-      reference = data pointer + per-(type, interface) dispatch table, or
-      another form), table layout and member order (declaration order of
-      the interface including inherited requirements?), where tables are
-      emitted (per conformance, in the module of the impl?), the Semantic IR
-      operations (view creation from a concrete reference, interface method
-      call through a view, Next dispatch in for), the Sec MLIR dialect
-      surface, and which package owns it.
-    classification: architectural
     status: open
   - id: MD-118
     area: stdlib-fmt-public-api
+    version: 0.1.1
     rulebooks:
       - rules/library/stdlib.md
       - rules/library/core-library.md
@@ -353,6 +197,7 @@ decisions:
 
   - id: MD-121
     area: ordinary-addressed-storage-bindings
+    version: 0.5.0
     rulebooks:
       - rules/platform/fixed-address-bindings.md
       - rules/corrections/applied/MD-111-hardware-facts-approved-decision-20261030-20261121.md
@@ -383,6 +228,7 @@ decisions:
 
   - id: MD-127
     area: copyability-of-function-values-with-unknown-environment
+    version: 0.1.1
     rulebooks:
       - rules/declarations/lambda-functions.md
       - rules/memory/copy_move.md
@@ -415,6 +261,7 @@ decisions:
 
   - id: MD-144
     area: numeric-strategy-syntax-and-execution-environment
+    version: 0.1.1
     rulebooks:
       - rules/types/units.md
       - rules/platform/target_profiles.md
@@ -441,6 +288,7 @@ decisions:
 
   - id: MD-145
     area: tooling-documentation-symbol-links
+    version: 0.1.1
     rulebooks:
       - rules/tooling/lsp.md
       - rules/foundations/lexical_structure.md
@@ -460,6 +308,7 @@ decisions:
 
   - id: MD-147
     area: numeric-format-language
+    version: 0.1.1
     rulebooks:
       - rules/library/core-library.md
       - rules/compiler/compiler_known_members.md
@@ -494,6 +343,7 @@ decisions:
 
   - id: MD-149
     area: slice-borrow-ergonomics
+    version: 0.1.1
     rulebooks:
       - rules/collections/collections.md
       - rules/memory/reference_model.md
@@ -510,8 +360,10 @@ decisions:
       reference-to-slice coercion would be memory-safe. Decide: (1) whether
       `ref T[N]` coerces to `ref T[]` and `ref mut T[N]` to `ref mut T[]`
       (and `ref mut T[N]` to `ref T[]`); (2) whether the same holds for a
-      borrowed owning `ref T[]` dynamic array and `list[T]`, given that
+      borrowed `list[T]` and for `ref mut` of an owning T[], given that
       their backing can relocate (collections.md § 7.2 relocation rules);
+      the shared `ref values` of a whole owning T[] is decided 2026-12-28 and
+      is a slice over every element (collections.md § 7.3);
       (3) in which positions it applies: call arguments only, or also
       assignment, return, struct fields and generic inference (and whether a
       generic `ref T[]` parameter infers T through it); (4) whether a bare
@@ -528,6 +380,7 @@ decisions:
     status: open
   - id: MD-154
     area: dynamic-ownership-bookkeeping-policy
+    version: 0.1.1
     rulebooks:
       - rules/memory/destruction.md
       - rules/platform/target_profiles.md
@@ -553,6 +406,7 @@ decisions:
 
   - id: MD-158
     area: static-writes-through-unknown-callees
+    version: 0.1.1
     rulebooks:
       - rules/memory/borrowing.md
       - rules/declarations/static.md
@@ -581,6 +435,7 @@ decisions:
 
   - id: MD-159
     area: block-expressions-rulebook-and-naming
+    version: 0.1.6
     rulebooks:
       - rules/foundations/grammar.md
       - rules/errors/errorhandling.md
@@ -671,6 +526,7 @@ decisions:
 
   - id: MD-160
     area: cli-module-and-path-selectors
+    version: 0.1.1
     rulebooks:
       - rules/tooling/testing.md
       - rules/tooling/cli.md
@@ -708,6 +564,7 @@ decisions:
 
   - id: MD-162
     area: unused-pure-result-scope
+    version: 0.1.1
     rulebooks:
       - rules/tooling/diagnostics.md
       - rules/control-flow/discard.md
@@ -745,6 +602,7 @@ decisions:
 
   - id: MD-163
     area: file-level-target-form
+    version: 0.1.1
     rulebooks:
       - rules/foundations/attributes.md
       - rules/tooling/formatter.md
@@ -783,6 +641,7 @@ decisions:
     status: open
   - id: MD-164
     area: project-compiler-options
+    version: 0.1.1
     rulebooks:
       - rules/projects/projects.md
       - rules/compiler/compiler.md
@@ -817,6 +676,7 @@ decisions:
 
   - id: MD-165
     area: memory-layout-explicit-alignment
+    version: 0.1.1
     rulebooks:
       - rules/memory/layout.md
       - rules/platform/target_profiles.md
@@ -840,6 +700,7 @@ decisions:
 
   - id: MD-166
     area: concurrency-task-ownership-conversion
+    version: 0.1.1
     rulebooks:
       - rules/concurrency/tasks.md
       - rules/concurrency/spawn.md
@@ -863,12 +724,14 @@ decisions:
       diagnostic for the declaration or the conversion. The matrix test
       (internal/sema/typecompatibility/matrix_test.go) currently resolves the
       source separately after the conversion and must follow the decision.
+      Governance owner: concurrency.tasks-v2.
     classification: localized
     status: open
 
 
   - id: MD-167
     area: reference-validity-mixed-origins-and-slice-representation
+    version: 0.1.1
     rulebooks:
       - rules/memory/reference_model.md
       - rules/memory/layout.md
@@ -922,6 +785,7 @@ decisions:
 
   - id: MD-169
     area: unsuffixed-literal-argument-of-explicit-conversion
+    version: 0.1.1
     rulebooks:
       - rules/types/types.md
       - rules/mlir/packages/sec-mlir-dialect_package21.md
@@ -950,6 +814,7 @@ decisions:
 
   - id: MD-170
     area: explicit-foreign-retention-and-release-contracts
+    version: 0.1.1
     rulebooks:
       - rules/memory/borrowing.md
       - rules/memory/lifetime_analysis.md
@@ -979,6 +844,7 @@ decisions:
 
   - id: MD-171
     area: partial-writes-to-a-value-of-a-constrained-type
+    version: 0.1.1
     rulebooks:
       - rules/types/contracts.md
       - rules/collections/collections.md
@@ -1004,5 +870,35 @@ decisions:
       `unique` alone follows A or B. Recommendation: A, with run-time
       construction checked like a conversion; it has no hidden cost and no
       borrow can bypass it. Governance owner: frontend.type-contracts-v2.
+    classification: localized
+    status: open
+
+  - id: MD-172
+    area: user-defined-operators
+    version: 0.1.30
+    rulebooks:
+      - rules/foundations/operators.md
+      - rules/declarations/impl.md
+      - rules/declarations/interfaces.md
+    description: >-
+      Open decision (2026-12-28, Claude, after the owner decided that
+      user-defined operators come before Sec 0.2; operators.md § 6.1(6)).
+      The rulebook must decide which operators a type may define, how the
+      definition is written, whether the operands are borrowed or consumed,
+      whether both operand types may differ, and how it meets derived
+      equality (§ 51), units, named types, checked arithmetic with try, and
+      generic constraints. The release roadmap already places the feature in
+      0.1.30 (declaration and lookup) and 0.1.31 (mixed types, generic
+      requirements, compound assignment), with a proposed, not approved,
+      form: `@operator("+")` on an ordinary static overload
+      (0.2/Sec-0.2-Ideas-Final-2026-10-29.md § 30). Option A: that
+      annotation; overload resolution uses all operands and the function
+      stays callable by name. Option B: a declaration of its own, `operator
+      ==(other: ref Handle) bool`. Option C: reserved method names such as
+      `Equals`. Option D: compiler-known interfaces such as `Equatable`,
+      which the idea book does not prefer. Recommendation: A; it reuses
+      static overloads and lets the user type be either operand. Not to be
+      scheduled before 0.1.30. Until it is decided, a type offers a named
+      method. Governance owner: frontend.operators-v2.
     classification: localized
     status: open

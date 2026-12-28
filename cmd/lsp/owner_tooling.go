@@ -128,13 +128,3 @@ func ownerInitializerSignature(function sema.Function) string {
 	}
 	return signature + " " + lspTypeName(function.ReturnType)
 }
-
-// arenaOwnerCompletionItems offers the Owner integration members of an Arena
-// receiver (arena.md § 133). Rules: rules/memory/owner.md — §9.2.
-func arenaOwnerCompletionItems() []completionItem {
-	return []completionItem{
-		{Label: "NewOwner", Kind: 2, Detail: "fn NewOwner[T](...) Result[Owner[T], ...]", Documentation: "Constructs one T in final Arena storage through T's selected initializer."},
-		{Label: "PrepareOwner", Kind: 2, Detail: "fn PrepareOwner[T]() Result[PreparedOwner[T], AllocationError]", Documentation: "Reserves storage for one T without initializing or consuming a value."},
-		{Label: "AbandonPrepared", Kind: 2, Detail: "fn AbandonPrepared[T](-> prepared: PreparedOwner[T]) void", Documentation: "Terminates one unused reservation from this same Arena."},
-	}
-}

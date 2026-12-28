@@ -31,7 +31,7 @@ func TestPartialStateRejections(t *testing.T) {
 	}
 	text := strings.Join(messages, "\n")
 	for _, want := range []string{
-		"cannot be moved out by indexing",
+		"cannot be moved out of a fixed array",
 		"S1085",
 		"sub-place pair.left was moved on one possible execution path",
 		"it was discarded on one possible execution path",

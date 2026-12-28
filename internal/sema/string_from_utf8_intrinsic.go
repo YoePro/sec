@@ -8,7 +8,8 @@ import "sec/internal/ast"
 // helpers with fixed local buffers can use it. The
 // operation validates strict UTF-8 itself and returns
 // Result[string, StringError]; it never consumes, adopts or mutates the
-// borrowed bytes. Core-only authority is checked by the caller.
+// borrowed bytes. `_stringConcat`, the body of string.Concat, takes a borrowed
+// string sequence the same way. Core-only authority is checked by the caller.
 //
 // Rules:
 //   - rules/compiler/compiler_known_members.md — "Internal core string materialization" (MD-091)
@@ -22,9 +23,13 @@ func (a *Analyzer) inferStringFromUtf8Intrinsic(expr *ast.CallExpression, known 
 	}
 	borrowed := actual.Kind == ReferenceType || actual.Kind == SliceType
 	sequence := dereferenceType(actual)
-	byteSequence := (sequence.Kind == ArrayType || sequence.Kind == SliceType) && sequence.Element != nil && sequence.Element.Kind != InvalidType && sequence.Element.Name == "byte"
-	if !borrowed || !byteSequence {
-		a.addErrorAtToken(expressionToken(argument), "argument 1 to %s must be a borrowed byte sequence (ref byte[], ref byte[N] or a byte slice), got %s", known.Name, typeDisplayName(actual))
+	element := "byte"
+	if known.ID == "CKF-STRING-CONCAT" {
+		element = "string"
+	}
+	matches := (sequence.Kind == ArrayType || sequence.Kind == SliceType) && sequence.Element != nil && sequence.Element.Kind != InvalidType && sequence.Element.Name == element
+	if !borrowed || !matches {
+		a.addErrorAtToken(expressionToken(argument), "argument 1 to %s must be a borrowed %[2]s sequence (ref %[2]s[], ref %[2]s[N] or a %[2]s slice), got %s", known.Name, element, typeDisplayName(actual))
 		return Type{Kind: InvalidType}, result, true
 	}
 	return a.refinedCompilerKnownType(known.Result), result, true

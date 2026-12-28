@@ -32,7 +32,8 @@ Parentheses around the condition are permitted but normally unnecessary.
 
 ## 3. Condition type
 
-The `while` condition must have type `bool`.
+The `while` condition must have type `bool` or a named type whose underlying type
+is `bool` (`rules/foundations/operators.md` § 75(2)).
 
 Sec has no implicit truthiness.
 

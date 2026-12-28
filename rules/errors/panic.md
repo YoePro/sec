@@ -2,8 +2,8 @@
 
 - Status: Normative
 - Created: 2026-09-01
-- Last updated: 2026-12-02 (§ 13(1) collection construction failure, MD-137); 2026-11-25 (§§ 13(1), 13(8) Arena epoch exhaustion, MD-140); 2026-11-01 (§§ 3.1(2), 13(1) string materialization failure, MD-039); 2026-09-27
-- Document revision: 2.3
+- Last updated: 2026-12-28 (§§ 8.1(4)–(6), 13(11)–(12) hosted trap endpoint and internal failure reasons); 2026-12-02 (§ 13(1) collection construction failure, MD-137); 2026-11-25 (§§ 13(1), 13(8) Arena epoch exhaustion, MD-140); 2026-11-01 (§§ 3.1(2), 13(1) string materialization failure, MD-039); 2026-09-27
+- Document revision: 2.4
 - Sec language version: 0.1
 - Canonical path: `rules/errors/panic.md`
 - Implementation governance: `governance/errors.yaml`
@@ -190,6 +190,18 @@ metadata and does not weaken ordinary `ProcessTransferable` requirements.
 
 **§ 8.1(3)** Before termination, the selected policy may perform only panic-safe bounded reporting, permitted cleanup, debugger trap, or user hook.
 
+**§ 8.1(4)** A hard-termination policy may be realized on a hosted target as a
+target trap followed by an unreachable terminator (for example LLVM
+`llvm.intr.trap` and `llvm.unreachable`). This is a minimal realization of that
+selected policy, not the universal or permanent Sec panic implementation, and it
+introduces no mandatory runtime.
+
+**§ 8.1(5)** The trap realization is not a fallback where the resolved policy requires
+reporting, containment or cleanup that the trap cannot provide.
+
+**§ 8.1(6)** A proven unreachable path stays distinct from a reachable checked failure,
+and no failure silently becomes LLVM poison or undefined behavior.
+
 ### § 8.2 Freestanding and bare metal
 
 **§ 8.2(1)** A root panic on a freestanding target transfers control to the configured non-returning panic endpoint.
@@ -365,6 +377,16 @@ Sema, Semantic IR, dialect or runtime assigns one independently. `PanicID` stays
 `uint32` and `PanicInfo` keeps its five fields; the Reset source location and
 callable provenance are preserved, and the minimum path stays allocation-free
 under § 14.
+
+**§ 13(9)** The canonical failure reason and the available source-location provenance
+are preserved through Semantic IR and lowering until the selected panic policy
+is materialized.
+
+**§ 13(10)** An implementation may encode failure reasons internally in any numeric
+form. Such a code is not a public ABI and may change while the canonical
+semantic reason is preserved. Where panic information is exposed, the reason is
+mapped to the registered, target-independent `PanicID`; an internal code is
+never published as a public ID, and this paragraph adds no reason identifier.
 
 ---
 

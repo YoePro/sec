@@ -104,7 +104,14 @@ func callableDeclarationToken(decl *ast.FunctionDeclaration, resolved sema.Funct
 // Method, property-accessor and ordinary calls share it.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 56, 58, 108.
 func (fb *functionBuilder) forwardAllocationContext(op *Operation, callee sema.Function, token lexer.Token) error {
-	if op.Kind != OpDirectCall || !fb.owner.takesAllocationContext(callee) {
+	takes := false
+	if slot := fb.owner.interfaceSlotFunction(op.Callee); slot != nil {
+		// The slot decides, whatever implementation the view reaches.
+		takes = slot.RequiresAllocationContext
+	} else {
+		takes = fb.owner.takesAllocationContext(callee)
+	}
+	if op.Kind != OpDirectCall || !takes {
 		return nil
 	}
 	// Before package 19 an exported callee keeps its ABI without a context

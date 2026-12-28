@@ -48,7 +48,7 @@ func runCLI(args []string, out, errOut io.Writer) error {
 	// Get the different arguments
 	flags := flag.NewFlagSet("yamlstatus", flag.ContinueOnError)
 	flags.SetOutput(errOut)
-	dir := flags.String("dir", "governance", "Governance directory")
+	dir := flags.String("dir", "governance", "Governance directory or checkout root containing governance/index.yaml")
 	file := flags.String("file", "", "Select a fragment by relative path or full path")
 	id := flags.String("id", "", "Select an exact integration ID")
 	random := flags.Bool("random", false, "Choose a random matching remaining point")
@@ -95,6 +95,11 @@ func runCLI(args []string, out, errOut io.Writer) error {
 	if flags.NArg() == 1 {
 		*dir = flags.Arg(0)
 	}
+	resolvedDir, err := resolveReadDirectory(*dir)
+	if err != nil {
+		return err
+	}
+	*dir = resolvedDir
 	if handled, err := dispatchV2Read(flags, *dir, v2, out); handled {
 		return err
 	}

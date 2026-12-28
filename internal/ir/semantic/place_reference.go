@@ -164,7 +164,7 @@ func placeConsumer(kind OpKind) bool {
 		OpDynamicArrayLength, OpDynamicArrayIndexInBounds, OpDynamicArrayElementPlace,
 		// P18 growth and storage transitions of an owner Place (§§ 58–67).
 		OpDynamicArrayHasBacking, OpDynamicArrayHasCapacity, OpDynamicArrayGrowBacking, OpDynamicArrayAppendPrepared, OpDynamicArrayAppendRangePrepared,
-		OpDynamicArrayClear, OpDynamicArrayRemoveAt, OpDynamicArrayPayloadSize,
+		OpDynamicArrayClear, OpDynamicArrayRemoveAt, OpDynamicArrayMoveLast, OpDynamicArrayPayloadSize, OpDynamicArrayCapacity,
 		OpStorageEstablishDomain, OpStorageAdvanceEpoch, OpStorageEndDomain, OpStorageReclaim:
 		return true
 	}

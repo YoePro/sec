@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"sec/internal/governance"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -29,9 +31,19 @@ var subcommands = map[string]func(args []string, out, errOut io.Writer) error{
 	"new":    runNew,
 	"lock":   runLock,
 	"md":     runMD,
+	"claims": runClaims,
+	"ready":  runReady,
+	"select": runWorkSelection,
+	"point":  runPointChange,
 }
 
 const editUsage = `Editing commands (flags precede positional arguments; nothing is written without -write):
+  yamlstatus point move|reschedule|default (point -help for planning)
+  yamlstatus point show|new|edit|comment|note|remove (point -help for flags)
+  yamlstatus point verify|mark-done|mark-partial|reopen (point -help for evidence)
+  yamlstatus select [-sequential] [-claim -by NAME [-lease 2h] [-write]] (select -help for filters)
+  yamlstatus ready [-scope compiler|library|all] [-target VERSION|-through VERSION] [-json]
+  yamlstatus claims list|claim|renew|release|recover-expired (claims -help for flags)
   yamlstatus md list|show|add|edit|refs|check (md --help for flags)
   yamlstatus md init-archive [-dir governance] [-json] [-write]
   yamlstatus md close [-dir governance] [-json] [-write] -resolved -synchronized MD-NNN
@@ -45,7 +57,10 @@ const editUsage = `Editing commands (flags precede positional arguments; nothing
   yamlstatus verify [-write] ID COMMAND RESULT
   yamlstatus repath [-write] OLD=NEW ...
   yamlstatus new    [-write] [-status S] [-summary TEXT] FILE ID
-All commands accept -dir (default governance).`
+All commands accept -dir (default governance).
+Schema 2: legacy IDs name integrations; compatible edits use the shared engine.
+add remaining allocates an ID; move to implemented requires point mark-done
+-result TEXT -success ID. Status is derived. See V2_LEGACY_EDITING.md.`
 
 type editFlags struct {
 	set   *flag.FlagSet
@@ -80,6 +95,9 @@ func runFmt(args []string, out, errOut io.Writer) error {
 	fixTypes := flags.set.Bool("fix-types", false, "Rewrite fixable type hazards")
 	files, err := flags.parse(args, -1)
 	if err != nil {
+		return err
+	}
+	if handled, err := dispatchV2LegacyEdit(flags, governance.LegacyEditRequest{Operation: "fmt", Files: files}, out); handled {
 		return err
 	}
 	if len(files) == 0 {
@@ -236,6 +254,9 @@ func runSet(args []string, out, errOut io.Writer) error {
 		return err
 	}
 	id, key, value := positional[0], positional[1], positional[2]
+	if handled, err := dispatchV2LegacyEdit(flags, governance.LegacyEditRequest{Operation: "set", ID: id, Field: key, Value: value}, out); handled {
+		return err
+	}
 	if key == "id" {
 		return fmt.Errorf("the integration id cannot be changed with set")
 	}
@@ -265,6 +286,9 @@ func runAdd(args []string, out, errOut io.Writer) error {
 		return err
 	}
 	id, key, text := positional[0], positional[1], positional[2]
+	if handled, err := dispatchV2LegacyEdit(flags, governance.LegacyEditRequest{Operation: "add", ID: id, Field: key, Value: text, Position: *at}, out); handled {
+		return err
+	}
 	return editIntegration(flags, id, out, func(_ *Workspace, integration *yaml.Node) error {
 		list, err := listField(integration, id, key, true)
 		if err != nil {
@@ -286,6 +310,9 @@ func runRemove(args []string, out, errOut io.Writer) error {
 		return err
 	}
 	id, key, selector := positional[0], positional[1], positional[2]
+	if handled, err := dispatchV2LegacyEdit(flags, governance.LegacyEditRequest{Operation: "remove", ID: id, Field: key, Selector: selector}, out); handled {
+		return err
+	}
 	return editIntegration(flags, id, out, func(_ *Workspace, integration *yaml.Node) error {
 		list, err := listField(integration, id, key, false)
 		if err != nil {
@@ -307,6 +334,9 @@ func runMove(args []string, out, errOut io.Writer) error {
 		return err
 	}
 	id, from, selector, to := positional[0], positional[1], positional[2], positional[3]
+	if handled, err := dispatchV2LegacyEdit(flags, governance.LegacyEditRequest{Operation: "move", ID: id, Field: from, Selector: selector, Destination: to}, out); handled {
+		return err
+	}
 	if from == to {
 		return fmt.Errorf("source and destination are both %q", from)
 	}
@@ -337,6 +367,9 @@ func runVerify(args []string, out, errOut io.Writer) error {
 		return err
 	}
 	id, command, result := positional[0], positional[1], positional[2]
+	if handled, err := dispatchV2LegacyEdit(flags, governance.LegacyEditRequest{Operation: "verify", ID: id, Field: command, Value: result}, out); handled {
+		return err
+	}
 	return editIntegration(flags, id, out, func(_ *Workspace, integration *yaml.Node) error {
 		list, err := listField(integration, id, "verification", true)
 		if err != nil {
@@ -368,6 +401,9 @@ func runRepath(args []string, out, errOut io.Writer) error {
 			return fmt.Errorf("invalid pair %q; expected OLD=NEW", pair)
 		}
 		mapping[old] = replacement
+	}
+	if handled, err := dispatchV2LegacyEdit(flags, governance.LegacyEditRequest{Operation: "repath", Paths: mapping}, out); handled {
+		return err
 	}
 	workspace, err := loadWorkspace(*flags.dir)
 	if err != nil {
@@ -456,6 +492,9 @@ func runNew(args []string, out, errOut io.Writer) error {
 	file, id := positional[0], positional[1]
 	if *summary == "" {
 		return fmt.Errorf("new requires -summary")
+	}
+	if handled, err := dispatchV2LegacyEdit(flags, governance.LegacyEditRequest{Operation: "new", Fragment: file, ID: id, Status: *status, Summary: *summary}, out); handled {
+		return err
 	}
 	if err := validateStatus(*flags.dir, *status); err != nil {
 		return err

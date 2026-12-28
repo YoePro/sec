@@ -1799,6 +1799,16 @@ transform, including any `pow` or `log` step, is one exact mathematical
 expression rounded once at the final destination carrier; no intermediate
 `pow`/`log` result is rounded.
 
+A decimal target with a fixed scale (`decimal scale N`) rounds once, directly to
+the scale of the target. The other contracts of the type are checked afterwards,
+on the rounded value (owner decision 2026-12-28):
+
+```sec
+type Price decimal scale 2 range 0..1000
+
+let price := try Price(value, RoundingMode.NearestEven)
+```
+
 | Mode | 1.6 | -1.6 | Halfway 2.5 | Halfway -2.5 |
 |---|---:|---:|---:|---:|
 | `NearestEven` | 2 | -2 | 2 | -2 |
@@ -1835,8 +1845,9 @@ nearest its source scale and otherwise takes the finest scale that fits
 (`rules/foundations/operators.md` § 27.2(2)–(3)); a lost whole-number digit is
 `OutOfRange`. NaN and the infinities keep their category in a binary-float target
 and fail with `NonFinite` in any other. A fixed-scale decimal target
-(`decimal scale N`) and a logarithmic pair with a non-integer target are
-rejected at compile time as not implemented.
+(`decimal scale N`) uses the same operation with the attribute `fixed_scale`: the
+exact value times 10^N is rounded once to the integer coefficient. A logarithmic
+pair with a non-integer target is rejected at compile time as not implemented.
 
 *Implementation note (2026-12-26).* A conversion without a mode has one plan
 with the exact transform. An integer target uses `unit.to-integer` with the
@@ -1877,10 +1888,15 @@ impl <rpm> {
     System: UnitSystem.Other
 
     fn rpm(hz: <Hz>) <rpm> {
-        return decimal<rpm>(hz * 60)
+        return decimal<rpm>(hz)
     }
 }
 ```
+
+`decimal<rpm>(hz)` converts the unit (§ 30), so the body must not also scale the
+number by hand. A body that computes the factor itself stays inside the unit
+system, for example `energy / decimal<J/Wh>(3600m)`, whose result already has the
+target unit. Owner decision (2026-12-28).
 
 **§ 31(4)** The exact body may use ordinary explicit numeric/unit conversion syntax as
 permitted by the type and conversion rules.

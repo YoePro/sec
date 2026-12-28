@@ -5,7 +5,20 @@ import (
 	"sec/internal/lexer"
 )
 
-// inferCompilerKnownStringConstructor validates the borrowed byte/rune
+// stringConstructorElement names the element type of the borrowed sequence a
+// static string materializer takes.
+// Rules: rules/library/core-library.md — §§ 5.2, 5.2A.
+func stringConstructorElement(member CompilerKnownMember) string {
+	switch member.ID {
+	case "CKM-STRING-FROMBYTEARRAY":
+		return "byte"
+	case "CKM-STRING-CONCAT":
+		return "string"
+	}
+	return "rune"
+}
+
+// inferCompilerKnownStringConstructor validates the borrowed byte/rune/string
 // sequence of a static string materializer and retains Result[StringError].
 // No input ownership is transferred and no byte ToString decoder is implied.
 // Rules: rules/corrections/applied/md109-core-string-materialization-correction-20261121.md
@@ -15,10 +28,7 @@ func (a *Analyzer) inferCompilerKnownStringConstructor(expr *ast.CallExpression,
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 	}
 	if move, explicit := explicitMoveArgument(expr.Arguments[0]); explicit {
-		element := a.types["rune"]
-		if member.Name == "FromByteArray" {
-			element = a.types["byte"]
-		}
+		element := a.types[stringConstructorElement(member)]
 		sequence := Type{Name: element.Name + "[]", Kind: SliceType, Element: &element}
 		parameter := FunctionParameter{Name: "data", Type: Type{Name: "ref " + sequence.Name, Kind: ReferenceType, Element: &sequence}}
 		function := Function{Name: "string." + member.Name}
@@ -37,10 +47,7 @@ func (a *Analyzer) inferCompilerKnownStringConstructor(expr *ast.CallExpression,
 	}
 	argumentType, _ := a.inferExpression(expr.Arguments[0])
 	sequence := dereferenceType(argumentType)
-	want := "rune"
-	if member.Name == "FromByteArray" {
-		want = "byte"
-	}
+	want := stringConstructorElement(member)
 	if (sequence.Kind != ArrayType && sequence.Kind != SliceType) || sequence.Element == nil || sequence.Element.Name != want {
 		a.addErrorAtToken(expressionToken(expr.Arguments[0]), "string.%s requires a %s array or slice, got %s", member.Name, want, typeDisplayName(argumentType))
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true

@@ -114,6 +114,17 @@ func CompilerKnownIntrinsicSymbolByID(id string) (CompilerKnownMember, bool) {
 			}
 		}
 	}
+	// § 113C(5): members of one text receiver keep their source authority when
+	// only the identity is known.
+	for _, owner := range []string{"string", "bool", "char", "rune"} {
+		for _, static := range []bool{false, true} {
+			for _, member := range CompilerKnownMembersForType(builtinType(owner), static) {
+				if member.ID == id && member.DeclarationSource != "" {
+					return member, true
+				}
+			}
+		}
+	}
 	for _, iface := range CompilerKnownInterfaces() {
 		for _, method := range iface.InterfaceMethods {
 			if method.CompilerKnownID == id {

@@ -1,0 +1,193 @@
+// Execution cases of fallible element replacement `try values[i] = v`
+// (rules/collections/collections.md §§ 8.3–8.4; MD-124 conformance table).
+// Every check returns its own exit status.
+module main
+
+// Digits appended in the order things happen: 1 index, 2 value, then the Id
+// of every ended Token.
+let mut Log := 0
+
+type Token struct {
+	Id: int,
+}
+
+impl Token {
+	free {
+		Log = Log * 10 + self.Id
+	}
+}
+
+fn Index(value: int) int {
+	Log = Log * 10 + 1
+	return value
+}
+
+fn Value(value: int) int {
+	Log = Log * 10 + 2
+	return value
+}
+
+fn Failing(fail: bool) Result[int, IndexError] {
+	if fail {
+		return Err(IndexError.OutOfBounds)
+	}
+	return Ok(6)
+}
+
+fn Ordered(values: ref mut int[], index: int) Result[void, IndexError] {
+	try values[Index(index)] = Value(5)
+	return Ok()
+}
+
+fn Wide(values: ref mut int[], index: int64) Result[void, IndexError] {
+	try values[index] = 5
+	return Ok()
+}
+
+fn Prepared(values: ref mut int[], fail: bool) Result[void, IndexError] {
+	try values[0] = try Failing(fail)
+	return Ok()
+}
+
+fn PutToken(values: ref mut list[Token], index: int, id: int) Result[void, IndexError] {
+	let token := Token{ Id: id }
+	try values[index] <- token
+	return Ok()
+}
+
+// MD124-08..10, 17..19: order, single evaluation and bounds.
+fn scalars() int {
+	let mut values: int[2] := [1, 2]
+	match Ordered(ref mut values[..], 1) {
+		Ok => {}
+		Err(_) => {
+			return 1
+		}
+	}
+	if Log != 12 || values[1] != 5 {
+		return 2
+	}
+	Log = 0
+	match Ordered(ref mut values[..], 2) {
+		Ok => {
+			return 3
+		}
+		Err(_) => {}
+	}
+	if Log != 1 {
+		return 4
+	}
+	match Wide(ref mut values[..], 4294967297) {
+		Ok => {
+			return 5
+		}
+		Err(_) => {}
+	}
+	match Wide(ref mut values[..], -1) {
+		Ok => {
+			return 6
+		}
+		Err(_) => {}
+	}
+	match Wide(ref mut values[0..<0], 0) {
+		Ok => {
+			return 7
+		}
+		Err(_) => {}
+	}
+	// MD124-26: a failed value keeps the old element.
+	match Prepared(ref mut values[..], true) {
+		Ok => {
+			return 8
+		}
+		Err(_) => {}
+	}
+	if values[0] != 1 || values[1] != 5 {
+		return 9
+	}
+	match Prepared(ref mut values[..], false) {
+		Ok => {}
+		Err(_) => {
+			return 10
+		}
+	}
+	if values[0] != 6 {
+		return 11
+	}
+	return 0
+}
+
+// MD124-04, 06, 07, 20, 21, 28, 44: a list keeps its length and capacity, and
+// each token ends exactly once.
+fn tokens() Result[int, CollectionError] {
+	Log = 0
+	if true {
+		let mut values: list[Token]
+		try values.Reserve(8)
+		try values.Append(Token{ Id: 1 })
+		try values.Append(Token{ Id: 2 })
+		let capacity := values.Capacity
+		match PutToken(ref mut values, 0, 3) {
+			Ok => {}
+			Err(_) => {
+				return Ok(21)
+			}
+		}
+		if Log != 1 || values[0].Id != 3 || values.Len != 2 || values.Capacity != capacity {
+			return Ok(22)
+		}
+		// Within the capacity, but not within the length.
+		match PutToken(ref mut values, 2, 4) {
+			Ok => {
+				return Ok(23)
+			}
+			Err(_) => {}
+		}
+		if Log != 14 || values.Len != 2 {
+			return Ok(24)
+		}
+	}
+	if Log != 1423 {
+		return Ok(25)
+	}
+	return Ok(0)
+}
+
+// MD124-22, 23, 29..32: the source stays owned exactly when the write failed.
+fn Conditional(index: int) int {
+	let mut values: Token[2] := [Token{ Id: 1 }, Token{ Id: 2 }]
+	let token := Token{ Id: 3 }
+	try values[index] <- token {
+		Err(_) => {}
+	}
+	if token is available {
+		return 1
+	}
+	return 2
+}
+
+fn main() int {
+	let first := scalars()
+	if first != 0 {
+		return first
+	}
+	match tokens() {
+		Ok(status) => {
+			if status != 0 {
+				return status
+			}
+		}
+		Err(_) => {
+			return 90
+		}
+	}
+	Log = 0
+	if Conditional(0) != 2 || Log != 123 {
+		return 31
+	}
+	Log = 0
+	if Conditional(5) != 1 || Log != 321 {
+		return 32
+	}
+	return 0
+}

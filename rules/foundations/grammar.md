@@ -3654,7 +3654,15 @@ TypeSuffix
     ::= FixedArraySuffix
       | DynamicArraySuffix
       | GenericOrCollectionArguments
+      | NestedTypeSuffix
+
+NestedTypeSuffix
+    ::= "." Identifier
 ```
+
+**§ 99(2)** A `NestedTypeSuffix` follows `GenericOrCollectionArguments` and names a type
+declared in the implementation of that instance: `Box[int].Mark`
+(`rules/declarations/generics.md` § 23A).
 
 ---
 

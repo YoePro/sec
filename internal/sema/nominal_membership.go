@@ -52,15 +52,15 @@ func (a *Analyzer) nominalMemberOwner(member *ast.MemberExpression, context Type
 		return Type{}, false
 	}
 	name = a.resolveTypeName(name)
-	if (context.Kind == EnumType || context.Kind == UnionType) && name == context.Name && len(member.OwnerGenericArguments) == 0 {
+	if (context.Kind == EnumType || context.Kind == UnionType) && name == context.Name && (len(context.TypeArgs) == 0 || !ownerArgumentsWritten(member)) {
 		return context, true
 	}
 	typ, ok := a.types[name]
 	if !ok || typ.Kind != EnumType && typ.Kind != UnionType || !a.canAccessDeclaredName(typ.Name, typ.Module) || !a.typeVisibleFromSource(typ.Name) {
 		return Type{}, false
 	}
-	if len(member.OwnerGenericArguments) > 0 {
-		typ, ok = a.resolveType(&ast.TypeReference{Token: member.Token, Name: name, TypeArgs: member.OwnerGenericArguments})
+	if reference, written := a.memberOwnerReference(member, name); written {
+		typ, ok = a.resolveType(reference)
 		if !ok {
 			return Type{}, false
 		}

@@ -132,8 +132,8 @@ have no object output yet, so those targets are checked as LLVM IR.
   context cannot be C callbacks.
 - Exports with an allocation context wait for a source export form.
 
-Four small source questions are in `questions.md` (3–6), each with the interim
-choice in the code.
+The four small source questions of this package were answered by the owner in
+December 2026, and the answers are in the rulebooks.
 
 ## Handoff to P26
 

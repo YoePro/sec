@@ -857,6 +857,35 @@ Exhaustiveness and payload ownership are checked on the substituted concrete uni
 
 Generic unions and enums may carry the `error` marker (`rules/errors/errorhandling.md` § 3.5).
 
+### 23A. Types nested in a generic implementation
+
+A type declared inside the implementation of a generic type has its own nominal
+identity for each concrete instance of the owner, also when it does not use the
+owner's type parameters. Outside the implementation it is written with the
+owner's arguments; inside it the short name denotes the type of the current
+instance:
+
+```sec
+type Box[T] struct {
+    item: T,
+}
+
+impl Box[T] {
+    type Mark struct {
+        item: T,
+    }
+
+    fn Marked() Mark {
+        return Mark { item: self.item }
+    }
+}
+
+let mark: Box[int].Mark := box.Marked()
+```
+
+`Box[int].Mark` and `Box[bool].Mark` are different types. `Box.Mark` without
+arguments names no type. Owner decision (2026-12-28).
+
 ## 24. Recursive generic structures
 
 Generic declarations may participate in recursive type and callable structures.
@@ -875,7 +904,7 @@ governed by the call graph and owning semantic rules.
 
 A generic dependency proven to generate an unbounded sequence of distinct
 canonical instantiations is rejected according to
-`rules/compiler/monomorphization.md`.
+`rules/compiler/monomorphization.md` § 18.5, for types at their declaration.
 
 ## 25. Concrete specialization
 

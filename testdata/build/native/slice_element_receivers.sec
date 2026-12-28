@@ -1,0 +1,104 @@
+module main
+
+// A method is called on a slice element, or on a part of one, in place: the
+// element stays owned by its array, a change is visible there, and nothing is
+// copied out or destroyed early.
+// Rules: rules/collections/collections.md § 8.4;
+// rules/mlir/packages/sec-mlir-dialect_package15.md §§ 47-48.
+let mut Freed: int := 0
+
+type Handle struct {
+    n: int,
+}
+
+impl Handle {
+    fn Get() int {
+        return self.n
+    }
+
+    fn Add(by: int) void {
+        self.n += by
+    }
+
+    free {
+        Freed += n
+    }
+}
+
+type Pair struct {
+    left:  Handle,
+    right: Handle[2],
+}
+
+type Point struct {
+    x: int,
+}
+
+impl Point {
+    fn Shift(by: int) void {
+        self.x += by
+    }
+
+    fn X() int {
+        return self.x
+    }
+}
+
+fn Sum(values: ref Handle[]) int {
+    let mut total := 0
+    let mut index: uint := 0
+    while index < values.Len {
+        total += values[index].Get()
+        index += 1
+    }
+    return total
+}
+
+fn Raise(values: ref mut Handle[], at: int) void {
+    values[at].Add(10)
+}
+
+fn Parts(pairs: ref mut Pair[], at: int) int {
+    pairs[at].left.Add(1)
+    pairs[at].right[1].Add(2)
+    return pairs[at].left.Get() + pairs[at].right[1].Get()
+}
+
+fn Move(points: ref mut Point[], at: int) int {
+    points[at].Shift(5)
+    return points[at].X()
+}
+
+fn Run() int {
+    let mut handles: Handle[2] := [Handle { n: 1 }, Handle { n: 2 }]
+    if Sum(ref handles[..]) != 3 {
+        return 1
+    }
+    Raise(ref mut handles[..], 1)
+    if handles[1].Get() != 12 || Sum(ref handles[..]) != 13 {
+        return 2
+    }
+    let mut pairs: Pair[1] := [Pair { left: Handle { n: 1 }, right: [Handle { n: 2 }, Handle { n: 3 }] }]
+    if Parts(ref mut pairs[..], 0) != 7 {
+        return 3
+    }
+    let mut points: Point[2] := [Point { x: 1 }, Point { x: 2 }]
+    if Move(ref mut points[..], 1) != 7 || points[1].x != 7 || points[0].x != 1 {
+        return 4
+    }
+    if Freed != 0 {
+        return 5
+    }
+    return 0
+}
+
+fn main() int {
+    let result := Run()
+    if result != 0 {
+        return result
+    }
+    if Freed != 22 {
+        return 6
+    }
+    return 0
+}

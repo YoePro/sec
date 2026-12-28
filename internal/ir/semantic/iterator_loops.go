@@ -13,16 +13,13 @@ const LoopForIterator LoopKind = "for-iterator"
 
 // buildIteratorFor lowers `for value in iterator` from Sema's
 // ResolvedForIteration plan, never by rediscovering Next from member names.
-// Each iteration borrows the reusable iterator storage as Sema planned,
-// calls the resolved concrete Next directly, tests Some, binds the
+// Each iteration borrows the reusable iterator storage as Sema planned, calls
+// the resolved Next, directly or through the view of a ref mut Iterator[T], tests Some, binds the
 // payload, by copy or by move, or discards it, and runs the body; None leaves
 // the loop. It reports handled=false for loops that are not Iterator[T] loops.
 //
 // A fresh temporary iterator is evaluated once into loop-owned storage, which
 // every way out of the loop destroys.
-//
-// Forms not lowered yet stop at a named boundary: a borrowed ref mut
-// Iterator[T] view (runtime Next dispatch, MD-057/MD-108).
 //
 // Rules:
 //   - rules/control-flow/flowcontrol_for.md — § 37 "Iterator protocol", § 37.1
@@ -35,9 +32,6 @@ func (fb *functionBuilder) buildIteratorFor(stmt *ast.ForStatement) (bool, error
 	}
 	if !fb.owner.lowersOwnership() {
 		return true, fb.unsupported("Iterator[T] for loop", stmt.Token)
-	}
-	if plan.Source == sema.ForIteratorBorrowedView {
-		return true, fb.unsupported("for loop over a borrowed ref mut Iterator[T] view (runtime Next dispatch)", stmt.Token)
 	}
 	next, elementType, callee, err := fb.iteratorNext(plan, stmt.Token)
 	if err != nil {
@@ -215,10 +209,19 @@ func iteratorReferent(typ sema.Type) sema.Type {
 // specialization.
 //
 // Rules:
-//   - rules/control-flow/flowcontrol_for.md — § 37
+//   - rules/control-flow/flowcontrol_for.md — §§ 37, 37.1
+//   - rules/declarations/interfaces.md — § 7.2(3)
 //   - rules/compiler/monomorphization.md — §§ 8.2, 9.3
 func (fb *functionBuilder) iteratorNext(plan sema.ResolvedForIteration, token lexer.Token) (sema.Function, sema.Type, FunctionID, error) {
 	next, element := plan.Next, fb.owner.concreteType(plan.ElementType)
+	if plan.Source == sema.ForIteratorBorrowedView {
+		// The object behind the view is known only at run time.
+		slot, requirement, err := fb.interfaceSlotCall(plan.SourceType, sema.InterfaceSlotMethod, next, token)
+		if err != nil {
+			return next, element, "", err
+		}
+		return requirement, element, slot.ID, nil
+	}
 	if len(fb.owner.substitution) != 0 {
 		if resolvedElement, resolved, ok := fb.owner.analyzer.ConcreteIteratorNext(fb.owner.concreteType(plan.SourceType)); ok {
 			next, element = resolved, resolvedElement

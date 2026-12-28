@@ -179,14 +179,18 @@ func (a *Analyzer) recordStringBindingLength(stmt *ast.LetStatement, errorsBefor
 
 // bindStringViewBorrow gives every copied/returned view its own shared holder
 // edge. Ending one view cannot release the dependency held by a surviving copy.
-// Rules: rules/memory/borrowing.md — §5.5; MD-126 — §4(2,5–7).
+// It reports false for a view of unknown origin, which then borrows everything
+// it may refer to, as any other reference does.
+// Rules: rules/memory/borrowing.md — §§ 5.5, 28(3)–(4); MD-126 — §4(2,5–7).
 func (a *Analyzer) bindStringViewBorrow(holder string, expr ast.Expression) bool {
 	if holder == "" || expr == nil || a.expressionTypes[expr].Kind != StringViewType {
 		return false
 	}
-	if origin, ok := a.directReferenceOrigin(expr); ok {
-		a.registerBorrowFromReturnedOrigin(holder, origin, expressionToken(expr))
+	origin, ok := a.directReferenceOrigin(expr)
+	if !ok || origin.Unknown {
+		return false
 	}
+	a.registerBorrowFromReturnedOrigin(holder, origin, expressionToken(expr))
 	return true
 }
 

@@ -1,0 +1,133 @@
+// Allocation, ownership, Arena references and iteration through borrowed
+// interface views (rules/declarations/interfaces.md § 7.2(1), (6);
+// rules/memory/reference_model.md § 45(6)).
+module main
+
+interface Store {
+    fn List() Result[int[], CollectionError]
+    fn Quick() int
+    mut fn Put(-> values: int[]) void
+    fn Count() uint
+}
+
+type Shelf struct { x: int, held: int[] }
+
+impl Shelf implements Store {
+    fn List() Result[int[], CollectionError] {
+        let mut made: int[] := []
+        try made.Append(self.x)
+        return Ok(made)
+    }
+    // Needs no allocation context although the requirement carries one.
+    fn Quick() int { return self.x }
+    fn Put(-> values: int[]) void { self.held <- values }
+    fn Count() uint { return self.held.Len }
+}
+
+fn store(shelf: ref mut Store, -> values: int[]) int {
+    let quick := shelf.Quick()
+    shelf.Put(<-values)
+    if shelf.Count() != 2 { return 90 }
+    match shelf.List() {
+        Ok(made) => { return made[0] + quick }
+        Err(_) => { return 91 }
+    }
+}
+
+fn filled() Result[int, CollectionError] {
+    let mut values: int[] := []
+    try values.Append(1)
+    try values.Append(2)
+    let mut shelf := Shelf { x: 5, held: [] }
+    return Ok(store(ref mut shelf, <-values))
+}
+
+interface Holder {
+    fn At() ref int
+    mut fn Up() void
+}
+
+type Slot struct { x: int }
+
+impl Slot implements Holder {
+    fn At() ref int { return ref self.x }
+    fn Up() void { self.x += 1 }
+}
+
+fn at(holder: ref Holder) ref int { return holder.At() }
+fn up(holder: ref mut Holder) int {
+    holder.Up()
+    return *holder.At()
+}
+
+fn arena() Result[int, AllocationError] {
+    let mut storage := try Arena.WithCapacity(256)
+    let slot := try storage.New[Slot]()
+    if up(slot) + up(ref mut *slot) != 3 { return Ok(80) }
+    slot.x = 6
+    let place := at(slot)
+    return Ok(*place)
+}
+
+type Lists struct { i: int }
+
+impl Lists implements Iterator[int[]] {
+    fn Next() Option[int[]] {
+        self.i += 1
+        if self.i > 5 { return None }
+        let mut values: int[] := []
+        match values.Append(self.i) {
+            Ok(_) => {}
+            Err(_) => { return None }
+        }
+        return Some(<-values)
+    }
+}
+
+// An element left behind by an early exit is released like any other.
+fn sum(lists: ref mut Iterator[int[]], limit: int) int {
+    let mut total := 0
+    for values in lists {
+        if values[0] == 2 { continue }
+        if values[0] == limit { return total }
+        total += values[0]
+    }
+    return total
+}
+
+// A caller's own sink behind the generic view of a core function (MD-120).
+type Full union error { Reached }
+type Counted struct { bytes: uint, limit: uint }
+
+impl Counted implements FormatSink[Full] {
+    fn WriteText(text: string) Result[void, Full] {
+        if self.bytes + text.SizeOf > self.limit { return Err(Full.Reached) }
+        self.bytes += text.SizeOf
+        return Ok()
+    }
+}
+
+fn formatted(limit: uint) uint {
+    let mut sink := Counted { bytes: 0, limit: limit }
+    match FormatComposite("a{}b{}", ref mut sink, 12, "xy") {
+        Ok(written) => { return written }
+        Err(_) => { return 100 + sink.bytes }
+    }
+}
+
+fn main() int {
+    match filled() {
+        Ok(value) => { if value != 10 { return 1 } }
+        Err(_) => { return 2 }
+    }
+    match arena() {
+        Ok(value) => { if value != 6 { return 3 } }
+        Err(_) => { return 4 }
+    }
+    if formatted(50) != 6 || formatted(4) != 104 { return 7 }
+    let mut some := Lists { i: 0 }
+    if sum(ref mut some, 4) != 4 || some.i != 4 { return 5 }
+    let mut all := Lists { i: 0 }
+    if sum(ref mut all, 100) != 13 { return 6 }
+    return 0
+}

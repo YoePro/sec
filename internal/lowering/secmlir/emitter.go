@@ -184,6 +184,9 @@ func (e *emitter) emitModule() error {
 			return err
 		}
 	}
+	if err := e.emitInterfaces(); err != nil {
+		return err
+	}
 	for _, function := range e.module.Functions {
 		if err := e.emitFunction(function); err != nil {
 			return err
@@ -199,7 +202,7 @@ func (e *emitter) emitModule() error {
 func (e *emitter) emitFunction(function *semantic.Function) error {
 	symbol := e.functions[function.ID]
 	e.out.WriteString("  func.func ")
-	if function.DefaultFactory || function.StaticTeardown || function.CallbackOf != "" || function.Extern || function.Imported || e.exportSymbols && (function.Specialization != nil || function.TypePack != nil) {
+	if function.DefaultFactory || function.StaticTeardown || function.CallbackOf != "" || function.Extern || function.Imported || function.InterfaceSlot != nil || function.InterfaceAdapterOf != "" || e.exportSymbols && (function.Specialization != nil || function.TypePack != nil) {
 		e.out.WriteString("private ")
 	}
 	fmt.Fprintf(&e.out, "@%s(", symbol)
@@ -294,6 +297,9 @@ func (e *emitter) emitFunction(function *semantic.Function) error {
 	if function.Imported {
 		e.out.WriteString(", sec.imported = true")
 	}
+	if err := e.emitInterfaceSlotAttribute(function); err != nil {
+		return err
+	}
 	if len(function.Parameters) > 0 {
 		e.out.WriteString(", sec.parameter_names = [")
 		for index, parameter := range function.Parameters {
@@ -317,7 +323,7 @@ func (e *emitter) emitFunction(function *semantic.Function) error {
 		e.out.WriteString(", sec.subtest = " + subtestAttribute(function.Subtest))
 	}
 	e.out.WriteByte('}')
-	if function.Extern || function.Imported {
+	if function.Extern || function.Imported || function.InterfaceSlot != nil {
 		e.emitLocation(function.Location)
 		e.out.WriteByte('\n')
 		return nil
@@ -957,6 +963,7 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		semantic.OpReferenceDerefPlace, semantic.OpPlaceRead, semantic.OpPlaceWrite, semantic.OpReferenceBorrowShared,
 		semantic.OpReferenceBorrowMutable, semantic.OpReferenceCopyShared, semantic.OpReferenceMove,
 		semantic.OpReferenceReborrowShared, semantic.OpReferenceReborrowMutable, semantic.OpReferenceFromRaw, semantic.OpReferenceIsValid,
+		semantic.OpInterfaceView, semantic.OpInterfaceUpcast,
 		semantic.OpReferenceGenerationFailure, semantic.OpReferenceEndBorrow, semantic.OpReferenceCompare:
 		return e.emitPlaceReference(function, operation, values, storages)
 	case semantic.OpOwnCopy, semantic.OpOwnMove, semantic.OpOwnCopyFromPlace,
@@ -968,7 +975,7 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 	case semantic.OpDynamicArrayEmpty, semantic.OpDynamicArrayAllocate, semantic.OpDynamicArrayLength,
 		semantic.OpDynamicArrayHasBacking, semantic.OpDynamicArrayHasCapacity, semantic.OpDynamicArrayIndexInBounds,
 		semantic.OpDynamicArrayElementPlace, semantic.OpDynamicArrayAppendPrepared, semantic.OpDynamicArrayAppendRangePrepared, semantic.OpDynamicArrayGrowBacking,
-		semantic.OpDynamicArrayClear, semantic.OpDynamicArrayRemoveAt, semantic.OpDynamicArrayPayloadSize,
+		semantic.OpDynamicArrayClear, semantic.OpDynamicArrayRemoveAt, semantic.OpDynamicArrayMoveLast, semantic.OpDynamicArrayPayloadSize, semantic.OpDynamicArrayCapacity,
 		semantic.OpStorageEstablishDomain, semantic.OpStorageAdvanceEpoch, semantic.OpStorageEndDomain, semantic.OpStorageReclaim:
 		return e.emitDynamicArray(function, operation, values)
 	case semantic.OpArenaCreateBorrowed, semantic.OpArenaCreateDefault, semantic.OpArenaCreateOwnedFixed, semantic.OpArenaCreateGrowable,
@@ -1573,6 +1580,11 @@ func (e *emitter) typeText(id semantic.TypeID) (string, error) {
 			return "", &UnsupportedLoweringError{Feature: fmt.Sprintf("C function pointers require schema %d", callABISchema)}
 		}
 		text = "!sec.c_signature<" + mlirString(typeValue.Identity) + ">"
+	case semantic.TypeInterface:
+		if e.schemaVersion < interfaceSchema {
+			return "", &UnsupportedLoweringError{Feature: fmt.Sprintf("interface views require schema %d", interfaceSchema)}
+		}
+		text = "!sec.interface<" + mlirString(typeValue.Identity) + ">"
 	case semantic.TypeDynamicArray:
 		if e.schemaVersion < 14 {
 			return "", &UnsupportedLoweringError{Feature: "dynamic-array types require schema 14"}
@@ -2224,6 +2236,9 @@ func (e *emitter) emitUnitConversion(operation semantic.Operation, values map[se
 		attributes = append(attributes, "failures = ["+strings.Join(failures, ", ")+"]", "mode = "+mlirString(operation.RoundingMode))
 	} else {
 		attributes = append(attributes, "proof = "+mlirString(facts.Proof))
+	}
+	if facts.FixedScale != nil {
+		attributes = append(attributes, fmt.Sprintf("fixed_scale = %d : i32", *facts.FixedScale))
 	}
 	if facts.Source != "" {
 		attributes = append(attributes, "source = "+mlirString(facts.Source))

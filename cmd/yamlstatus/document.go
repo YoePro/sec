@@ -44,7 +44,7 @@ func parseDocument(path string, source []byte) (*Document, error) {
 // the implementation ledger, such as legal/compliance records
 // (governance/licensing/README.md): they are not fragments, are not listed in
 // index.yaml and never count as implementation progress.
-var nonLedgerDirs = map[string]bool{"licensing": true}
+var nonLedgerDirs = map[string]bool{"licensing": true, ".yamlstatus": true, "yamlstatus.lock": true}
 
 // nonLedgerPath reports whether path (relative to the governance root) lies in
 // a non-ledger register directory.

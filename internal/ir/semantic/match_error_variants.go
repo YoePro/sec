@@ -313,7 +313,10 @@ func definitionPlace(fb *functionBuilder, id ValueID) *PlaceMetadata {
 // tryBindingMoves reads whether a try handler's by-value binding takes its
 // value by move, from the transfer Sema published for it (P17-35). A handler
 // without a named binding moves nothing; a named one without a plan is an
-// unresolved fact, not a reason to classify the type again.
+// unresolved fact, not a reason to classify the type again. A binding whose
+// copyability the template left unproven is a copy of a trivially copyable
+// concrete value, otherwise a move.
+// Rules: rules/compiler/monomorphization.md — § 11.2; rules/memory/copy_move.md — §§ 3–5.
 func (fb *functionBuilder) tryBindingMoves(handler *ast.TryHandler, plan sema.ResolvedTryHandler) (bool, error) {
 	if plan.BindingName == "" || plan.BindingName == "_" {
 		return false, nil
@@ -322,6 +325,9 @@ func (fb *functionBuilder) tryBindingMoves(handler *ast.TryHandler, plan sema.Re
 	if !ok {
 		if plan.BindingType.Kind == sema.ReferenceType {
 			return false, nil
+		}
+		if len(fb.owner.substitution) != 0 && !concreteSemaType(plan.BindingType) {
+			return !fb.owner.concreteTriviallyCopyable(plan.BindingType), nil
 		}
 		return false, fb.unsupported("try handler binding without a resolved transfer", handler.Token)
 	}

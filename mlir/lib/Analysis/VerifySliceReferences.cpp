@@ -179,12 +179,12 @@ Operation *useAfterBoundary(Operation *boundary, Value ended) {
   fn.walk([&](Operation *op) {
     if (isa<PlaceDerefOp, PlaceFieldOp, PlaceArrayElementOp, PlaceUnionPayloadOp,
             DynamicArrayElementPlaceOp, SliceElementPlaceOp, RefBorrowSharedOp, RefBorrowMutOp,
-            RefReborrowSharedOp, RefReborrowMutOp, SliceBorrowSharedOp,
+            RefReborrowSharedOp, RefReborrowMutOp, InterfaceViewOp, InterfaceUpcastOp, SliceBorrowSharedOp,
             SliceBorrowMutOp, SliceReborrowSharedOp, SliceReborrowMutOp,
             SliceCopySharedOp, SliceMoveMutOp, RefCopySharedOp, RefMoveOp,
             StringViewBorrowOp>(op) && !isEmptyView(op)) {
       bool derived = isa<RefBorrowSharedOp, RefBorrowMutOp, RefReborrowSharedOp,
-                         RefReborrowMutOp, SliceBorrowSharedOp, SliceBorrowMutOp,
+                         RefReborrowMutOp, InterfaceViewOp, InterfaceUpcastOp, SliceBorrowSharedOp, SliceBorrowMutOp,
                          SliceReborrowSharedOp, SliceReborrowMutOp, StringViewBorrowOp>(op);
       bool transfer = isa<SliceCopySharedOp, SliceMoveMutOp, RefCopySharedOp, RefMoveOp>(op);
       graph[op->getOperand(0)].push_back({op->getResult(0), derived, transfer});

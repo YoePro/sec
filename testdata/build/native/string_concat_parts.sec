@@ -1,0 +1,44 @@
+// string.Concat joins the strings of a borrowed array in order with one
+// allocation; no parts give the empty string.
+// Rules: rules/library/core-library.md § 5.2A; rules/foundations/operators.md § 29.10.
+module main
+
+fn joined(parts: ref string[]) Result[string, StringError] {
+    return string.Concat(parts)
+}
+
+fn collect() Result[string[], CollectionError] {
+    let mut parts: string[] := []
+    try parts.Append("sec")
+    try parts.Append("")
+    try parts.Append("-")
+    try parts.Append("åäö")
+    return Ok(parts)
+}
+
+fn check(parts: ref string[]) Result[int, StringError] {
+    if (try string.Concat(parts)) != "sec-åäö" { return Ok(1) }
+    if (try joined(parts)) != "sec-åäö" { return Ok(2) }
+    let tail := ref parts[2..3]
+    if (try string.Concat(tail)) != "-åäö" { return Ok(3) }
+    let blank := ref parts[1..1]
+    if (try string.Concat(blank)) != "" { return Ok(4) }
+    let none: string[] := []
+    let empty := try string.Concat(ref none)
+    if empty != "" || !empty.IsEmpty { return Ok(5) }
+    let fixed: string[3] := ["a", "b", "c"]
+    if (try string.Concat(ref fixed)) != "abc" { return Ok(6) }
+    return Ok(0)
+}
+
+fn main() int {
+    match collect() {
+        Ok(parts) => {
+            match check(ref parts) {
+                Ok(code) => { return code }
+                Err(_) => { return 90 }
+            }
+        }
+        Err(_) => { return 91 }
+    }
+}

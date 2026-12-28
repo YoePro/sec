@@ -81,7 +81,7 @@ func (a *Analyzer) predeclareAssociatedStatics(impl *ast.ImplStatement) {
 		// The declaration itself reports a type that does not resolve.
 		errorsBefore := len(a.errors)
 		scoped := a.inImplOwnerScope(impl, func() {
-			a.withImplTarget(impl.Target.Name, func() {
+			a.withImplScope(impl, func() {
 				_, known := a.types[a.resolveTypeName(let.Type.Name)]
 				if _, parameter := a.genericTypes[let.Type.Name]; known || parameter {
 					typ, ok = a.resolveType(let.Type)

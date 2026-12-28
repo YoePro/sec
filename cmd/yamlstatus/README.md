@@ -4,13 +4,57 @@ Run from the repository root with `go run ./cmd/yamlstatus`. Use `-help` for
 all options. See [IDEAS.md](IDEAS.md) for the other governance commands and
 [RULEBOOK_PUBLICATION.md](RULEBOOK_PUBLICATION.md) for rulebook HTML publishing.
 
+## Input directories and status HTML
+
+Read-only report modes accept either the governance directory or a checkout
+root containing `governance/index.yaml`, including positional paths and `-dir`.
+An index directly in the requested directory takes precedence. An invalid
+registry is an error, never a reason to recursively scan unrelated project YAML.
+Standalone inputs without a child registry retain their existing behavior.
+
+```sh
+bin/yamlstatus --html "$SEC_CHECKOUT" > status.html
+```
+
+Shell `>` truncates its target **before** the program runs. A failed invocation
+can therefore leave an empty file even though diagnostics were printed to stderr.
+For a live report, generate beside the destination and replace only on success:
+
+```sh
+report_tmp=$(mktemp "${SEC_STATUS_OUTPUT}.XXXXXX") || exit 1
+if bin/yamlstatus --html "$SEC_CHECKOUT" > "$report_tmp" &&
+   chmod 644 "$report_tmp" && mv -- "$report_tmp" "$SEC_STATUS_OUTPUT"; then
+    :
+else
+    rm -f -- "$report_tmp"
+    exit 1
+fi
+```
+
+`--html` generates implementation statistics; `books` separately publishes
+rulebook pages. Neither operation deploys or reloads a web server.
+
 ## Governance v2 development
+
+V2-09 now includes an isolated, read-only [point-list conversion phase](../../internal/governance/MIGRATION_POINTS.md).
+It preserves task text and legacy IDs and generates deterministic tentative IDs;
+it does not enable full migration or a production cutover.
+The [registry and fragment-envelope phase](../../internal/governance/MIGRATION_ENVELOPES.md)
+now converts prefixes, counters, scopes, schema versions and the approved default,
+with closed rendering and complete candidate assembly checks for converted bodies.
+Full body conversion and semantic audit remain separate migration gates.
+
+Compatible integration editing commands now dispatch schema 2 through the shared
+engine. See [V2_LEGACY_EDITING.md](V2_LEGACY_EDITING.md) for the exact compatibility
+map, evidence requirements, formatting and transactional boundaries. Production
+governance remains schema 1 until the separately authorized migration.
 
 The approved [schema contract](../../governance/governance-schema-v2.md) and
 [rollout plan](../../governance/yamlstatus-v2-implementation-plan.md) govern the
 incremental v2 work. Implementation is tracked in `governance/governance.yaml`;
-existing production data and CLI operations remain v1. No migration or new v2
-write command is enabled by the initial foundation.
+existing production data remain v1. Complete v2 operations validate their own
+workspace contracts without implicitly migrating production data. The initial
+syntax foundation alone does not authorize v2 writes.
 
 V2-03's [register-contract review](../../governance/yamlstatus-v2-register-audit.md)
 records the current decision/bug schemas, the absent decision archive, historical
@@ -19,13 +63,13 @@ findings. It is a read-only reconciliation snapshot, not an adapter or migration
 
 `internal/governance` now supplies the single-document syntax parser reused by
 the CLI's existing document editor/checker, plus a version-aware loader for
-future domain consumers. The loader recognizes explicit schema 1 or 2; only a
+typed domain consumers. The loader recognizes explicit schema 1 or 2; only a
 fragment may inherit a supplied supported index version. Missing standalone
 versions, malformed context, unsupported versions and non-mapping versioned
 documents are errors. Its explicit coverage is **syntax-and-version-only**:
 it does not itself validate the closed v2 field models, global IDs, dependencies,
-readiness or workspace completeness. The CLI continues to reject schema v2
-until those contracts are implemented.
+readiness or workspace completeness. The syntax loader alone does not authorize v2 mutations; complete-model and
+workspace validation remain required.
 
 The model readers build on that loader. `ParseV2Index` validates the closed
 index, status descriptions, legacy-migration record and registrations, including
@@ -788,3 +832,47 @@ consume one complete `-record FILE`, preview unified diffs and require `-write`.
 New IDs must advance the reviewed high-water mark; editing cannot rename an ID,
 rewrite archive history or implicitly close a decision. See
 [V2_MD_COMMANDS.md](V2_MD_COMMANDS.md) for all operations and safety boundaries.
+
+### V2-08 readiness and local reservations
+
+`yamlstatus ready` reports selected points and explicit blocked reasons from
+complete workspace dependencies, paired MD membership and local reservations.
+It defaults to compiler scope and accepts `-scope`, `-target`/`-through`, `-dir`
+and `-json`. `claims list|claim|renew|release|recover-expired` manages gitignored
+UTC leases with the existing lock and transaction engine; mutations preview
+until `-write`. The default lease is two hours; live reservations cannot be
+silently stolen. See [V2_CLAIMS.md](V2_CLAIMS.md) for examples, JSON fields,
+expiry/override rules, stale-target cleanup and coverage boundaries. These
+commands require complete v2 input and do not migrate the live v1 ledger.
+`yamlstatus select` chooses uniformly from ready work by default; `-sequential`
+uses version/priority/numeric-ID order. Add `-claim -by NAME` to preview a
+reservation, and `-write` to choose and reserve atomically under one writer
+lease. Scope/version/file/integration filters never weaken readiness checks.
+See [V2_SELECTION.md](V2_SELECTION.md) for examples, empty results and JSON.
+
+### V2-06 point state and verification
+
+`yamlstatus point verify|mark-done|mark-partial|reopen` previews controlled v2
+mutations and requires `-write` to publish. New plural point/integration evidence
+uses actual UTC dates; completion requires fresh point-specific evidence and an
+explicit success attestation. Moves preserve identity, historical metadata and
+annotations without storing a parallel status or changing counters. See
+[V2_POINT_STATE.md](V2_POINT_STATE.md) for flags, scope, reopening and safety.
+
+### V2-06 authoring and annotations
+
+`yamlstatus point show|new|edit|comment|note|remove` adds canonical/explicit-legacy
+lookup, persistent ID creation, closed authorable fields, optional authored
+annotations and safe dependency/reference editing/removal. Every write is an
+explicit `-write` transaction; new dates are actual UTC events. MD and bug
+references use unchanged guarded authorities, and removals cannot leave hard
+references dangling or recycle IDs. See [V2_POINT_AUTHORING.md](V2_POINT_AUTHORING.md).
+
+### V2-06 planning and point moves
+
+`yamlstatus point reschedule|default|move` previews explicit planning changes.
+Default changes preserve existing effective targets with point-level pins;
+moves preserve canonical/legacy identity, state, history, target and old inherited
+references across owners/fragments/scopes. Multi-file writes use the same staged
+transaction, with unchanged origin counters and guarded readers/inputs. See
+[V2_POINT_PLANNING.md](V2_POINT_PLANNING.md) for flags and the regression matrix.

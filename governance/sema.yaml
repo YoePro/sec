@@ -122,7 +122,7 @@ integrations:
     area: frontend-semantic-ir-lowering-and-tooling
     status: partial
     audited: "2026-08-19"
-    revised: "2026-12-26"
+    revised: "2026-12-28"
     document_revision: inferred 2.x
     repository_baseline: c515862
     summary: Tracks the canonical Sec operator model across lexer, Pratt parsing, Sema, resolved operator facts, Semantic IR, Sec MLIR, legacy/direct LLVM, formatter, diagnostics, and LSP. The frontend implements a substantial operator surface and the P7-P9 checked-integer path is implemented through Semantic IR and Sec MLIR. Every operator family has resolved facts, effects, tooling and native execution on the Sec MLIR track. Matrix multiplication lowering is owned by governance/collections.yaml and string.Concat by governance/core.yaml; one owner decision about derived equality remains.
@@ -271,8 +271,10 @@ integrations:
       - "Malformed operator expressions keep their operands and give one diagnostic (closed 2026-12-26; operators.md § 107, parser_recovery.md §§ 19-20; internal/parser/operator_recovery.go and its tests)."
       - "Canonical operator matrices (closed 2026-12-26): accepted and rejected operand types for every operator (TestOperatorOperandMatrix), and native execution for all ten integer types with values, compound assignment and failures (integer_operator_matrix.sec), beside float_operator_matrix.sec, decimal_operator_matrix.sec, scalar_membership.sec, string_ordering.sec and aggregate_equality.sec. The one maintained backend is the Sec MLIR track."
       - "Contextual x has diagnostics, formatting and hover (closed 2026-12-26). Its runtime shapes, Semantic IR and lowering were already owned by governance/collections.yaml (frontend.shaped-types, frontend.shaped-contextual-x) and are no longer listed twice."
+      - "derived equality is complete (closed 2026-12-28; operators.md §§ 51-52): structs, unions, enums, fixed arrays and named types nested in each other compare natively, a type with a custom free or a part that has one derives none by owner decision and names the comparison method to declare, and compiler-known resources and collections derive none. Code equalityComparable in internal/sema/types.go; TestCustomFreeDerivesNoEquality, aggregate_equality.sec, named_aggregate_equality.sec, owned_array_equality.sec"
+      - "a named type over bool is a condition and a logical operand (2026-12-28 by owner decision; operators.md §§ 15.3, 75(2), flowcontrol_if.md § 4, flowcontrol_while.md § 3): the operators return plain bool and no other conversion becomes implicit; the type is stored as one byte natively. TestNamedBoolIsACondition, named_bool_conditions.sec, named-storage.mlir"
     remaining:
-      - "complete derived aggregate equality lowering and identity/resource exclusion metadata (fixed arrays with owned elements compare natively since 2026-12-25, owned_array_equality.sec; still open: whether a type with a custom `free` loses its derived equality, questions.md question 5)"
+      - "user-defined operators before Sec 0.2 (owner decision 2026-12-28; operators.md § 6.1(6)); MD-172 decides the declaration form, the permitted operators and the resolution"
     required_tests:
       - comparison chaining rejection
       - short-circuit exact-once side effects

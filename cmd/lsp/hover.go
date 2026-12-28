@@ -115,6 +115,13 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 				}
 				result.Contents.Value += suffix
 			}
+			if suffix := interfaceViewHover(program, analyzer, token); suffix != "" {
+				if !found {
+					result = hoverResult{Contents: markupContent{Kind: "markdown", Value: "Argument"}, Range: tokenRange(text, token)}
+					found = true
+				}
+				result.Contents.Value += suffix
+			}
 			if suffix := interfaceMemberHover(analyzer, token); suffix != "" {
 				if !found {
 					result = hoverResult{Contents: markupContent{Kind: "markdown", Value: "Interface member"}, Range: tokenRange(text, token)}
@@ -386,6 +393,14 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 		hover := typedHover(nameRange, "type "+name+genericHeaderDisplay(typ.GenericParameters, typ.GenericConstraints), typ)
 		hover.Contents.Value += unitDerivationHoverSuffix(analyzer, typ)
 		return hover, true
+	}
+	if token, found := sourceTokenAtPosition(uri, text, pos); found {
+		if typ, nested := nestedTypeNamedAt(analysis.sourceProgram, analyzer, token); nested {
+			if typ.Kind == sema.EnumType {
+				return hoverResult{Contents: markupContent{Kind: "markdown", Value: enumTypeHoverContents(typ, program)}, Range: nameRange}, true
+			}
+			return typedHover(nameRange, "type "+lspTypeName(typ), typ), true
+		}
 	}
 
 	return hoverResult{}, false

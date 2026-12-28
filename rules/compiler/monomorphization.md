@@ -971,6 +971,20 @@ A type may have a finite generic instantiation set while still having invalid in
 
 A semantic monomorphization failure occurs when the compiler can prove that specialization demand generates an unbounded sequence of distinct canonical instantiations.
 
+This applies equally to generic types. A type whose stored parts, however
+indirect, demand ever larger instances of itself is rejected with `S1198` at its
+declaration, whether or not it is used:
+
+```sec
+type Grow[T] struct {
+    value: T,
+    next: Grow[Option[T]][],
+}
+```
+
+A finite recursive structure through indirection, such as a linked list whose
+node refers to the same `Node[T]`, stays permitted. Owner decision (2026-12-28).
+
 For example, a dependency pattern equivalent to:
 
 ```text

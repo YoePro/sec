@@ -1,0 +1,41 @@
+// A unit conversion function that divides by a derived-unit quotient: the
+// result carries the target unit without leaving the unit system.
+// Unit functions are called as <U>(value) and <U>.Name(...).
+// Rules: rules/types/units.md §§ 30, 31.
+module main
+
+unit J physical
+
+impl <J> {
+    Dimension: [mass^1, length^2, time^-2]
+    Scale: 1
+}
+
+unit Wh physical
+
+impl <Wh> {
+    Dimension: [mass^1, length^2, time^-2]
+    Scale: 3600
+
+    fn Wh(Joule: decimal<J>) decimal<Wh> {
+        return decimal<Wh>(Joule / decimal<J/Wh>(3600m))
+    }
+
+    fn Wh(Joule: float<J>) float<Wh> {
+        return float<Wh>(Joule / float<J/Wh>(3600g))
+    }
+
+    fn Half(energy: decimal<Wh>) decimal<Wh> {
+        return energy / 2m
+    }
+}
+
+fn main() int {
+    static let mut e: decimal<J> := 7200m<J>
+    static let mut f: float<J> := 1800g<J>
+    if <Wh>(e) != 2m<Wh> { return 1 }
+    if <Wh>(f) != 0.5g<Wh> { return 2 }
+    if <Wh>.Half(<Wh>(e)) != 1m<Wh> { return 3 }
+    if <Wh>.Wh(e) != <Wh>(e) { return 4 }
+    return 0
+}

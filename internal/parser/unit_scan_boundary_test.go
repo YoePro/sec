@@ -34,3 +34,30 @@ func TestUnitScanStopsAtBlockBoundary(t *testing.T) {
 		t.Fatalf("unit conversion not retained: %#v", ret.Value)
 	}
 }
+
+// A conversion by a unit function is an operand of an arithmetic expression,
+// and a literal takes a unit of an imported module.
+// Rules: rules/types/units.md — §§ 30-31; rules/foundations/grammar.md — "Unit conversion expression".
+func TestUnitOperandsKeepTheirPlace(t *testing.T) {
+	p := New(lexer.NewWithFile("module main\n\nfn F(q: decimal<C>) decimal<Ah> {\n    return q / decimal<C/Ah>(3600m)\n}\n\nfn G() decimal<power.Wh> {\n    return 2m<power.Wh>\n}\n", "unit.sec"))
+	result := p.Parse()
+	if result.HasErrors {
+		t.Fatalf("parse errors %v", p.Errors())
+	}
+	var values []ast.Expression
+	for _, stmt := range result.Program.Statements {
+		if fn, ok := stmt.(*ast.FunctionDeclaration); ok {
+			values = append(values, fn.Body.Statements[0].(*ast.ReturnStatement).Value)
+		}
+	}
+	quotient, ok := values[0].(*ast.InfixExpression)
+	if !ok || quotient.Operator != "/" {
+		t.Fatalf("quotient not retained: %#v", values[0])
+	}
+	if conversion, ok := quotient.Right.(*ast.ConversionExpression); !ok || conversion.Type.Unit != "C/Ah" {
+		t.Fatalf("divisor is no unit conversion: %#v", quotient.Right)
+	}
+	if _, comparison := values[1].(*ast.InfixExpression); comparison {
+		t.Fatalf("qualified unit read as a comparison: %#v", values[1])
+	}
+}

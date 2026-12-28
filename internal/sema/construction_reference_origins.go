@@ -121,6 +121,29 @@ func (a *Analyzer) carriesNoReference(expr ast.Expression) bool {
 	return true
 }
 
+// refersToNothing reports a value that certainly holds no reference although
+// its type could: an empty variant, or a holder proven on every path to have
+// one. A holder without a fact is not proven empty.
+// Rules: rules/memory/lifetime_analysis.md — §§ 14, 28.
+func (a *Analyzer) refersToNothing(expr ast.Expression) bool {
+	expr = explicitMoveSource(expr)
+	if a.carriesNoReference(expr) {
+		return true
+	}
+	name, named := expr.(*ast.Identifier)
+	if !named {
+		return false
+	}
+	origin, tracked := a.localRefContainers[name.Value]
+	return tracked && holdsNothing(origin)
+}
+
+// holdsNothing reports an origin known to depend on no Place at all.
+// Rules: rules/memory/lifetime_analysis.md — §§ 14.7, 28.3.
+func holdsNothing(origin localReferenceOrigin) bool {
+	return origin.Empty && !origin.Unknown && len(origin.Contained) == 0 && len(localOriginPlaces(origin)) == 0
+}
+
 // incompleteOrigin reports an origin that leaves some dependency unnamed.
 // Rules: rules/memory/lifetime_analysis.md — §§ 14.7, 28.3.
 func incompleteOrigin(origin localReferenceOrigin) bool {
@@ -181,6 +204,9 @@ func (a *Analyzer) bindUnknownResult(call *ast.CallExpression, holder string) {
 // refers to nothing.
 // Rules: rules/memory/lifetime_analysis.md — §§ 11, 14.
 func emptyAbove(origin localReferenceOrigin, path string) bool {
+	if holdsNothing(origin) {
+		return true
+	}
 	for key, child := range origin.Contained {
 		if rest, inside := strings.CutPrefix(path, key); child.Empty && inside && (rest == "" || rest[0] == '.' || rest[0] == '[') {
 			return true

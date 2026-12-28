@@ -110,7 +110,54 @@ func (fb *functionBuilder) buildSequenceMembership(expr *ast.InfixExpression, re
 	if resolved.RightType == nil {
 		return builtValue{}, false, nil
 	}
-	sourceType := *resolved.RightType
+	boolean, err := fb.boolType()
+	if err != nil {
+		return builtValue{}, true, err
+	}
+	loc := location(expr.Token)
+	var merge *Block
+	var result Value
+	source, handled, err := fb.buildSequenceSearch(expr, *resolved.RightType, false, func() searchTargets {
+		absent, present := false, true
+		no := fb.result(Operation{Kind: OpConstBool, Bool: &absent, Location: loc}, boolean)
+		yes := fb.result(Operation{Kind: OpConstBool, Bool: &present, Location: loc}, boolean)
+		merge = fb.newBlock()
+		result = fb.newValue(boolean, OwnershipImmediate, loc)
+		merge.Parameters = []Value{result}
+		return searchTargets{hit: BranchTarget{Block: merge.ID, Arguments: []ValueID{yes.id}}, miss: BranchTarget{Block: merge.ID, Arguments: []ValueID{no.id}}}
+	})
+	if !handled || err != nil {
+		return builtValue{}, handled, err
+	}
+	fb.current = merge
+	found := builtValue{id: result.ID, typ: boolean}
+	if sourceSliceType(*resolved.RightType) {
+		if _, temporary := expr.Right.(*ast.RefExpression); temporary {
+			if _, err := fb.discardSliceHolder(source, DiscardCompilerTemporary, expressionToken(expr.Right)); err != nil {
+				return builtValue{}, true, err
+			}
+		}
+	}
+	if resolved.Kind == sema.ResolvedNegatedMembershipCompare {
+		found = fb.result(Operation{Kind: OpBoolNot, Operands: []ValueID{found.id}, Location: loc}, boolean)
+	}
+	return found, true, nil
+}
+
+// searchTargets names where a search continues. With withIndex the hit block
+// takes the uint index of the first match instead of fixed arguments.
+type searchTargets struct {
+	hit, miss BranchTarget
+	withIndex bool
+}
+
+// buildSequenceSearch emits the search loop of a membership test or of a list
+// search and leaves through the targets, which are created once the operands
+// are evaluated. A method call evaluates its receiver before the needle; `in`
+// evaluates left to right. The result is the observed source.
+// Rules: rules/foundations/operators.md — "Array and slice membership", § 51(5);
+// rules/collections/collections.md — §§ 13.7–13.9.
+func (fb *functionBuilder) buildSequenceSearch(expr *ast.InfixExpression, sourceType sema.Type, receiverFirst bool, targets func() searchTargets) (builtValue, bool, error) {
 	slice := sourceSliceType(sourceType)
 	dynamicPlan, dynamic := fb.owner.analyzer.ResolvedDynamicArrayPlanOf(expr.Right)
 	elementSource := sourceType.Element
@@ -136,14 +183,24 @@ func (fb *functionBuilder) buildSequenceMembership(expr *ast.InfixExpression, re
 		return builtValue{}, true, err
 	}
 	loc := location(expr.Token)
-	needle, err := fb.buildExpr(expr.Left, element)
-	if err != nil {
-		return builtValue{}, true, err
+	var source, needle, length builtValue
+	evaluateNeedle := func() error {
+		if needle, err = fb.buildExpr(expr.Left, element); err != nil {
+			return err
+		}
+		if needle.typ != element {
+			return fb.unsupported("sequence membership needle type mismatch", expr.Token)
+		}
+		return nil
 	}
-	if needle.typ != element {
-		return builtValue{}, true, fb.unsupported("sequence membership needle type mismatch", expr.Token)
+	if receiverFirst && !dynamic {
+		return builtValue{}, true, fb.unsupported("collection search without a dynamic owner", expr.Token)
 	}
-	var source, length builtValue
+	if !receiverFirst {
+		if err := evaluateNeedle(); err != nil {
+			return builtValue{}, true, err
+		}
+	}
 	var facts *ReferenceMetadata
 	var validity ValueID
 	var ownerFacts *PlaceMetadata
@@ -154,6 +211,11 @@ func (fb *functionBuilder) buildSequenceMembership(expr *ast.InfixExpression, re
 		source, err = fb.dynamicArrayOwnerPlace(expr.Right)
 		if err != nil {
 			return builtValue{}, true, err
+		}
+		if receiverFirst {
+			if err := evaluateNeedle(); err != nil {
+				return builtValue{}, true, err
+			}
 		}
 		ownerFacts = placeMetadataOf(dynamicPlan.Owner.Place)
 		ownerFacts.BackingDomain = uint32(dynamicPlan.Owner.AccessDomain)
@@ -188,18 +250,17 @@ func (fb *functionBuilder) buildSequenceMembership(expr *ast.InfixExpression, re
 		return builtValue{}, true, fb.unsupported("sequence membership source type mismatch", expr.Token)
 	}
 	zero := fb.result(Operation{Kind: OpConstInt, Integer: big.NewInt(0), Location: loc}, indexType)
-	absent, present := false, true
-	no := fb.result(Operation{Kind: OpConstBool, Bool: &absent, Location: loc}, boolean)
-	yes := fb.result(Operation{Kind: OpConstBool, Bool: &present, Location: loc}, boolean)
-	header, body, next, merge := fb.newBlock(), fb.newBlock(), fb.newBlock(), fb.newBlock()
+	header, body, next := fb.newBlock(), fb.newBlock(), fb.newBlock()
+	leave := targets()
 	index := fb.newValue(indexType, OwnershipImmediate, loc)
 	header.Parameters = []Value{index}
-	result := fb.newValue(boolean, OwnershipImmediate, loc)
-	merge.Parameters = []Value{result}
+	if leave.withIndex {
+		leave.hit.Arguments = []ValueID{index.ID}
+	}
 	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: header.ID, Arguments: []ValueID{zero.id}}}, Location: loc})
 	fb.current = header
 	condition := fb.forCompare(IntegerCompareLT, builtValue{id: index.ID, typ: indexType}, length, boolean, loc)
-	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{condition.id}, Successors: []BranchTarget{{Block: body.ID}, {Block: merge.ID, Arguments: []ValueID{no.id}}}, Location: loc})
+	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{condition.id}, Successors: []BranchTarget{{Block: body.ID}, leave.miss}, Location: loc})
 	fb.current = body
 	predicateKind, operation := OpArrayIndexInBounds, "fixed-array-index"
 	if slice {
@@ -231,7 +292,7 @@ func (fb *functionBuilder) buildSequenceMembership(expr *ast.InfixExpression, re
 		access.Kind, access.ArrayActions = OpArrayExtract, []ArrayTransferAction{ArrayActionCopyTrivial}
 		value = fb.result(access, element)
 	}
-	if err := fb.branchOnMembership(expr, needle, value, BranchTarget{Block: merge.ID, Arguments: []ValueID{yes.id}}, BranchTarget{Block: next.ID}, boolean); err != nil {
+	if err := fb.branchOnMembership(expr, needle, value, leave.hit, BranchTarget{Block: next.ID}, boolean); err != nil {
 		return builtValue{}, true, err
 	}
 	fb.current = next
@@ -241,17 +302,5 @@ func (fb *functionBuilder) buildSequenceMembership(expr *ast.InfixExpression, re
 		return builtValue{}, true, err
 	}
 	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: header.ID, Arguments: []ValueID{increment.id}}}, Location: loc})
-	fb.current = merge
-	found := builtValue{id: result.ID, typ: boolean}
-	if slice {
-		if _, temporary := expr.Right.(*ast.RefExpression); temporary {
-			if _, err := fb.discardSliceHolder(source, DiscardCompilerTemporary, expressionToken(expr.Right)); err != nil {
-				return builtValue{}, true, err
-			}
-		}
-	}
-	if resolved.Kind == sema.ResolvedNegatedMembershipCompare {
-		found = fb.result(Operation{Kind: OpBoolNot, Operands: []ValueID{found.id}, Location: loc}, boolean)
-	}
-	return found, true, nil
+	return source, true, nil
 }

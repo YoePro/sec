@@ -21,8 +21,10 @@ var dynamicArrayMnemonics = map[semantic.OpKind]string{
 	semantic.OpDynamicArrayAppendRangePrepared: "sec.dynamic_array.append_range_prepared",
 	semantic.OpDynamicArrayGrowBacking:         "sec.dynamic_array.grow_backing",
 	semantic.OpDynamicArrayClear:               "sec.dynamic_array.clear",
+	semantic.OpDynamicArrayMoveLast:            "sec.dynamic_array.move_last",
 	semantic.OpDynamicArrayRemoveAt:            "sec.dynamic_array.remove_at",
 	semantic.OpDynamicArrayPayloadSize:         "sec.dynamic_array.payload_size",
+	semantic.OpDynamicArrayCapacity:            "sec.dynamic_array.capacity_internal",
 	semantic.OpStorageEstablishDomain:          "sec.storage.establish_domain",
 	semantic.OpStorageAdvanceEpoch:             "sec.storage.advance_epoch",
 	semantic.OpStorageEndDomain:                "sec.storage.end_domain",
@@ -45,6 +47,9 @@ func (e *emitter) emitDynamicArray(function *semantic.Function, op semantic.Oper
 	var properties []string
 	switch op.Kind {
 	case semantic.OpDynamicArrayAllocate, semantic.OpDynamicArrayHasCapacity, semantic.OpDynamicArrayGrowBacking, semantic.OpDynamicArrayAppendRangePrepared:
+		if len(op.Operands) == 2 && op.Integer == nil && op.Kind != semantic.OpDynamicArrayAppendRangePrepared {
+			break // the run-time count of a list reservation (v14 § 13E)
+		}
 		if op.Integer == nil || op.Integer.Sign() <= 0 {
 			return fmt.Errorf("%s in %s has no positive count", op.Kind, function.ID)
 		}
@@ -60,7 +65,7 @@ func (e *emitter) emitDynamicArray(function *semantic.Function, op semantic.Oper
 		if op.Ownership != nil && op.Ownership.DestructionPlan != "" {
 			properties = append(properties, "destruction_plan = "+mlirString(op.Ownership.DestructionPlan))
 		}
-	case semantic.OpDynamicArrayRemoveAt:
+	case semantic.OpDynamicArrayRemoveAt, semantic.OpDynamicArrayMoveLast:
 		properties = append(properties, fmt.Sprintf("index_signed = %t", op.ArrayIndexSigned),
 			"bounds_kind = "+mlirString(string(op.ArrayCheckKind)), "bounds_proof = "+mlirString(string(op.ArrayProofKind)))
 	case semantic.OpDynamicArrayElementPlace:
@@ -75,7 +80,9 @@ func (e *emitter) emitDynamicArray(function *semantic.Function, op semantic.Oper
 		if e.schemaVersion < 15 {
 			return &UnsupportedLoweringError{Feature: "selected dynamic-array allocation context requires schema 15", Function: function.ID}
 		}
-		op.Operands = append(append([]semantic.ValueID(nil), op.Operands...), op.AllocationContext.Value)
+		// The context follows the owner and precedes a run-time count.
+		owner := min(1, len(op.Operands))
+		op.Operands = append(append(append([]semantic.ValueID(nil), op.Operands[:owner]...), op.AllocationContext.Value), op.Operands[owner:]...)
 	}
 	properties = append(properties, backingProperties(op.Backing)...)
 	if len(op.Results) != 0 {

@@ -296,10 +296,7 @@ func RoundDecimal(value *big.Rat, preferred, bits int, round func(*big.Rat) *big
 		return c.Cmp(limit) < 0 && c.Cmp(new(big.Int).Neg(limit)) >= 0
 	}
 	at := func(s int) *big.Rat {
-		power := new(big.Rat).SetInt(new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(abs(s))), nil))
-		if s < 0 {
-			power.Inv(power)
-		}
+		power := PowerOfTen(s)
 		return power.Mul(power, value)
 	}
 	if minimum, exact := minimalExactDecimalScale(value); exact && fits(at(minimum).Num()) {
@@ -325,6 +322,16 @@ func RoundDecimal(value *big.Rat, preferred, bits int, round func(*big.Rat) *big
 		}
 	}
 	return coefficient, scale, true
+}
+
+// PowerOfTen is 10 to the exponent, exact for a negative one too.
+// Rules: rules/types/types.md — § 25(8).
+func PowerOfTen(exponent int) *big.Rat {
+	power := new(big.Rat).SetInt(new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(abs(exponent))), nil))
+	if exponent < 0 {
+		power.Inv(power)
+	}
+	return power
 }
 
 // RoundFloat is the binary32 or binary64 value a rational takes when rounded

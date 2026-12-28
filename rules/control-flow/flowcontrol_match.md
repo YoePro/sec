@@ -209,6 +209,10 @@ match direction {
 }
 ```
 
+**§ 6(2a)** `_` is the only catch-all. A bare name is never one: a name that is no
+variant of the subject type is a compile-time error, so a misspelled variant
+cannot silently match everything. Owner decision (2026-12-28).
+
 **§ 6(3)** An unguarded catch-all must be the final reachable arm.
 
 **§ 6(4)** An arm after an unguarded catch-all is unreachable and is invalid.

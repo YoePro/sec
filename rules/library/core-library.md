@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-27
-- **Last updated:** 2026-12-13 (P20 primitive float member semantics; MD-150 surface retained); 2026-11-28 (MD-150 float member shapes, named/unit/constrained floats and numeric Unit, §§ 9.3–9.4); 2026-11-27 (MD-109 static string materialization and allocation contract); 2026-11-23 (required byte radix formatting, § 8.4)
+- **Last updated:** 2026-12-28 (§§ 1.2–1.4, 3, 5.1–5.3, 7.1: `string.IsEmpty` property, `len` result and receivers, numeric member spellings); 2026-12-13 (P20 primitive float member semantics; MD-150 surface retained); 2026-11-28 (MD-150 float member shapes, named/unit/constrained floats and numeric Unit, §§ 9.3–9.4); 2026-11-27 (MD-109 static string materialization and allocation contract); 2026-11-23 (required byte radix formatting, § 8.4)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/library/core-library.md`
@@ -122,8 +122,10 @@ Example:
 
 ```sec
 impl string {
-    fn IsEmpty() bool {
-        return self.len == 0
+    property IsEmpty: bool {
+        get {
+            return self.SizeOf == 0
+        }
     }
 }
 ```
@@ -161,7 +163,7 @@ Examples:
 
 ```sec
 let text := try string.FromRuneArray(runes)
-let empty := text.IsEmpty()
+let empty := text.IsEmpty
 ```
 
 The implementation must exist only once.
@@ -214,6 +216,10 @@ fn len[T](value: ref T[]) uint
 fn len[T](value: ref mut T[]) uint
 ```
 
+`len` accepts the same way fixed arrays, `list[T]`, `map[K, V]` and `set[T]`,
+including bounded forms; these are one compiler-owned receiver family, not
+source overloads.
+
 The compiler infers `T` from the argument. A length is a nonnegative count, so
 `len` returns `uint` and denotes exactly the same logical count as `.Len`
 (MD-074/MD-088, 2026-10-17,
@@ -244,8 +250,8 @@ if values.Len > 0 {
 }
 ```
 
-`len` accepts only `string`, an owning array/sequence, or a shared or mutable
-slice reference. It evaluates its argument once, does not allocate and does
+`len` accepts only `string`, fixed arrays, owning arrays, shared or mutable
+slices and `list`, `map` and `set` (bounded forms included). It evaluates its argument once, does not allocate and does
 not consume the argument. Its name is compiler-owned and cannot be redeclared
 or overloaded by user code.
 
@@ -325,8 +331,8 @@ Valid:
 
 ```sec
 impl string {
-    fn IsEmpty() bool {
-        return self.len == 0
+    fn StartsWithSpace() bool {
+        return self.StartsWith(" ")
     }
 }
 ```
@@ -335,7 +341,7 @@ Invalid boilerplate:
 
 ```sec
 impl string {
-    fn IsEmpty(self: string) bool {
+    fn StartsWithSpace(self: string) bool {
     }
 }
 ```
@@ -472,6 +478,7 @@ The compiler defines:
 ```sec
 property Len: uint { get }
 property SizeOf: uint { get }
+property IsEmpty: bool { get }
 
 unsafe property ptr: RawPtr[byte] {
     get
@@ -485,8 +492,7 @@ cannot change their units. Byte pointer arithmetic, byte offsets and byte slices
 explicitly use `SizeOf`.
 
 The compatibility lowercase `.len` and compiler-known `len(text)` count runes;
-`len(text)` retains its `int` result. This supersedes the earlier byte-count
-meaning (string-length-contracts-correction-20261009).
+`len(text)` returns `uint`, like `.Len`; both count scalars, never bytes.
 
 `Len` and `SizeOf` are independent facts that Sema, Semantic IR, Sec MLIR, LSP
 and runtime helpers carry separately.
@@ -573,13 +579,30 @@ sequences encode each Unicode scalar as `string.FromRuneArray` does. Other
 concrete values retain the universal compiler-provided fallback described by
 `compiler_known_members.md`, but do not use these text-sequence semantics.
 
+## 5.2A `string.Concat`
+
+```sec
+impl string {
+    static fn Concat(parts: ref string[]) Result[string, StringError]
+}
+```
+
+`string.Concat` joins the borrowed strings in order, without a separator, and
+returns an independently owned string. No parts give the empty string. The total
+length is checked and the result is allocated once, whatever the number of parts;
+an empty result allocates nothing. A length that cannot be represented and a
+storage failure return `StringError.Allocation(AllocationError)`. This is the only
+form; `+` and interpolation serve a fixed number of parts. Owner decision
+(2026-12-28).
+
+It is a public compiler-known static associated function of trusted core, like
+those of § 5.2. Its body calls the private core-only capability `_stringConcat`.
+
 ## 5.3 Required instance methods
 
 ```sec
 impl string {
     fn ToString() Result[string, StringError]
-
-    fn IsEmpty() bool
 
     fn Compare(other: string) int
     fn StartsWith(prefix: string) bool
@@ -871,9 +894,9 @@ type property Bits: uint {
 Usage:
 
 ```sec
-let smallest := int32.min
-let largest := int32.max
-let width := int32.bits
+let smallest := int32.Min
+let largest := int32.Max
+let width := int32.Bits
 ```
 
 ## 7.2 Intrinsic instance member
@@ -2585,7 +2608,7 @@ Implemented:
 - `RawPtr[void]` is supported as an extern C/FFI pointer type.
 - Minimum core source currently includes `bool.ToString()`, selected `int`
   and `uint` methods, a semantically valid subset of `string` methods
-  including `ToString()`, `IsEmpty()` and `ToRuneArray()`, plus the minimum
+  including `ToString()`, `IsEmpty` and `ToRuneArray()`, plus the minimum
   `rune` method declarations used by bootstrap lexing: `ToString()`, ASCII
   classification methods, `IsAscii()` and `Utf8Length()`.
 
@@ -2613,7 +2636,7 @@ Partially implemented:
 Pending:
 
 - Full intrinsic member registry and unified type-member table.
-- Type-level numeric members such as `int.min`, `int.max` and `int.bits`.
+- Type-level numeric members such as `int.Min`, `int.Max` and `int.Bits`.
 - Complete integer, unsigned integer, float, decimal, char, rune, array,
   slice and raw-pointer method surfaces.
 - Related named-type member inheritance and substitution.
@@ -2676,9 +2699,9 @@ modules cannot monkey-patch compiler-owned shaped types with privileged global
 
 The shaped metadata types `Shape`, `Strides`, `TensorLayout`, `Axes` and
 `AxisList` and their `ShapeError` are compiler-known declarations owned by
-`shaped-types.md` (MD-016 part 1); their existence never depends on core stub
+`shaped-types.md`; their existence never depends on core stub
 helpers, and `ShapeError` has exactly one canonical declaration — an error
-union with `InitError(StorageError)` since the MD-016 closure (2026-10-21),
+union with `InitError(StorageError)` since 2026-10-21,
 next to the shared `StorageError` enum and the `StorageRequest` /
 `ShapedStorageRequest[Rank]` structs of `shaped-types.md` §§ 11, 29.
 

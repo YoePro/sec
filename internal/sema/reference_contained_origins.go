@@ -111,22 +111,59 @@ func (a *Analyzer) parameterContainedReferenceOrigin(expr ast.Expression, root s
 // parameter keeps them.
 // Rules: rules/memory/lifetime_analysis.md — § 28; rules/memory/borrowing.md — §§ 12-14.
 func (a *Analyzer) parameterFieldOrigins(place Place, path string, out map[string]localReferenceOrigin) {
-	for _, field := range place.Type.Fields {
-		below := clonePlace(place)
-		below.Projections = append(below.Projections, PlaceProjection{Kind: PlaceField, Name: field.Name, Token: place.RootToken})
-		below.Type = field.Type
+	part := func(below Place, path string) {
 		switch {
-		case field.Type.Kind == ReferenceType && field.Type.Element != nil:
-			below.Projections = append(below.Projections, PlaceProjection{Kind: PlaceDereference, Token: place.RootToken})
-			below.Type = *field.Type.Element
-			below.RootKind = PlaceRootDeref
-			out[path+"."+field.Name] = localOriginWithPlaces(localReferenceOrigin{Name: place.Root, Token: place.RootToken, Mutable: field.Type.ReferenceMutable}, []Place{below})
-		case hidesBorrow(field.Type):
-			out[path+"."+field.Name+"."+hiddenField(field.Type)] = environmentOrigin(below)
-		case field.Type.Kind == StructType:
-			a.parameterFieldOrigins(below, path+"."+field.Name, out)
+		case below.Type.Kind == StringViewType, below.Type.Kind == ReferenceType && below.Type.Element != nil:
+			out[path] = parameterReferenceOrigin(below)
+		case hidesBorrow(below.Type):
+			out[path+"."+hiddenField(below.Type)] = environmentOrigin(below)
+		case holdsNamedParts(below.Type):
+			a.parameterFieldOrigins(below, path, out)
 		}
 	}
+	fields := func(place Place, path string, fields []StructField) {
+		for _, field := range fields {
+			below := clonePlace(place)
+			below.Projections = append(below.Projections, PlaceProjection{Kind: PlaceField, Name: field.Name, Token: place.RootToken})
+			below.Type = field.Type
+			part(below, path+"."+field.Name)
+		}
+	}
+	fields(place, path, place.Type.Fields)
+	for _, variant := range place.Type.UnionVariants {
+		payload := Type{Kind: StructType, Fields: variant.PayloadFields}
+		if variant.Payload != nil {
+			payload = *variant.Payload
+		}
+		below := unionPayloadPlace(place, variant.Name, payload, place.RootToken)
+		if len(variant.PayloadFields) != 0 {
+			fields(below, path+"."+variant.Name, variant.PayloadFields)
+		} else if variant.Payload != nil {
+			part(below, path+"."+variant.Name)
+		}
+	}
+}
+
+// holdsNamedParts reports a type whose references lie at field or variant
+// paths, so that each can be named on its own.
+// Rules: rules/memory/borrowing.md — §§ 12-14; rules/memory/lifetime_analysis.md — § 14.
+func holdsNamedParts(typ Type) bool {
+	return typ.Kind == StructType || typ.Kind == UnionType && mayHoldBorrow(typ)
+}
+
+// parameterReferenceOrigin names what the reference or text view stored at
+// place, a part of a parameter, refers to. A reference denotes its referent;
+// a view has no complete referent Place and stands for its own source.
+// Rules: rules/memory/lifetime_analysis.md — § 28; rules/memory/borrowing.md — §§ 5.5, 12-14.
+func parameterReferenceOrigin(place Place) localReferenceOrigin {
+	place = clonePlace(place)
+	mutable := place.Type.ReferenceMutable
+	if place.Type.Kind == ReferenceType && place.Type.Element != nil {
+		place.Projections = append(place.Projections, PlaceProjection{Kind: PlaceDereference, Token: place.RootToken})
+		place.Type = *place.Type.Element
+		place.RootKind = PlaceRootDeref
+	}
+	return localOriginWithPlaces(localReferenceOrigin{Name: place.Root, Token: place.RootToken, Mutable: mutable}, []Place{place})
 }
 
 // referenceContentsForBinding reads existing aggregate contents through value
@@ -200,7 +237,7 @@ func (a *Analyzer) containedReferenceOrigins(expr ast.Expression) map[string]loc
 	case *ast.Identifier:
 		if origin, ok := a.localRefContainers[expr.Value]; ok {
 			prefixContainedOrigins("", origin.Contained, out)
-		} else if root, bound := a.rootPlace(expr.Value); bound && root.RootKind == PlaceRootParameter && root.Type.Kind == StructType {
+		} else if root, bound := a.rootPlace(expr.Value); bound && root.RootKind == PlaceRootParameter && holdsNamedParts(root.Type) {
 			a.parameterFieldOrigins(root, "", out)
 		} else if bound && root.RootKind == PlaceRootParameter && hidesBorrow(root.Type) {
 			out["."+hiddenField(root.Type)] = environmentOrigin(root)
@@ -306,7 +343,7 @@ func (a *Analyzer) partReferenceOrigins(expr ast.Expression) map[string]localRef
 	}
 	container, tracked := a.localRefContainers[root]
 	if !tracked {
-		if place, resolved := a.resolvePlace(expr); resolved && a.callerOwnedRoot(place) && place.Type.Kind == StructType {
+		if place, resolved := a.resolvePlace(expr); resolved && a.callerOwnedRoot(place) && holdsNamedParts(place.Type) {
 			a.parameterFieldOrigins(place, "", out)
 		} else if resolved && a.callerOwnedRoot(place) && hidesBorrow(place.Type) {
 			out["."+hiddenField(place.Type)] = environmentOrigin(place)

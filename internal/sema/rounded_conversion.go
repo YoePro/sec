@@ -30,6 +30,9 @@ type RoundedConversionPlan struct {
 	Decimal      *DecimalValue
 	Value        *big.Rat
 	NegativeZero bool
+	// FixedScale is the declared scale of a fixed-scale decimal target: the
+	// one rounding places the exact value on that grid (contracts.md § 16).
+	FixedScale *int32
 	// Minimum and Maximum bound a proven integer-domain conversion.
 	Minimum, Maximum *big.Int
 	Checked          bool
@@ -67,10 +70,6 @@ func (a *Analyzer) isRoundingModeArgument(expr ast.Expression) bool {
 func (a *Analyzer) inferRoundedConversion(expr ast.Expression, valueExpr, modeExpr ast.Expression, target Type) (Type, expressionValue) {
 	if call, ok := expr.(*ast.CallExpression); ok {
 		delete(a.resolvedNamedContractConversions, call)
-	}
-	if _, fixed := fixedDecimalScaleContract(target); fixed && target.Kind == DecimalType {
-		a.reportRoundedContractGap(expr, target)
-		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	result, display := a.planRoundedConversion(expr, valueExpr, modeExpr, target)
 	if result.Kind != InvalidType && !a.finishRoundedContracts(expr, valueExpr, result) {
@@ -123,6 +122,9 @@ func (a *Analyzer) planRoundedConversion(expr ast.Expression, valueExpr, modeExp
 		factor, offset = transform.factor, transform.offset
 	}
 	plan := RoundedConversionPlan{Source: source, Target: target, Mode: mode, Factor: factor, Offset: offset}
+	if fixed, declared := fixedDecimalScaleContract(target); declared && target.Kind == DecimalType {
+		plan.FixedScale = &fixed.Value
+	}
 	if !isIntegerType(target) {
 		if !a.resolveRoundedCarrier(expr, valueExpr, plan) {
 			return invalid, display

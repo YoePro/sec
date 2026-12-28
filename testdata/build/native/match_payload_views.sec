@@ -1,0 +1,109 @@
+// Match arms and `try` handlers that panic, and a view taken out of a payload
+// that becomes the value of the whole match (rules/control-flow/match.md;
+// rules/memory/lifetime_analysis.md §§ 11.3, 14). Every check returns its own
+// exit status.
+module main
+
+type Kind enum {
+	X,
+	Y,
+}
+
+type Entry union {
+	Empty,
+	Held(Kind),
+}
+
+fn Code(entry: Entry) int {
+	match entry {
+		Held(kind) => {
+			match kind {
+				Kind.X => {
+					return 0
+				}
+				Kind.Y => {
+					panic "unexpected kind"
+				}
+			}
+		}
+		_ => {
+			panic "empty entry"
+		}
+	}
+}
+
+fn Difference(a: uint, b: uint) uint {
+	return try a - b {
+		Err(_) => {
+			panic "negative"
+		}
+	}
+}
+
+// The first line sets the prefix; every later line can only shorten it.
+fn Shared(current: Option[StringView], line: StringView) Option[StringView] {
+	if line.Len == 0 {
+		return current
+	}
+	match current {
+		None => {
+			return Some(line)
+		}
+		Some(previous) => {
+			let mut matched: uint := 0
+			while matched < previous.Len && matched < line.Len {
+				if previous.ByteAt(matched) != line.ByteAt(matched) {
+					break
+				}
+				matched += 1
+			}
+			return Some(previous[0..<matched])
+		}
+	}
+}
+
+// The length of the prefix that all ';'-separated parts share.
+fn Common(text: string) uint {
+	let mut common: Option[StringView] := None()
+	let mut start: uint := 0
+	let mut position: uint := 0
+	for character in text {
+		if character == 59r {
+			common = Shared(common, text[start..<position])
+			start = position + 1
+		}
+		position += 1
+	}
+	if start < text.Len {
+		common = Shared(common, text[start..<text.Len])
+	}
+	let prefix := match common {
+		None => {
+			return 99
+		}
+		Some(shared) => shared
+	}
+	return prefix.Len
+}
+
+fn main() int {
+	if Code(Entry.Held(Kind.X)) != 0 {
+		return 1
+	}
+	if Difference(5, 3) != 2 {
+		return 2
+	}
+	if Common("") != 99 {
+		return 3
+	}
+	if Common("alpha") != 5 {
+		return 4
+	}
+	if Common("abcd;abxx;;abc") != 2 {
+		return 5
+	}
+	if Common("abc;xyz;abc") != 0 {
+		return 6
+	}
+	return 0
+}

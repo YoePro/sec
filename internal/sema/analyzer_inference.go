@@ -1077,8 +1077,8 @@ func (a *Analyzer) inferStaticMemberExpression(expr *ast.MemberExpression) (Type
 			return builtinType("uint"), true
 		}
 	}
-	if len(expr.OwnerGenericArguments) > 0 {
-		concrete, resolved := a.resolveType(&ast.TypeReference{Token: expr.Token, Name: typeName, TypeArgs: expr.OwnerGenericArguments})
+	if owner, written := a.memberOwnerReference(expr, typeName); written {
+		concrete, resolved := a.resolveType(owner)
 		if !resolved {
 			return Type{Kind: InvalidType}, true
 		}
@@ -1411,12 +1411,8 @@ func (a *Analyzer) inferEnumValueExpression(expr *ast.MemberExpression) (Type, b
 	if definition, exists := a.typeDefinitionTokens[typeName]; exists {
 		a.bindDefinition(expressionToken(owner), definition)
 	}
-	if len(expr.OwnerGenericArguments) > 0 {
-		concrete, resolved := a.resolveType(&ast.TypeReference{
-			Token:    expr.Token,
-			Name:     typeName,
-			TypeArgs: expr.OwnerGenericArguments,
-		})
+	if reference, written := a.memberOwnerReference(expr, typeName); written {
+		concrete, resolved := a.resolveType(reference)
 		if !resolved {
 			return Type{Kind: InvalidType}, true
 		}
@@ -2974,6 +2970,15 @@ func (a *Analyzer) inferCallAsConversion(expr *ast.CallExpression) (result Type,
 			Name:     name,
 			TypeArgs: expr.GenericArguments,
 		}
+		if member, nested := expr.Callee.(*ast.MemberExpression); nested {
+			// `Box[int].Mark(value)` converts to a type of one instance.
+			if owner, ok := member.OwnerTypeReference(); ok && len(owner.TypeArgs) != 0 {
+				reference := owner.Nested(member.Property)
+				reference.Token = expr.Token
+				reference.TypeArgs = append(append([]*ast.TypeReference(nil), owner.TypeArgs...), expr.GenericArguments...)
+				targetRef = reference
+			}
+		}
 		resolved, ok := a.resolveType(targetRef)
 		if !ok {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
@@ -3502,6 +3507,9 @@ func (a *Analyzer) inferInfixExpression(expr *ast.InfixExpression) (Type, expres
 	if isEqualityOperator(expr.Operator) {
 		if !canCompareEquality(leftType, rightType) {
 			help := "Compare values of the same equality-comparable type, or use an explicit content or identity operation for views and resources."
+			if owner := customFreePart(leftType); owner != "" && sameConcreteType(leftType, rightType) {
+				help = owner + " has its own free, so no equality is derived from its fields. Declare a method that says when two values are equal, for example Equals, and call it."
+			}
 			if intent, ok := booleanLiteralComparisonIntent(expr, leftType, rightType); ok && intent.numericLiteral {
 				help = fmt.Sprintf(
 					"A bool cannot be compared with an integer, but this operand represents %t. Did you mean `%s`?",

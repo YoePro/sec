@@ -4,7 +4,7 @@
 - **Language version:** Sec 0.1
 - **Document revision:** 2.2
 - **Created:** 2026-08-13
-- **Last updated:** 2026-10-21 (MD-016 shaped closure: init construction, static ToShape, physical contiguity, MemorySpace identity, storage request/error declarations, ShapeError union)
+- **Last updated:** 2026-10-21 (shaped closure: init construction, static ToShape, physical contiguity, MemorySpace identity, storage request/error declarations, ShapeError union)
 - **Replaces:** the previous `rules/collections/shaped-types.md` revision 1.
 - **Collection semantics:** `rules/collections/collections.md`
 - **Storage semantics:** `rules/memory/storage.md`, `rules/memory/memory_model.md`
@@ -222,7 +222,7 @@ Rank ≥ 1 is required for shaped *values*: `tensor[T, Shape[0]]` and
 `tensor_view[T, 0]` are invalid type forms in Sec 0.1, and an operation whose
 result rank is zero yields the scalar `T`. `Shape[0]` and `AxisList[0]` remain
 valid metadata. Extents may be zero: `vector[T, 0]` and `matrix[T, 0, M]` are
-valid empty values (MD-016 closure § 6(3)–(4), `rules/corrections/applied/md016-shaped-public-surface-closure-20261021.md`).
+valid empty values.
 
 Runtime-shaped owning tensors are part of the Sec language model. A particular
 compiler release may report an explicit unsupported-feature diagnostic until
@@ -290,10 +290,9 @@ Negative extents are invalid.
 The product of all extents must be checked for overflow whenever it is not
 proven safe at compile time.
 
-## 4.1 Canonical declaration (MD-016)
+## 4.1 Canonical declaration
 
-The complete public source-facing contract of `Shape[Rank]` is (MD-016 part 1,
-`rules/corrections/applied/md016-shaped-metadata-declarations-correction-20261018.md` §§ 1–2):
+The complete public source-facing contract of `Shape[Rank]` is:
 
 ```sec
 /**
@@ -376,8 +375,7 @@ positional struct literals for ordinary user structs.
 # 5. Rank, Shape, and Len
 
 The complete common member surface of every owning shaped family and of
-`ref`/`ref mut tensor_view` is exactly these read-only properties (MD-016
-closure § 7(1)); metadata types do not inherit them:
+`ref`/`ref mut tensor_view` is exactly these read-only properties; metadata types do not inherit them:
 
 ```sec
 property Rank: uint { get }
@@ -512,7 +510,7 @@ zero
 
 Zero and negative strides are valid view semantics.
 
-## 6.0 Canonical `Strides` declaration (MD-016)
+## 6.0 Canonical `Strides` declaration
 
 The complete public contract of `Strides[Rank]` (`rules/corrections/applied/md016-shaped-metadata-declarations-correction-20261018.md` § 3):
 
@@ -650,7 +648,7 @@ contract. Such internal choices do not automatically become public
 
 Changing `.Layout` by property assignment is invalid.
 
-## 7.1 Canonical declaration (MD-016)
+## 7.1 Canonical declaration
 
 `TensorLayout[Rank]` is a generic nominal enum; a concrete Rank is part of its
 identity even though the tag need not store it (`rules/corrections/applied/md016-shaped-metadata-declarations-correction-20261018.md` § 4):
@@ -700,8 +698,7 @@ answer is statically always `true` for a canonical dense owning value.
 This symmetry allows generic shaped code to ask the same meaningful question
 without branching on the concrete shaped family.
 
-**Superseded definition (MD-016 closure § 7(4)–(6), accepted provisionally
-2026-10-21):** a shaped mapping is contiguous when its logical elements occupy
+**Superseded definition (accepted provisionally 2026-10-21):** a shaped mapping is contiguous when its logical elements occupy
 **one physically unbroken, non-overlapping representation**; this is *not*
 necessarily row-major logical traversal order. Consequences:
 
@@ -798,7 +795,7 @@ Changing memory space is an explicit storage-producing operation and is never a
 property assignment.
 
 `MemorySpace` is a public, nominal, **opaque** compiler-known value identity for
-one memory domain, not a category enumeration (MD-016 closure § 4). Equality
+one memory domain, not a category enumeration. Equality
 is identity equality; integer casts, user-defined values and a public
 `MemorySpaceKind` are forbidden. `MemorySpace.Ordinary` is universally
 available; additional named identities are owned by the selected target
@@ -887,8 +884,7 @@ type StorageRequest struct {
 }
 ```
 
-This is the canonical public declaration with exactly these fields (MD-016
-closure § 5(1)); `storage.md` owns its general semantics.
+This is the canonical public declaration with exactly these fields; `storage.md` owns its general semantics.
 
 An explicitly supplied field is a requirement, not a hint.
 
@@ -926,7 +922,7 @@ An explicitly supplied `Layout` is a hard destination requirement. For **new
 owning storage** it must be `DenseRowMajor` or `DenseColumnMajor`: `Strided`
 still describes existing backing and views, but `Some(Strided)` cannot select
 unspecified strides and fails with `StorageError.UnsupportedLayout` (or is
-statically rejected when proven) (MD-016 closure § 5(3)).
+statically rejected when proven).
 
 An omitted layout uses the operation's canonical valid layout. For ordinary
 owned dense shaped construction that canonical layout is `DenseRowMajor`.
@@ -941,7 +937,7 @@ argument/capability with its own ownership and borrowing semantics.
 
 # 12. Ordinary construction and explicit creation
 
-**Superseded by MD-016 closure §§ 8–9 (2026-10-21):** shaped construction is
+**Superseded (2026-10-21):** shaped construction is
 `new Type(args...)` selecting an `init(...)` overload; there is no `Create`
 factory. `init` declarations have no `fn` and no success type; a fallible one
 names only its error type (`ShapeError`). The compiler-provided overload
@@ -1035,7 +1031,7 @@ methods (not `init`) that return a new owner or fail with `StorageError`. They
 require a legal non-destructive duplication of `T`: a move-only element such as
 `File` cannot be materialized, transferred or relaid out without a separate
 legitimate duplication operation, and an explicit fallible clone is never
-invoked implicitly (MD-016 closure §§ 11, 14). The complete named shaped
+invoked implicitly. The complete named shaped
 operation inventory is `Reshape`, `ToShape`, `Materialize`, `TransferTo`,
 `Relayout`, `Permute`, `Transpose`, `BroadcastTo`, `Dot`, `Outer`,
 `Magnitude`, `Normalize`, `Cross`, `Contract` and the infix `x`; no other
@@ -1176,7 +1172,7 @@ uses `ShapeError`.
 
 ## 14.2 `ToShape`
 
-**Superseded spelling (MD-016 closure § 12(2)):** `ToShape` is a **static**
+**Superseded spelling:** `ToShape` is a **static**
 compiler-known method of each owning family whose first parameter is the
 consuming `-> source`; a named source is passed with `<-`. It never consumes
 an implicit `self`:
@@ -1308,7 +1304,7 @@ order is semantically significant
 
 `AxisList` is not required to contain every axis.
 
-## 15.3 Canonical declarations and construction (MD-016)
+## 15.3 Canonical declarations and construction
 
 The complete public contract of `Axes[Rank]` (`rules/corrections/applied/md016-shaped-metadata-declarations-correction-20261018.md` § 5):
 
@@ -1654,7 +1650,7 @@ Zero stride remains reserved for broadcast semantics and is not created by
 `step 0`.
 
 A constant `step 0` is a compile-time error; a runtime zero or otherwise
-invalid step uses `RangeError`, never `ShapeError` (MD-016 closure § 10(3)).
+invalid step uses `RangeError`, never `ShapeError`.
 
 For a selected axis:
 
@@ -2064,7 +2060,7 @@ physical dimension), never injects implicit integer-to-float or decimal
 rounding, and treats an empty vector by the same zero/`None` rule. An
 algebraic reduction over zero elements returns the result type's additive
 identity; if that type has none and an empty reduction is possible, the
-operation is rejected (MD-016 closure § 12(8)–(9)).
+operation is rejected.
 
 ## 24.5 `Cross`
 
@@ -2205,7 +2201,7 @@ layout (a `[2,3]` matrix destroys `[1,2]`, `[1,1]`, `[1,0]`, `[0,2]`, `[0,1]`,
 `[0,0]`). A partially initialized value cleans up only its successfully
 initialized elements, in reverse successful-initialization order, plus
 acquired backing; it never becomes readable and never runs a completed-value
-`free` (MD-016 closure § 13).
+`free`.
 
 Views never destroy backing elements.
 
@@ -2272,8 +2268,7 @@ A zero vector yields `None`.
 
 Runtime-dependent shape validity uses `ShapeError`.
 
-The canonical family is exactly (MD-016 closure § 10, superseding the
-part-1 nine-variant enum of `rules/corrections/applied/md016-shaped-metadata-declarations-correction-20261018.md` § 7):
+The canonical family is exactly (superseding the earlier nine-variant enum):
 
 ```sec
 type ShapeError union error {
@@ -2373,7 +2368,7 @@ Range/slicing validity uses `RangeError` where runtime checking is required.
 Explicit shaped storage-producing operations use `StorageError` when the
 requested destination contract or physical operation can fail.
 
-The canonical shared storage error domain is exactly (MD-016 closure § 5(4)):
+The canonical shared storage error domain is exactly:
 
 ```sec
 enum StorageError error {

@@ -1,0 +1,28 @@
+module power
+
+unit J physical
+
+impl <J> {
+    Dimension: [mass^1, length^2, time^-2]
+    Scale: 1
+}
+
+unit Wh physical
+
+impl <Wh> {
+    Dimension: [mass^1, length^2, time^-2]
+    Scale: 3600
+
+    fn Wh(Joule: decimal<J>) decimal<Wh> {
+        return decimal<Wh>(Joule / decimal<J/Wh>(3600m))
+    }
+
+    fn Wh(Joule: float<J>) float<Wh> {
+        return float<Wh>(Joule / float<J/Wh>(3600g))
+    }
+
+    fn Half(energy: decimal<Wh>) decimal<Wh> {
+        return energy / 2m
+    }
+}
+

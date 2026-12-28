@@ -36,13 +36,15 @@ type EmitOptions struct {
 // rules/mlir/dialect-versions/sec_mlir_dialect_v20.md — § 1 (explicit
 // schema 20 with the P24 layout table and #sec.layout refs; default unchanged);
 // rules/mlir/dialect-versions/sec_mlir_dialect_v21.md — § 1 (explicit
-// schema 21 with the P25 call ABI table; default unchanged).
+// schema 21 with the P25 call ABI table; default unchanged);
+// rules/mlir/dialect-versions/sec_mlir_dialect_v24.md — § 1 (explicit
+// schema 24 with the P29 interface views; default unchanged).
 func emissionSchema(version uint32) (uint32, error) {
 	if version == 0 {
 		return dialectSchemaVersion, nil
 	}
-	if version < 11 || version > callABISchema {
-		return 0, fmt.Errorf("unsupported Sec MLIR emission schema version %d; supported output schemas are 11 through %d", version, callABISchema)
+	if version < 11 || version > callABISchema && version != interfaceSchema {
+		return 0, fmt.Errorf("unsupported Sec MLIR emission schema version %d; supported output schemas are 11 through %d and %d", version, callABISchema, interfaceSchema)
 	}
 	return version, nil
 }

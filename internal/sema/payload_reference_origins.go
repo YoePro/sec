@@ -99,6 +99,11 @@ func (a *Analyzer) bindPayloadReferences(info matchPatternInfo) {
 			payload.Type = typ
 			a.parameterFieldOrigins(payload, "", origin.Contained)
 			known = len(origin.Contained) != 0
+			if typ.Kind == StringViewType || typ.Kind == ReferenceType && typ.Element != nil {
+				// The payload is the reference: a range or a reborrow through
+				// the binding names the caller's storage, not the binding.
+				origin, known = parameterReferenceOrigin(payload), true
+			}
 		}
 		if !known {
 			return

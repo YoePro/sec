@@ -361,7 +361,7 @@ func (fb *functionBuilder) buildTestingCheck(operation sema.ResolvedTestingOpera
 	}
 	enclosing := fb.equality
 	fb.equality = capture
-	condition, err := fb.buildExpr(check, fb.test.boolType)
+	condition, err := fb.buildCondition(check)
 	fb.equality = enclosing
 	if err != nil {
 		return err

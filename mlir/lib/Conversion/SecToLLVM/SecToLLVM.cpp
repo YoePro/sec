@@ -134,6 +134,21 @@ bool nativeByteSequence(Type type) {
   return nativeSequence(type, true);
 }
 
+// The borrowed string sequences string.Concat joins natively: a fixed or
+// owning string array or a string slice.
+// Rules: rules/library/core-library.md — § 5.2A.
+bool nativeStringSequence(Type type) {
+  if (auto array = dyn_cast<sec::ArrayType>(type))
+    return isa<sec::StringType>(array.getElementType());
+  if (auto slice = dyn_cast<sec::SliceType>(type))
+    return isa<sec::StringType>(slice.getElementType());
+  if (auto slice = dyn_cast<sec::SliceMutType>(type))
+    return isa<sec::StringType>(slice.getElementType());
+  if (auto owner = dyn_cast<sec::DynamicArrayType>(type))
+    return isa<sec::StringType>(owner.getElementType());
+  return false;
+}
+
 bool isScalarTaggedType(Type type) {
   if (auto result = dyn_cast<sec::ResultType>(type))
     return (isa<NoneType>(result.getSuccessType()) || isScalarTaggedPayload(result.getSuccessType())) &&
@@ -370,6 +385,9 @@ bool isLoweredSecOperation(Operation *operation) {
   // (sec-lower-references; layout.md §§ 20-22; P26 §§ 13-25).
   if (sec::isLoweredReferenceOperation(operation))
     return true;
+  // The shapes and tables behind interface views (sec-lower-interface-dispatch).
+  if (isa<sec::InterfaceDefinitionOp, sec::InterfaceTableOp>(operation))
+    return true;
   // An owning dynamic array in an Arena allocation context
   // (sec-lower-dynamic-arrays; layout.md § 21; P18 §§ 63-67, 81-97).
   if (sec::isLoweredDynamicArrayOperation(operation))
@@ -492,6 +510,7 @@ bool isLoweredSecOperation(Operation *operation) {
             : formatter == "CKM-TOSTRING-DECIMAL" ? isa<sec::DecimalType, sec::Decimal128Type>(type)
             : formatter == "CKM-TOSTRING-CHAR-SEQUENCE" ? nativeSequence(type, true)
             : formatter == "CKM-STRING-FROMBYTEARRAY" ? nativeByteSequence(type)
+            : formatter == "CKM-STRING-CONCAT" ? nativeStringSequence(type)
             : formatter == "CKM-TOSTRING-RUNE-SEQUENCE" ? nativeSequence(type, false)
             : false)
           continue;
@@ -1205,6 +1224,8 @@ void sec::registerSecToLLVMPipelines() {
         // P26 §§ 13-25: proven references and slices become addresses and
         // {data, len} values at the recorded offsets and strides.
         manager.addPass(sec::createSecLowerReferences());
+        // P29: calls through a view read the code address from its table.
+        manager.addPass(sec::createSecLowerInterfaceDispatch());
         // P24-48: owning arrays become descriptors and raw element accesses
         // while their layout records still name the semantic types.
         manager.addPass(sec::createSecLowerDynamicArrays());
@@ -1241,6 +1262,7 @@ void sec::registerSecToLLVMPipelines() {
         manager.addPass(sec::createSecVerifyABILowering());
         manager.addPass(sec::createSecLowerABITransport());
         manager.addPass(sec::createSecBindForeignSymbols());
+        manager.addPass(sec::createSecLowerInterfaceTables());
         manager.addPass(sec::createSecFinalizeForLLVM());
         manager.addPass(createArithToLLVMConversionPass());
         manager.addPass(createConvertControlFlowToLLVMPass());

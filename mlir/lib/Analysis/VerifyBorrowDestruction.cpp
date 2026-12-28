@@ -67,7 +67,7 @@ void collectOrigins(Value value, Path path, bool payload,
   } else if (auto deref = dyn_cast_or_null<PlaceDerefOp>(op)) {
     follow(deref.getReference());
   } else if (isa_and_nonnull<RefBorrowSharedOp, RefBorrowMutOp, RefReborrowSharedOp,
-                           RefReborrowMutOp, RefCopySharedOp, RefMoveOp,
+                           RefReborrowMutOp, InterfaceViewOp, InterfaceUpcastOp, RefCopySharedOp, RefMoveOp,
                            SliceBorrowSharedOp, SliceBorrowMutOp, SliceReborrowSharedOp,
                            SliceReborrowMutOp, SliceCopySharedOp, SliceMoveMutOp,
                            StringViewBorrowOp>(op)) {

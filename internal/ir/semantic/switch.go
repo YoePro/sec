@@ -161,12 +161,9 @@ func (fb *functionBuilder) switchItemTest(item ast.SwitchCaseItem, subject built
 	case *ast.SwitchValueCase:
 		if !hasSubject {
 			// §§ 12–13: a subjectless alternative is a bool condition.
-			condition, err := fb.buildExpr(item.Value, 0)
+			condition, err := fb.buildCondition(item.Value)
 			if err != nil {
 				return err
-			}
-			if condition.typ != boolType {
-				return fb.unsupported("non-boolean subjectless switch case", item.Token)
 			}
 			branch(condition, item.Token, body, next)
 			return nil

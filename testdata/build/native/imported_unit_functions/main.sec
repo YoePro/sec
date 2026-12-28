@@ -1,0 +1,16 @@
+module main
+
+import "power"
+
+// The functions of an imported unit are called through its qualified name, and
+// a quantity literal takes the same qualified unit.
+// Rules: rules/types/units.md §§ 16, 18(16), 31.
+fn main() int {
+    static let mut e: decimal<power.J> := 7200m<power.J>
+    static let mut f: float<power.J> := 1800g<power.J>
+    let w := <power.Wh>(e)
+    if w != 2m<power.Wh> { return 1 }
+    if <power.Wh>(f) != 0.5g<power.Wh> { return 2 }
+    if <power.Wh>.Half(w) != decimal<power.Wh>(1m) { return 3 }
+    return 0
+}

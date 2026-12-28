@@ -45,6 +45,13 @@ func interfaceHoverContents(typ sema.Type) string {
 		label, _ := interfaceMethodLabel(method)
 		lines = append(lines, "    "+label)
 	}
+	for _, property := range typ.InterfaceProperties {
+		label := "    property " + property.Name + ": " + propertyCompletionDetail(requiredPropertyShape(property))
+		if property.Static {
+			label = "    static " + label[4:]
+		}
+		lines = append(lines, label)
+	}
 	lines = append(lines, "}")
 	return "```sec\n" + strings.Join(lines, "\n") + "\n```"
 }
@@ -111,7 +118,7 @@ func interfaceCallHover(text string, program *ast.Program, analyzer *sema.Analyz
 			continue
 		}
 		label, _ := interfaceMethodLabel(target.Function)
-		return hoverResult{Contents: markupContent{Kind: "markdown", Value: "```sec\n" + label + "\n```\n\nSelected interface requirement; the error channel is the receiver's exact specialization."}, Range: tokenRange(text, token)}, true
+		return hoverResult{Contents: markupContent{Kind: "markdown", Value: "```sec\n" + label + "\n```\n\nSelected interface requirement; the error channel is the receiver's exact specialization. The object behind the view decides at run time which implementation is called."}, Range: tokenRange(text, token)}, true
 	}
 	return hoverResult{}, false
 }
@@ -188,4 +195,11 @@ func exprTypeInterfaceName(typ sema.Type) string {
 		typ = *typ.Element
 	}
 	return typ.Name
+}
+
+// requiredPropertyShape presents a property requirement as the property it asks
+// an implementation for.
+// Rules: rules/declarations/interfaces.md — § 8.
+func requiredPropertyShape(property sema.InterfaceProperty) sema.Property {
+	return sema.Property{Type: property.Type, HasGetter: property.RequiresGet, HasSetter: property.RequiresSet, Fallible: property.SetterFallible}
 }

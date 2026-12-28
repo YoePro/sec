@@ -352,6 +352,13 @@ Value namedIntegerStorage(Operation *op) {
              : Value{};
 }
 
+// holdsBoolean reports storage of a named bool, which occupies one byte like
+// every addressable bool.
+// Rules: rules/memory/layout.md, section 18.
+bool holdsBoolean(Value storage) {
+  return isNamedBoolean(cast<sec::StorageType>(storage.getType()).getElementType());
+}
+
 // NamedIntegerStorageLowering materializes named scalar locals as carrier
 // memrefs together with their accesses. Semantic named values are converted
 // by the same P8 type converter, preserving checked arithmetic signedness.
@@ -372,7 +379,8 @@ public:
     if (isa<sec::StorageDeclareOp>(op)) {
       Type element = cast<sec::StorageType>(storage.getType()).getElementType();
       auto integer = dyn_cast<IntegerType>(namedCarrier(element));
-      if (integer &&
+      // An i1 is a bool, which has no integer kind.
+      if (integer && !integer.isSignlessInteger(1) &&
           failed(verifyScalarKind(op, integer,
                                  op->getAttrOfType<StringAttr>("sec.scalar_kind"),
                                  "Sec-origin named integer storage")))
@@ -387,9 +395,15 @@ public:
           alloca->setAttr(name, attribute);
       rewriter.replaceOp(op, alloca.getResult());
     } else if (isa<sec::StorageLoadOp>(op)) {
-      rewriter.replaceOpWithNewOp<memref::LoadOp>(op, operands[0], ValueRange{});
+      Value loaded = memref::LoadOp::create(rewriter, op->getLoc(), operands[0], ValueRange{});
+      if (holdsBoolean(storage))
+        loaded = arith::TruncIOp::create(rewriter, op->getLoc(), rewriter.getI1Type(), loaded);
+      rewriter.replaceOp(op, loaded);
     } else {
-      memref::StoreOp::create(rewriter, op->getLoc(), operands[1], operands[0],
+      Value stored = operands[1];
+      if (holdsBoolean(storage))
+        stored = arith::ExtUIOp::create(rewriter, op->getLoc(), rewriter.getI8Type(), stored);
+      memref::StoreOp::create(rewriter, op->getLoc(), stored, operands[0],
                              ValueRange{});
       rewriter.eraseOp(op);
     }
@@ -1243,6 +1257,8 @@ public:
         return type;
       if (auto floating = dyn_cast<FloatType>(namedCarrier(type.getElementType())))
         return MemRefType::get({}, floating);
+      if (isNamedBoolean(type.getElementType()))
+        return MemRefType::get({}, IntegerType::get(context, 8));
       return MemRefType::get({}, signlessType(context, type.getElementType()));
     });
     // MD-087 § 5(3): the only bridge is a temporary same-width

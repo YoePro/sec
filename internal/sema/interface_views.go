@@ -101,23 +101,36 @@ func (a *Analyzer) conformingViewArgument(parameter, argument Type, known map[st
 	return *selected
 }
 
-// rejectInterfaceByValueParameter reports a parameter of the compiler-known
-// interface Iterator[T] written by value: MD-057 does not make Iterator[T] a
-// by-value type and forbids treating it as an owned value or an implicit
-// anonymous generic parameter. Other interfaces written by value keep their
-// existing treatment; their owned-value semantics are outside MD-057 (MD-107).
+// rejectInterfaceByValueParameter reports a parameter that has an interface
+// type by value. An interface is a contract and no owned type, so such a
+// parameter is neither a borrowed view, an implicit generic nor a boxed value
+// (MD-107). The help names the forms that say which one is meant.
 //
 // Rules:
+//   - rules/declarations/interfaces.md — § 7
 //   - rules/control-flow/flowcontrol_for.md — § 37.1
-//   - rules/declarations/interfaces.md — § 7.1
-//   - rules/corrections/applied/md057-interface-iterator-parameters-correction-20261017.md — §§ 5.3, 5.4, 7.5, 8.9
 func (a *Analyzer) rejectInterfaceByValueParameter(name string, typ Type, token lexer.Token) bool {
-	if !isIteratorInterface(typ) {
+	if typ.Kind != InterfaceType {
 		return false
 	}
 	display := typeDisplayName(typ)
+	if name == "" {
+		a.addErrorAtTokenWithMetadata(token, diagnostics.InterfaceByValueParameter,
+			fmt.Sprintf("Write `ref %s` or `ref mut %s` for a borrowed view.", display, display),
+			"a function type cannot take interface type %s by value; an interface is not an owned type", display)
+		return true
+	}
+	borrow := fmt.Sprintf("`%s: ref %s` or `%s: ref mut %s`", name, display, name, display)
+	if isIteratorInterface(typ) {
+		// Advancing an iterator changes it, so a shared view is no use.
+		borrow = fmt.Sprintf("`%s: ref mut %s`", name, display)
+	}
+	parameter := "T"
+	if name == "T" {
+		parameter = "U"
+	}
 	a.addErrorAtTokenWithMetadata(token, diagnostics.InterfaceByValueParameter,
-		fmt.Sprintf("Borrow the iterator as `%s: ref mut %s`, or take a concrete iterator through a named generic parameter `[I: %s](%s: I)`.", name, display, display, name),
-		"parameter %q cannot have interface type %s by value; Iterator[T] is not a by-value type", name, display)
+		fmt.Sprintf("Borrow the object as %s, or take a concrete value through a named generic parameter, `[%s: %s](%s: %s)`.", borrow, parameter, display, name, parameter),
+		"parameter %q cannot have interface type %s by value; an interface is not an owned type", name, display)
 	return true
 }

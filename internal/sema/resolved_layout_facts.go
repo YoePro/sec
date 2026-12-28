@@ -60,7 +60,7 @@ func (a *Analyzer) ResolvedReferenceLayoutFactOf(typ Type, facts layout.Referenc
 		return ResolvedLayoutFact{}, false
 	}
 	requirement := a.LayoutRequirementOf(typ)
-	if requirement.Kind == layout.LayoutDescriptor && (requirement.Descriptor == "reference" || requirement.Descriptor == "slice") {
+	if requirement.Kind == layout.LayoutDescriptor && (requirement.Descriptor == "reference" || requirement.Descriptor == "interface-view" || requirement.Descriptor == "slice") {
 		requirement.ReferencePolicy, _ = layout.SelectReferencePolicy(facts)
 	}
 	return a.resolvedLayoutFact(model.resolver, requirement), true

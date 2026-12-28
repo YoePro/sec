@@ -168,7 +168,7 @@ fn EnumCatchAll(direction: Direction) int {
 fn EnumNamedCatchAll(direction: Direction) int {
     return match direction {
         Direction.North => 1
-        other => 0
+        _ => 0
     }
 }
 

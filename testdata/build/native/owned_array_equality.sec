@@ -1,7 +1,9 @@
 module main
 
-// Fixed arrays whose elements own something compare element by element without
-// copying an element out, and every element is destroyed once afterwards.
+// A type with its own free derives no equality. Its own Equals method compares
+// the elements of fixed arrays in place, without copying one out, and every
+// element is destroyed once afterwards.
+// Rules: rules/foundations/operators.md § 51(7); rules/memory/copy_move.md § 4.5.
 let mut Freed: int := 0
 
 type Handle struct {
@@ -9,6 +11,10 @@ type Handle struct {
 }
 
 impl Handle {
+    fn Equals(other: ref Handle) bool {
+        return self.n == other.n
+    }
+
     free {
         Freed += n
     }
@@ -19,54 +25,46 @@ type Pair struct {
     rest:  Handle[2],
 }
 
-type Slot union {
-    Empty,
-    One(Handle),
-    Two { handle: Handle, name: string },
+impl Pair {
+    fn Equals(other: ref Pair) bool {
+        return self.first.Equals(ref other.first) && Same(ref self.rest[..], ref other.rest[..])
+    }
+}
+
+fn Same(left: ref Handle[], right: ref Handle[]) bool {
+    if left.Len != right.Len {
+        return false
+    }
+    let mut index: uint := 0
+    while index < left.Len {
+        if !left[index].Equals(ref right[index]) {
+            return false
+        }
+        index += 1
+    }
+    return true
 }
 
 fn Structs() int {
     let a: Handle[2] := [Handle { n: 1 }, Handle { n: 2 }]
     let b: Handle[2] := [Handle { n: 1 }, Handle { n: 2 }]
-    if a != b {
+    if !Same(ref a[..], ref b[..]) {
         return 1
     }
     let c := Pair { first: Handle { n: 1 }, rest: [Handle { n: 1 }, Handle { n: 2 }] }
     let d := Pair { first: Handle { n: 1 }, rest: [Handle { n: 1 }, Handle { n: 3 }] }
-    if c == d {
+    if c.Equals(ref d) {
         return 2
     }
     return 0
 }
 
-fn Unions() int {
-    let a: Slot[3] := [Slot.Empty, Slot.One(Handle { n: 1 }), Slot.Two { handle: Handle { n: 2 }, name: "x" }]
-    let b: Slot[3] := [Slot.Empty, Slot.One(Handle { n: 1 }), Slot.Two { handle: Handle { n: 2 }, name: "x" }]
-    let c: Slot[3] := [Slot.Empty, Slot.One(Handle { n: 1 }), Slot.Two { handle: Handle { n: 2 }, name: "y" }]
-    if a != b {
-        return 3
-    }
-    if b == c {
-        return 4
-    }
-    return 0
-}
-
-fn Nested() int {
-    let a: Handle[2][2] := [[Handle { n: 1 }, Handle { n: 1 }], [Handle { n: 1 }, Handle { n: 1 }]]
-    let b: Handle[2][2] := [[Handle { n: 1 }, Handle { n: 1 }], [Handle { n: 1 }, Handle { n: 1 }]]
-    if a != b {
-        return 5
-    }
-    return 0
-}
-
 fn main() int {
-    let result := Structs() + Unions() + Nested()
+    let result := Structs()
     if result != 0 {
         return result
     }
-    if Freed != 32 {
+    if Freed != 15 {
         return 6
     }
     return 0

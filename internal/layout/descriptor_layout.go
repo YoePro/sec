@@ -12,6 +12,8 @@ import "fmt"
 //   - dynamic-array {data, len, capacity, allocator} (§ 21(7));
 //   - reference: proven {address}, dynamic-epoch {address, domain, epoch}
 //     with the plan's logical epoch width (§ 22(6));
+//   - interface-view: the reference it borrows through, then {table}
+//     (interfaces.md § 7.2(1));
 //   - owner (Owner/PreparedOwner) {address, domain} (§ 25(7));
 //   - arena {base, cursor, capacity, allocator} and the ArenaDomain record
 //     {epoch} with the plan's logical epoch width (§ 21(8));
@@ -21,7 +23,8 @@ import "fmt"
 //
 // Every other family, an unselected reference policy and another profile
 // stay unsupported; nothing is guessed or truncated.
-// Rules: rules/memory/layout.md — §§ 20(2)–(9), 21(2)–(8), 22(6), 23(5), 25(7).
+// Rules: rules/memory/layout.md — §§ 20(2)–(9), 21(2)–(8), 22(6), 23(5), 25(7);
+// rules/declarations/interfaces.md — § 7.2.
 func (r *Resolver) resolveDescriptor(base ResolvedLayout, key string, requirement LayoutRequirement) LayoutID {
 	base.Descriptor = requirement.Descriptor
 	family := requirement.Descriptor
@@ -106,6 +109,26 @@ func (r *Resolver) resolveDescriptor(base ResolvedLayout, key string, requiremen
 				"dynamic epoch reference placement (layout.md § 22(6))")
 		}
 		base.Completeness, base.Missing = LayoutUnsupported, []string{fmt.Sprintf("reference representation policy %q is not selected for this reference (layout.md § 22(6))", requirement.ReferencePolicy)}
+	case "interface-view":
+		// The reference keeps its own representation; the dispatch table's
+		// address follows it (interfaces.md § 7.2(1)).
+		base.ReferencePolicy = requirement.ReferencePolicy
+		fields := []FieldRequirement{field("address", address)}
+		switch requirement.ReferencePolicy {
+		case ReferencePolicyProven:
+			base.Provenance = "interface view {address, table} (interfaces.md § 7.2(1))"
+			base.ValidBitPattern = "a non-null, aligned address of a live object and the dispatch table of its conformance"
+		case ReferencePolicyDynamicEpoch:
+			epochBits := r.plan.References.EpochBits()
+			epoch := LayoutRequirement{TypeIdentity: fmt.Sprintf("uint%d", epochBits), Kind: LayoutScalar, Scalar: ScalarUnsigned, WidthBits: epochBits}
+			fields = append(fields, field("domain", address), field("epoch", epoch))
+			base.Provenance = fmt.Sprintf("dynamic epoch interface view {address, domain, epoch:uint%d, table} (interfaces.md § 7.2(1))", epochBits)
+			base.ValidBitPattern = "non-null address, domain and table; usable only while the domain's current epoch equals epoch"
+		default:
+			base.Completeness, base.Missing = LayoutUnsupported, []string{fmt.Sprintf("reference representation policy %q is not selected for this interface view (layout.md § 22(6))", requirement.ReferencePolicy)}
+			return r.publish(base, key)
+		}
+		return r.resolveAggregate(base, key, append(fields, field("table", address)), "interface view placement (interfaces.md § 7.2(1))")
 	case "c-function":
 		base.Provenance = "C function pointer: one code address of the target (ffi.md § 24; abi.md § 22)"
 		base.ValidBitPattern = "null or the address of a C function"

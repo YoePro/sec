@@ -38,7 +38,8 @@ MD-061 reborrow of referent through safe reference holder; recent corrected slic
 
 ## § 7. Additional open gate (installation note 2026-10-20)
 
-MD-108 (borrowed interface view representation) is open and gates interface
-and closure descriptors (package book § 27). New forks follow the project
+MD-108 (borrowed interface view representation) was decided 2026-12-28
+(`rules/declarations/interfaces.md` § 7.2) and is lowered by Package 29. Closure
+descriptors (package book § 27) are not part of it. New forks follow the project
 practice: a simple choice is asked of the owner directly, a substantial one
 becomes an `MD-###` entry in `missing-decisions.yaml`.

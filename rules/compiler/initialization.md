@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-18
-- **Last updated:** 2026-08-18
+- **Last updated:** 2026-12-28 (§ 23 status mapping); 2026-08-18
 - **Document revision:** 1
 - **Sec language version:** 0.1
 - **Repository baseline reviewed:** `20b3606`
@@ -463,6 +463,13 @@ resolved execution environment.
 
 Sec does not define source `int` as physically identical to a kernel/process
 exit-status representation.
+
+The mapping keeps success and failure distinct: logical zero is success, and a
+nonzero logical status never becomes success through narrowing or operating
+system encoding. A status that the environment can represent directly is
+preserved; any other nonzero status uses the environment's defined failure
+mapping. A required platform mapping that does not exist is not silently
+invented.
 
 ## 24. No implicit Result-to-exit mapping
 

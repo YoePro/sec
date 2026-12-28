@@ -199,6 +199,12 @@ func verifyStringMaterialization(types *TypeTable, op Operation, values map[Valu
 				}
 				continue
 			}
+			if formatter == formatterConcat {
+				if len(facts.Segments) != 1 || facts.Failure != sema.StringMaterializationTry || !isStringSequence(types, values[op.Operands[index+1]].Type) {
+					return fmt.Errorf("string.materialize joins only one string sequence under try")
+				}
+				continue
+			}
 			if operand := values[op.Operands[index+1]].Type; isFormattedSequence(types, operand) || isBorrowedSequence(types, operand) {
 				continue
 			}
@@ -345,20 +351,39 @@ func isFormattedSequence(types *TypeTable, id TypeID) bool {
 // UTF-8 validation; its Result alone can report InvalidUtf8(offset).
 const formatterFromByteArray = "CKM-STRING-FROMBYTEARRAY"
 
+// formatterConcat joins one borrowed string sequence in order: string.Concat.
+// Its result needs one allocation whatever the number of parts.
+// Rules: rules/library/core-library.md — § 5.2A; rules/foundations/operators.md — § 29.10.
+const formatterConcat = "CKM-STRING-CONCAT"
+
+// isStringSequence admits the borrowed string sequences string.Concat reads:
+// fixed arrays, slices, and owning arrays by value or by Place.
+// Rules: rules/library/core-library.md — § 5.2A.
+func isStringSequence(types *TypeTable, id TypeID) bool {
+	return isSequenceOf(types, id, TypeString)
+}
+
 // isByteSequence admits the borrowed byte sequences strict UTF-8 decoding
 // reads: fixed arrays, slices, and owning arrays by value or by Place.
 // Rules: rules/compiler/compiler_known_members.md — "Internal core string materialization" (MD-091);
 // rules/library/core-library.md — § 5.2.
 func isByteSequence(types *TypeTable, id TypeID) bool {
+	return isSequenceOf(types, id, TypeByte)
+}
+
+// isSequenceOf reports a fixed array, slice or owning array of element, or the
+// Place of an owning one.
+// Rules: rules/compiler/compiler_known_members.md — §§ 71-72.
+func isSequenceOf(types *TypeTable, id TypeID, element TypeKind) bool {
 	typ, ok := types.Lookup(id)
 	if !ok {
 		return false
 	}
 	switch typ.Kind {
 	case TypePlace:
-		return typeHasKind(types, typ.Element, TypeDynamicArray) && isByteSequence(types, typ.Element)
+		return typeHasKind(types, typ.Element, TypeDynamicArray) && isSequenceOf(types, typ.Element, element)
 	case TypeArray, TypeSharedSlice, TypeMutableSlice, TypeDynamicArray:
-		return typeHasKind(types, typ.Element, TypeByte)
+		return typeHasKind(types, typ.Element, element)
 	}
 	return false
 }

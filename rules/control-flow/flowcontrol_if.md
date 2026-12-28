@@ -104,6 +104,10 @@ The logical operators are:
 
 Both operands of `&&` and `||` must have type `bool`.
 
+A named type whose underlying type is `bool` is also accepted as a condition and
+as an operand of these operators, which always return plain `bool`
+(`rules/foundations/operators.md` § 75(2); owner decision 2026-12-28).
+
 Operator precedence relevant to ordinary conditions is:
 
 ```text

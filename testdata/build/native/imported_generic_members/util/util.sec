@@ -52,3 +52,20 @@ fn Size(s: Choice[int]) int {
 fn Ints() int {
     return Counter[int].Count
 }
+
+type Shelf[T] struct {
+    Value: T,
+}
+
+impl Shelf[T] {
+    type Mark struct { Item: T }
+    enum Side { Left, Right }
+
+    impl Mark {
+        fn Get() T { return self.Item }
+        static fn Of(value: T) Mark { return Mark{ Item: value } }
+    }
+
+    fn Make() Mark { return Mark{ Item: self.Value } }
+    fn Where() Side { return Side.Right }
+}

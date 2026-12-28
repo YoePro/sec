@@ -247,14 +247,14 @@ bool sec::isLoweredDynamicArrayOperation(Operation *op) {
     std::optional<StringRef> authority = grow.getAuthority();
     uint64_t count = 0;
     return isOwnerPlace(grow.getOwner()) && isStoredElement(op, dynamicElement(placeElement(grow.getOwner()))) &&
-           grow.getContext() && authority && *authority == "Arena" && !grow.getCount().getAsInteger(10, count) &&
+           grow.getContext() && authority && *authority == "Arena" && (!grow.getCount() || !grow.getCount()->getAsInteger(10, count)) &&
            isa<sec::EnumType>(grow.getError().getType());
   }
   if (isa<sec::DynamicArrayHasBackingOp, sec::DynamicArrayHasCapacityOp, sec::DynamicArrayLenOp,
           sec::DynamicArrayLenIntOp, sec::DynamicArrayCapacityInternalOp, sec::DynamicArrayPayloadSizeOp,
           sec::DynamicArrayAppendPreparedOp>(op))
     return isOwnerPlace(op->getOperand(0)) && isStoredElement(op, dynamicElement(placeElement(op->getOperand(0))));
-  if (isa<sec::DynamicArrayIndexInBoundsOp, sec::DynamicArrayElementPlaceOp, sec::DynamicArrayRemoveAtOp,
+  if (isa<sec::DynamicArrayIndexInBoundsOp, sec::DynamicArrayElementPlaceOp, sec::DynamicArrayRemoveAtOp, sec::DynamicArrayMoveLastOp,
           sec::DynamicArrayAppendRangePreparedOp>(op))
     return isOwnerPlace(op->getOperand(0)) && isStoredElement(op, dynamicElement(placeElement(op->getOperand(0)))) &&
            integerWidth(op->getOperand(1).getType(), 64) != 0;
@@ -342,7 +342,7 @@ public:
       return replace(op, builder.create<LLVM::ICmpOp>(loc, LLVM::ICmpPredicate::ne, field(backing.getOwner(), 2), constant(0)));
     if (auto capacity = dyn_cast<sec::DynamicArrayHasCapacityOp>(op)) {
       Value free = builder.create<LLVM::SubOp>(loc, field(capacity.getOwner(), 2), field(capacity.getOwner(), 1));
-      return replace(op, builder.create<LLVM::ICmpOp>(loc, LLVM::ICmpPredicate::uge, free, decimal(capacity.getCount())));
+      return replace(op, builder.create<LLVM::ICmpOp>(loc, LLVM::ICmpPredicate::uge, free, requested(capacity.getCount(), capacity.getAdditional())));
     }
     if (isa<sec::DynamicArrayLenOp, sec::DynamicArrayLenIntOp>(op))
       return replace(op, carrier(field(op->getOperand(0), 1), op->getResult(0).getType(), false));
@@ -368,6 +368,8 @@ public:
     }
     if (auto remove = dyn_cast<sec::DynamicArrayRemoveAtOp>(op))
       return removeAt(remove);
+    if (auto move = dyn_cast<sec::DynamicArrayMoveLastOp>(op))
+      return moveLast(move);
     if (auto element = dyn_cast<sec::DynamicArrayElementPlaceOp>(op))
       return replace(op, view(elementAddress(element.getOwner(), carrier(element.getIndex(), count, element.getIndexSigned())),
                               element.getPlace().getType()));
@@ -559,6 +561,11 @@ private:
     return *layoutFact(layoutRecord(module, dynamicElement(placeElement(owner))), "stride");
   }
 
+  // The number of further elements a growth step asks for.
+  Value requested(std::optional<StringRef> constantCount, Value additional) {
+    return constantCount ? decimal(*constantCount) : carrier(additional, count, false);
+  }
+
   Value elementAddress(Value owner, Value index) {
     return advance(field(owner, 0), builder.create<LLVM::MulOp>(loc, index, constant(stride(owner))));
   }
@@ -606,7 +613,7 @@ private:
   void growBacking(sec::DynamicArrayGrowBackingOp op) {
     DictionaryAttr record = layoutRecord(module, dynamicElement(placeElement(op.getOwner())));
     Value status = builder.create<sec::LoweredGrowDynamicArrayOp>(
-        loc, builder.getI8Type(), address(op.getOwner()), op.getContext(), decimal(op.getCount()),
+        loc, builder.getI8Type(), address(op.getOwner()), op.getContext(), requested(op.getCount(), op.getAdditional()),
         constant(std::max<int64_t>(1, *layoutFact(record, "stride"))), constant(*layoutFact(record, "align")));
     auto code = [&](int64_t value) -> Value {
       return builder.create<LLVM::ConstantOp>(loc, builder.getI8Type(), builder.getI8IntegerAttr(value));
@@ -670,6 +677,22 @@ private:
     builder.create<LLVM::MemmoveOp>(loc, source, advance(source, step), tail, /*isVolatile=*/false);
     setLength(owner, last);
     replace(op, element);
+  }
+
+  // moveLast relocates the last element to a guarded index: it is held while
+  // the elements from the index on move one stride up.
+  void moveLast(sec::DynamicArrayMoveLastOp op) {
+    Value owner = op.getOwner();
+    Value index = carrier(op.getIndex(), count, op.getIndexSigned());
+    Type element = dynamicElement(placeElement(owner));
+    Value target = elementAddress(owner, index);
+    Value last = builder.create<LLVM::SubOp>(loc, field(owner, 1), constant(1));
+    Value held = load(elementAddress(owner, last), element);
+    Value step = constant(stride(owner));
+    Value tail = builder.create<LLVM::MulOp>(loc, builder.create<LLVM::SubOp>(loc, last, index), step);
+    builder.create<LLVM::MemmoveOp>(loc, advance(target, step), target, tail, /*isVolatile=*/false);
+    store(target, element, held);
+    op->erase();
   }
 
   ModuleOp module;

@@ -5148,7 +5148,7 @@ func (p *Parser) parsePostfixTypeReference(ref *ast.TypeReference) *ast.TypeRefe
 		next := p.peekToken.Type
 		// A second bracket on a generic type, and a name followed by an
 		// operator, can only be a constant length (grammar.md § 104).
-		if next == lexer.IDENT && (len(ref.TypeArgs) != 0 || p.peekStartsConstantLength()) {
+		if next == lexer.IDENT && (len(ref.TypeArgs) > ast.OwnerArgumentCount(ref.OwnerArguments) || p.peekStartsConstantLength()) {
 			next = lexer.MINUS
 		}
 		switch next {
@@ -5199,7 +5199,7 @@ func (p *Parser) parsePostfixTypeReference(ref *ast.TypeReference) *ast.TypeRefe
 			suffixes = append(suffixes, suffix)
 		default:
 			diagnosticStart := len(p.diagnostics)
-			ref.TypeArgs = p.parseTypeArgs()
+			ref.TypeArgs = append(append([]*ast.TypeReference(nil), ref.TypeArgs...), p.parseTypeArgs()...)
 			if len(p.diagnostics) > diagnosticStart || p.curToken.Type != lexer.RBRACKET {
 				return p.markInvalidTypeReference(applyTypeSequenceSuffixes(ref, suffixes))
 			}
@@ -5210,6 +5210,17 @@ func (p *Parser) parsePostfixTypeReference(ref *ast.TypeReference) *ast.TypeRefe
 			}
 			ref.TypeArgumentOpen = token
 			ref.TypeArgumentClose = p.curToken
+			// `Box[int].Mark` names a type declared inside one instance
+			// (generics.md § 5); its own arguments may follow.
+			for len(suffixes) == 0 && p.peekToken.Type == lexer.DOT {
+				p.nextToken()
+				if !p.expectPeek(lexer.IDENT) {
+					return p.markInvalidTypeReference(ref)
+				}
+				nested := ref.Nested(&ast.Identifier{Token: p.curToken, Value: p.curToken.Lexeme})
+				nested.TypeArgumentOpen, nested.TypeArgumentClose = ref.TypeArgumentOpen, ref.TypeArgumentClose
+				ref = nested
+			}
 		}
 	}
 
@@ -6760,7 +6771,7 @@ func parserTypeReferenceName(ref *ast.TypeReference) string {
 		for _, arg := range ref.ConstArgs {
 			args = append(args, arg.String())
 		}
-		name += "[" + strings.Join(args, ", ") + "]"
+		name = ast.TypeArgumentText(name, ref.OwnerArguments, args)
 	}
 	if ref.Ref {
 		prefix := "ref "

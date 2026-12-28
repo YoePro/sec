@@ -82,6 +82,7 @@ var layoutSensitiveOps = map[OpKind]bool{
 	OpDynamicArrayEmpty: true, OpDynamicArrayAllocate: true,
 	OpReferenceBorrowShared: true, OpReferenceBorrowMutable: true,
 	OpReferenceReborrowShared: true, OpReferenceReborrowMutable: true, OpReferenceFromRaw: true,
+	OpInterfaceView: true, OpInterfaceUpcast: true,
 	OpSliceBorrowShared: true, OpSliceBorrowMutable: true,
 	OpSliceReborrowShared: true, OpSliceReborrowMutable: true,
 	OpStringViewBorrow: true, OpStringMaterialize: true,
@@ -203,7 +204,12 @@ func (b *builder) attachLayoutRefs() {
 	// The backing of an owning dynamic array or a slice holds elements at their own
 	// resolved stride (layout.md § 21(3)), so every such element type has a
 	// record even when no value of it is materialized alone.
-	for _, typ := range b.module.Types.All() {
+	// An owner may be reached only through a reference parameter, as a
+	// `ref mut list[T]` is, so its descriptor has a record too (§ 21(7a)).
+	for index, typ := range b.module.Types.All() {
+		if typ.Kind == TypeDynamicArray {
+			resolve(TypeID(index+1), nil)
+		}
 		if typ.Kind == TypeDynamicArray || typ.Kind == TypeSharedSlice || typ.Kind == TypeMutableSlice {
 			resolve(typ.Element, nil)
 		}

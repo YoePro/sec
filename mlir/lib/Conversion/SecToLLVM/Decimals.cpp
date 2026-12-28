@@ -2117,19 +2117,35 @@ public:
     Type target = getTypeConverter()->convertType(op.getCandidate().getType());
     auto integer = dyn_cast_or_null<IntegerType>(target);
     std::optional<BinaryFormat> format = target ? binaryFormat(target) : std::nullopt;
+    // A fixed scale s rounds value * 10^s once to the integer coefficient.
+    IntegerAttr fixed = op.getFixedScaleAttr();
+    if (fixed) {
+      int64_t scale = fixed.getInt();
+      APInt power = powerOfTenConstant(powerOfTenBits(std::abs(scale)) + 8, std::abs(scale));
+      for (std::optional<PlanRational> *part : {&factor, &offset}) {
+        APInt &scaled = scale < 0 ? (*part)->denominator : (*part)->numerator;
+        unsigned width = scaled.getBitWidth() + power.getBitWidth() + 1;
+        scaled = scaled.sext(width) * power.zext(width);
+      }
+      integer = rewriter.getIntegerType(bits);
+    }
     if (!bits && !integer && !format)
       return rewriter.notifyMatchFailure(op, "requires a resolved numeric candidate");
     FailureOr<ExactQuotient> exact =
-        exactQuotient(rewriter, loc, op.getValue().getType(), adaptor.getValue(), *factor, *offset, bits != 0,
+        exactQuotient(rewriter, loc, op.getValue().getType(), adaptor.getValue(), *factor, *offset, bits != 0 && !fixed,
                       bits ? bits : integer ? integer.getWidth() : 0, format);
     if (failed(exact))
       return rewriter.notifyMatchFailure(op, "requires a resolved numeric source");
     FailureOr<RoundedCandidate> rounded =
-        bits     ? roundToDecimal(rewriter, loc, *exact, bits, mode)
+        fixed    ? roundToInteger(rewriter, loc, *exact, integer, mode)
+        : bits   ? roundToDecimal(rewriter, loc, *exact, bits, mode)
         : format ? roundToFloat(rewriter, loc, *exact, *format, cast<mlir::FloatType>(target), mode)
                  : roundToInteger(rewriter, loc, *exact, integer, mode);
     if (failed(rounded))
       return rewriter.notifyMatchFailure(op, "unknown rounding");
+    if (fixed)
+      rounded->value = buildDecimal(rewriter, loc, bits, rounded->value,
+                                    integerConstant(rewriter, loc, 32, APInt(32, fixed.getInt(), true)));
     if (op.getFailures().empty()) {
       rewriter.replaceOp(op, rounded->value);
       return success();

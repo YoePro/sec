@@ -513,4 +513,5 @@ stale-reference path already exists in part (Sema effect, Semantic IR
 reuses it (`package26-todo.md` P26-11, P26-28). (4) § 4's standalone
 `P26-D#.md` files are replaced by the project practice: simple choices are
 asked of the owner; substantial forks become `MD-###` entries. (5) MD-108
-(interface view representation) is an additional open gate for § 27.
+(interface view representation) was decided 2026-12-28: `rules/declarations/interfaces.md`
+§ 7.2. Package 29 lowers it.

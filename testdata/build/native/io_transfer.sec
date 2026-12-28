@@ -1,0 +1,59 @@
+// The io transfer helpers called with a program's own reader and writer,
+// including short reads and writes (std-io.md § 28; interfaces.md § 7.2).
+module main
+
+import "io"
+
+// Gives at most two bytes at a time.
+type Source struct { next: byte, left: uint }
+
+impl Source implements io.Reader {
+    fn Read(buffer: ref mut byte[]) Result[uint, IOError] {
+        let mut count: uint := 0
+        while count < buffer.Len && count < 2 && self.left > 0 {
+            buffer[count] = self.next
+            self.next += 1
+            self.left -= 1
+            count += 1
+        }
+        return Ok(count)
+    }
+}
+
+// Accepts at most three bytes at a time.
+type Target struct { bytes: uint, sum: uint, calls: uint }
+
+impl Target implements io.Writer {
+    fn Write(data: ref byte[]) Result[uint, IOError] {
+        self.calls += 1
+        let mut count: uint := 0
+        for value in data {
+            if count == 3 { break }
+            self.sum += uint(value)
+            count += 1
+        }
+        self.bytes += count
+        return Ok(count)
+    }
+}
+
+fn main() int {
+    let mut target := Target { bytes: 0, sum: 0, calls: 0 }
+    let data: byte[7] := [1, 2, 3, 4, 5, 6, 7]
+    match io.WriteAll(ref mut target, ref data[..]) {
+        Ok(_) => { if target.bytes != 7 || target.sum != 28 || target.calls != 3 { return 1 } }
+        Err(_) => { return 2 }
+    }
+    let mut source := Source { next: 1, left: 5 }
+    match io.ReadAll(ref mut source, 100) {
+        Ok(read) => { if read.Len != 5 || read[4] != 5 { return 3 } }
+        Err(_) => { return 4 }
+    }
+    source = Source { next: 10, left: 6 }
+    target = Target { bytes: 0, sum: 0, calls: 0 }
+    match io.Copy(ref mut target, ref mut source) {
+        Ok(copied) => { if copied != 6 || target.sum != 75 { return 5 } }
+        Err(_) => { return 6 }
+    }
+    return 0
+}

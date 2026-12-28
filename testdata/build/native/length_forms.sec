@@ -1,0 +1,67 @@
+// len(value) and value.Len give the same uint count for every sequence, and
+// len evaluates its argument once
+// (compiler_known_members.md §§ 41–42, 113C.1).
+module main
+
+fn Counted(calls: ref mut int, values: ref int[]) ref int[] {
+    *calls += 1
+    return values
+}
+
+fn Fixed(values: ref int[4]) bool {
+    let count: uint := len(values)
+    return count == values.Len && count == 4 && !values.IsEmpty
+}
+
+fn Text(text: ref string) bool {
+    return len(text) == 3 && text.Len == 3
+}
+
+fn Make(calls: ref mut int) int[3] {
+    *calls += 1
+    return [1, 2, 3]
+}
+
+fn Names() string[2] {
+    return ["a", "b"]
+}
+
+fn Generic[T](values: ref T[2]) uint {
+    return len(values)
+}
+
+fn View(values: ref int[], want: uint) bool {
+    return len(values) == want && values.Len == want && values.IsEmpty == (want == 0)
+}
+
+fn Run() Result[int, CollectionError] {
+    let fixed: int[4] := [1, 2, 3, 4]
+    if !Fixed(fixed) { return Ok(1) }
+    if !View(ref fixed[..], 4) { return Ok(2) }
+
+    let mut owned: int[]
+    if len(owned) != 0 || !owned.IsEmpty { return Ok(3) }
+    try owned.Append(7)
+    try owned.Append(8)
+    if len(owned) != 2 || owned.Len != len(owned) { return Ok(4) }
+    if !View(ref owned[..], 2) { return Ok(5) }
+
+    let mut calls := 0
+    let count: uint := len(Counted(calls, ref fixed[..]))
+    if calls != 1 || count != 4 { return Ok(6) }
+
+    if len("å€😀") != 3 || "å€😀".Len != 3 || "å€😀".SizeOf != 9 { return Ok(7) }
+    if !Text("å€😀") { return Ok(8) }
+    if len(Make(calls)) != 3 || calls != 2 { return Ok(9) }
+    if len(Names()) != 2 || len(ref fixed) != 4 || len([1, 2]) != 2 { return Ok(10) }
+    if fixed.IsEmpty || Names().IsEmpty { return Ok(12) }
+    let names := Names()
+    if len(names) != 2 || Generic(names) != 2 { return Ok(11) }
+    return Ok(0)
+}
+fn main() int {
+    return match Run() {
+        Ok(status) => status
+        Err(_) => 100
+    }
+}

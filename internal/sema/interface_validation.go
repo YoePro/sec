@@ -35,6 +35,30 @@ func (a *Analyzer) validateInterfaceConformance() {
 	}
 }
 
+// requirementHiddenFrom finds a requirement of iface, its own or an inherited
+// one, whose name the module of typ cannot see.
+// Rules: rules/declarations/interfaces.md — § 6; rules/foundations/names_scopes_visibility.md — § 12.
+func (a *Analyzer) requirementHiddenFrom(typ, iface Type) (string, lexer.Token, bool) {
+	hidden := func(name string, token lexer.Token) bool {
+		module := iface.Module
+		if owner, inherited := a.types[a.interfaceRequirementOwners[sourceTokenLocation(token)]]; inherited {
+			module = owner.Module
+		}
+		return !canAccessDeclaredNameFromModule(name, module, typ.Module)
+	}
+	for _, required := range iface.InterfaceMethods {
+		if hidden(required.Name, required.Token) {
+			return required.Name, required.Token, true
+		}
+	}
+	for _, required := range iface.InterfaceProperties {
+		if hidden(required.Name, required.Token) {
+			return required.Name, required.Token, true
+		}
+	}
+	return "", lexer.Token{}, false
+}
+
 // validateTypeImplementsInterface diagnoses incompatible members and publishes
 // their structured identities alongside the existing canonical validity check.
 // Rules: rules/declarations/interfaces.md — §§4–6,12;
@@ -73,6 +97,12 @@ func (a *Analyzer) validateTypeImplementsInterface(typ Type, iface Type) {
 		fact.Failures = append(fact.Failures, InterfaceConformanceFailure{Member: member, Diagnostic: diagnostic})
 	}
 	clause, hasClause := a.implementsClauseTokens[typ.Name+"\x00"+typeDisplayName(iface)]
+	if member, requirement, hidden := a.requirementHiddenFrom(typ, iface); hidden {
+		addFailure(member, a.interfaceClauseAnchor(typ, iface, requirement), requirement, diagnostics.InterfaceMemberIncompatible,
+			"Only a type in the module that declares the interface can satisfy a requirement that other modules cannot see. Implement it there, or make the requirement public.",
+			"type %s cannot implement %s: other modules cannot see its requirement %s", typ.Name, iface.Name, member)
+		return
+	}
 	for _, required := range iface.InterfaceMethods {
 		methods := a.functions[typ.Name+"."+required.Name]
 		if len(methods) == 0 {

@@ -187,7 +187,7 @@ func TestOccurrenceDocumentForSuccessAndToolErrors(t *testing.T) {
 	}
 
 	toolFailure := "../../testdata/diagnostics/tool_error_occurrences.sec"
-	if err := os.WriteFile(toolFailure, []byte("module main\nfn main() void {\n    let e := list[int] {}\n    discard e\n}\n"), 0o644); err != nil {
+	if err := os.WriteFile(toolFailure, []byte("module main\nfn main() void {\n    let e := set[int] {}\n    discard e\n}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	defer os.Remove(toolFailure)

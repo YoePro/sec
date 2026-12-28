@@ -1,0 +1,14 @@
+module use
+
+import "shapes"
+
+// The same conformance is viewed here and in the main module.
+fn Total(value: ref shapes.Measured) int {
+    if shapes.Describe(value) == "square" { return value.Area() }
+    return -1
+}
+
+fn Ours() int {
+    let square := shapes.NewSquare(2)
+    return Total(ref square)
+}

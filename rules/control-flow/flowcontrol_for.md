@@ -1289,7 +1289,8 @@ fn Count(values: ref mut Iterator[int]) uint {
 
 The caller supplies a mutable borrow of a concrete type that explicitly
 implements `Iterator[int]`. The loop lowers to successive calls of the view's
-`Next()` through runtime interface dispatch, ending at `None`; each
+`Next()` through runtime interface dispatch
+(`rules/declarations/interfaces.md` § 7.2), ending at `None`; each
 `Some(value)` yields an owned `T` exactly as above. The callee may advance the
 borrowed iterator but cannot take ownership of it. This adds no borrowing
 element protocol, implicit moves from collections, second iteration factory

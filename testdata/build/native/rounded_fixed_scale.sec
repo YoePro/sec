@@ -1,0 +1,109 @@
+// Conversions with a RoundingMode into decimal types with a fixed scale: the
+// value is rounded once, directly to the scale of the target, and the type
+// contracts are checked on the rounded value.
+// Rules: rules/types/units.md § 30; rules/types/contracts.md §§ 12-13, 16.
+module main
+
+type Price decimal scale 2 range 0..1000
+type Coarse decimal scale -2
+type Step decimal scale 1 in [0.5, 1.5]
+
+fn nearest(v: decimal) Result[Price, ConversionError] {
+    let price := try Price(v, RoundingMode.NearestEven)
+    return Ok(price)
+}
+
+fn floor(v: decimal) Result[Price, ConversionError] {
+    let price := try Price(v, RoundingMode.Floor)
+    return Ok(price)
+}
+
+fn ceil(v: float64) Result[Price, ConversionError] {
+    let price := try Price(v, RoundingMode.Ceil)
+    return Ok(price)
+}
+
+fn hundreds(v: int) Result[Coarse, ConversionError] {
+    let coarse := try Coarse(v, RoundingMode.NearestEven)
+    return Ok(coarse)
+}
+
+fn step(v: decimal) Result[Step, ConversionError] {
+    let choice := try Step(v, RoundingMode.NearestEven)
+    return Ok(choice)
+}
+
+fn failure(error: ConversionError) int {
+    match error {
+        Contract(_) => { return 1 }
+        OutOfRange => { return 2 }
+        NonFinite => { return 3 }
+        _ => { return 4 }
+    }
+}
+
+fn values() Result[int, ConversionError] {
+    // Rounded once: 0.125 and 0.135 are ties at two decimals, 0.1249999 is not.
+    static let mut tie: decimal := 0.125
+    static let mut second: decimal := 0.135
+    static let mut below: decimal := 0.1249999
+    static let mut near: float64 := 10.001
+    static let mut count: int := 250
+    let a := try nearest(tie)
+    if a != Price(0.12) { return Ok(1) }
+    let b := try nearest(second)
+    if b != Price(0.14) { return Ok(2) }
+    let c := try nearest(below)
+    if c != Price(0.12) { return Ok(3) }
+    let d := try floor(second)
+    if d != Price(0.13) { return Ok(4) }
+    let e := try ceil(near)
+    if e != Price(10.01) { return Ok(5) }
+    let f := try hundreds(count)
+    if f != Coarse(200) { return Ok(6) }
+    static let mut above: decimal := 1000.004
+    let g := try nearest(above)
+    if g != Price(1000) { return Ok(7) }
+    static let mut half: decimal := 0.46
+    let h := try step(half)
+    if h != Step(0.5) { return Ok(8) }
+    return Ok(0)
+}
+
+fn failures() int {
+    static let mut above: decimal := 1000.006
+    static let mut wide: decimal128 := 12345678901234567890123.0
+    static let mut infinite: float64 := 1.0
+    infinite = infinite / 0.0
+    match nearest(above) {
+        Ok(_) => { return 10 }
+        Err(error) => { if failure(error) != 1 { return 11 } }
+    }
+    match ceil(infinite) {
+        Ok(_) => { return 12 }
+        Err(error) => { if failure(error) != 3 { return 13 } }
+    }
+    match step(0.96) {
+        Ok(_) => { return 14 }
+        Err(error) => { if failure(error) != 1 { return 15 } }
+    }
+    match narrow(wide) {
+        Ok(_) => { return 16 }
+        Err(error) => { if failure(error) != 2 { return 17 } }
+    }
+    return 0
+}
+
+fn narrow(v: decimal128) Result[Price, ConversionError] {
+    let price := try Price(v, RoundingMode.TowardZero)
+    return Ok(price)
+}
+
+fn main() int {
+    let failed := failures()
+    if failed != 0 { return failed }
+    match values() {
+        Ok(code) => { return code }
+        Err(_) => { return 20 }
+    }
+}

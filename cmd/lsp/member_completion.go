@@ -87,11 +87,6 @@ func memberCompletionItems(exprType sema.Type, analyzer *sema.Analyzer, prefix s
 			addTyped(item, member.Result)
 		}
 	}
-	if !static && exprType.Name == "Arena" {
-		for _, item := range arenaOwnerCompletionItems() {
-			addTyped(item)
-		}
-	}
 	interfaceReceiver := exprType
 	if receiverView.Kind == sema.ReferenceType && receiverView.Element != nil && receiverView.Element.Name == exprType.Name {
 		interfaceReceiver = receiverView
@@ -104,6 +99,15 @@ func memberCompletionItems(exprType sema.Type, analyzer *sema.Analyzer, prefix s
 			label += "\n\ninherited from " + owner
 		}
 		addTyped(completionItem{Label: method.Name, Kind: 2, Detail: unsafeCompletionDetail(method, lspTypeName(method.ReturnType)), Documentation: label}, method.ReturnType)
+	}
+	// A view offers the required properties with the accessors the interface
+	// asks for (interfaces.md §§ 7.1, 8).
+	if exprType.Kind == sema.InterfaceType {
+		for _, property := range exprType.InterfaceProperties {
+			if property.Static == static {
+				addTyped(completionItem{Label: property.Name, Kind: 10, Detail: propertyCompletionDetail(requiredPropertyShape(property)), Documentation: "property requirement of " + exprTypeInterfaceName(exprType)}, property.Type)
+			}
+		}
 	}
 
 	// rules/declarations/enums.md section 16 and unions.md section 4 place

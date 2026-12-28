@@ -66,6 +66,7 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 			a.reportInvalidParameterMode(param.Name.Token, "invalid lambda parameter mode: consuming, reference and variadic modes must follow ordinary function rules")
 			continue
 		}
+		a.rejectInterfaceByValueParameter(param.Name.Value, paramType, param.Type.Token)
 		variadic = variadic || param.Variadic
 		params = append(params, paramType)
 		modes = append(modes, param.Consuming)

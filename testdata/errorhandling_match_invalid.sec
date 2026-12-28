@@ -43,7 +43,7 @@ fn IncompatibleArmTypes(error: IOError) int {
 fn WrongResultPattern() Speed {
     let speed := match ReadSpeed() {
         IOError.InvalidValue => Speed(0)
-        other => Speed(1)
+        _ => Speed(1)
     }
 
     return speed
@@ -53,7 +53,7 @@ fn DuplicateArm(error: IOError) int {
     let code := match error {
         IOError.InvalidValue => 1
         IOError.InvalidValue => 2
-        other => 0
+        _ => 0
     }
 
     return code
@@ -61,7 +61,7 @@ fn DuplicateArm(error: IOError) int {
 
 fn UnreachableArm(error: IOError) int {
     let code := match error {
-        other => 0
+        _ => 0
         IOError.InvalidValue => 1
     }
 

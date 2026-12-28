@@ -167,6 +167,9 @@ struct VerifyCallABIPlansPass final : sec::impl::SecVerifyCallABIPlansBase<Verif
           return;
         }
         previous = parameter.operand;
+        // The receiver of an interface slot travels as the object's address.
+        if (index == 0 && function->hasAttr("sec.interface_slot"))
+          continue;
         agrees("parameter " + Twine(index), type.getInput(parameter.operand), parameter);
       }
     });

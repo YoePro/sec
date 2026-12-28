@@ -604,6 +604,11 @@ type TypeReference struct {
 
 	// TypeArgs is used for generic types such as Vec[T], Map[K,V], Result[T,E].
 	TypeArgs []*TypeReference
+	// OwnerArguments counts, for each enclosing type from the outermost, how
+	// many leading TypeArgs were written after it: `Box[int].Mark` has the
+	// arguments [int] and the counts [1].
+	// Rules: rules/declarations/generics.md — §§ 3, 5.
+	OwnerArguments []int
 	// TypeArgumentOpen and TypeArgumentClose retain the real delimiters of a
 	// complete generic type-argument list. Source tools use these parser-owned
 	// anchors without confusing generic arguments with arrays or indexing.
@@ -2221,9 +2226,7 @@ func constructionTypeReferenceString(ref *TypeReference) string {
 	for _, argument := range ref.ConstArgs {
 		arguments = append(arguments, argument.String())
 	}
-	if len(arguments) > 0 {
-		name += "[" + strings.Join(arguments, ", ") + "]"
-	}
+	name = TypeArgumentText(name, ref.OwnerArguments, arguments)
 	if ref.Ref {
 		prefix := "ref "
 		if ref.MutableRef {
@@ -2688,6 +2691,8 @@ type ImplStatement struct {
 	// impl. The parser places such an impl directly after its owner's, with
 	// the qualified target name `Owner.Name` (impl.md § 10).
 	NestedOwner string
+	// NestedDepth counts the impls this one is written inside.
+	NestedDepth int
 	// ConformanceRecovery records an already diagnosed implements clause on
 	// an extension; Sema must not repeat the parser diagnostic (parser_recovery.md §17).
 	ConformanceRecovery *RecoveryInfo

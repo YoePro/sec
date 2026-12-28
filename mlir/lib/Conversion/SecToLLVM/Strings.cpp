@@ -3034,6 +3034,9 @@ public:
     bool tryPolicy = op.getFailure() == "try";
     if (!tryPolicy && op.getFailure() != "panic")
       return failure();
+    if (std::optional<ArrayAttr> formatters = op.getFormatters();
+        formatters && cast<StringAttr>((*formatters)[0]).getValue() == "CKM-STRING-CONCAT")
+      return joinSequence(op, adaptor, rewriter);
     for (auto [index, kind] : llvm::enumerate(op.getSegmentKinds())) {
       StringRef name = cast<StringAttr>(kind).getValue();
       if (name == "builtin-formatted") {
@@ -3199,6 +3202,38 @@ public:
   }
 
 private:
+  // string.Concat: the borrowed sequence already holds one {data, len}
+  // descriptor per string, so it is itself the part list of the one
+  // concatenation call. A fixed array is spilled to an entry slot.
+  // Rules: rules/library/core-library.md — § 5.2A;
+  // rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 21-22, 27.
+  LogicalResult joinSequence(sec::StringMaterializeOp op, OpAdaptor adaptor, ConversionPatternRewriter &rewriter) const {
+    LLVM::LLVMFuncOp concat = shared.helpers.arena("__sec_string_concat_try");
+    if (!concat || op.getFailure() != "try" || op.getSegments().size() != 1)
+      return failure();
+    Location loc = op.getLoc();
+    const StringPlan &plan = shared.plan;
+    Value segment = adaptor.getSegments()[0];
+    Value parts, count;
+    if (auto fixed = dyn_cast<sec::ArrayType>(op.getSegments()[0].getType())) {
+      uint64_t length = 0;
+      if (fixed.getLength().getValue().getAsInteger(10, length))
+        return failure();
+      auto elements = LLVM::LLVMArrayType::get(plan.descriptor, length);
+      parts = entrySlot(rewriter, op, elements, plan);
+      rewriter.create<LLVM::StoreOp>(loc, bridge(rewriter, loc, segment, elements), parts);
+      count = constantCount(rewriter, loc, plan.count, length);
+    } else if (auto view = dyn_cast<LLVM::LLVMStructType>(segment.getType());
+               view && view.getBody().size() >= 2 && isa<LLVM::LLVMPointerType>(view.getBody()[0])) {
+      parts = rewriter.create<LLVM::ExtractValueOp>(loc, segment, ArrayRef<int64_t>{0});
+      count = rewriter.create<LLVM::ExtractValueOp>(loc, segment, ArrayRef<int64_t>{1});
+    } else {
+      return failure();
+    }
+    Value called = rewriter.create<LLVM::CallOp>(loc, concat, ValueRange{adaptor.getContext(), parts, count}).getResult();
+    return replaceWithResult(op, called, rewriter);
+  }
+
   // The repeat count at the descriptor count width. A wider value that does
   // not fit saturates: repeating any non-empty text that often is
   // unrepresentable, and the empty text stays empty.

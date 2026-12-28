@@ -411,10 +411,10 @@ impl <Ah> {
 
     /** Convert Coulomb to Ampere-hours (1 Ah = 3600 C) */
     fn Ah(Coulomb: decimal<C>) decimal<Ah> {
-        return decimal<Ah>(decimal(Coulomb) / 3600m)
+        return decimal<Ah>(Coulomb / decimal<C/Ah>(3600m))
     }
 
     fn Ah(Coulomb: float<C>) float<Ah> {
-        return float<Ah>(float(Coulomb) / 3600g)
+        return float<Ah>(Coulomb / float<C/Ah>(3600g))
     }
 }

@@ -10,6 +10,7 @@
 !distance = !sec.named<"main::Distance", !meters>
 !count = !sec.named<"main::Count", ui8>
 !wide = !sec.named<"main::Wide", ui256>
+!flag = !sec.named<"main::Flag", i1>
 module attributes {dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
   func.func @signed(%initial: !distance) -> !distance {
     %slot = "sec.storage.declare"() {sec.mutable = true, sec.scalar_kind = "int", sec.source_name = "distance", sec.storage_class = "local-automatic", sec.storage_id = 1 : i32} : () -> !sec.storage<!distance>
@@ -31,6 +32,13 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
     %loaded = "sec.storage.load"(%slot) : (!sec.storage<!wide>) -> !wide
     return %loaded : !wide
   }
+  // A bool has no integer kind to record.
+  func.func @flag(%initial: !flag) -> !flag {
+    %slot = "sec.storage.declare"() {sec.mutable = true, sec.source_name = "flag", sec.storage_class = "local-automatic", sec.storage_id = 4 : i32} : () -> !sec.storage<!flag>
+    "sec.storage.init"(%slot, %initial) : (!sec.storage<!flag>, !flag) -> ()
+    %loaded = "sec.storage.load"(%slot) : (!sec.storage<!flag>) -> !flag
+    return %loaded : !flag
+  }
 }
 // CHECK-LABEL: func.func @signed(
 // CHECK-SAME: %[[INITIAL:.*]]: i64) -> i64
@@ -47,6 +55,12 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
 // CHECK: memref.alloca() {{.*}}sec.scalar_kind = "uint256"{{.*}} : memref<i256>
 // CHECK: memref.store {{.*}} : memref<i256>
 // CHECK: memref.load {{.*}} : memref<i256>
+// CHECK-LABEL: func.func @flag(
+// CHECK: memref.alloca() {{.*}}sec.storage_id = 4 : i32{{.*}} : memref<i8>
+// CHECK: arith.extui {{.*}} : i1 to i8
+// CHECK: memref.store {{.*}} : memref<i8>
+// CHECK: memref.load {{.*}} : memref<i8>
+// CHECK: arith.trunci {{.*}} : i8 to i1
 // CHECK-NOT: !sec.named
 // CHECK-NOT: !sec.storage
 // CHECK-NOT: unrealized_conversion_cast

@@ -1009,6 +1009,12 @@ package.Header     Available
 package            PartiallyAvailable
 ```
 
+An element of a fixed array is not such a sub-place in Sec 0.1.x, not even at a
+constant index: `<-values[0]` is an error. The diagnostic explains the
+limitation and names a valid alternative, such as moving the whole array,
+borrowing the element, or keeping parts with separate lifetimes in named fields.
+Owner decision (2026-12-28).
+
 ### 18.2 Whole-value and sub-place operations
 
 The normative rule is:

@@ -262,6 +262,8 @@ func constantDurationNanoseconds(value, perUnit *big.Rat, rounding string) (*big
 // type source, to duration. explicit is true for duration(...); a contextual
 // conversion is valid only when proved.
 func (a *Analyzer) planDurationConversion(expr ast.Expression, source Type, rounding string, explicit bool) (DurationConversionPlan, string, bool) {
+	// The nanosecond count decides whether a literal fits, not a default int.
+	a.noteConstantOperands(expr, Type{Kind: InvalidType})
 	unit, reason, ok := timeQuantityUnit(source)
 	if !ok {
 		if reason == "" {

@@ -438,6 +438,11 @@ func (a *Analyzer) inferForIterableBindingTypes(stmt *ast.ForStatement) ([]Type,
 					return nil, false
 				}
 				plan.Source = ForIteratorBorrowedView
+				if place, reusable := a.resolvePlace(iterable); reusable && place.Addressable {
+					// Each iteration lends the view to one Next call.
+					plan.SourcePlace = place
+					a.recordReferenceUse(iterable, ReferenceUsePass, place, true, expressionToken(iterable))
+				}
 				if requirement := a.iteratorLoweringRequirements[stmt]; requirement != nil && !a.summaryPass && !a.iterationDependencyProbe {
 					requirement.borrowedView = true
 				}
@@ -446,6 +451,7 @@ func (a *Analyzer) inferForIterableBindingTypes(stmt *ast.ForStatement) ([]Type,
 				}
 				if !a.summaryPass && a.callGraphPathReachable {
 					a.recordInterfaceGraphCall(dereferenceType(iterableType), next, stmt.Token, CallExecutionSynchronous)
+					a.recordInterfaceInvocationEffects(a.currentCallable, next.EffectGuarantees, stmt.Token)
 				}
 				a.resolvedForIterations[stmt] = plan
 				return []Type{elementType}, true

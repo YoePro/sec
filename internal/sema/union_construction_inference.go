@@ -54,16 +54,12 @@ func (a *Analyzer) inferCallAsUnionVariantConstructor(expr *ast.CallExpression, 
 	a.bindDefinition(member.Property.Token, variant.Token)
 
 	unionType := template
-	ownerArguments := member.OwnerGenericArguments
-	if len(ownerArguments) == 0 {
-		ownerArguments = expr.GenericArguments
+	reference, written := a.memberOwnerReference(member, typeName)
+	if !written && len(expr.GenericArguments) > 0 {
+		reference, written = &ast.TypeReference{Token: expr.Token, Name: typeName, TypeArgs: expr.GenericArguments}, true
 	}
-	if len(ownerArguments) > 0 {
-		explicit, ok := a.resolveType(&ast.TypeReference{
-			Token:    expr.Token,
-			Name:     typeName,
-			TypeArgs: ownerArguments,
-		})
+	if written {
+		explicit, ok := a.resolveType(reference)
 		if !ok {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
@@ -232,7 +228,7 @@ func (a *Analyzer) inferStructLiteralAsUnionVariant(expr *ast.StructLiteral, exp
 		return Type{}, expressionValue{}, false
 	}
 	if len(expr.Type.TypeArgs) > 0 {
-		concrete, resolved := a.resolveType(&ast.TypeReference{Token: expr.Type.Token, Name: unionName, TypeArgs: expr.Type.TypeArgs})
+		concrete, resolved := a.resolveType(&ast.TypeReference{Token: expr.Type.Token, Name: unionName, TypeArgs: expr.Type.TypeArgs, OwnerArguments: unionType.OwnerArguments})
 		if !resolved {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}

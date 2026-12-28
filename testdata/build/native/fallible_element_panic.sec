@@ -1,0 +1,20 @@
+// MD124-38: `try` protects the bounds check of an element replacement. A panic
+// while the new value is computed is not caught.
+module main
+
+fn Broken(stop: bool) int {
+	if stop {
+		panic "not caught"
+	}
+	return 1
+}
+
+fn main() int {
+	let mut values: int[2] := [1, 2]
+	try values[0] = Broken(true) {
+		Err(_) => {
+			return 3
+		}
+	}
+	return values[0]
+}

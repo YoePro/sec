@@ -30,8 +30,8 @@ type Collection[T] union {
     End
 }
 
-type ChangingReference[T] union {
-    Next(ref ChangingReference[T[]])
+type ChangingReference[T, U] union {
+    Next(ref ChangingReference[U, T])
     End
 }
 
@@ -59,7 +59,7 @@ fn DynamicValue(value: Dynamic[int]) void { discard value }
 fn ViewValue(value: View[int]) void { discard value }
 fn PointerValue(value: Pointer[int]) void { discard value }
 fn CollectionValue(value: Collection[int]) void { discard value }
-fn ChangingReferenceValue(value: ChangingReference[int]) void { discard value }
+fn ChangingReferenceValue(value: ChangingReference[int, bool]) void { discard value }
 fn MapValue(value: MapNode[int]) void { discard value }
 fn SetValue(value: SetNode[int]) void { discard value }
 fn ReferenceArrayValue(value: ReferenceArray[int]) void { discard value }

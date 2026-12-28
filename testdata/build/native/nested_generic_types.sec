@@ -1,0 +1,100 @@
+// A type declared inside a generic implementation belongs to one instance of
+// its owner: Box[int].Mark and Box[bool].Mark are different types.
+// Rules: generics.md §§ 4, 5; impl.md §§ 9, 10.
+module main
+
+type Res struct { id: int }
+
+impl Res { free { } }
+
+type Box[T] struct { value: T, seen: Option[Box[T].Mark] }
+
+impl Box[T] {
+    // Declared before the types it holds.
+    type List struct { head: Option[Mark], all: Mark[] }
+    type Mark struct { item: T }
+    type Plain struct { n: int }
+    type Pair[K] struct { first: T, second: K }
+    type Pick union { Nothing, Value(T) }
+    type Num int
+    type Counter struct { n: int }
+    type Hold struct { item: T, res: Res, name: string }
+    enum Kind { Low, High }
+
+    impl Mark {
+        property Item: T {
+            get { return self.item }
+        }
+        fn Kind() Kind { return Kind.High }
+        static fn Of(value: T) Mark { return Mark{ item: value } }
+    }
+
+    impl Counter {
+        init(start: int) { self.n = start }
+        fn Add() void { self.n += 1 }
+    }
+
+    fn Make() Mark { return Mark{ item: self.value } }
+    fn Both() Pair[bool] { return Pair[bool]{ first: self.value, second: true } }
+    fn Choose() Pick { return Pick.Value(self.value) }
+    fn Number() Num { return Num(5) }
+    fn Plainly() Plain { return Plain{ n: 4 } }
+    fn First() List { return List{ head: Some(Mark{ item: self.value }), all: [] } }
+    fn Owned() Hold { return Hold{ item: self.value, res: Res{ id: 1 }, name: "held" } }
+}
+
+impl extends Box[T].Mark {
+    fn Again() T { return self.item }
+}
+
+fn Through[U](box: ref Box[U]) Box[U].List { return box.First() }
+
+fn main() int {
+    let box := Box[int]{ value: 7, seen: None }
+    let flag := Box[bool]{ value: true, seen: Some(Box[bool].Mark{ item: true }) }
+
+    let made: Box[int].Mark := box.Make()
+    if made.Item != 7 || made.Again() != 7 { return 1 }
+
+    let of := Box[int].Mark.Of(4)
+    let marks: Box[int].Mark[2] := [made, of]
+    if marks[1].item != 4 { return 2 }
+
+    let pair: Box[int].Pair[bool] := box.Both()
+    if pair.first != 7 || !pair.second { return 3 }
+
+    match box.Choose() {
+        Box.Pick.Value(value) => { if value != 7 { return 4 } }
+        _ => { return 5 }
+    }
+
+    let kind: Box[int].Kind := made.Kind()
+    if kind != Box[int].Kind.High { return 6 }
+    match kind {
+        Box.Kind.Low => { return 7 }
+        Box.Kind.High => { }
+    }
+
+    if int(box.Number()) + int(Box[int].Num(5)) != 10 { return 8 }
+    if box.Plainly().n + flag.Plainly().n != 8 { return 9 }
+
+    let mut counter := new Box[int].Counter(3)
+    counter.Add()
+    if counter.n != 4 { return 10 }
+
+    let chain := Through(ref box)
+    match chain.head {
+        Some(mark) => { if mark.item != 7 { return 11 } }
+        None => { return 12 }
+    }
+
+    match flag.seen {
+        Some(mark) => { if !mark.item { return 13 } }
+        None => { return 14 }
+    }
+
+    let held := box.Owned()
+    let taken :<- held
+    if taken.item != 7 || taken.res.id != 1 { return 15 }
+    return 0
+}

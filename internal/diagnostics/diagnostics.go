@@ -597,9 +597,9 @@ const (
 	// AtomicInvalidMemoryOrder rejects an incorrectly typed or disallowed order.
 	// Rules: rules/concurrency/atomics.md — §§12–13,24(1–2),45(5–8).
 	AtomicInvalidMemoryOrder = "S1171"
-	// InterfaceByValueParameter rejects a parameter of type Iterator[T]
-	// written by value: Iterator[T] is not a by-value type; a borrowed view
-	// ref mut Iterator[T] or a named generic parameter is required (MD-057).
+	// InterfaceByValueParameter rejects a parameter of an interface type
+	// written by value: an interface is not an owned type; a borrowed view or
+	// a named generic parameter is required (MD-057, MD-107).
 	// Rules: rules/declarations/interfaces.md — § 7.1; flowcontrol_for.md — § 37.1.
 	InterfaceByValueParameter = "S1172"
 	// ShapedMetadataLiteralInvalid rejects a shaped metadata literal whose

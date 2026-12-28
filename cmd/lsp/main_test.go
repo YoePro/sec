@@ -1702,7 +1702,7 @@ func TestAnalyzePackage14UnsupportedFixturesRespectFrontendBoundary(t *testing.T
 	directory := "../../testdata/semantic_ir/package14_unsupported"
 	frontendErrors := map[string]string{
 		"move_only_spread_invalid.sec":      "unsupported consuming element reads",
-		"element_move_out_invalid.sec":      "an element cannot be moved out by indexing",
+		"element_move_out_invalid.sec":      "one element cannot be moved out of a fixed array",
 		"move_only_result_read_invalid.sec": "cannot return Token element values[0] by ordinary indexing",
 	}
 	frontendValid := []string{
@@ -3825,7 +3825,7 @@ func TestCompletionIncludesStaticCompilerKnownMembers(t *testing.T) {
 
 	source = "module main\n\nfn Use() void {\n\tstring.\n}\n"
 	stringItems := completeSource("", source, strings.Index(source, "string.")+len("string."))
-	assertCompletionLabels(t, stringItems, []string{"FromByteArray", "FromRuneArray", "SizeOf"})
+	assertCompletionLabels(t, stringItems, []string{"Concat", "FromByteArray", "FromRuneArray", "SizeOf"})
 
 	source = "module main\n\nfn Use() void {\n\tArena.\n}\n"
 	arenaItems := completeSource("", source, strings.Index(source, "Arena.")+len("Arena."))

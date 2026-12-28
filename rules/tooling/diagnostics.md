@@ -885,6 +885,8 @@ not proven
 
 § 21(2a) **Owner decision (2026-12-09).** A proven unreachable branch (`S3002`), dead store (`S3004`) or unused pure result (`S3005`) is a mandatory `Error`, also where no other language rule requires reachability. The proof obligations of §§ 21(1), 21(7)–(10) are unchanged: without the required proof no dead-code diagnostic is emitted.
 
+§ 21(2b) **Owner decision (2026-12-28).** `S3002` requires that the branch is impossible on every target. A condition whose value follows from the selected target, such as `uint.SizeOf == 8`, never makes a branch `S3002`: the same source is valid on another target. The optimizer may remove such a branch.
+
 § 21(3) Statements after an unconditional transfer in the same reachable block are invalid when execution cannot reach them.
 
 § 21(4) `S3001` is permanently allocated as:

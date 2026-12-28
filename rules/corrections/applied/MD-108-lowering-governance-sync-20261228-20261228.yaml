@@ -1,0 +1,49 @@
+# Supplement for governance/lowering.yaml; register as a separate package.
+# The proposed logical integration ID is independent of the package number.
+# Assign the next available package number and dialect schema revision during
+# registration; do not reuse an existing package number.
+# Reconcile broad overlapping interface tasks in existing integration records.
+# Target version: 0.1.1. Baseline: 7111032587b9388a1886d52132f26d0ba380bf3a.
+schema_version: 1
+area: lowering
+purpose: Borrowed interface view representation, dispatch and native lowering.
+integrations:
+  - id: lowering.interface-views
+    area: interface-view-representation-and-dispatch
+    status: planned
+    repository_baseline: 7111032
+    summary: >-
+      Complete the dynamic borrowed interface view vertical slice under
+      MD-057, MD-107 and MD-108, using canonical explicit conformance,
+      immutable dispatch tables and the existing reference and callable ABI
+      contracts from Packages 24–26. Static generic constraint dispatch
+      remains separate. No owned interface value or general boxing is added.
+    rules:
+      - rules/declarations/interfaces.md
+      - rules/declarations/properties.md
+      - rules/control-flow/flowcontrol_for.md
+      - rules/memory/borrowing.md
+      - rules/analysis/call_graph.md
+    remaining:
+      - "MD108-000101: Register a dedicated implementation package and dialect schema scope; reconcile existing interface-specific frontend, Semantic IR, iterator and Package 26 boundary tasks without duplicating ownership or claiming unimplemented features."
+      - "MD108-000102: Define canonical immutable table identities for concrete type and complete interface instantiation; compute inherited-first callable slot order, deduplication and property accessor slots; emit separate direct-parent table entries in declared order."
+      - "MD108-000103: Define and verify target-sensitive physical table/view layout under Package 24 and existing CompilationPlan ABI policy; preserve reference domain/epoch where required and the existing call-local proof transition to ordinary references under Package 26."
+      - "MD108-000104: Implement Semantic IR interface.view, interface.upcast and interface.call operations and associated verifier facts from canonical frontend plans; preserve receiver authority, reference provenance, ownership, callable contracts and ABI facts without source-name re-resolution."
+      - "MD108-000105: Implement corresponding versioned Sec MLIR operations/types, verifiers and lowering paths; reject incompatible table/slot/conformance identities, invalid reference proofs, invalid projections and authority escalation."
+      - "MD108-000106: Generate immutable dispatch tables through explicit-conformance logical ownership, compatible symbol identity/linkage and reachability; materialize callable and parent references only where needed, with permitted physical deduplication and no runtime allocation or registry."
+      - "MD108-000107: Implement the interface slot CallABIPlan and compatible direct targets or typed compiler-generated adapters; preserve receiver capability, arguments/results, error channels, context, ownership and applicable guarantees."
+      - "MD108-000108: Lower concrete-to-interface view construction, shared/mutable reborrowing and direct/transitive upcasts preserving reference facts; verify target-dependent data and function pointer layout, offsets and call lowering to LLVM/native code."
+      - "MD108-000109: Lower dynamic method and getter/setter calls with canonical slots and verified ABI; reuse existing call, validity and cleanup infrastructure; retain static constraint dispatch and permitted devirtualization without dispatch-table dependence."
+      - "MD108-000110: Make the existing resolved borrowed Iterator[T] loop plan consume ordinary interface.call for Next; preserve Some/None control flow, yielded ownership, failure and cleanup; coordinate with the existing control-flow integration instead of creating separate iterator dispatch."
+      - "MD108-000111: Add executable multi-target conformance tests and invalid-IR verifier tests; replace named unsupported native interface-view boundary expectations only for genuinely supported vertical slices; preserve unrelated P26 and other capability boundaries."
+    required_tests:
+      - "MD108-000102: Canonical table identity, complete generic instantiation separation, inherited/own slot order, diamond deduplication, separate accessor slots and direct-parent entries."
+      - "MD108-000103: Target-sensitive view/table layout for maintained 32- and 64-bit plans, dynamic epoch/domain preservation, pre-call proof and recheck after invalidating argument evaluation."
+      - "MD108-000104: Source-to-Semantic-IR view, upcast and call; reject absent, malformed or contradictory semantic facts; static generic dispatch remains concrete."
+      - "MD108-000105: Positive and negative Sec MLIR verification for table identity, slot signatures, accessors, conformance, receiver authority, lifetime and validity."
+      - "MD108-000106: Separate compilation, canonical linkage, distinct conformances and generic instances, parent-table reachability and no mandatory runtime table construction or heap allocation."
+      - "MD108-000107: Native direct and adapted call targets with equivalent ABI, exact argument/result transfer, errors, receiver capability and applicable effect/context requirements."
+      - "MD108-000108: Native concrete-to-view conversion, shared/mutable borrowing, direct/transitive/diamond upcast, invalid authority/provenance rejection and compatible physical layout."
+      - "MD108-000109: Native dispatch of multiple concrete types, mutable/shared methods, readable/writable properties including fallible setter, explicit failures and cleanup; no hidden allocation by dispatch machinery."
+      - "MD108-000110: Native Iterator[T] through a borrowed interface, Some/None termination and early termination with ownership/cleanup; maintain existing static iteration regressions."
+      - "MD108-000111: Cross-layer verifier and native capability-boundary regressions, with test evidence registered under the appropriate integration."

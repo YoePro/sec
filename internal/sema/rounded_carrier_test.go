@@ -40,7 +40,7 @@ fn Convert(n: int32) void {
 func TestRoundedCarrierRejections(t *testing.T) {
 	for _, test := range []struct{ name, body, want string }{
 		{"contract", "type Small int32 range 0..10\nfn F() void { let a := Small(10.2m, RoundingMode.Ceil) }", "Small"},
-		{"fixed scale", "type Price decimal scale 2\nfn F(v: decimal) void { let a := Price(v, RoundingMode.Floor) }", "not implemented yet"},
+		{"fixed scale", "type Price decimal scale 2\nfn F(v: decimal) void { let a := Price(v, RoundingMode.Floor) }", "OutOfRange"},
 		{"needs try", "fn F(v: decimal) void { let a := float64<Hz>(v, RoundingMode.Floor)\n let b := int32(v, RoundingMode.Floor) }", "try"},
 	} {
 		_, _, errors := roundedConversionValues(t, "\n"+test.body+"\n")

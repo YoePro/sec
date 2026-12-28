@@ -108,9 +108,10 @@ integrations:
       - "Started (re-verified 2026-11-20): float conversions (exact, checked, float-to-bool) and range membership over char/rune/float now lower and run natively (float_conversion_*.sec, range_membership_scalars.sec), as do bool and named-integer switch subjects (bool_switch.sec, named_scalars.sec) and the P20 float core members. Remaining from the original hole: runtime for steps, collection/iterator for loops and string switch subjects on the native track."
     remaining:
       - make the Semantic IR -> Sec MLIR path cover all maintained Sec 0.1 features
-      - "panic reporting: the minimal endpoint traps without a message (MD-101); a hosted panic policy with bounded reporting is not lowered"
+      - "panic reporting: the minimal endpoint traps without a message (panic.md § 8.1(4)-(5)); a hosted panic policy with bounded reporting is not lowered, and the trap must not replace a policy that requires reporting, containment or cleanup"
       - preserve verified target/profile/reference/ownership/effect facts through object/link generation
       - preserve, transform, or explicitly invalidate canonical debug provenance through final emission under compiler.debug-information-v1
+      - "for-loop forms the Semantic IR builder still rejects (flowcontrol_for.md §§ 23-29, 37; rules/corrections/applied/MD-101-MD-103-closure-correction-20261226-20261228.md § 3): a range step that is not a compile-time constant, fixed-array loops with reference bindings or non-trivial elements, and remaining representation mismatches; plus focused tests for range termination at numeric limits, single evaluation of start/end/step, continue, and switch unmatched continuation and lazy case order (flowcontrol_switch.md §§ 4-9, 14), retaining existing tests where they already cover a case"
     verification:
       - command: GOCACHE=/tmp/sec-go-cache SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test ./cmd/compiler -run TestNativeTrackNamesUnloweredConstructs -count=1
         result: passed on 2026-10-26 after restoring structured parsing of categorized capability diagnostics
@@ -831,6 +832,7 @@ integrations:
       - resolve the TargetProfile capability of every runtime facility (native threads, tasks/scheduler, detached execution, process support, static destruction) once profile families are resolved (MD-034); runtime requirements are already derived from the semantic program before lowering and heap allocation is resolved against the allocation profile
       - transfer legal detached execution to program shutdown ownership and cancel or clean it before dependent runtime teardown
       - materialize resolved plans in MLIR and platform lowering and treat late missing semantic runtime requirements as invariant failures
+      - "Command exit status mapping (initialization.md § 23; rules/corrections/applied/MD-101-MD-103-closure-correction-20261226-20261228.md § 2(1)): verify on the native track that logical zero stays success and a nonzero status never narrows to success, including a nonzero value whose low bits are zero; preserve directly representable statuses, use the platform failure mapping otherwise, and add the regression test"
     verification:
       - command: go test ./internal/sema -run 'TestEntryCannotCompleteOwningChildExecution|TestProgramTerminationPaths' -count=1
         result: passed on 2026-11-12 (entry completion with child execution, normal and forced termination paths)
@@ -982,10 +984,10 @@ integrations:
     remaining:
       - "static reference materialization (MD-081 applied; compile_time_evaluation.md §§ 28(6), 36(5)): represent a `ref S` static initializer as a typed symbolic reference target (never an evaluator address or a read of a mutable static), and materialize it through a target symbol/relocation selected by the CompilationPlan with a fail-closed materialization diagnostic when the target cannot represent it; Sema validation is implemented; Semantic IR rejects such statics explicitly until P15-42 static-held borrows and P24 reference lowering exist"
       - implement a canonical typed Semantic IR CTE execution service rather than relying only on AST/literal-specific constant evaluation
-      - "allow dynamic owning collections transiently in CTE while rejecting static escape when the concrete type lacks defined materialization; the executor also still stops at a function that returns a reference, a consuming spread, owned elements in loops and packs, and a fallible init (2026-12-25)"
+      - allow dynamic owning collections transiently in CTE while rejecting static escape when the concrete type lacks defined materialization; the executor also still stops at a function that returns a reference, a consuming spread, owned elements in loops and packs, and a fallible init (2026-12-25)
       - integrate CTE as a semantic service around typed Sema/Semantic IR and the Sec MLIR -> MLIR -> LLVM -> artifact pipeline
       - allow MLIR infrastructure reuse internally only when canonical Sec and target-plan semantics are preserved
-      - audit every compiler-known Sec declaration for complete canonical declaration and owning module (rulebook A/B choices are MD-016)
+      - audit every compiler-known Sec declaration for complete canonical declaration and owning module (declaration authority A or B per compiler_known_members.md § 113C)
     required_tests:
       - plan-time attribute expression accepts permitted plan inputs and rejects ordinary semantic user-function dependency
       - semantic CTE executes an ordinary user function without const-fn/comptime syntax

@@ -221,6 +221,7 @@ func (p *Parser) parseExpressionCore(currentPrecedence precedence) ast.Expressio
 		return invalid
 	}
 
+	left = p.unitConversionOperand(left, currentPrecedence)
 	for p.peekToken.Type != lexer.EOF && (currentPrecedence < p.peekPrecedence() || p.peekToken.Type == lexer.IDENT) {
 		if currentPrecedence >= p.peekPrecedence() {
 			// A word that only looks like an operator ends the expression; the
@@ -1032,7 +1033,7 @@ func (p *Parser) parseExplicitGenericCallExpression(left ast.Expression) ast.Exp
 			)
 			return nil
 		}
-		ref.TypeArgs = typeArgs
+		ref.TypeArgs = append(append([]*ast.TypeReference(nil), ref.TypeArgs...), typeArgs...)
 		ref.TypeArgumentOpen = bracketToken
 		ref.TypeArgumentClose = p.curToken
 		p.nextToken()
@@ -1766,21 +1767,13 @@ func typeReferenceFromExpression(expr ast.Expression) (*ast.TypeReference, bool)
 	case *ast.Identifier:
 		return &ast.TypeReference{Token: expr.Token, NameToken: expr.Token, Name: expr.Value}, true
 	case *ast.MemberExpression:
-		object := expr.Object
-		if len(expr.OwnerGenericArguments) > 0 {
-			if indexed, ok := object.(*ast.IndexExpression); ok {
-				object = indexed.Left
-			}
-		}
-		left, ok := typeReferenceFromExpression(object)
+		// `Union[T].Variant { ... }` and `Box[T].Mark { ... }` name a member
+		// of one concrete owner; the reference carries the owner's arguments.
+		owner, ok := expr.OwnerTypeReference()
 		if !ok {
 			return nil, false
 		}
-		ref := &ast.TypeReference{Token: left.Token, NameToken: expr.Property.Token, Name: left.Name + "." + expr.Property.Value}
-		// `Union[T].Variant { ... }` names the variant of one concrete owner;
-		// the reference carries the owner's arguments.
-		ref.TypeArgs = expr.OwnerGenericArguments
-		return ref, true
+		return owner.Nested(expr.Property), true
 	default:
 		return nil, false
 	}
@@ -1972,7 +1965,7 @@ func (p *Parser) parseAdjacentUnitAnnotation() (adjacentUnitAnnotation, bool) {
 			break
 		}
 		switch p.curToken.Type {
-		case lexer.IDENT, lexer.INT, lexer.ASTERISK, lexer.SLASH, lexer.BIT_XOR, lexer.PLUS, lexer.MINUS, lexer.LPAREN, lexer.RPAREN:
+		case lexer.IDENT, lexer.DOT, lexer.INT, lexer.ASTERISK, lexer.SLASH, lexer.BIT_XOR, lexer.PLUS, lexer.MINUS, lexer.LPAREN, lexer.RPAREN:
 		default:
 			return restore()
 		}
@@ -2209,6 +2202,27 @@ func isMissingOperandBoundary(tokenType lexer.TokenType) bool {
 	default:
 		return false
 	}
+}
+
+// unitConversionOperand completes `decimal<U>(value)` as the operand of an
+// operator that binds tighter than `<`, as in `energy / decimal<J>(3600m)`.
+// The carrier name alone would leave a chained comparison, which Sec has not.
+// Rules: rules/foundations/grammar.md — "Unit conversion expression";
+// rules/types/units.md — § 32.
+func (p *Parser) unitConversionOperand(left ast.Expression, level precedence) ast.Expression {
+	if _, named := left.(*ast.Identifier); !named || p.peekToken.Type != lexer.LT || level < p.peekPrecedence() {
+		return left
+	}
+	curToken, peekToken := p.curToken, p.peekToken
+	lexerState, checkpoint := p.l.Snapshot(), p.checkpointRecovery()
+	p.nextToken()
+	if conversion := p.parseUnitConversionExpression(left); conversion != nil {
+		return conversion
+	}
+	p.curToken, p.peekToken = curToken, peekToken
+	p.l.Restore(lexerState)
+	p.restoreRecovery(checkpoint)
+	return left
 }
 
 // parseUnitConversionExpression retains unit conversion syntax and its argument opener

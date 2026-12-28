@@ -25,6 +25,7 @@ func Format(module *Module) string {
 	}
 	out.WriteString("  }\n")
 	formatLayoutTable(&out, module)
+	formatInterfaces(&out, module)
 	formatCallABITable(&out, module)
 	formatObligationLedger(&out, module)
 	if len(module.Enums) > 0 {
@@ -84,6 +85,9 @@ func formatType(t Type) string {
 	}
 	if t.Kind == TypeCSignature {
 		return formatCSignature(t)
+	}
+	if t.Kind == TypeInterface {
+		return fmt.Sprintf("interface %q", t.Identity)
 	}
 	if t.Kind == TypeAtomic {
 		return fmt.Sprintf("atomic<!%d>", t.Element)
@@ -188,6 +192,9 @@ func formatFunction(out *strings.Builder, fn *Function) {
 	if fn.StaticTeardown {
 		out.WriteString(" static-teardown")
 	}
+	if fn.InterfaceAdapterOf != "" {
+		fmt.Fprintf(out, " interface-adapter-of=%q", fn.InterfaceAdapterOf)
+	}
 	if fn.CallbackOf != "" {
 		fmt.Fprintf(out, " callback-of=%q", fn.CallbackOf)
 	}
@@ -215,6 +222,10 @@ func formatFunction(out *strings.Builder, fn *Function) {
 	}
 	if fn.SpecializationOrigin != nil {
 		out.WriteString(formatSpecializationOrigin(fn.SpecializationOrigin))
+	}
+	if facts := fn.InterfaceSlot; facts != nil {
+		fmt.Fprintf(out, " interface-slot(!%d, %d) %s\n", facts.Interface, facts.Slot, formatLocation(fn.Location))
+		return
 	}
 	if fn.Imported {
 		fmt.Fprintf(out, " imported module=%q %s\n", fn.DefiningModule, formatLocation(fn.Location))
@@ -309,7 +320,12 @@ func formatOperation(out *strings.Builder, op Operation) {
 		}
 		out.WriteString(" = ")
 	}
-	out.WriteString(string(op.Kind))
+	if op.Kind == OpDirectCall && strings.HasPrefix(string(op.Callee), interfaceSlotPrefix) {
+		// A direct call of a slot's declaration (semantic_ir.md § 63(6), (8)).
+		out.WriteString("interface.call")
+	} else {
+		out.WriteString(string(op.Kind))
+	}
 	switch op.Kind {
 	case OpTestEvent:
 		if op.TestEvent != nil {
@@ -357,7 +373,7 @@ func formatOperation(out *strings.Builder, op Operation) {
 		}
 	case OpArenaCreateBorrowed, OpArenaCreateOwnedFixed, OpArenaCreateGrowable, OpArenaCreateDefault, OpArenaNew, OpArenaAlloc, OpArenaReset, OpArenaRelease, OpArenaDestroy, OpArenaHasResetHeadroom:
 		formatArenaOperation(out, op)
-	case OpDynamicArrayHasBacking, OpDynamicArrayHasCapacity, OpDynamicArrayGrowBacking, OpDynamicArrayAppendPrepared, OpDynamicArrayAppendRangePrepared, OpDynamicArrayAllocate, OpDynamicArrayClear, OpDynamicArrayRemoveAt, OpDynamicArrayPayloadSize,
+	case OpDynamicArrayHasBacking, OpDynamicArrayHasCapacity, OpDynamicArrayGrowBacking, OpDynamicArrayAppendPrepared, OpDynamicArrayAppendRangePrepared, OpDynamicArrayAllocate, OpDynamicArrayClear, OpDynamicArrayRemoveAt, OpDynamicArrayMoveLast, OpDynamicArrayPayloadSize, OpDynamicArrayCapacity,
 		OpStorageEstablishDomain, OpStorageAdvanceEpoch, OpStorageEndDomain, OpStorageReclaim:
 		for index, operand := range op.Operands {
 			if index > 0 {

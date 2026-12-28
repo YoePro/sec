@@ -7,8 +7,8 @@ import (
 )
 
 // recordListIndexPlan publishes the runtime-checked frontend decision for a
-// list element Place. It deliberately does not create an array-index fact:
-// Semantic IR must reject list lowering until it has dedicated operations.
+// list element Place. A dynamic list also gets the index plan of an owning
+// growable sequence, which Semantic IR lowers; a bounded list has only this one.
 //
 // Rules:
 //   - rules/collections/collections.md — §8 "Indexing"
@@ -29,6 +29,9 @@ func (a *Analyzer) recordListIndexPlan(expr *ast.IndexExpression, listType, elem
 	}
 	a.recordResolvedListIndexPlan(expr, plan)
 	a.recordListIndexEffect(expr, plan)
+	if ownsGrowableBacking(listType) {
+		a.recordDynamicArrayIndexPlan(expr, listType, elementType, indexType)
+	}
 }
 
 // recordFixedArrayIndexPlan publishes the already-resolved index decision

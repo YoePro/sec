@@ -26,10 +26,10 @@ func TestStringMaterializationStaticTooling(t *testing.T) {
 	}
 	static := "module main\nfn Use() void {\n    string.\n}\n"
 	items := completeSource("", static, strings.Index(static, "string.")+len("string."))
-	assertCompletionLabels(t, items, []string{"FromByteArray", "FromRuneArray"})
+	assertCompletionLabels(t, items, []string{"Concat", "FromByteArray", "FromRuneArray"})
 	instance := "module main\nfn Use(text: string) void {\n    text.\n}\n"
 	for _, item := range completeSource("", instance, strings.Index(instance, "text.")+len("text.")) {
-		if item.Label == "FromByteArray" || item.Label == "FromRuneArray" {
+		if item.Label == "Concat" || item.Label == "FromByteArray" || item.Label == "FromRuneArray" {
 			t.Fatalf("static constructor in instance completion: %+v", item)
 		}
 	}

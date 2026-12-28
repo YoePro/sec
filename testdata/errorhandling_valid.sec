@@ -62,7 +62,7 @@ fn MatchEnum(error: IOError) int {
 fn MatchWithCatchAll(error: IOError) int {
     let code := match error {
         IOError.InvalidValue => 1
-        other => 0
+        _ => 0
     }
 
     return code

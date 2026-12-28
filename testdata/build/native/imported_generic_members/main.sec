@@ -31,5 +31,15 @@ fn main() int {
     if util.Size(util.Of(7)) != 7 || util.Size(util.Blank()) != 0 {
         return 7
     }
+    // A type declared in the implementation belongs to one imported instance.
+    let shelf := util.Shelf[int] { Value: 5 }
+    let mark: util.Shelf[int].Mark := shelf.Make()
+    if mark.Get() != 5 || util.Shelf[int].Mark.Of(6).Get() != 6 {
+        return 8
+    }
+    let written := util.Shelf[bool].Mark { Item: true }
+    if !written.Get() || shelf.Where() != util.Shelf[int].Side.Right {
+        return 9
+    }
     return 0
 }

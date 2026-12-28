@@ -46,6 +46,12 @@ func (a *Analyzer) analyzeLetStatement(stmt *ast.LetStatement) {
 		declaredType, ok = a.resolveType(stmt.Type)
 	} else if stmt.Value != nil {
 		declaredType, _ = a.inferExpression(stmt.Value)
+		if declaredType.Kind == ReferenceType && !declaredType.ReferenceMutable && declaredType.Element != nil {
+			// `let view := ref owner` of an owning T[] holds a slice over every
+			// element, like the written type ref T[] (collections.md § 7.3).
+			referent := referenceReferent(*declaredType.Element)
+			declaredType.Element = &referent
+		}
 		ok = declaredType.Kind != InvalidType
 		// rules/types/types.md "Unsuffixed literal inference": an untyped
 		// integer literal without context becomes int (or its suffix family),

@@ -36,6 +36,9 @@ func (a *Analyzer) composeReturnedOriginPlace(base Place, projections []PlacePro
 				loc := sourceTokenLocation(expressionToken(site))
 				p.DynamicRange = a.placeIdentities.sliceRange(fmt.Sprintf("return-slice:%s:%d:%d:%s:%d", loc.File, loc.Line, loc.Column, path, index))
 			}
+			if repeatsRuntimeRange(base.Projections, p) {
+				continue
+			}
 			base.Projections = appendSliceProjection(base.Projections, p)
 			source := dereferenceType(base.Type)
 			if source.Element != nil {
@@ -60,6 +63,20 @@ func (a *Analyzer) composeReturnedOriginPlace(base Place, projections []PlacePro
 		}
 	}
 	return base
+}
+
+// repeatsRuntimeRange reports a run-time range that the same call took of its
+// own earlier result, in another iteration of a loop. A part of a range lies
+// within it, so the range already recorded covers the new one and the loop
+// settles instead of nesting for ever.
+// Rules: rules/memory/lifetime_analysis.md — § 11.3; rules/memory/borrowing.md — § 14.3.
+func repeatsRuntimeRange(projections []PlaceProjection, taken PlaceProjection) bool {
+	if len(projections) == 0 || taken.DynamicRange == 0 {
+		return false
+	}
+	last := projections[len(projections)-1]
+	return last.Kind == PlaceSlice && last.DynamicRange == taken.DynamicRange && last.symbolic == nil &&
+		sliceBoundsEqual(last.SliceStart, taken.SliceStart) && sliceBoundsEqual(last.SliceEnd, taken.SliceEnd)
 }
 
 // checkBorrowThroughTransferredParameter checks the current holder when a
@@ -101,7 +118,7 @@ func returnedContainedOrigin(origin localReferenceOrigin, projections []PlacePro
 	consumed := 0
 	for index, p := range projections {
 		switch p.Kind {
-		case PlaceField:
+		case PlaceField, PlaceUnionPayload:
 			path += "." + p.Name
 		case PlaceIndex:
 			if p.DynamicIndex {

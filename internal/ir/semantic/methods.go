@@ -78,6 +78,13 @@ func (b *builder) buildStaticMethods(impl *ast.ImplStatement) error {
 		if !ok || decl == nil || decl.Name == nil {
 			continue
 		}
+		if function, unit := b.analyzer.ResolvedUnitFunctionForDeclaration(impl, decl); unit {
+			// A unit has no instance: its functions take no receiver.
+			if err := b.buildResolvedFunction(decl, function); err != nil {
+				return err
+			}
+			continue
+		}
 		resolved, ok := b.analyzer.ResolvedMethodForDeclaration(impl.Target.Name, decl)
 		if !ok {
 			return fmt.Errorf("missing resolved method %s.%s", impl.Target.Name, decl.Name.Value)

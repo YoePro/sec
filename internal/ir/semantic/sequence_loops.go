@@ -102,6 +102,9 @@ func (fb *functionBuilder) buildSequenceReferenceFor(stmt *ast.ForStatement, typ
 //   - rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 40–45
 func (fb *functionBuilder) buildSequenceFor(stmt *ast.ForStatement, typ sema.Type) (bool, error) {
 	slice := sourceSliceType(typ)
+	if !slice && typ.Kind == sema.ReferenceType && typ.Element != nil {
+		typ = *typ.Element
+	}
 	_, dynamic := sema.ResolveDynamicArrayPlan(typ)
 	if (!slice && !dynamic) || stmt.Step != nil {
 		return false, nil

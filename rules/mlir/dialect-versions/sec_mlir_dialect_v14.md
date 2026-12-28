@@ -175,7 +175,11 @@ is synchronized.
 
 Compiler/core-internal only.
 
-Ordinary source member resolution must not target this operation.
+Ordinary source member resolution must not target this operation. The one
+source observation is `Capacity` of a dynamic `list[T]`
+(`rules/collections/collections.md` § 13.4, 2026-12-28): a list shares the
+owner descriptor of `T[]` (`rules/memory/layout.md` § 21(7a)), and its
+`Capacity` lowers to this operation. `T[]` still has no such member.
 
 ---
 
@@ -366,6 +370,46 @@ extent. No allocation and no state change. An element whose layout is
 incomplete (a descriptor type before P24) stays a named Semantic IR boundary.
 Type-form `T.SizeOf` and value-form `SizeOf` of a statically sized value are
 not this operation: Semantic IR emits their layout size as a uint constant.
+
+---
+
+## 13E. Run-time element counts of a reservation (2026-12-28)
+
+`Reserve(n)` and `list[T].WithCapacity(n)` of a dynamic list
+(`rules/collections/collections.md` § 13.12) ask for a number of further
+elements that is known only at run time:
+
+```text
+sec.dynamic_array.has_capacity: owner Place [, additional: uint]
+sec.dynamic_array.grow_backing: owner Place [, allocation context] [, additional: uint]
+```
+
+Exactly one of the constant `count` and the operand `additional` is present.
+Everything else of the growth protocol is unchanged: the count grown for is
+the count tested, a failure leaves the owner unchanged, and success opens with
+the storage transition. A reservation appends nothing, so no prepared append
+follows. A request for zero elements never reaches these operations. Schema-14
+text with a constant count keeps its form and meaning.
+
+---
+
+## 13F. `sec.dynamic_array.move_last` (2026-12-28)
+
+List `Insert(index, value)` (`rules/collections/collections.md` § 13.10)
+appends the value through the ordinary growth protocol and then places it:
+
+```text
+writable dynamic-array Place
+index: built-in integer, with the runtime index_in_bounds guard of § 13C
+no result
+```
+
+The last live element moves to the index, and the elements that were there and
+after it shift one step right, in their order. Elements relocate within the
+backing: nothing is copied, constructed or destroyed, and neither the length
+nor the backing epoch changes. The position is tested against the length
+before growth; a rejected position reaches neither growth nor this operation,
+so the list and an offered value keep their state (§ 6.7A(6)).
 
 ---
 
@@ -569,7 +613,7 @@ growth transactional failure
 borrow exclusion metadata
 slice origin
 destruction plan
-no ordinary source use of capacity_internal
+no source use of capacity_internal other than list Capacity (§ 10)
 ```
 
 ---

@@ -43,7 +43,7 @@ enum Choice[T: First & Second] {
     One
 }
 
-fn Valid(box: Box[Both], wrapped: Wrapped[Both], maybe: Maybe[Both], view: View[Both], choice: Choice[Both]) void {}
+fn Valid(box: Box[Both], wrapped: Wrapped[Both], maybe: Maybe[Both], view: ref View[Both], choice: Choice[Both]) void {}
 
 fn Invalid(box: Box[OnlyFirst], wrapped: Wrapped[OnlyFirst], maybe: Maybe[OnlyFirst], view: View[OnlyFirst], choice: Choice[OnlyFirst]) void {}
 `

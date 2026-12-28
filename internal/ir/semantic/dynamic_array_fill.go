@@ -94,16 +94,30 @@ func (fb *functionBuilder) buildDynamicArrayFill(call *ast.CallExpression, plan 
 
 	zero := fb.result(Operation{Kind: OpConstInt, Integer: big.NewInt(0), Location: loc}, countType)
 	one := fb.result(Operation{Kind: OpConstInt, Integer: big.NewInt(1), Location: loc}, countType)
+	failure := fb.newBlock()
+	allocationError := fb.newValue(allocationType, OwnershipImmediate, loc)
+	failure.Parameters = []Value{allocationError}
+	if isTargetUint(fb.owner.module.Types, countType) {
+		// The whole count is reserved once, so no element is written before
+		// the storage for all of them exists; an empty fill reserves nothing.
+		reserve, reserved := fb.newBlock(), fb.newBlock()
+		nothing := fb.forCompare(IntegerCompareEQ, count, zero, boolType, loc)
+		fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{nothing.id}, Successors: []BranchTarget{{Block: reserved.ID}, {Block: reserve.ID}}, Location: loc})
+		fb.current = reserve
+		if err := fb.emitEnsuredCapacity(fb.ownedStoragePlace(stored, token), nil, &count, allocation, allocationType, failure, loc); err != nil {
+			return builtValue{}, err
+		}
+		fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: reserved.ID}}, Location: loc})
+		fb.current = reserved
+	}
 	cursor := fb.forStorage("fill.cursor", countType, zero, loc)
 	loop := &activeLoop{id: fb.nextLoop}
 	fb.nextLoop++
 	record := LoopRecord{ID: loop.id, Kind: LoopForRange, ContinuesAfter: true, Location: loc}
 	recordIndex := len(fb.fn.Loops)
 	fb.fn.Loops = append(fb.fn.Loops, record)
-	condition, body, done, failure, join := fb.newBlock(), fb.newBlock(), fb.newBlock(), fb.newBlock(), fb.newBlock()
+	condition, body, done, join := fb.newBlock(), fb.newBlock(), fb.newBlock(), fb.newBlock()
 	record.ConditionBlock, record.BodyBlock, record.ExitBlock = condition.ID, body.ID, done.ID
-	allocationError := fb.newValue(allocationType, OwnershipImmediate, loc)
-	failure.Parameters = []Value{allocationError}
 	joined := fb.newValue(resultType, OwnershipImmediate, loc)
 	join.Parameters = []Value{joined}
 	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: condition.ID}}, LoopID: loop.id, LoopEdge: LoopEdgeEnter, Location: loc})

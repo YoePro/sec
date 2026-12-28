@@ -107,6 +107,10 @@ inline ReferenceFacts referenceFacts(Value reference) {
     return factsOf(op);
   if (auto op = dyn_cast_or_null<sec::RefReborrowMutOp>(definition))
     return factsOf(op);
+  if (auto op = dyn_cast_or_null<sec::InterfaceViewOp>(definition))
+    return factsOf(op);
+  if (auto op = dyn_cast_or_null<sec::InterfaceUpcastOp>(definition))
+    return factsOf(op);
   if (auto op = dyn_cast_or_null<sec::SliceBorrowSharedOp>(definition))
     return factsOf(op);
   if (auto op = dyn_cast_or_null<sec::StringViewBorrowOp>(definition))
@@ -124,6 +128,15 @@ inline ReferenceFacts referenceFacts(Value reference) {
   if (auto op = dyn_cast_or_null<sec::SliceMoveMutOp>(definition))
     return factsOf(op);
   return ReferenceFacts{};
+}
+
+// The reference to the object behind the interface views formed over it; any
+// other reference is its own.
+// Rules: rules/declarations/interfaces.md — § 7.2(1), (7).
+inline Value viewedObject(Value reference) {
+  while (reference && isa_and_nonnull<sec::InterfaceViewOp, sec::InterfaceUpcastOp>(reference.getDefiningOp()))
+    reference = reference.getDefiningOp()->getOperand(0);
+  return reference;
 }
 
 // The operands of `call` its callee's return origins name, one entry per

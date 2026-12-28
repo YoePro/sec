@@ -53,6 +53,9 @@ type UnitConversionFacts struct {
 	Factor, Offset   string
 	Proof            string `json:",omitempty"`
 	Minimum, Maximum string `json:",omitempty"`
+	// FixedScale is the grid a decimal candidate is rounded to, instead of the
+	// finest scale that holds the value (contracts.md § 16).
+	FixedScale *int32 `json:",omitempty"`
 }
 
 var unitConversionProofs = map[TypeKind]string{
@@ -527,6 +530,9 @@ func formatUnitConversion(op Operation) string {
 	}
 	if facts.Target != "" {
 		parts = append(parts, fmt.Sprintf("target=%q", facts.Target))
+	}
+	if facts.FixedScale != nil {
+		parts = append(parts, fmt.Sprintf("fixed-scale=%d", *facts.FixedScale))
 	}
 	if op.RoundingMode != "" {
 		parts = append(parts, "rounding="+op.RoundingMode, "failures="+strings.Join(op.ConversionFailures, ","))

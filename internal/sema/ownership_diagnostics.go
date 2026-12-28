@@ -31,6 +31,7 @@ const (
 	moveNeedsTrackedHelp     = "Only independently tracked local storage can be moved out piece by piece: move the whole containing value, or restructure so the part is its own local binding."
 	moveOutOfPackHelp        = "A variadic pack lives for the whole invocation and cannot give up elements: borrow the element, copy a copyable element, or take the value as an ordinary owning parameter."
 	moveIndexedExtractedHelp = "Indexed extraction is not available: move the containing value, or use a collection operation that removes and returns the element."
+	moveFixedElementHelp     = "Sec 0.1.x moves a fixed array only as a whole, also when the index is constant. Move the whole array, borrow the element with ref, or keep the values in a struct, whose fields can be moved out one at a time."
 )
 
 // reportOverlappingTransfer reports a move into overlapping storage; previous

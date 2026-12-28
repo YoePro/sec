@@ -1,0 +1,45 @@
+// A named type over bool is a condition and an operand of the logical
+// operators, whose result is a plain bool.
+// Rules: rules/operators/operators.md; rules/control-flow/flowcontrol_if.md § 4.
+module main
+
+type Flag bool
+
+type Pair struct {
+    First: Flag,
+    Second: Flag,
+}
+
+fn pick(v: bool) Flag { return Flag(v) }
+
+fn turn(v: ref mut Flag) void {
+    *v = Flag(true)
+}
+
+fn plain(a: Flag, b: bool) bool {
+    return a && b || !a
+}
+
+fn main() int {
+    let mut f: Flag := pick(true)
+    if !f { return 1 }
+    f = pick(false)
+    if f { return 2 }
+    let g := pick(true)
+    let mut n := 0
+    while g && n < 3 { n += 1 }
+    if n != 3 { return 3 }
+    turn(ref mut f)
+    if !f { return 4 }
+    let mut pair := Pair { First: g, Second: f }
+    pair.Second = Flag(false)
+    if pair.Second || !pair.First { return 5 }
+    if plain(g, false) { return 6 }
+    if !plain(pair.Second, false) { return 7 }
+    switch n {
+        case 3:
+            return 0
+        default:
+            return 8
+    }
+}

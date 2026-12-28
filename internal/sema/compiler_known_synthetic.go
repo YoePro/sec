@@ -82,6 +82,8 @@ var compilerKnownSyntheticCatalog = map[string]compilerKnownSyntheticInfo{
 	"CKM-STRING-FROMBYTEARRAY": {Signature: "static fn FromByteArray(data: ref byte[]) Result[string, StringError]", Documentation: "Strict UTF-8 decoding of borrowed bytes into an independent immutable string; preserves NUL/BOM, reports the first malformed sequence start as StringError.InvalidUtf8(offset), or StringError.Allocation on storage failure. Never consumes or aliases data.", Rule: "rules/corrections/applied/md109-core-string-materialization-correction-20261121.md — §§2–5", Receiver: "string (type-qualified)", Target: "requires a permitted allocation context; native materialization remains P23"},
 	"CKM-STRING-FROMRUNEARRAY": {Signature: "static fn FromRuneArray(data: ref rune[]) Result[string, StringError]", Documentation: "Encodes the borrowed Unicode scalars as canonical UTF-8 into an independent string; StringError.Allocation reports storage failure.", Rule: "rules/corrections/applied/md109-core-string-materialization-correction-20261121.md — §§6–7", Receiver: "string (type-qualified)", Target: "requires a permitted allocation context; native materialization remains P23"},
 
+	"CKM-STRING-CONCAT": {Signature: "static fn Concat(parts: ref string[]) Result[string, StringError]", Documentation: "Joins the borrowed strings in order with one allocation into an independent string; no parts give the empty string. StringError.Allocation reports storage failure or an unrepresentable length.", Rule: "rules/library/core-library.md — § 5.2A `string.Concat`", Receiver: "string (type-qualified)", Target: "requires a permitted allocation context"},
+
 	// MD-091: a byte sequence's ToString() is a representational summary,
 	// never UTF-8 decoding; string.FromByteArray explicitly decodes bytes (MD-109).
 	"CKM-TOSTRING-BYTE-SEQUENCE": {Signature: "fn ToString() Result[string, StringError]", Documentation: "Representational text of the byte sequence, never UTF-8 decoding: for byte[] the type summary \"byte[]\". Decode bytes explicitly with string.FromByteArray; lossy decoding is a separate stdlib operation.", Rule: ruleCompilerKnownMembers + " — Byte, char, and rune sequence `ToString()`", Receiver: "byte[], byte[N], or a byte slice", Target: noTargetRestriction},
@@ -140,14 +142,17 @@ var compilerKnownSyntheticCatalog = map[string]compilerKnownSyntheticInfo{
 	"CKM-DECIMAL128-ISNEGATIVE": {Signature: "property IsNegative: bool { get }", Documentation: "Reports whether the mathematical value is less than zero. (core-library.md § 10.4, MD-068 § 9(2)).", Rule: ruleCompilerKnownMembers + " — Decimal types", Receiver: "decimal128 value", Target: noTargetRestriction},
 	"CKM-DECIMAL128-SIGN":       {Signature: "property Sign: int { get }", Documentation: "Returns -1, 0 or 1 according to the mathematical sign. (core-library.md § 10.4, MD-068 § 9(2)).", Rule: ruleCompilerKnownMembers + " — Decimal types", Receiver: "decimal128 value", Target: noTargetRestriction},
 
-	"CKM-ARENA-NEW":          {Signature: "fn New[T]() Result[ref mut T, AllocationError]", Documentation: "Allocates one default-initialized T in the arena.", Rule: ruleArena, Receiver: "mutable Arena", Target: noTargetRestriction},
-	"CKM-ARENA-ALLOC":        {Signature: "fn Alloc[T](count: uint) Result[ref mut T[], AllocationError]", Documentation: "Allocates count default-initialized elements in the arena.", Rule: ruleArena, Receiver: "mutable Arena", Target: noTargetRestriction},
-	"CKM-ARENA-RESET":        {Signature: "fn Reset() void", Documentation: "Releases every allocation of the current generation for reuse; earlier references become invalid.", Rule: ruleArena, Receiver: "mutable Arena", Target: noTargetRestriction},
-	"CKM-ARENA-RELEASE":      {Signature: "fn Release() void", Documentation: "Returns the arena's backing storage.", Rule: ruleArena, Receiver: "mutable Arena", Target: noTargetRestriction},
-	"CKM-BUILDINFO-CURRENT":  {Signature: "static fn Current() BuildInfo", Documentation: "The resolved build metadata of the selected CompilationPlan: project, Target, Variant, version, target OS, architecture and profiles, and explicitly supplied source facts. A compile-time constant; never host values.", Rule: "rules/compiler/compiler_known_members.md — § 113B; rules/library/core-library.md — § 28", Receiver: "BuildInfo (type-qualified)", Target: "requires a resolved Target and Variant"},
-	"CKM-ARENA-FROMBUFFER":   {Signature: "static fn FromBuffer(buffer: ref mut byte[]) Arena", Documentation: "Arena over caller-provided storage; never allocates.", Rule: ruleArena, Receiver: "Arena (type-qualified)", Target: noTargetRestriction},
-	"CKM-ARENA-WITHCAPACITY": {Signature: "static fn WithCapacity(bytes: uint) Result[Arena, AllocationError]", Documentation: "Arena with a fixed-capacity backing allocation.", Rule: ruleArena, Receiver: "Arena (type-qualified)", Target: noTargetRestriction},
-	"CKM-ARENA-GROWABLE":     {Signature: "static fn Growable() Arena", Documentation: "Arena that grows its backing storage on demand.", Rule: ruleArena, Receiver: "Arena (type-qualified)", Target: "requires a hosted allocation context"},
+	"CKM-ARENA-NEW":             {Signature: "fn New[T]() Result[ref mut T, AllocationError]", Documentation: "Allocates one default-initialized T in the arena.", Rule: ruleArena, Receiver: "mutable Arena", Target: noTargetRestriction},
+	"CKM-ARENA-ALLOC":           {Signature: "fn Alloc[T](count: uint) Result[ref mut T[], AllocationError]", Documentation: "Allocates count default-initialized elements in the arena.", Rule: ruleArena, Receiver: "mutable Arena", Target: noTargetRestriction},
+	"CKM-ARENA-RESET":           {Signature: "fn Reset() void", Documentation: "Releases every allocation of the current generation for reuse; earlier references become invalid.", Rule: ruleArena, Receiver: "mutable Arena", Target: noTargetRestriction},
+	"CKM-ARENA-RELEASE":         {Signature: "fn Release() void", Documentation: "Returns the arena's backing storage.", Rule: ruleArena, Receiver: "mutable Arena", Target: noTargetRestriction},
+	"CKM-ARENA-NEWOWNER":        {Signature: "fn NewOwner[T](...) Result[Owner[T], AllocationError]", Documentation: "Constructs one T in final Arena storage through T's selected initializer, whose parameters it takes; a fallible initializer reports OwnerCreationError[E].", Rule: ruleArena + " — § 133", Receiver: "mutable Arena", Target: noTargetRestriction},
+	"CKM-ARENA-PREPAREOWNER":    {Signature: "fn PrepareOwner[T]() Result[PreparedOwner[T], AllocationError]", Documentation: "Reserves storage for one T without initializing or consuming a value.", Rule: ruleArena + " — § 133", Receiver: "mutable Arena", Target: noTargetRestriction},
+	"CKM-ARENA-ABANDONPREPARED": {Signature: "fn AbandonPrepared[T](-> prepared: PreparedOwner[T]) void", Documentation: "Terminates one unused reservation from this same Arena.", Rule: ruleArena + " — § 133", Receiver: "mutable Arena", Target: noTargetRestriction},
+	"CKM-BUILDINFO-CURRENT":     {Signature: "static fn Current() BuildInfo", Documentation: "The resolved build metadata of the selected CompilationPlan: project, Target, Variant, version, target OS, architecture and profiles, and explicitly supplied source facts. A compile-time constant; never host values.", Rule: "rules/compiler/compiler_known_members.md — § 113B; rules/library/core-library.md — § 28", Receiver: "BuildInfo (type-qualified)", Target: "requires a resolved Target and Variant"},
+	"CKM-ARENA-FROMBUFFER":      {Signature: "static fn FromBuffer(buffer: ref mut byte[]) Arena", Documentation: "Arena over caller-provided storage; never allocates.", Rule: ruleArena, Receiver: "Arena (type-qualified)", Target: noTargetRestriction},
+	"CKM-ARENA-WITHCAPACITY":    {Signature: "static fn WithCapacity(capacity: uint) Result[Arena, AllocationError]", Documentation: "Arena with a fixed-capacity backing allocation.", Rule: ruleArena, Receiver: "Arena (type-qualified)", Target: noTargetRestriction},
+	"CKM-ARENA-GROWABLE":        {Signature: "static fn Growable(initialCapacity: uint) Result[Arena, AllocationError]", Documentation: "Arena that grows its backing storage on demand.", Rule: ruleArena, Receiver: "Arena (type-qualified)", Target: "requires a hosted allocation context"},
 
 	"CKM-THREAD-START":   {Rule: ruleThreads, Receiver: "Thread", Target: "requires a target plan that provides operating-system threads"},
 	"CKM-THREAD-OBSERVE": {Rule: ruleThreads, Receiver: "Thread", Target: "requires a target plan that provides operating-system threads"},
@@ -158,7 +163,7 @@ var compilerKnownSyntheticFamilies = []struct {
 	prefix string
 	info   compilerKnownSyntheticInfo
 }{
-	{"CKM-LEN-", compilerKnownSyntheticInfo{Signature: "property Len: uint", Documentation: "Number of live elements; for string the encoded byte length.", Rule: ruleCompilerKnownMembers + " — `Len`", Receiver: "string, T[N], T[], slice, list, map, or set", Target: noTargetRestriction}},
+	{"CKM-LEN-", compilerKnownSyntheticInfo{Signature: "property Len: uint", Documentation: "Number of live elements; for string the number of Unicode scalar values (SizeOf is the encoded byte count).", Rule: ruleCompilerKnownMembers + " — `Len`", Receiver: "string, T[N], T[], slice, list, map, or set", Target: noTargetRestriction}},
 	{"CKM-ISEMPTY-", compilerKnownSyntheticInfo{Signature: "property IsEmpty: bool", Documentation: "True when Len is 0.", Rule: ruleCompilerKnownMembers + " — `IsEmpty`", Receiver: "T[N], T[], slice, list, map, or set", Target: noTargetRestriction}},
 	{"CKM-TOSTRING-", compilerKnownSyntheticInfo{Signature: "fn ToString() Result[string, StringError]", Documentation: "Text form of the receiver; fails with StringError on allocation or format failure.", Rule: ruleCompilerKnownMembers + " — `ToString()`", Receiver: "any value with a ToString surface", Target: noTargetRestriction}},
 	{"CKM-UNITDIMENSION-", compilerKnownSyntheticInfo{Rule: "rules/types/units.md — § 18", Receiver: "UnitDimension", Target: noTargetRestriction}},
@@ -247,6 +252,7 @@ func CompilerKnownSyntheticDefinition(member CompilerKnownMember) string {
 		fmt.Fprintf(&text, ", %s", member.Category)
 	}
 	text.WriteString("\n")
+	fmt.Fprintf(&text, "// Authority:  %s\n", member.DeclarationAuthorityText())
 	fmt.Fprintf(&text, "// Rule:       %s\n", orEmpty(member.Rule, ruleCompilerKnownMembers))
 	fmt.Fprintf(&text, "// Receiver:   %s\n", orEmpty(member.Receiver, "see the rulebook section"))
 	if member.BoundReceiver != "" {
@@ -284,12 +290,13 @@ func CompilerKnownSyntheticDefinition(member CompilerKnownMember) string {
 
 // compilerOnlySpelling reports a signature that only the registry writes:
 // `unsafe property` and `type property` state a member's unsafe or type-level
-// character, but an ordinary impl has no such declaration form.
+// character, and `(...)` a parameter list taken from the selected initializer;
+// an ordinary impl has no such declaration form.
 //
 // Rules:
 //   - rules/compiler/compiler_known_members.md — "Synthetic definitions"
 func compilerOnlySpelling(signature string) bool {
-	return strings.HasPrefix(signature, "unsafe property ") || strings.HasPrefix(signature, "type property ")
+	return strings.HasPrefix(signature, "unsafe property ") || strings.HasPrefix(signature, "type property ") || strings.Contains(signature, "(...)")
 }
 
 // compilerKnownOverloads spells the overloads that a signature with a

@@ -244,7 +244,10 @@ func (r *Resolver) checkDescriptor(layout ResolvedLayout, path string, bytes []b
 			return invalid("allocator", "backing without an owning allocation context")
 		}
 		return RepresentationCheck{Verdict: RepresentationUnproven, Path: path, Reason: "element bytes in the backing are outside the descriptor"}
-	case "reference":
+	case "reference", "interface-view":
+		if layout.Descriptor == "interface-view" && values["table"].Sign() == 0 {
+			return invalid("table", "null dispatch table address")
+		}
 		if values["address"].Sign() == 0 {
 			return invalid("address", "null reference address")
 		}

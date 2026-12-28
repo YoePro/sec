@@ -881,6 +881,8 @@ LogicalResult UnitRoundOp::verify() {
   bool exact = getMode() == "exact";
   if (!exact && !isRoundingKind(getMode()))
     return emitOpError("unknown rounding mode '") << getMode() << "'";
+  if (getFixedScaleAttr() && (exact || !isDecimal(candidate)))
+    return emitOpError("a fixed scale requires a rounded decimal candidate");
   ArrayAttr failures = getFailures();
   if (failures.empty())
     return getFlags().empty() ? success() : emitOpError("is proven to succeed without flags");
@@ -1834,7 +1836,7 @@ LogicalResult PlaceReadOp::verify() {
     if (!(*this)->getAttrOfType<DictionaryAttr>("sec.reference"))
       return emitOpError("a holder read carries the sec.reference facts of its point");
     for (Operation *user : getResult().getUsers())
-      if (!isa<RefIsValidOp, PlaceDerefOp, LoweredTypedAddressOp, LoweredRebaseReferenceOp, RefReborrowSharedOp, RefReborrowMutOp,
+      if (!isa<RefIsValidOp, PlaceDerefOp, LoweredTypedAddressOp, LoweredRebaseReferenceOp, RefReborrowSharedOp, RefReborrowMutOp, InterfaceViewOp, InterfaceUpcastOp,
                RefCopySharedOp, RefCompareOp, RefEndBorrowOp, SliceLenOp, SliceFillOp,
                SliceIndexInBoundsOp, SliceElementPlaceOp, SliceReborrowSharedOp,
                SliceReborrowMutOp, SliceCopySharedOp, StringViewByteLenOp, StringViewTextOp,

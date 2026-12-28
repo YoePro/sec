@@ -302,7 +302,13 @@ func (fb *functionBuilder) dynamicArrayBindingPlace(identifier *ast.Identifier) 
 		return builtValue{}, fmt.Errorf("binding %d has no IR value", fact.ID)
 	}
 	if typ, _ := fb.owner.module.Types.Lookup(bound.typ); typ.Kind == TypeReference {
-		return builtValue{}, fb.unsupported("dynamic-array owner reached through a reference (P18-23)", identifier.Token)
+		// `ref list[T]` and `ref mut list[T]` name the owner itself; a
+		// reference to T[] is a slice and never gets here.
+		if referent, _ := fb.owner.module.Types.Lookup(typ.Element); referent.Kind != TypeDynamicArray {
+			return builtValue{}, fb.unsupported("dynamic-array owner reached through a reference (P18-23)", identifier.Token)
+		}
+		place, _, _, err := fb.derefWholeHolder(identifier)
+		return place, err
 	}
 	loc := location(identifier.Token)
 	var facts *PlaceMetadata
@@ -500,12 +506,17 @@ func (fb *functionBuilder) receiverIsDynamicArray(receiver ast.Expression) bool 
 	return dynamic
 }
 
-// buildDynamicArrayIsEmpty lowers `values.IsEmpty` for an owning T[] as
-// `length == 0`, observing the owner through its Place without moving it.
+// buildArrayIsEmpty lowers `values.IsEmpty` of a fixed or owning array as
+// `length == 0`, observing an owner through its Place without moving it.
 // Rules: rules/collections/collections.md — § 3.2 "IsEmpty";
+// rules/compiler/compiler_known_members.md — § 40;
 // rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 49, 85, 131.
-func (fb *functionBuilder) buildDynamicArrayIsEmpty(expr *ast.MemberExpression) (builtValue, error) {
-	length, err := fb.buildDynamicArrayLength(expr.Object, expr.Property.Token)
+func (fb *functionBuilder) buildArrayIsEmpty(expr *ast.MemberExpression) (builtValue, error) {
+	uintType, err := fb.owner.internType(sema.Type{Name: "uint", Kind: sema.UintType})
+	if err != nil {
+		return builtValue{}, err
+	}
+	length, err := fb.buildFixedArrayLength(expr.Object, expr.Property.Token, uintType)
 	if err != nil {
 		return builtValue{}, err
 	}
@@ -519,10 +530,9 @@ func (fb *functionBuilder) buildDynamicArrayIsEmpty(expr *ast.MemberExpression) 
 }
 
 // dynamicArrayMemberBoundary names the owning-array members schema 14 cannot
-// represent: every method other than Append (planned growth) and Clear
-// (dynamic-array.clear, v14 § 13B) that has no resolved user target, such as
-// RemoveAt, which removes an element and shrinks the length; ToString keeps
-// its P23 string boundary. The call stops at a named boundary instead of an
+// represent: a method without planned growth, a list search, Clear, RemoveAt or
+// a resolved user target, such as Sort; ToString keeps its P23 string
+// boundary. The call stops at a named boundary instead of an
 // unresolved call.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 81, 131–132.
 func (fb *functionBuilder) dynamicArrayMemberBoundary(call *ast.CallExpression) (error, bool) {
@@ -537,10 +547,13 @@ func (fb *functionBuilder) dynamicArrayMemberBoundary(call *ast.CallExpression) 
 	if _, planned := fb.owner.analyzer.ResolvedAllocationPlanOf(call); planned {
 		return nil, false
 	}
+	if _, search := fb.owner.analyzer.ResolvedCollectionSearchOf(call); search {
+		return nil, false
+	}
 	if _, resolved := fb.owner.analyzer.ResolvedCallTarget(call); resolved {
 		return nil, false
 	}
-	return fb.unsupported("dynamic-array "+member.Property.Value+" (no schema-14 operation removes elements or shrinks the length)", member.Property.Token), true
+	return fb.unsupported("dynamic-array "+member.Property.Value+" (no schema-14 operation represents it)", member.Property.Token), true
 }
 
 // coreArrayMaterializationBoundary names a core byte[]/char[]/rune[]

@@ -47,6 +47,46 @@ func (c Case) Write(t *testing.T, manifest string) string {
 // Cases follows the required validation tests of modules.md § 24.
 var Cases = []Case{
 	{
+		Name:  "hidden requirement implemented elsewhere",
+		Entry: "main.sec",
+		Files: map[string]string{
+			"main.sec": `module main
+import "app/lib"
+type Own struct { n: int }
+impl Own implements lib.Part {
+ fn Size() int { return self.n }
+ fn _Inner() int { return self.n }
+}
+fn main() int { return 0 }`,
+			"app/lib/a.sec": `module lib
+interface Part {
+ fn Size() int
+ fn _Inner() int
+}`,
+		},
+		Code: "S1107", File: "main.sec",
+		Message: `type Own cannot implement lib.Part: other modules cannot see its requirement _Inner`,
+	},
+	{
+		Name:  "nested type of an imported generic instance",
+		Entry: "main.sec",
+		Files: map[string]string{
+			"main.sec": `module main
+import "app/lib"
+fn main() int {
+ let box := lib.Box[int] { item: 4 }
+ let mark: lib.Box[int].Mark := box.Marked()
+ return mark.item
+}`,
+			"app/lib/a.sec": `module lib
+type Box[T] struct { item: T }
+impl Box[T] {
+ type Mark struct { item: T }
+ fn Marked() Mark { return Mark { item: self.item } }
+}`,
+		},
+	},
+	{
 		Name:  "types via alias everywhere",
 		Entry: "main.sec",
 		Files: map[string]string{

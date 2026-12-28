@@ -401,6 +401,24 @@ def SecLowerABITransport : Pass<"sec-lower-abi-transport", "mlir::ModuleOp"> {
 }
 
 // Rules: rules/platform/abi.md — §§ 13-14.
+// Rules: rules/declarations/interfaces.md — § 7.2;
+// rules/mlir/lowering-versions/sec_mlir_lowering_v25.md — §§ 4-5.
+def SecLowerInterfaceDispatch : Pass<"sec-lower-interface-dispatch", "mlir::ModuleOp"> {
+  let summary = "Read the callee of each call through an interface view from its table";
+  let description = [{
+    Runs directly after sec-lower-references. A sec.call.direct of a slot
+    declaration takes the slot's code address as its first operand and the
+    object's address instead of the view; the declaration is marked
+    sec.interface_callee. Definitions end here and tables lose their types.
+  }];
+  let dependentDialects = ["mlir::LLVM::LLVMDialect"];
+}
+
+def SecLowerInterfaceTables : Pass<"sec-lower-interface-tables", "mlir::ModuleOp"> {
+  let summary = "Dispatch tables as internal LLVM constants";
+  let dependentDialects = ["mlir::func::FuncDialect", "mlir::LLVM::LLVMDialect"];
+}
+
 // Rules: rules/platform/ffi.md — §§ 3, 9; rules/compiler/linking.md — § 24.
 def SecBindForeignSymbols : Pass<"sec-bind-foreign-symbols", "mlir::ModuleOp"> {
   let summary = "Give each foreign declaration the symbol its source names";

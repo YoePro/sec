@@ -35,6 +35,7 @@
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "sec/Conversion/SecToLLVM/Passes.h"
+#include "sec/Dialect/Sec/InterfaceTables.h"
 #include "sec/Dialect/Sec/SecAttributes.h"
 #include "sec/Dialect/Sec/SecDialect.h"
 #include "sec/Dialect/Sec/SecOps.h"
@@ -84,6 +85,10 @@ Type placeElement(Value place) {
   auto type = dyn_cast<sec::PlaceType>(place.getType());
   return type ? type.getElementType() : Type();
 }
+
+// A borrowed interface view: {object address, dispatch table address}.
+// Rules: rules/declarations/interfaces.md — § 7.2(2).
+bool isInterfaceView(Type type) { return isa_and_nonnull<sec::InterfaceType>(referentOf(type)); }
 
 bool carriesArena(Type type) {
   bool found = false;
@@ -235,6 +240,8 @@ bool sec::isLoweredReferenceOperation(Operation *op) {
   if (isa<sec::RefBorrowSharedOp, sec::RefBorrowMutOp, sec::RefReborrowSharedOp, sec::RefReborrowMutOp, sec::SliceBorrowSharedOp,
           sec::SliceBorrowMutOp, sec::SliceReborrowSharedOp, sec::SliceReborrowMutOp, sec::StringViewBorrowOp>(op))
     return proven() && borrows(op->getOperand(0));
+  if (isa<sec::InterfaceViewOp, sec::InterfaceUpcastOp>(op))
+    return proven();
   if (isa<sec::RefCopySharedOp, sec::RefMoveOp, sec::RefFromRawOp, sec::SliceCopySharedOp, sec::SliceMoveMutOp>(op))
     return proven();
   if (isa<sec::RefCompareOp, sec::RefEndBorrowOp>(op))
@@ -259,11 +266,14 @@ public:
     count = IntegerType::get(context, width);
     pointer = LLVM::LLVMPointerType::get(context);
     view = LLVM::LLVMStructType::getLiteral(context, {pointer, count});
+    dispatched = LLVM::LLVMStructType::getLiteral(context, {pointer, pointer});
     replacer.addReplacement([this, context](Type type) -> std::optional<Type> {
       if (isa<sec::StringViewType>(type))
         return Type(sec::StringType::get(context));
       if (sliceElement(type))
         return Type(view);
+      if (isInterfaceView(type))
+        return Type(dispatched);
       if (referentOf(type) && sec::isBorrowedViewType(type))
         return Type(pointer);
       return std::nullopt;
@@ -275,13 +285,17 @@ public:
     rejectMixedResults();
     SmallVector<Operation *> work, bounded, derived, ended;
     llvm::SetVector<Operation *> slots;
+    // The argument a call's result refers to, found while its view still stands.
+    DenseMap<Operation *, Value> returned;
     module.walk([&](Operation *op) {
       if (touchesEpoch(op)) {
         if (isCallBounded(op)) {
           bounded.push_back(op);
           return;
         }
-        if (returnedArgument(op) || isDerivedReference(op)) {
+        if (Value argument = returnedArgument(op))
+          returned[op] = argument;
+        if (returned.contains(op) || isDerivedReference(op)) {
           derived.push_back(op);
           return;
         }
@@ -314,7 +328,7 @@ public:
     // same domain and epoch: the bare one a callee returns, or a reborrowed
     // Place. A copy is the value itself.
     for (Operation *op : derived) {
-      Value argument = returnedArgument(op);
+      Value argument = returned.lookup(op);
       Value source = argument ? argument.getDefiningOp()->getOperand(0) : op->getOperand(0);
       builder.setInsertionPoint(op);
       Value address;
@@ -392,8 +406,9 @@ private:
     auto origins = sec::detail::returnedOperands(op);
     if (!origins || !llvm::all_equal(*origins) || !origins->front())
       return {};
-    Operation *definition = origins->front().getDefiningOp();
-    return definition && isCallBounded(definition) ? origins->front() : Value();
+    Value argument = sec::detail::viewedObject(origins->front());
+    Operation *definition = argument.getDefiningOp();
+    return definition && isCallBounded(definition) ? argument : Value();
   }
 
   // A Result that takes the epoch form holds no address of another kind.
@@ -528,7 +543,7 @@ private:
   int64_t strideOf(Type element) {
     if (std::optional<int64_t> stride = layoutFact(layoutRecord(module, element), "stride"))
       return *stride;
-    return sliceElement(unnamed(element)) || isa<sec::StringViewType>(unnamed(element)) ? width / 4 : width / 8;
+    return sliceElement(unnamed(element)) || isInterfaceView(unnamed(element)) || isa<sec::StringViewType>(unnamed(element)) ? width / 4 : width / 8;
   }
 
   // An integer value between its semantic type and a signless carrier.
@@ -580,6 +595,30 @@ private:
     Value result = builder.create<LLVM::UndefOp>(loc, view);
     result = builder.create<LLVM::InsertValueOp>(loc, result, data, builder.getDenseI64ArrayAttr(0));
     return builder.create<LLVM::InsertValueOp>(loc, result, length, builder.getDenseI64ArrayAttr(1));
+  }
+
+  Value dispatchView(Value object, Value table) {
+    Value result = builder.create<LLVM::UndefOp>(loc, dispatched);
+    result = builder.create<LLVM::InsertValueOp>(loc, result, object, builder.getDenseI64ArrayAttr(0));
+    return builder.create<LLVM::InsertValueOp>(loc, result, table, builder.getDenseI64ArrayAttr(1));
+  }
+
+  // The same object with the table of an inherited interface: each table
+  // names those of its direct parents after its slots.
+  // Rules: rules/declarations/interfaces.md — § 7.2(7).
+  Value inherited(sec::InterfaceUpcastOp upcast) {
+    Value source = physical(upcast.getSource(), dispatched);
+    Value table = builder.create<LLVM::ExtractValueOp>(loc, pointer, source, builder.getDenseI64ArrayAttr(1));
+    Type reached = referentOf(upcast.getSource().getType());
+    for (int32_t step : upcast.getPath()) {
+      auto definition = sec::interfaceDefinitionOf(upcast, reached);
+      Value entry = builder.create<LLVM::GEPOp>(loc, pointer, pointer, table, ArrayRef<LLVM::GEPArg>{int32_t(definition.getSlots().size()) + step});
+      auto parent = builder.create<LLVM::LoadOp>(loc, pointer, entry);
+      parent.setInvariant(true);
+      table = parent;
+      reached = cast<TypeAttr>(definition.getParents()[step]).getValue();
+    }
+    return dispatchView(builder.create<LLVM::ExtractValueOp>(loc, pointer, source, builder.getDenseI64ArrayAttr(0)), table);
   }
 
   // One stored value at an address. A reference or slice is its physical
@@ -859,6 +898,8 @@ private:
           builder.setInsertionPointAfter(computed);
         Value root = builder.create<sec::LoweredTypedAddressOp>(loc, op->getResult(0).getType(), target);
         op->getResult(0).replaceAllUsesWith(root);
+        // A slice of the whole referent borrows through this root.
+        addresses[root] = target;
       }
       return;
     }
@@ -899,6 +940,11 @@ private:
       Value data = advance(dataOf(op->getOperand(0)), scaled(start, sliceElement(op->getResult(0).getType())));
       return replace(op, describe(data, length));
     }
+    if (auto formed = dyn_cast<sec::InterfaceViewOp>(op))
+      return replace(op, dispatchView(physical(formed.getSource(), pointer),
+                               builder.create<sec::LoweredStaticAddressOp>(loc, pointer, formed.getTableAttr())));
+    if (auto upcast = dyn_cast<sec::InterfaceUpcastOp>(op))
+      return replace(op, inherited(upcast));
     // A raw pointer and a proven reference are the same bare address.
     if (auto formed = dyn_cast<sec::RefFromRawOp>(op))
       return replace(op, builder.create<sec::LoweredTypedAddressOp>(loc, pointer, formed.getPointer()).getResult());
@@ -1169,7 +1215,7 @@ private:
   unsigned width = 0;
   IntegerType count;
   LLVM::LLVMPointerType pointer;
-  LLVM::LLVMStructType view;
+  LLVM::LLVMStructType view, dispatched;
   DenseSet<Value> epoch;
   DenseMap<Value, Value> addresses, spilled;
   DenseSet<Operation *> erased;

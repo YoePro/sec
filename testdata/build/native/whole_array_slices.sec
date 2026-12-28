@@ -1,0 +1,56 @@
+// A shared `ref owner` of an owning T[] is a slice over every element, in an
+// argument, a binding, a field and a returned reference.
+// Rules: rules/collections/collections.md § 7.3; rules/types/types.md § 30.
+module main
+
+type View struct {
+    Items: ref int[],
+}
+
+fn sum(values: ref int[]) int {
+    let mut total := 0
+    for value in values { total += value }
+    return total
+}
+
+fn whole(values: ref int[]) ref int[] {
+    return values
+}
+
+fn numbers() Result[int[], CollectionError] {
+    let mut values: int[] := []
+    try values.Append(1)
+    try values.Append(2)
+    try values.Append(3)
+    return Ok(values)
+}
+
+fn run() Result[int, CollectionError] {
+    let mut first := try numbers()
+    let second := try numbers()
+    let empty: int[] := []
+    let inferred := ref second
+    let written: ref int[] := ref second
+    if sum(inferred) != 6 || sum(written) != 6 || sum(ref second) != 6 { return Ok(1) }
+    if inferred.Len != 3 || inferred[1] != 2 { return Ok(2) }
+    let tail := ref inferred[1..2]
+    if sum(tail) != 5 { return Ok(3) }
+    let view := View { Items: ref second }
+    if sum(view.Items) != 6 { return Ok(4) }
+    if sum(whole(ref second)) != 6 { return Ok(5) }
+    if sum(ref empty) != 0 { return Ok(6) }
+    // The rebound holder no longer borrows first, which may grow again.
+    let mut current := ref first
+    if sum(current) != 6 { return Ok(7) }
+    current = ref second
+    try first.Append(4)
+    if sum(current) != 6 || sum(ref first) != 10 { return Ok(8) }
+    return Ok(0)
+}
+
+fn main() int {
+    match run() {
+        Ok(code) => { return code }
+        Err(_) => { return 90 }
+    }
+}

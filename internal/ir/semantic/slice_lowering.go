@@ -132,7 +132,7 @@ func (fb *functionBuilder) p16SliceExpression(expr ast.Expression) (builtValue, 
 	case *ast.RefExpression:
 		if index, ok := expr.Value.(*ast.IndexExpression); ok {
 			if plan, ok := fb.owner.slicePlans.indexes[index]; ok {
-				value, err := fb.lowerSliceElementBorrow(expr, index, plan)
+				value, err := fb.lowerSliceElementBorrow(expr, expr, index, plan)
 				return value, true, err
 			}
 		}
@@ -148,7 +148,7 @@ func (fb *functionBuilder) p16SliceExpression(expr ast.Expression) (builtValue, 
 		}
 		switch expr.Value.(type) {
 		case *ast.MemberExpression, *ast.IndexExpression:
-			if value, handled, err := fb.lowerSliceElementSubplaceBorrow(expr); handled {
+			if value, handled, err := fb.lowerSliceElementSubplaceBorrow(expr, expr); handled {
 				return value, true, err
 			}
 		}
@@ -172,7 +172,22 @@ func (fb *functionBuilder) p16SliceExpression(expr ast.Expression) (builtValue, 
 			feature = "owning dynamic-array to slice lowering (P18)"
 		}
 		return builtValue{}, true, fb.unsupported(feature, expr.Token)
+	case *ast.MemberExpression:
+		if borrow, implied := fb.impliedBorrow(expr); implied {
+			if value, handled, err := fb.lowerSliceElementSubplaceBorrow(borrow, expr); handled {
+				return value, true, err
+			}
+		}
 	case *ast.IndexExpression:
+		if borrow, implied := fb.impliedBorrow(expr); implied {
+			if plan, ok := fb.owner.slicePlans.indexes[expr]; ok {
+				value, err := fb.lowerSliceElementBorrow(borrow, expr, expr, plan)
+				return value, true, err
+			}
+			if value, handled, err := fb.lowerSliceElementSubplaceBorrow(borrow, expr); handled {
+				return value, true, err
+			}
+		}
 		if plan, ok := fb.owner.slicePlans.indexes[expr]; ok {
 			value, err := fb.lowerSliceIndexRead(expr, plan)
 			return value, true, err

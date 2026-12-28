@@ -78,6 +78,9 @@ func verifyModule(module *Module) error {
 		}
 		functions[fn.ID] = fn
 	}
+	if err := verifyInterfaces(module, functions); err != nil {
+		return err
+	}
 	if err := verifyStaticPlaceIdentities(module); err != nil {
 		return err
 	}
@@ -424,6 +427,12 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 	if err := verifyCFunctionPointerFunctions(module, fn, functions); err != nil {
 		return err
 	}
+	if err := verifyInterfaceSlotFunction(module, fn); err != nil {
+		return err
+	}
+	if err := verifyInterfaceAdapter(fn, functions); err != nil {
+		return err
+	}
 	if fn.Extern && fn.Imported {
 		return fmt.Errorf("function is both extern and an imported Sec declaration")
 	}
@@ -433,7 +442,7 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 	if fn.Test != nil && (fn.Extern || fn.Imported) {
 		return fmt.Errorf("test entry must be an internal Sec function")
 	}
-	if fn.Extern || fn.Imported {
+	if fn.Extern || fn.Imported || fn.InterfaceSlot != nil {
 		values := map[ValueID]Value{}
 		for _, p := range fn.Parameters {
 			if err := addValue(module.Types, values, p.Value); err != nil {
@@ -1097,23 +1106,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 			if values[id].Type != callee.Parameters[i].Value.Type {
 				return fmt.Errorf("call argument type mismatch")
 			}
-			want := ArgumentCopyTrivial
-			if callee.Parameters[i].HiddenAllocationContext {
-				want = ArgumentAllocationContext
-			} else if reference, ok := referenceType(module.Types, callee.Parameters[i].Value.Type); ok {
-				want = ArgumentSharedReference
-				if reference.Mutable {
-					want = ArgumentMutableReference
-				}
-			} else if parameter, ok := module.Types.Lookup(callee.Parameters[i].Value.Type); ok && sharedBoundedView(parameter.Kind) {
-				want = ArgumentSharedReference
-			} else if ok && parameter.Kind == TypeMutableSlice {
-				want = ArgumentMutableReference
-			} else if ok && parameter.Kind == TypeHardwareInstance {
-				want = ArgumentHardwareInstance
-			} else if !trivialDestruction(module, callee.Parameters[i].Value.Type) || containsOwnedMutableSlice(module, callee.Parameters[i].Value.Type) {
-				want = ArgumentMove
-			}
+			want := parameterAction(module, callee.Parameters[i])
 			if op.ArgumentActions[i] != want {
 				return fmt.Errorf("call argument %d action %q, want %q for its parameter type", i, op.ArgumentActions[i], want)
 			}
@@ -1143,6 +1136,10 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 			if err := verifyTarget(target, blocks, values); err != nil {
 				return err
 			}
+		}
+	case OpInterfaceView, OpInterfaceUpcast:
+		if err := verifyInterfaceViewOperation(module, op, values); err != nil {
+			return err
 		}
 	case OpCallbackAddress:
 		if err := verifyCallbackAddress(module, op, functions); err != nil {
@@ -1562,7 +1559,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		}
 	case OpStorageEstablishDomain, OpStorageAdvanceEpoch, OpStorageEndDomain, OpStorageReclaim,
 		OpDynamicArrayHasBacking, OpDynamicArrayHasCapacity, OpDynamicArrayGrowBacking, OpDynamicArrayAppendPrepared, OpDynamicArrayAppendRangePrepared, OpDynamicArrayAllocate,
-		OpDynamicArrayClear, OpDynamicArrayRemoveAt, OpDynamicArrayPayloadSize:
+		OpDynamicArrayClear, OpDynamicArrayRemoveAt, OpDynamicArrayMoveLast, OpDynamicArrayPayloadSize, OpDynamicArrayCapacity:
 		if err := verifyDynamicArrayStorageOperation(module.Types, op, values); err != nil {
 			return err
 		}
@@ -2954,4 +2951,25 @@ func verifyDecimalProvenance(fn *Function) error {
 		}
 	}
 	return nil
+}
+
+// parameterAction is the action a call passes one parameter's argument with.
+// Rules: rules/compiler/semantic_ir.md — § 27; rules/memory/copy_move.md — §§ 4.1–4.3.
+func parameterAction(module *Module, parameter Parameter) ArgumentAction {
+	id := parameter.Value.Type
+	if parameter.HiddenAllocationContext {
+		return ArgumentAllocationContext
+	}
+	typ, ok := module.Types.Lookup(id)
+	switch {
+	case ok && (typ.Kind == TypeReference && typ.Mutable || typ.Kind == TypeMutableSlice):
+		return ArgumentMutableReference
+	case ok && (typ.Kind == TypeReference || sharedBoundedView(typ.Kind)):
+		return ArgumentSharedReference
+	case ok && typ.Kind == TypeHardwareInstance:
+		return ArgumentHardwareInstance
+	case !trivialDestruction(module, id) || containsOwnedMutableSlice(module, id):
+		return ArgumentMove
+	}
+	return ArgumentCopyTrivial
 }

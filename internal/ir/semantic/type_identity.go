@@ -162,7 +162,7 @@ func functionID(f sema.Function, types *TypeTable) FunctionID {
 	// declaration names (`util.Twice`); the canonical identity is the same
 	// one the declaring module's own Semantic IR uses (`util::Twice(int)`).
 	// Rules: rules/compiler/semantic_ir.md — §§ 5(1), 6.
-	return FunctionID(f.Module + "::" + declarationName(f.Module, f.Name) + "(" + strings.Join(parts, ",") + ")")
+	return FunctionID(f.Module + "::" + callableName(f.Module, f.Name) + "(" + strings.Join(parts, ",") + ")")
 }
 
 // declarationName is a declaration's own name within its module. Imported
@@ -176,4 +176,19 @@ func declarationName(module, name string) string {
 		return name
 	}
 	return strings.TrimPrefix(name, module+".")
+}
+
+// callableName is the declaration's own name of a function within its module.
+// The conversion function of a unit is called `<U>(value)` but is one function
+// with `<U>.U`, so both spellings have one identity.
+// Rules: rules/types/units.md — § 31(2); rules/compiler/semantic_ir.md — §§ 5(1), 6.
+func callableName(module, name string) string {
+	if !strings.HasPrefix(name, "<") {
+		return declarationName(module, name)
+	}
+	name = "<" + declarationName(module, name[1:])
+	if unit, conversion := strings.CutSuffix(name[1:], ">"); conversion {
+		return name + "." + unit
+	}
+	return name
 }

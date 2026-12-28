@@ -214,11 +214,15 @@ type Type struct {
 	// value, not part of the function type's identity.
 	FunctionEnvironmentMoveOnly bool
 	GenericParameters           []string
-	GenericConstraints          []GenericConstraint
-	Fields                      []StructField
-	RegisterWidth               int64
-	RegisterAllocationOrder     string
-	RegisterByteOrder           string
+	// OwnerArguments counts the leading parameters or arguments that belong
+	// to each enclosing generic type (see ast.TypeReference.OwnerArguments).
+	// Rules: rules/declarations/generics.md — § 5.
+	OwnerArguments          []int
+	GenericConstraints      []GenericConstraint
+	Fields                  []StructField
+	RegisterWidth           int64
+	RegisterAllocationOrder string
+	RegisterByteOrder       string
 	// RegisterShadow is the register-level shadow default after inheritance.
 	RegisterShadow      RegisterShadowPolicy
 	RegisterFields      []RegisterField
@@ -1988,7 +1992,14 @@ func EqualityComparable(typ Type) bool {
 	return equalityComparable(typ, map[string]bool{})
 }
 
+// equalityComparable derives equality from the parts of a type. A type with
+// its own free owns a resource, so its parts do not say when two values are
+// equal; the program declares a method for that.
+// Rules: rules/foundations/operators.md — § 51.
 func equalityComparable(typ Type, visiting map[string]bool) bool {
+	if typ.CustomFree {
+		return false
+	}
 	switch typ.Kind {
 	case AnyType:
 		// An any value may contain a non-trivial or move-only concrete value.

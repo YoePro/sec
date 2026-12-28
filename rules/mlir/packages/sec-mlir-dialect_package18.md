@@ -1681,7 +1681,8 @@ Requires the current proven representability rule.
 
 Compiler/core-internal only.
 
-It must not be surfaced by ordinary member lookup.
+It must not be surfaced by ordinary member lookup of `T[]`. `Capacity` of a
+dynamic `list[T]` lowers to it (dialect v14 § 10, 2026-12-28).
 
 ---
 
@@ -1771,7 +1772,8 @@ AllocationError
 backing transition enum/attr value
 ```
 
-The operation is compiler/core-internal.
+The operation is compiler/core-internal. A list reservation passes its number
+of further elements as an operand (dialect v14 § 13E, 2026-12-28).
 
 ---
 

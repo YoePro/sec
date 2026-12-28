@@ -233,6 +233,11 @@ Conformance checks include, where applicable:
 
 Return type is not an overload discriminator.
 
+A requirement may be satisfied only where it is visible. An interface with a
+module-internal requirement (`_Name`) can therefore be implemented only by types
+of the declaring module; another module's `implements` clause is an error, also
+when the type declares a member of the same name. Owner decision (2026-12-28).
+
 Concrete receiver behavior may be less demanding than the interface contract, but never more demanding.
 
 Examples:
@@ -242,7 +247,27 @@ Examples:
 
 ## 7. Interface values and borrowing
 
-Calls through an interface value obey the receiver capability declared by the interface.
+An interface is a behavioral contract and no owned concrete type (MD-107, owner
+decision 2026-12-28, `rules/corrections/applied/MD-107-MD-108-interface-views-correction-20261228-20261228.md`).
+A parameter that has an interface type by value is therefore invalid, also when
+it is consuming, variadic, a parameter of an interface requirement, a lambda or a
+function type, and also for a complete instance of a generic interface. It is not
+a borrowed view, an implicit generic parameter, a boxed value or a dynamic owner.
+A callable accepts an implementing object in these forms:
+
+```sec
+fn Inspect(value: ref Reader) void             // borrowed view, § 7.1
+fn Update(value: ref mut Reader) void          // exclusive borrowed view, § 7.1
+fn InspectStatic[T: Reader](value: T) void     // a concrete type by value, § 9
+fn BorrowStatic[T: Reader](value: ref T) void  // a borrowed concrete type, § 9
+```
+
+Independent `ref Reader` parameters may refer to different implementing types;
+every use of one named generic parameter is the same concrete type in a
+specialization. The rejection is S1172 `interfaces.by-value-parameter` and names
+these alternatives.
+
+Calls through a borrowed view obey the receiver capability declared by the interface.
 
 ```sec
 fn Inspect(value: ref Counter) void {
@@ -301,11 +326,9 @@ the view at runtime. The view never owns the implementing object.
 - The borrow is tied to the lifetime of the underlying implementing object and
   cannot escape it. Creating or passing a view never transfers ownership and
   never authorizes implicit copying or destruction of that object.
-- A view carries enough runtime information to invoke the concrete
-  implementation, by an implementation-defined representation such as a data
-  reference and a dispatch table. Creating and invoking a view must not
-  inherently allocate on the heap. The compiler may devirtualize when proven
-  safe.
+- A view is a data reference and a reference to an immutable dispatch table
+  (§ 7.2). Creating and invoking a view must not inherently allocate on the heap.
+  The compiler may devirtualize when proven safe.
 - Conformance stays explicit (`impl Concrete implements Interface`, § 4); a
   matching set of method names without explicit conformance is insufficient.
 - A generic interface must be fully instantiated in the view, for example
@@ -345,6 +368,52 @@ A call through a resolved method requirement may use exactly the stack and
 reentry guarantees that requirement declares, under its canonical callable
 contract identity; a currently known implementation does not close the open
 set of permitted implementations (`rules/analysis/call_graph.md` § 49).
+
+### 7.2 Representation and dispatch of a borrowed view
+
+These rules are the resolved design of MD-108 (owner decision 2026-12-28,
+`rules/corrections/applied/MD-107-MD-108-interface-views-correction-20261228-20261228.md`).
+They describe a compiler-internal representation under one CompilationPlan, not a
+public object layout, an FFI contract or a promise about pointer size.
+
+1. **View.** A view is `{ reference, dispatchTable }`. The reference is the
+   ordinary Sec reference with its own validity rules, never an erased raw
+   pointer. A proven reference is the object address; a reference that needs its
+   dynamic epoch keeps address, domain and epoch
+   (`rules/memory/reference_model.md` § 45). A view has no epoch of its own. An
+   argument checked at the call is proven for that call only, as for any
+   reference.
+2. **Table identity.** Each pair of a concrete type and a complete interface
+   instance has one logical immutable table. It belongs to the conformance, not
+   to an object or a borrow. Shared and mutable views use the same table;
+   receiver authority is a static property.
+3. **Entries.** The table has a slot for every instance method requirement and
+   every property accessor that is dispatched at run time; getter and setter are
+   separate slots. Static requirements, consuming receivers, generic methods,
+   requirements that need a known `Self`, nested types and events have none.
+   Destruction, size, ownership and type information are not added.
+4. **Order.** The requirements of the parents come first, in the declared parent
+   order and recursively, then the interface's own in declaration order; a getter
+   precedes its setter. A requirement inherited more than once has one slot,
+   decided by the resolved requirement and not by its spelling. Overloads keep
+   separate slots. Conflicting requirements stay errors (§ 5).
+5. **Ownership.** The module of the explicit conformance owns the table. A table
+   is emitted when a reachable view or a child's table needs it; a constraint used
+   for static specialization needs none. There is no runtime registry, type search
+   or construction of tables.
+6. **Slot signature.** A slot has the ABI of the interface requirement,
+   independent of the implementing type. An implementation with the same ABI is
+   referenced directly; any other is reached through a compiler-generated adapter
+   that keeps receiver authority, ownership, context, error channel and contract,
+   and that neither checks a type nor allocates.
+7. **Upcast.** A table refers to the table of each direct parent for the same
+   concrete type. Converting a view to a parent interface follows that path and
+   keeps the reference, its lifetime and at most its authority. Every path to the
+   same parent instance reaches the same logical table. There is no downcast,
+   runtime interface query or structural conformance.
+8. **Layout.** A table is the callable pointers in slot order, followed by the
+   parent table pointers in declared order. Pointer sizes, alignment and address
+   spaces come from the target.
 
 ## 8. Properties instead of required fields
 

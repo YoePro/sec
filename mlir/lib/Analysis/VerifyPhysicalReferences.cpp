@@ -152,10 +152,19 @@ class VerifyPhysicalReferencesPass final
 
 //===-- Physical descriptors ----------------------------------------------===//
 
+// A borrowed interface view: the object's address and its dispatch table.
+// Rules: rules/declarations/interfaces.md — § 7.2(2).
+bool isInterfaceView(Type type) {
+  if (auto shared = dyn_cast<sec::RefType>(type))
+    return isa<sec::InterfaceType>(shared.getElementType());
+  auto exclusive = dyn_cast<sec::RefMutType>(type);
+  return exclusive && isa<sec::InterfaceType>(exclusive.getElementType());
+}
+
 // The words of a descriptor whose fields are all pointer-wide, or 0.
 unsigned descriptorWords(Type type, StringRef policy) {
   if (isDirect(type))
-    return policy == "proven" ? 1 : 0;
+    return policy != "proven" ? 0 : isInterfaceView(type) ? 2 : 1;
   if (isView(type) || isa<sec::StringType>(type))
     return 2;
   return isa<sec::DynamicArrayType, sec::ArenaType>(type) ? 4 : 0;
@@ -205,7 +214,13 @@ LogicalResult verifyCallParts(Operation *call, DictionaryAttr plans) {
   auto parameters = plan ? plan.getAs<ArrayAttr>("parameters") : ArrayAttr();
   if (!parameters || plan.get("missing") || parameters.size() != call->getNumOperands())
     return success();
+  auto direct = dyn_cast<sec::CallDirectOp>(call);
+  Operation *callee = direct ? SymbolTable::lookupNearestSymbolFrom(call, direct.getCalleeAttr()) : nullptr;
+  bool throughSlot = callee && callee->hasAttr("sec.interface_slot");
   for (auto [index, operand] : llvm::enumerate(call->getOperands())) {
+    // The receiver of an interface slot travels as the object's address.
+    if (index == 0 && throughSlot)
+      continue;
     auto parameter = dyn_cast<DictionaryAttr>(parameters[index]);
     auto parts = parameter ? parameter.getAs<ArrayAttr>("parts") : ArrayAttr();
     if (!parts || textOf(parameter, "kind") != "direct" || !isSafeReference(operand.getType()))
@@ -213,7 +228,7 @@ LogicalResult verifyCallParts(Operation *call, DictionaryAttr plans) {
     ReferenceFacts facts = referenceFacts(operand);
     if (isDirect(operand.getType()) && (!facts.known || facts.dynamic))
       continue;
-    unsigned expected = isView(operand.getType()) ? 2 : 1;
+    unsigned expected = isView(operand.getType()) || isInterfaceView(operand.getType()) ? 2 : 1;
     if (parts.size() != expected)
       return call->emitOpError() << "call plan passes argument " << index << " of type " << operand.getType() << " in "
                                  << parts.size() << " parts, but its representation has " << expected;
@@ -271,6 +286,7 @@ Value dereferencedBy(Value place) {
 // The dynamic-epoch reference an argument was validated through for its call,
 // or null for any other value.
 Value validatedForCall(Value argument) {
+  argument = viewedObject(argument);
   Operation *definition = argument.getDefiningOp();
   if (!isa_and_nonnull<sec::RefReborrowSharedOp, sec::RefReborrowMutOp>(definition) ||
       referenceFacts(argument).proof != kCallProof)
@@ -310,7 +326,7 @@ bool mayResetArena(Operation *call, Value except = {}) {
 // observing operation, and the root of every Place operand.
 SmallVector<Value, 2> usedReferences(Operation *op) {
   SmallVector<Value, 2> used;
-  bool observes = isa<sec::PlaceDerefOp, sec::RefCompareOp, sec::RefReborrowSharedOp, sec::RefReborrowMutOp,
+  bool observes = isa<sec::PlaceDerefOp, sec::RefCompareOp, sec::RefReborrowSharedOp, sec::RefReborrowMutOp, sec::InterfaceViewOp, sec::InterfaceUpcastOp,
                       sec::SliceLenOp, sec::SliceFillOp, sec::SliceIndexInBoundsOp, sec::SliceElementPlaceOp,
                       sec::SliceReborrowSharedOp, sec::SliceReborrowMutOp, sec::StringViewDecodeNextOp,
                       sec::StringViewByteLenOp, sec::StringViewTextOp>(op);
@@ -474,7 +490,7 @@ LogicalResult verifyOrigins(Operation *op) {
 // A derived reference is never better proven than the raw-formed reference it
 // derives from.
 LogicalResult verifyRawProofKept(Operation *op) {
-  if (!isa<sec::RefCopySharedOp, sec::RefMoveOp, sec::RefReborrowSharedOp, sec::RefReborrowMutOp>(op))
+  if (!isa<sec::RefCopySharedOp, sec::RefMoveOp, sec::RefReborrowSharedOp, sec::RefReborrowMutOp, sec::InterfaceViewOp, sec::InterfaceUpcastOp>(op))
     return success();
   Value source = op->getOperand(0);
   if (isa<sec::PlaceType>(source.getType()))
@@ -509,8 +525,10 @@ bool keepsArgumentValidity(Operation *call, Value argument, Value source) {
 }
 
 // A reference validated for one call is only that call's argument, and the
-// callee can neither end the epoch nor hand the reference back.
-// Rules: rules/memory/reference_model.md — § 45(6); arena.md — § 132(7).
+// callee can neither end the epoch nor hand the reference back. An interface
+// view of it is that same argument with a dispatch table.
+// Rules: rules/memory/reference_model.md — § 45(6); arena.md — § 132(7);
+// declarations/interfaces.md — § 7.2(1).
 LogicalResult verifyCallBounded(Operation *op) {
   if (op->getNumResults() != 1 || !isSafeReference(op->getResult(0).getType()) ||
       referenceFacts(op->getResult(0)).proof != kCallProof)
@@ -520,7 +538,16 @@ LogicalResult verifyCallBounded(Operation *op) {
   auto dynamic = [](const ReferenceFacts &facts) { return facts.dynamic; };
   if (!source || !llvm::all_of(incomingReferenceFacts(source), dynamic))
     return op->emitOpError("claims validation for a call, but derives from no dynamic-epoch reference");
-  for (Operation *user : argument.getUsers()) {
+  SmallVector<std::pair<Value, Operation *>> uses;
+  auto collect = [&](Value value, auto &self) -> void {
+    for (Operation *user : value.getUsers())
+      if (isa<sec::InterfaceViewOp, sec::InterfaceUpcastOp>(user))
+        self(user->getResult(0), self);
+      else
+        uses.push_back({value, user});
+  };
+  collect(argument, collect);
+  for (auto [argument, user] : uses) {
     if (!isa<sec::CallDirectOp, sec::CallForeignOp>(user))
       return op->emitOpError() << "is validated for one call but used by '" << user->getName() << "'";
     if (mayResetArena(user, argument))

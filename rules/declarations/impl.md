@@ -411,6 +411,10 @@ The nested `impl Engine` above is the primary implementation of
 A nested implementation must target a type owned by the enclosing type. It must
 not be used merely as a grouping mechanism for an unrelated module-level type.
 
+The nested implementation lies inside the owner, so the owner's short names (§ 9)
+and type parameters are visible in it. A type nested in a generic implementation
+is one type per concrete instance (`rules/declarations/generics.md` § 23A).
+
 Invalid:
 
 ```sec

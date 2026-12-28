@@ -445,6 +445,24 @@ Compiler-provided contextual bindings such as `self`, a property setter value
 parameter, or a match payload binding remain subject to explicit grammar and
 must not silently replace a visible user declaration.
 
+A parameter may have the name of a field of the type whose `impl` declares the
+callable. The unqualified name denotes the parameter, and the field is reached
+as `self.name`:
+
+```sec
+type Counter struct {
+    value: int,
+}
+
+impl Counter {
+    init(value: int) {
+        self.value = value
+    }
+}
+```
+
+Owner decision (2026-12-28).
+
 ---
 
 # 9. Reserved language names

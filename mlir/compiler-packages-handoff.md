@@ -45,35 +45,49 @@ table or operation spelling is proposed here as normative.
 
 ## Active work
 
-### Codex release — V2-07 MD namespace complete (2026-12-27)
+### Claude release — owner decisions, MD-107 and MD-108 rules (2026-12-28)
 
-Closed the last intact requirement: V2-07 remaining1->0, implemented5->6,
-status implemented; governance.yaml remaining38->37, implemented80->81,
-partial0 unchanged. md list/show/add/edit/refs/check use shared paired models,
-active-default and explicit archive views. Add/edit consume one full -record
-FILE and preview diffs by default; -write uses shared staging/publication.
-Explicit new IDs advance reviewed last_id/known serials; no gap reuse or guessed
-missing marker. Edits cannot rename IDs, rewrite archive history or implicitly
-close decisions. Archive data is fingerprinted input, never needlessly written.
+The owner answered thirteen small questions and decided MD-107 and MD-108; all
+are in the rulebooks. What changes for other work:
 
-Legacy text scanning/Unicode positions were extracted into internal/governance;
-CLI aliases/wrappers preserve old -md and diagnostic audit behavior. New refs is
-explicitly textual-only, with unknown membership retained; check -decisions is
-canonical. Common paired mutation staging now serves closure and add/edit with
-exact operation write sets; existing closure/rollback matrices still pass.
+- A type with its own `free`, or a part that has one, has no derived `==`.
+- Only `_` catches the rest in `match`; an unknown name is an error.
+- An interface is no value parameter (S1172). Use `ref I`, `ref mut I` or a
+  named constraint.
+- A nested type of a generic implementation is one type per instance,
+  `Box[int].Mark`. `Type.OwnerArguments` carries whose arguments they are.
+- `string.Concat(parts: ref string[])`, slices over a whole `T[]`, unit
+  functions, rounding to a fixed decimal scale, and methods called on a slice
+  element run natively.
+- Package 29 (`lowering.interface-views`) is closed: methods, accessors,
+  iterator loops and upcasts through `ref Interface` run natively. A module with
+  views is dialect schema 24 (`sec_mlir_dialect_v24.md`); every other module
+  stays at 21. Lowering is v25. Codex: rebuild `sec-mlir-opt` before native tests.
 
-Working set released: focused engine decision_query/change/stage/text-reference/
-text_ids/admin tests; narrow closure staging adaptation, CLI md_read/change/
-admin tests, MD routing/help/diff helper and reference/text wrappers, docs and
-governance.yaml. Durable evidence: V2-07 verification and V2_MD_COMMANDS.md.
-Normal/race suites, vet, trimpath builds, Windows CLI compile-only, eight live
-v1 and three isolated legacy-MD comparisons, real read-only MD list/archive/check,
-privacy and ledger/fmt/path/diff checks pass. Both real registers stayed byte-
-identical: no real MD creation/edit/closure. No Sec/manual/compiler/MLIR edits,
-point completion/readiness, bug lifecycle, migration or Codex commit. Latest
-Claude releases preserved; completed previous Codex release removed. V2-07 is
-complete within its namespace/register boundary; other V2 owners retain their
-own mutation/readiness/migration requirements.
+### Codex release — V2-09 index and fragment envelopes (2026-12-28)
+
+Closed one intact requirement: V2-09 remaining6->5, implemented1->2;
+governance.yaml remaining22->21, implemented96->97. Released working set:
+migration_envelopes*.go/tests, MIGRATION_ENVELOPES.md, point-doc/README links,
+governance.yaml and trimpath bin/yamlstatus.
+
+PlanMigrationEnvelopes preserves ownership, scope explicitness and provenance;
+uses locked prefixes, actual point counters and default0.1.1; plans every
+fragment as explicit schema2 with exact area/purpose. RenderFragment requires
+closed converted bodies and exact point conservation. Assemble requires all
+registrations plus index and runs shared global integrity; no mixed/partial
+candidate is returned. Full metadata/evidence conversion and semantic audit
+remain separate gates; there is no new live migration command.
+
+Normal engine3.089s/CLI1.670s, race16.531s/17.148s, vet and Windows engine
+compile-only pass. Read-only envelope rehearsal: all46 origins,7155 tentative
+points, counters/scopes/headers independently checked, deterministic rerun,
+original bytes unchanged. No real body conversion/assembly/publication.
+V1 listfiles JSON unchanged before bookkeeping; ledger0problems/47fragments,
+canonical owner, paths19/missing0, privacy/diff checks pass. No production
+conversion, Sec/manual/compiler/native work, MD/bug lifecycle writes, web-root
+write or commit. Observed HEAD 7111032587b9388a1886d52132f26d0ba380bf3a;
+Claude releases preserved.
 
 ### Claude release — volatile, Arena, large values and static shutdown (2026-12-27)
 
@@ -919,3 +933,31 @@ internal/mlir/toolchain.go secVerificationPasses now also runs
 updated). Compiler subset: string_values/string_aggregates fail in the
 Semantic IR builder (instance method call), not in the new verifiers; looks
 tied to the in-progress named-string-contract files.
+
+### Claude release — MD-016, MD-101 and MD-103 correction sync (2026-12-28)
+
+Rulebook text and governance only, no compiler code. Rules: compiler_known_members.md
+§ 113C (+ §§ 41(2A), 76, 97.6–97.9, 102), core-library.md, collections.md § 3.1,
+panic.md §§ 8.1(4)–(6), 13(9)–(10), initialization.md § 23; MD references for
+these three removed from rulebooks (shaped-types, storage, allocation,
+compiler_pipeline). MD-016/101/103 removed; corrections in applied/ (-20261228).
+Governance: compiler.compiler-known-surfaces +14, program-initialization +1,
+backend-architecture +1, lowering.panic +1. yamlstatus fmt -write was run on
+core.yaml and compiler.yaml (whitespace/quoting only).
+
+### Claude release — dynamic lists natively (2026-12-28)
+
+A dynamic `list[T]` lowers through the `T[]` owner (layout.md § 21(7a)). Dialect
+v14: §§ 13E (run-time element count of `has_capacity`/`grow_backing`) and 13F
+(new `sec.dynamic_array.move_last`); `sec-mlir-opt` must be rebuilt.
+`--sec-verify-checked-integer-guards` accepts a match arm or `try` handler that
+ends in `panic`. `fill(value, n)` reserves its count once. Sema: a loop-carried
+view keeps its origin (lifetime_analysis.md § 11.3). `testing.yaml` untouched.
+
+### Claude release — MD-016 declaration authority (2026-12-28)
+
+All MD016 points are closed (`ToCharArray` was added with the owner's
+permission). `CompilerKnownMember` has a new field
+`DeclarationSource`; a new core-declared member is added to
+`coreDeclaredMembers`, and the audit test compares that table with `sec/core`.
+`len` and `IsEmpty` of fixed arrays run natively. No dialect change.

@@ -11,7 +11,7 @@ accepted as complete; the open representations are listed under Limits.
 - Go 1.26.8, clang 21.1.8, LLVM/MLIR 24.0.0git with assertions, linux-amd64.
 - `rules/memory/reference_model.md`, `rules/memory/references.md`,
   `rules/memory/arena.md` and `rules/memory/layout.md` § 22 decide the
-  semantics. MD-070, MD-084 and MD-109 are applied. MD-167 and MD-108 are open.
+  semantics. MD-070, MD-084 and MD-109 are applied. MD-167 is open; MD-108 was decided 2026-12-28 (Package 29).
 
 ## Predecessors
 
@@ -29,7 +29,7 @@ accepted as complete; the open representations are listed under Limits.
 | Proven slice | `{address, length}` |
 | Reference from `Arena.New` | `{address, location of the Arena's current epoch, expected epoch}` |
 | Arena-backed slice | None selected (MD-167) |
-| Interface view | None selected (MD-108) |
+| Interface view | Decided in interfaces.md § 7.2; lowered by Package 29 |
 
 The epoch is 64 bits on 32-bit and 64-bit plans. `layout.SelectReferencePolicy`
 chooses the representation from the reference facts. The choice is stored as a

@@ -138,17 +138,14 @@ func (b *builder) importDestructionPlans(set sema.DestructionPlanSet, typ sema.T
 			if !b.lowersDynamicArrays() {
 				return &UnsupportedFeatureError{Feature: "owning dynamic array destruction (P18)", Package: b.maxPackage}
 			}
-			if typ.Element == nil {
-				return fmt.Errorf("dynamic-array destruction plan %q has no element type", id)
-			}
-			if err := add(plan.Element, *typ.Element); err != nil {
-				return err
-			}
-			record.Element = string(plan.Element)
 			resolved, dynamic := sema.ResolveDynamicArrayPlan(typ)
 			if !dynamic {
 				return fmt.Errorf("dynamic-array destruction plan %q has no resolved dynamic-array plan", id)
 			}
+			if err := add(plan.Element, resolved.ElementType); err != nil {
+				return err
+			}
+			record.Element = string(plan.Element)
 			for _, transition := range resolved.DestructionTransitions {
 				record.BackingTransitions = append(record.BackingTransitions, string(transition))
 			}

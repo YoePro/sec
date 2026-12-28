@@ -60,7 +60,7 @@ bool isPlaceConsumer(Operation *operation) {
              sec::DynamicArrayHasBackingOp, sec::DynamicArrayHasCapacityOp,
              sec::DynamicArrayIndexInBoundsOp, sec::DynamicArrayElementPlaceOp,
              sec::DynamicArrayAppendPreparedOp, sec::DynamicArrayAppendRangePreparedOp,
-             sec::DynamicArrayGrowBackingOp, sec::DynamicArrayClearOp, sec::DynamicArrayRemoveAtOp, sec::DynamicArrayPayloadSizeOp,
+             sec::DynamicArrayGrowBackingOp, sec::DynamicArrayClearOp, sec::DynamicArrayRemoveAtOp, sec::DynamicArrayMoveLastOp, sec::DynamicArrayPayloadSizeOp,
              sec::StorageEstablishDomainOp, sec::StorageAdvanceEpochOp,
              sec::StorageEndDomainOp, sec::StorageReclaimOp>(operation) ||
          // A materialization borrows an owning char or rune array segment.
@@ -380,6 +380,8 @@ LogicalResult sec::verifyReferenceGuards(func::FuncOp function) {
     } else if (auto reborrow = dyn_cast<sec::RefReborrowMutOp>(operation)) {
       if (isReference(reborrow.getSource().getType()))
         references.push_back(reborrow.getSource());
+    } else if (isa<sec::InterfaceViewOp, sec::InterfaceUpcastOp>(operation)) {
+      references.push_back(operation->getOperand(0));
     }
     for (Value reference : references) {
       auto incoming = incomingReferenceFacts(reference);
@@ -423,6 +425,12 @@ LogicalResult sec::verifyBorrowSemantics(func::FuncOp function) {
         return WalkResult::interrupt();
     if (auto reborrow = dyn_cast<sec::RefReborrowMutOp>(operation))
       if (failed(checkDerivation(operation, reborrow.getSource(), reborrow.getSourceBorrow())))
+        return WalkResult::interrupt();
+    if (auto view = dyn_cast<sec::InterfaceViewOp>(operation))
+      if (failed(checkDerivation(operation, view.getSource(), view.getSourceBorrow())))
+        return WalkResult::interrupt();
+    if (auto view = dyn_cast<sec::InterfaceUpcastOp>(operation))
+      if (failed(checkDerivation(operation, view.getSource(), view.getSourceBorrow())))
         return WalkResult::interrupt();
     if (auto end = dyn_cast<sec::RefEndBorrowOp>(operation)) {
       // The selected holder's identities must match every represented

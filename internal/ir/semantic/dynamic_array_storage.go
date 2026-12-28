@@ -58,10 +58,18 @@ const (
 	// the element (collections.md § 6.9). It never allocates and changes no
 	// backing epoch.
 	OpDynamicArrayRemoveAt OpKind = "dynamic-array.remove-at"
+	// OpDynamicArrayMoveLast moves the last live element to a guarded
+	// in-bounds index and shifts the elements from there on one step right:
+	// the placement half of list Insert, after the element was appended
+	// (collections.md § 13.10). It changes neither Len nor the backing epoch.
+	OpDynamicArrayMoveLast OpKind = "dynamic-array.move-last"
 	// OpDynamicArrayPayloadSize observes instance SizeOf: Len times the
 	// element layout stride (Integer) as a uint, without revalidating the
 	// product (collections.md § 3.4).
 	OpDynamicArrayPayloadSize OpKind = "dynamic-array.payload-size"
+	// OpDynamicArrayCapacity observes the element capacity of a list, the
+	// source-visible `Capacity` (collections.md § 13.4); T[] has none.
+	OpDynamicArrayCapacity OpKind = "dynamic-array.capacity"
 )
 
 // BackingMetadata carries resolved Sema storage and allocation facts; it
@@ -168,6 +176,27 @@ func isAllocationErrorType(types *TypeTable, id TypeID) bool {
 	return ok && typ.Kind == TypeEnum && typ.Identity == "core::AllocationError"
 }
 
+// verifyRequestedCount checks the number of further elements a growth step
+// covers: a positive constant, or the run-time uint of a list reservation as
+// the second operand, never both.
+// Rules: rules/mlir/dialect-versions/sec_mlir_dialect_v14.md — § 13E.
+func verifyRequestedCount(types *TypeTable, op Operation, values map[ValueID]Value) error {
+	switch {
+	case len(op.Operands) == 1 && op.Integer != nil && op.Integer.Sign() > 0:
+		return nil
+	case len(op.Operands) == 2 && op.Integer == nil && isTargetUint(types, values[op.Operands[1]].Type):
+		return nil
+	}
+	return fmt.Errorf("%s requires a positive element count or one run-time uint count", op.Kind)
+}
+
+// isTargetUint reports the target-sized uint a run-time element count has.
+// Rules: rules/mlir/dialect-versions/sec_mlir_dialect_v14.md — § 13E.
+func isTargetUint(types *TypeTable, id TypeID) bool {
+	typ, ok := types.Lookup(id)
+	return ok && typ.Kind == TypeUint && typ.Name == "uint" && typ.TargetSize
+}
+
 // verifyDynamicArrayStorageOperation checks operation shapes.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 58–67.
 func verifyDynamicArrayStorageOperation(types *TypeTable, op Operation, values map[ValueID]Value) error {
@@ -179,21 +208,28 @@ func verifyDynamicArrayStorageOperation(types *TypeTable, op Operation, values m
 		if _, err := dynamicArrayOwnerOperand(types, op, values, false); err != nil {
 			return err
 		}
-		if len(op.Operands) != 1 || len(op.Results) != 1 || !typeHasKind(types, op.Results[0].Type, TypeBool) {
+		if len(op.Results) != 1 || !typeHasKind(types, op.Results[0].Type, TypeBool) || op.Kind == OpDynamicArrayHasBacking && len(op.Operands) != 1 {
 			return fmt.Errorf("%s observes one owner Place and produces bool", op.Kind)
 		}
-		if op.Kind == OpDynamicArrayHasCapacity && (op.Integer == nil || op.Integer.Sign() <= 0) {
-			return fmt.Errorf("dynamic-array.has-capacity requires a positive element count")
+		if op.Kind == OpDynamicArrayHasCapacity {
+			return verifyRequestedCount(types, op, values)
+		}
+	case OpDynamicArrayCapacity:
+		if _, err := dynamicArrayOwnerOperand(types, op, values, false); err != nil {
+			return err
+		}
+		if len(op.Operands) != 1 || len(op.Results) != 1 || !isTargetUint(types, op.Results[0].Type) {
+			return fmt.Errorf("dynamic-array.capacity observes one owner Place and yields uint")
 		}
 	case OpDynamicArrayGrowBacking:
 		if _, err := dynamicArrayOwnerOperand(types, op, values, true); err != nil {
 			return err
 		}
-		if len(op.Operands) != 1 || len(op.Results) != 2 || !typeHasKind(types, op.Results[0].Type, TypeBool) || !isAllocationErrorType(types, op.Results[1].Type) {
+		if len(op.Results) != 2 || !typeHasKind(types, op.Results[0].Type, TypeBool) || !isAllocationErrorType(types, op.Results[1].Type) {
 			return fmt.Errorf("dynamic-array.grow-backing produces failed and AllocationError")
 		}
-		if op.Integer == nil || op.Integer.Sign() <= 0 {
-			return fmt.Errorf("dynamic-array.grow-backing requires a positive element count")
+		if err := verifyRequestedCount(types, op, values); err != nil {
+			return err
 		}
 		if op.Backing == nil || op.Backing.Domain == 0 || op.Backing.Allocation == 0 || op.Backing.Context == 0 {
 			return fmt.Errorf("dynamic-array.grow-backing requires its backing domain, allocation identity and context")
@@ -268,6 +304,19 @@ func verifyDynamicArrayStorageOperation(types *TypeTable, op Operation, values m
 		guard, ok := values[op.ArrayGuard]
 		if !ok || !typeHasKind(types, guard.Type, TypeBool) {
 			return fmt.Errorf("dynamic-array.remove-at guard is not a bool predicate")
+		}
+	case OpDynamicArrayMoveLast:
+		if _, err := dynamicArrayOwnerOperand(types, op, values, true); err != nil {
+			return err
+		}
+		if len(op.Operands) != 2 || len(op.Results) != 0 || !isBuiltinIntegerType(types, values[op.Operands[1]].Type) {
+			return fmt.Errorf("dynamic-array.move-last takes the writable owner Place and an integer index")
+		}
+		if op.ArrayCheckKind != ArrayIndexRuntimeCheck || op.ArrayProofKind != ArrayIndexProofGuarded || op.ArrayGuard == 0 {
+			return fmt.Errorf("dynamic-array.move-last requires its runtime index-in-bounds guard")
+		}
+		if guard, ok := values[op.ArrayGuard]; !ok || !typeHasKind(types, guard.Type, TypeBool) {
+			return fmt.Errorf("dynamic-array.move-last guard is not a bool predicate")
 		}
 	case OpDynamicArrayAppendRangePrepared:
 		array, err := dynamicArrayOwnerOperand(types, op, values, true)
@@ -496,7 +545,11 @@ func blockEndsWithTestOf(block *Block, owner ValueID) bool {
 func (fb *functionBuilder) buildDynamicArrayAppend(call *ast.CallExpression, member *ast.MemberExpression, plan sema.ResolvedAllocationOperationPlan) (builtValue, error) {
 	token := member.Property.Token
 	rangeEntry, isRange := fb.owner.analyzer.ResolvedRangeAppendOf(call)
-	if len(call.Arguments) != 1 || (plan.Operation != sema.AllocationDynamicArrayAppend && plan.Operation != sema.AllocationDynamicArrayAppendRange) ||
+	inserts, argument := plan.Operation == sema.AllocationListInsert, 0
+	if inserts {
+		argument = 1
+	}
+	if len(call.Arguments) != argument+1 || (plan.Operation != sema.AllocationDynamicArrayAppend && plan.Operation != sema.AllocationDynamicArrayAppendRange && !inserts) ||
 		(plan.Operation == sema.AllocationDynamicArrayAppendRange) != isRange {
 		return builtValue{}, fb.unsupported("dynamic-array Append without a resolved single-value or range plan", token)
 	}
@@ -534,6 +587,13 @@ func (fb *functionBuilder) buildDynamicArrayAppend(call *ast.CallExpression, mem
 	if err != nil {
 		return builtValue{}, err
 	}
+	var position builtValue
+	positionSigned := false
+	if inserts {
+		if position, positionSigned, err = fb.insertPosition(call, token); err != nil {
+			return builtValue{}, err
+		}
+	}
 	var value builtValue
 	pendingDepth := len(fb.pendingArgumentCancels)
 	var temporary *pendingTemporary
@@ -543,7 +603,7 @@ func (fb *functionBuilder) buildDynamicArrayAppend(call *ast.CallExpression, mem
 		}
 		// One compact segment: the constant lower bound and the value count.
 		value = fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int).Set(rangeEntry.RangeLower), Location: location(expressionToken(call.Arguments[0]))}, element)
-	} else if value, err = fb.buildExpr(call.Arguments[0], element); err != nil {
+	} else if value, err = fb.buildExpr(call.Arguments[argument], element); err != nil {
 		return builtValue{}, err
 	} else if nonTrivial {
 		if _, transactional := fb.owner.analyzer.ResolvedCollectionTransactionOf(call); transactional {
@@ -553,11 +613,11 @@ func (fb *functionBuilder) buildDynamicArrayAppend(call *ast.CallExpression, mem
 				return builtValue{}, fb.unsupported("Append of a reusable source without a deferred whole-local move (MD-135)", token)
 			}
 		} else {
-			if _, reusable := call.Arguments[0].(*ast.Identifier); reusable {
+			if _, reusable := call.Arguments[argument].(*ast.Identifier); reusable {
 				return builtValue{}, fb.unsupported("Append of a non-trivial reusable source without an explicit move", token)
 			}
 			// A fresh temporary: accepted on success, destroyed on failure.
-			temporary = &pendingTemporary{value: value, typ: plan.ElementType, token: expressionToken(call.Arguments[0]), loops: len(fb.loops), block: fb.current.ID}
+			temporary = &pendingTemporary{value: value, typ: plan.ElementType, token: expressionToken(call.Arguments[argument]), loops: len(fb.loops), block: fb.current.ID}
 		}
 	}
 	resultSema, ok := fb.owner.analyzer.TypeOf(call)
@@ -599,11 +659,48 @@ func (fb *functionBuilder) buildDynamicArrayAppend(call *ast.CallExpression, mem
 	// unmoved and registered.
 	committed := append([]Operation(nil), fb.pendingArgumentCancels[pendingDepth:]...)
 	fb.pendingArgumentCancels = fb.pendingArgumentCancels[:pendingDepth]
+	outcome := func(inserted bool) error {
+		operation := Operation{Kind: OpResultOk, Location: loc}
+		if inserts {
+			boolean, err := fb.boolType()
+			if err != nil {
+				return err
+			}
+			operation.Operands = []ValueID{fb.result(Operation{Kind: OpConstBool, Bool: &inserted, Location: loc}, boolean).id}
+		}
+		success := fb.result(operation, resultType)
+		fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: join.ID, Arguments: []ValueID{success.id}}}, Location: loc})
+		return nil
+	}
+	if inserts {
+		// § 13.10: an invalid position adds nothing and accepts no value.
+		rejected := fb.newBlock()
+		if position, err = fb.branchOnInsertPosition(owner, position, positionSigned, rejected, loc); err != nil {
+			return builtValue{}, err
+		}
+		valid := fb.current
+		fb.current = rejected
+		if temporary != nil {
+			if err := fb.destroyTemporaries([]pendingTemporary{*temporary}); err != nil {
+				return builtValue{}, err
+			}
+		}
+		if err := outcome(false); err != nil {
+			return builtValue{}, err
+		}
+		fb.current = valid
+	}
 	if err := fb.emitEnsuredAppendCommit(owner, appendOp, count, plan, allocationType, failure, loc, func() { fb.emitAll(committed) }); err != nil {
 		return builtValue{}, err
 	}
-	success := fb.result(Operation{Kind: OpResultOk, Location: loc}, resultType)
-	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: join.ID, Arguments: []ValueID{success.id}}}, Location: loc})
+	if inserts {
+		if err := fb.placeInsertedElement(owner, position, loc); err != nil {
+			return builtValue{}, err
+		}
+	}
+	if err := outcome(true); err != nil {
+		return builtValue{}, err
+	}
 
 	fb.current = failure
 	if temporary != nil {
@@ -696,11 +793,36 @@ func (fb *functionBuilder) emitEnsuredAppend(owner builtValue, appendOp Operatio
 // emitEnsuredAppendCommit is emitEnsuredAppend with an acceptance commit run
 // at the start of the ensured-capacity block, before the prepared append: a
 // destructive source becomes an owned operand only there (MD-135 § 8(2)-(3)).
-// Growth of existing backing relocates it, so a backing whose plan proves a
-// class other than Movable stops before any operation is emitted: P18 never
-// silently relocates pinned or address-stable storage (§§ 69–70).
 // Rules: rules/collections/collections.md — § 6.7A(2)-(3); rules/mlir/packages/sec-mlir-dialect_package18.md — Amendment MD-135, §§ 69–70.
 func (fb *functionBuilder) emitEnsuredAppendCommit(owner builtValue, appendOp Operation, count *big.Int, plan sema.ResolvedAllocationOperationPlan, allocationType TypeID, failure *Block, loc Location, commit func()) error {
+	if err := fb.emitEnsuredCapacity(owner, count, nil, plan, allocationType, failure, loc); err != nil {
+		return err
+	}
+	if commit != nil {
+		commit()
+	}
+	fb.emit(appendOp)
+	return nil
+}
+
+// emitEnsuredCapacity emits the growth protocol for count further elements, or
+// for the run-time number additional of a list reservation, and continues in
+// the block entered once the capacity is ensured. Growth of existing backing
+// relocates it, so a backing whose plan proves a class other than Movable
+// stops before any operation is emitted (P18 §§ 69–70).
+// Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 25–31, 35–37, 58–70;
+// rules/collections/collections.md — § 13.12.
+func (fb *functionBuilder) emitEnsuredCapacity(owner builtValue, count *big.Int, additional *builtValue, plan sema.ResolvedAllocationOperationPlan, allocationType TypeID, failure *Block, loc Location) error {
+	operands := []ValueID{owner.id}
+	if additional != nil {
+		operands, count = append(operands, additional.id), nil
+	}
+	requested := func() *big.Int {
+		if count == nil {
+			return nil
+		}
+		return new(big.Int).Set(count)
+	}
 	if plan.AddressStability != sema.AddressStabilityMovable {
 		return &UnsupportedFeatureError{Feature: "growth of a dynamic array whose backing is " + string(plan.AddressStability) + " (relocation is not permitted, P18 § 69)", Package: fb.owner.maxPackage, Location: loc}
 	}
@@ -720,7 +842,7 @@ func (fb *functionBuilder) emitEnsuredAppendCommit(owner builtValue, appendOp Op
 	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{has.id}, Successors: []BranchTarget{{Block: existing.ID}, {Block: absent.ID}}, Location: loc})
 	grow := func(transition sema.BackingTransitionKind, apply OpKind) {
 		failed, reason := fb.newValue(boolean, OwnershipImmediate, loc), fb.newValue(allocationType, OwnershipImmediate, loc)
-		growth := Operation{Kind: OpDynamicArrayGrowBacking, Operands: []ValueID{owner.id}, Results: []Value{failed, reason}, Integer: new(big.Int).Set(count), Backing: with(transition), Location: loc}
+		growth := Operation{Kind: OpDynamicArrayGrowBacking, Operands: append([]ValueID(nil), operands...), Results: []Value{failed, reason}, Integer: requested(), Backing: with(transition), Location: loc}
 		if fb.allocationContext != nil {
 			selection := *fb.allocationContext
 			growth.AllocationContext = &selection
@@ -739,16 +861,12 @@ func (fb *functionBuilder) emitEnsuredAppendCommit(owner builtValue, appendOp Op
 	fb.current = absent
 	grow(sema.BackingTransitionEstablishDomain, OpStorageEstablishDomain)
 	fb.current = existing
-	spare := fb.result(Operation{Kind: OpDynamicArrayHasCapacity, Operands: []ValueID{owner.id}, Integer: new(big.Int).Set(count), Location: loc}, boolean)
+	spare := fb.result(Operation{Kind: OpDynamicArrayHasCapacity, Operands: append([]ValueID(nil), operands...), Integer: requested(), Location: loc}, boolean)
 	growBlock := fb.newBlock()
 	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{spare.id}, Successors: []BranchTarget{{Block: appendBlock.ID}, {Block: growBlock.ID}}, Location: loc})
 	fb.current = growBlock
 	grow(sema.BackingTransitionAdvanceEpoch, OpStorageAdvanceEpoch)
 	fb.current = appendBlock
-	if commit != nil {
-		commit()
-	}
-	fb.emit(appendOp)
 	return nil
 }
 
@@ -835,10 +953,15 @@ func (fb *functionBuilder) dynamicArrayMutatorCall(call *ast.CallExpression) (*a
 	}
 	site := member.Property.Token
 	known, ok := fb.owner.analyzer.CompilerKnownMemberAt(site.File, site.Line, site.Column)
-	if !ok || known.ID != "CKM-DYNAMIC-ARRAY-CLEAR" && known.ID != "CKM-DYNAMIC-ARRAY-REMOVEAT" {
+	if !ok {
 		return nil, "", false
 	}
-	return member, known.ID, true
+	switch known.ID {
+	case "CKM-DYNAMIC-ARRAY-CLEAR", "CKM-DYNAMIC-ARRAY-REMOVEAT", "CKM-LIST-CLEAR", "CKM-LIST-REMOVEAT":
+		// A dynamic list only; a bounded one has storage of its own.
+		return member, known.ID, fb.receiverIsDynamicArray(member.Object)
+	}
+	return nil, "", false
 }
 
 // buildDynamicArrayRemoveAt lowers `values.RemoveAt(index)` for a trivially

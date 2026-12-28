@@ -182,6 +182,10 @@ func (a *Analyzer) resolveTypeReference(ref *ast.TypeReference) (Type, bool) {
 		return Type{Kind: InvalidType}, false
 	}
 
+	ref, typeArgs = a.withOwnerArguments(ref, typ, typeArgs)
+	if a.rejectMisplacedOwnerArguments(ref, typ) {
+		return Type{Kind: InvalidType}, false
+	}
 	if typ.Name == "Result" && len(ref.TypeArgs) != 2 {
 		a.addErrorAtToken(ref.Token, "Result requires exactly 2 type arguments, got %d", len(ref.TypeArgs))
 		return Type{Kind: InvalidType}, false

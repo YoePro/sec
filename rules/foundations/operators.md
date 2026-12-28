@@ -246,7 +246,6 @@ reserved. It must not be emitted or reused.
 
 **§ 2.3(1)** The following are not yet implemented:
 
-- `string.Concat`, whose overload set is not defined (§ 29.10);
 - the optional information about repeated string construction (§ 29.11(2)).
 
 ---
@@ -416,6 +415,10 @@ raw pointers where explicitly allowed
 ```
 
 **§ 6.1(5)** This is not arbitrary operator overloading.
+
+**§ 6.1(6)** User-defined operators are to be introduced before Sec 0.2 (owner decision
+2026-12-28). Their declaration form and resolution are not yet specified; until
+then a type offers a named method such as `Equals`.
 
 ### § 6.2 Exact operator resolution
 
@@ -1086,7 +1089,7 @@ deterministic arithmetic failure
 !value
 ```
 
-**§ 15.3(1)** Operand type must be `bool`.
+**§ 15.3(1)** Operand type must be `bool` or a named type over `bool` (§ 75(2)).
 
 **§ 15.3(2)** Result type is `bool`.
 
@@ -2035,9 +2038,11 @@ non-`try` fallible assignment is introduced (`rules/errors/errorhandling.md`
 
 **§ 29.10(1)** `string.Concat` is an explicit core API that shares segment order, accepted
 text operand categories, allocation context, try-or-panic selection, checked
-length calculation, and canonical concat Semantic IR with `+`. Its exact
-overload set belongs to the string/core rulebook; unrestricted variadics are not
-defined here.
+length calculation, and canonical concat Semantic IR with `+`.
+
+**§ 29.10(2)** Its only form is `static fn Concat(parts: ref string[]) Result[string,
+StringError]` (`rules/library/core-library.md` § 5.2A). It joins a number of
+strings that need not be known in advance; `+` serves a fixed number of parts.
 
 ### § 29.11 `StringBuilder`
 
@@ -2608,8 +2613,11 @@ types with external unique identity
 types explicitly marked non-comparable
 ```
 
-**§ 51(7)** A custom `free` operation is a strong reason to require an explicit equality
-decision.
+**§ 51(7)** A type with a custom `free` operation derives no equality, and neither does a
+type that contains one in a stored part. Its values may represent a resource
+whose identity the compiler cannot compare. The programmer may declare an
+ordinary comparison method, for example `fn Equals(other: ref Handle) bool`.
+Owner decision (2026-12-28).
 
 **§ 51(8)** The exact declaration syntax for identity or non-comparable semantics belongs to
 type and attribute rules.
@@ -3079,7 +3087,11 @@ a..<b..<c
 !
 ```
 
-**§ 75(2)** All operands must be `bool`.
+**§ 75(2)** Every operand must be `bool` or a named type whose underlying type is
+`bool`. The result is always plain `bool`. This is a rule of these operators and
+of conditions, not an implicit conversion: a named `bool` still needs an
+explicit conversion wherever a `bool` value is stored, passed or returned.
+Owner decision (2026-12-28).
 
 **§ 75(3)** Sec does not use truthy or falsy conversions.
 

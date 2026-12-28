@@ -487,7 +487,7 @@ TargetDefined
 
 § 16.3(3) Cross-space transfers must be explicit and may be fallible.
 
-### § 16.4 Public `MemorySpace` identity (MD-016, 2026-10-21)
+### § 16.4 Public `MemorySpace` identity (2026-10-21)
 
 § 16.4(1) `MemorySpaceKind` is an internal classification and is not a public Sec type. The public type is the opaque nominal `MemorySpace`: a compiler-known value identity for one memory domain, compared by identity. It has no integer cast, no user-defined values and no public representation.
 

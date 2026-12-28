@@ -50,11 +50,7 @@ func (fb *functionBuilder) buildAssertion(stmt *ast.AssertStatement) error {
 	if !ok {
 		return fmt.Errorf("missing resolved assertion at %s", formatLocation(location(stmt.Token)))
 	}
-	boolType, err := fb.boolType()
-	if err != nil {
-		return err
-	}
-	condition, err := fb.buildExpr(stmt.Condition, boolType)
+	condition, err := fb.buildCondition(stmt.Condition)
 	if err != nil {
 		return err
 	}
@@ -173,6 +169,9 @@ func verifyNoPanicBlocks(fn *Function, body []*Block, entry BlockID, functions m
 				callee := functions[op.Callee]
 				if callee != nil && callee.Extern && !callee.NoPanic {
 					return fmt.Errorf("@noPanic function calls foreign %s without a trusted @noPanic contract at %s", callee.Name, formatLocation(op.Location))
+				}
+				if callee != nil && callee.InterfaceSlot != nil && !callee.NoPanic {
+					return fmt.Errorf("@noPanic function calls the interface requirement %s without a @noPanic contract at %s", callee.Name, formatLocation(op.Location))
 				}
 				if callee != nil && len(callee.Blocks) != 0 && !seen[callee.ID] {
 					seen[callee.ID] = true

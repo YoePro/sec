@@ -212,7 +212,7 @@ func (c *validityCollector) visit(layout ResolvedLayout, base int64) error {
 		case "dynamic-array":
 			c.obligations[ObligationDescriptorInvariant] = true
 			c.obligations[ObligationElementBacking] = true
-		case "reference":
+		case "reference", "interface-view":
 			c.obligations[ObligationDescriptorInvariant] = true
 			c.obligations[ObligationReferenceLiveness] = true
 			c.obligations[ObligationReferenceAlignment] = true

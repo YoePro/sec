@@ -186,9 +186,10 @@ func (b *destructionPlanBuilder) plan(typ Type) DestructionPlanID {
 		plan.Kind, plan.Unsupported = DestructionUnsupported, "generic template; only concrete instantiations have destruction plans"
 	case typ.Kind == AnyType:
 		plan.Kind, plan.Unsupported = DestructionUnsupported, "any has no concrete destruction plan"
-	case typ.Kind == ArrayType && arrayShapeOf(typ) == ArrayShapeDynamic && typ.Element != nil:
+	case ownsGrowableBacking(typ):
+		element, _ := growableElement(typ)
 		plan.Kind = DestructionDynamicArray
-		plan.Element = b.plan(*typ.Element)
+		plan.Element = b.plan(element)
 	case isOwnerCarrier(typ):
 		// owner.md §§2(7), 6(3)–(4), 6(7)–(8); destruction.md §29(6).
 		carrier, _ := ownerCarrierType(typ)

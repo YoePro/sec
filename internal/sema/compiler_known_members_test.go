@@ -981,9 +981,10 @@ fn Plain(runes: ref rune[]) string {
 // Rules: rules/corrections/applied/md109-core-string-materialization-correction-20261121.md
 // — §§1–2,8,10.2; compiler_known_members.md — Internal core string materialization.
 func TestRegistryStringMaterializers(t *testing.T) {
-	for _, constructor := range []struct{ name, id, element string }{
-		{"FromByteArray", "CKM-STRING-FROMBYTEARRAY", "byte"},
-		{"FromRuneArray", "CKM-STRING-FROMRUNEARRAY", "rune"},
+	for _, constructor := range []struct{ name, id, element, parameter string }{
+		{"FromByteArray", "CKM-STRING-FROMBYTEARRAY", "byte", "data"},
+		{"FromRuneArray", "CKM-STRING-FROMRUNEARRAY", "rune", "data"},
+		{"Concat", "CKM-STRING-CONCAT", "string", "parts"},
 	} {
 		member, ok := compilerKnownMember(builtinType("string"), constructor.name, true)
 		if !ok || member.ID != constructor.id || member.Kind != CompilerKnownAssociatedFunction || !isToStringResultType(member.Result) {
@@ -993,7 +994,7 @@ func TestRegistryStringMaterializers(t *testing.T) {
 			t.Fatalf("materializer exposed as instance member: %s", constructor.name)
 		}
 		info := compilerKnownSyntheticCatalog[constructor.id]
-		want := "static fn " + constructor.name + "(data: ref " + constructor.element + "[]) Result[string, StringError]"
+		want := "static fn " + constructor.name + "(" + constructor.parameter + ": ref " + constructor.element + "[]) Result[string, StringError]"
 		if info.Signature != want {
 			t.Fatalf("signature %q, want %q", info.Signature, want)
 		}

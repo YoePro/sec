@@ -339,6 +339,32 @@ impl string {
     }
 
     /**
+     * Joins strings in order into one new string.
+     *
+     * Parameters:
+     * - parts: Borrowed, read-only array of the strings to join.
+     *
+     * Returns:
+     * An independently owned immutable string holding every part in order,
+     * without a separator. An empty array returns an empty string.
+     *
+     * Errors:
+     * - StringError.Allocation(cause): The total length is not representable or
+     *   string storage could not be materialized.
+     *
+     * Ownership:
+     * Borrows parts for this call only. The caller retains the array, and the
+     * result never depends on the parts' subsequent lifetime.
+     *
+     * Allocation:
+     * Allocates the result once, whatever the number of parts, through the
+     * permitted allocation context. An empty result allocates nothing.
+     */
+    static fn Concat(parts: ref string[]) Result[string, StringError] {
+        return _stringConcat(parts)
+    }
+
+    /**
      * Materializes the UTF-8 encoding into a separate owning byte array.
      *
      * Returns:
@@ -354,6 +380,31 @@ impl string {
 
         while index < self.SizeOf {
             try result.Append(self.ByteAt(index))
+            index += 1
+        }
+
+        return Ok(result)
+    }
+
+    /**
+     * Materializes the encoded UTF-8 payload into a separate owning char array.
+     *
+     * Byte-preserving (MD-073): one char per UTF-8 byte. It is not a
+     * rune-to-char conversion; a non-ASCII scalar spans several chars.
+     *
+     * Returns:
+     * Exactly self.SizeOf chars in encoded order; no terminator.
+     * Errors:
+     * CollectionError for unavailable or insufficient result storage.
+     * Allocation:
+     * May allocate; the returned mutable array never aliases string storage.
+     */
+    fn ToCharArray() Result[char[], CollectionError] {
+        let mut result: char[]
+        let mut index:  uint := 0
+
+        while index < self.SizeOf {
+            try result.Append(self.CharAt(index))
             index += 1
         }
 

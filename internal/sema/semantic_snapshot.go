@@ -19,6 +19,9 @@ func semanticSnapshotType(typ Type) Type {
 
 func semanticSnapshotTypeSeen(typ Type, seen map[string]bool) Type {
 	result := escapeSnapshotType(typ)
+	// `Box[int].Mark` is told from `Box.Mark[int]` by whose arguments they are
+	// (generics.md § 23A).
+	result.OwnerArguments = slices.Clone(typ.OwnerArguments)
 	// Associated-value enums retain their source category and closed variant
 	// names in post-Sema facts, rather than becoming an anonymous union.
 	// Rules: rules/concurrency/atomics.md — §§6,17,46(3–4).

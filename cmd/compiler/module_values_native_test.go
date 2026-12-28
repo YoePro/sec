@@ -109,3 +109,24 @@ func TestImportedGenericMembersRunNatively(t *testing.T) {
 		t.Fatalf("imported_generic_members: status = %v, want 0 (another status names the failing case)", err)
 	}
 }
+
+// The conversion function and an ordinary function of an imported unit run in
+// the module that declares the unit; `<U>(v)` and `<U>.U(v)` are one function.
+// Rules: rules/types/units.md — § 31; rules/projects/modules.md — §§ 7-9.
+func TestImportedUnitFunctionsRunNatively(t *testing.T) {
+	testsupport.RequireSecMLIROptPath(t)
+	if err := runNativeProgram(t, "../../testdata/build/native/imported_unit_functions/main.sec"); err != nil {
+		t.Fatalf("imported_unit_functions: status = %v, want 0 (another status names the failing case)", err)
+	}
+}
+
+// Views of imported interfaces reach imported and local types, also through a
+// second module that views the same conformance.
+// Rules: rules/declarations/interfaces.md — § 7.2(2), (5), (7);
+// rules/projects/modules.md — §§ 7-9.
+func TestImportedInterfacesRunNatively(t *testing.T) {
+	testsupport.RequireSecMLIROptPath(t)
+	if err := runNativeProgram(t, "../../testdata/build/native/imported_interfaces/main.sec"); err != nil {
+		t.Fatalf("imported_interfaces: status = %v, want 0 (another status names the failing case)", err)
+	}
+}

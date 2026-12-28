@@ -83,7 +83,7 @@ func (a *Analyzer) PropertyAccessorsOf(owner Type, name string) (getter, setter 
 	if declared, exists := a.types[owner.Name]; exists {
 		owner = declared
 	}
-	property, found := lookupProperty(owner, name)
+	property, found := a.placeProperty(owner, name)
 	if !found {
 		return nil, nil, false
 	}

@@ -146,6 +146,7 @@ func (a *Analyzer) instantiateReturnOriginAt(summary localReferenceOrigin, args 
 	instantiatedPlaces := []Place{}
 	actualOrigins := []localReferenceOrigin{}
 	unknown := summary.Unknown
+	empty := 0
 	environment := map[string]localReferenceOrigin{}
 	for _, symbolic := range places {
 		if callable, held := splitEnvironmentProjection(symbolic.Projections); held {
@@ -153,6 +154,10 @@ func (a *Analyzer) instantiateReturnOriginAt(summary localReferenceOrigin, args 
 			continue
 		}
 		root, projections := symbolic.Root, symbolic.Projections
+		if a.emptyArgument(root, projections, args) {
+			empty++
+			continue
+		}
 		actual, ok := a.actualOriginForSummaryRoot(root, args, receiver)
 		if !ok || actual.Unknown {
 			unknown = true
@@ -177,7 +182,7 @@ func (a *Analyzer) instantiateReturnOriginAt(summary localReferenceOrigin, args 
 			instantiatedPlaces = append(instantiatedPlaces, base)
 		}
 	}
-	result := localReferenceOrigin{Unknown: unknown, Ambiguous: unknown, Mutable: summary.Mutable, Empty: summary.Empty}
+	result := localReferenceOrigin{Unknown: unknown, Ambiguous: unknown, Mutable: summary.Mutable, Empty: summary.Empty || empty != 0 && empty == len(places)}
 	for _, actual := range actualOrigins {
 		if actual.Local && !result.Local {
 			result.Local, result.Name, result.Token = true, actual.Name, actual.Token
@@ -224,6 +229,19 @@ func (a *Analyzer) instantiateReturnOriginAt(summary localReferenceOrigin, args 
 		}
 	}
 	return joinReturnedValue(result)
+}
+
+// emptyArgument reports that the result depends on what a by-value argument
+// carries, and that the argument carries no reference. What a reference
+// parameter refers to is the argument's own storage and is never empty.
+// Rules: rules/memory/lifetime_analysis.md — §§ 14, 28; rules/memory/borrowing.md — §§ 12-14.
+func (a *Analyzer) emptyArgument(root string, projections []PlaceProjection, args []ast.Expression) bool {
+	position, isParameter := strings.CutPrefix(root, "$param:")
+	if !isParameter || len(projections) == 0 || projections[0].Kind == PlaceDereference {
+		return false
+	}
+	index, err := strconv.Atoi(position)
+	return err == nil && index >= 0 && index < len(args) && a.refersToNothing(args[index])
 }
 
 // typePackOriginRoot is the symbolic root of a variadic parameter; its index is

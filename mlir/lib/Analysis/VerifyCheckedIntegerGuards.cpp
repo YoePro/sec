@@ -148,7 +148,9 @@ LogicalResult sec::verifyCheckedIntegerGuards(func::FuncOp function) {
                isa<sec::ArithmeticErrorFromReasonOp>(failureBlock->front()) &&
                (isa<cf::BranchOp>(failureBlock->getTerminator()) ||
                 isa<cf::CondBranchOp>(failureBlock->getTerminator()) ||
-                isa<func::ReturnOp>(failureBlock->getTerminator()))) {
+                isa<func::ReturnOp>(failureBlock->getTerminator()) ||
+                // A handler may diverge: `Err(_) => { panic "..." }`.
+                isa<sec::FailPanicOp>(failureBlock->getTerminator()))) {
       auto mapping = cast<sec::ArithmeticErrorFromReasonOp>(&failureBlock->front());
       if (mapping.getReason() != failureBlock->getArgument(0))
         return operation->emitOpError(
@@ -536,9 +538,10 @@ LogicalResult sec::verifyMatchCFG(func::FuncOp function) {
     } else if (stage.getValue() == "body-exit") {
       auto branch = dyn_cast<cf::BranchOp>(operation);
       auto returning = dyn_cast<func::ReturnOp>(operation);
-      auto unreachable = dyn_cast<sec::UnreachableOp>(operation);
-      auto failure = dyn_cast<sec::FailArithmeticOp>(operation);
-      if (!branch && !returning && !unreachable && !failure)
+      // An arm may also end in any operation that never continues, such as
+      // `panic` (match.md, errorhandling.md: a diverging arm has no value).
+      bool diverges = operation->hasTrait<OpTrait::IsTerminator>() && operation->getNumSuccessors() == 0;
+      if (!branch && !returning && !diverges)
         return operation->emitOpError(
                    "match body exit must branch or terminate"),
                WalkResult::interrupt();

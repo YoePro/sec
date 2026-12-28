@@ -107,15 +107,29 @@ func (p *Parser) parseNestedImpl(owner *ast.ImplStatement) {
 		return
 	}
 	p.recordSyntaxRange(nested, start, p.curToken, diagnostics)
-	nested.NestedOwner = owner.Target.Name
-	nested.Target.Name = owner.Target.Name + "." + nested.Target.Name
+	nested.NestedOwner, nested.NestedDepth = owner.Target.Name, 1
+	qualifyNestedTarget(nested.Target, owner.Target)
 	// An impl nested deeper was qualified by the name written here.
 	deeper := append([]*ast.ImplStatement(nil), p.nestedImpls[first:]...)
 	for _, impl := range deeper {
 		impl.NestedOwner = owner.Target.Name + "." + impl.NestedOwner
-		impl.Target.Name = owner.Target.Name + "." + impl.Target.Name
+		impl.NestedDepth++
+		qualifyNestedTarget(impl.Target, owner.Target)
 	}
 	p.nestedImpls = append(append(p.nestedImpls[:first], nested), deeper...)
+}
+
+// qualifyNestedTarget names a nested impl's target from the module, under the
+// parameters of its owner: `impl Mark` in `impl Box[T]` is `impl Box[T].Mark`.
+// Rules: rules/declarations/impl.md — § 10; rules/declarations/generics.md — §§ 5, 8.
+func qualifyNestedTarget(target, owner *ast.TypeReference) {
+	target.Name = owner.Name + "." + target.Name
+	if len(owner.TypeArgs) == 0 {
+		return
+	}
+	own := len(owner.TypeArgs) - ast.OwnerArgumentCount(owner.OwnerArguments)
+	target.TypeArgs = append(append([]*ast.TypeReference(nil), owner.TypeArgs...), target.TypeArgs...)
+	target.OwnerArguments = append(ast.NestedOwnerArguments(owner.OwnerArguments, own), target.OwnerArguments...)
 }
 
 // takeNestedImpls places the impls written inside the last statement after it,

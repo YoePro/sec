@@ -101,7 +101,11 @@ func (a *Analyzer) validateNamedOwnershipSource(mode ast.OwnershipMode, value as
 			return false
 		}
 		if _, isIndex := value.(*ast.IndexExpression); isIndex {
-			a.reportInvalidExplicitMove(token, moveIndexedExtractedHelp, "an element cannot be moved out by indexing")
+			help, problem := moveIndexedExtractedHelp, "an element cannot be moved out by indexing"
+			if container, known := a.expressionTypes[value.(*ast.IndexExpression).Left]; known && arrayShapeOf(dereferenceType(container)) == ArrayShapeFixed && dereferenceType(container).Kind == ArrayType {
+				help, problem = moveFixedElementHelp, "one element cannot be moved out of a fixed array"
+			}
+			a.reportInvalidExplicitMove(token, help, "%s", problem)
 			return false
 		}
 		if a.rejectCustomFreePartialMove(place, expressionToken(value)) {

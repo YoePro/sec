@@ -33,6 +33,9 @@ func (a *Analyzer) markLocalRefContainerFromValue(holder string, value ast.Expre
 	}
 	contained := a.containedReferenceOrigins(value)
 	if !hasOrigin && len(contained) == 0 {
+		if a.refersToNothing(value) {
+			a.localRefContainers[holder] = localReferenceOrigin{Empty: true}
+		}
 		return
 	}
 	origin.Contained = contained

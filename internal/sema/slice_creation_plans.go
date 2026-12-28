@@ -122,7 +122,8 @@ func (a *Analyzer) recordSliceCreationPlan(ref *ast.RefExpression) {
 	}
 	sourceType := a.expressionTypes[rangeExpr.Left]
 	container := dereferenceType(sourceType)
-	if container.Element == nil {
+	element, contiguous := slicedElement(container)
+	if !contiguous {
 		return
 	}
 	source, ok := a.sliceSourcePlace(rangeExpr.Left, sourceType)
@@ -130,7 +131,7 @@ func (a *Analyzer) recordSliceCreationPlan(ref *ast.RefExpression) {
 		return
 	}
 	plan := ResolvedSliceCreationPlan{EvaluationOrder: sliceEvaluationOrder(rangeExpr.Start != nil, rangeExpr.End != nil),
-		Mode: SliceShared, ElementType: *container.Element,
+		Mode: SliceShared, ElementType: element,
 		SourcePlace: source, SourceSliceType: sourceType, Start: a.resolvedSliceEndpoint(rangeExpr.Start),
 		End: a.resolvedSliceEndpoint(rangeExpr.End), EndExclusive: rangeExpr.Exclusive,
 		CheckKind: SliceRangeRuntimeCheck, ReferenceFacts: reference,
@@ -150,7 +151,8 @@ func (a *Analyzer) recordSliceCreationPlan(ref *ast.RefExpression) {
 			plan.SourceKind = SliceSourceDynamicArray
 		}
 	default:
-		return
+		// slicedElement admits only a list here.
+		plan.SourceKind = SliceSourceDynamicArray
 	}
 	facts := SliceRangeEndpoints{Start: plan.Start.Constant, End: plan.End.Constant,
 		StartOmitted: !plan.Start.Present, EndOmitted: !plan.End.Present,
@@ -195,6 +197,19 @@ func (a *Analyzer) ResolvedSliceCreationPlanOf(ref *ast.RefExpression) (Resolved
 	return cloneSliceCreationPlan(plan), true
 }
 
+// slicedElement returns the element type of a contiguous slice source: an
+// array, another slice, or a list, whose element is its type argument.
+// Rules: rules/collections/collections.md — § 7.2.
+func slicedElement(typ Type) (Type, bool) {
+	switch {
+	case (typ.Kind == ArrayType || typ.Kind == SliceType) && typ.Element != nil:
+		return *typ.Element, true
+	case isCompilerKnownListType(typ) && len(typ.TypeArgs) == 1:
+		return typ.TypeArgs[0], true
+	}
+	return Type{}, false
+}
+
 // inferSliceExpression checks the source and endpoint types in source order
 // before range validation, and retains the existing reference origins.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package16.md — §§ 13–19, 35–38;
@@ -208,11 +223,12 @@ func (a *Analyzer) inferSliceExpression(expr *ast.SliceExpression) (Type, expres
 	if leftType.Kind == StringType || leftType.Kind == StringViewType {
 		return a.inferStringRange(expr, leftType)
 	}
-	if leftType.Kind != ArrayType && leftType.Kind != SliceType {
-		a.addErrorAtTokenWithMetadata(expr.Token, diagnostics.InvalidRangeSource, "Bracket ranges require a string, StringView, array or slice. Arrays and slices require an explicit ref borrow.", "type %s cannot be sliced", typeDisplayName(leftType))
+	element, contiguous := slicedElement(leftType)
+	if !contiguous && leftType.Kind != ArrayType && leftType.Kind != SliceType {
+		a.addErrorAtTokenWithMetadata(expr.Token, diagnostics.InvalidRangeSource, "Bracket ranges require a string, StringView, array, slice or list. Arrays, slices and lists require an explicit ref borrow.", "type %s cannot be sliced", typeDisplayName(leftType))
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
-	if leftType.Element == nil {
+	if !contiguous {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	// Resolve the original endpoint types in source order. The slice plan
@@ -237,9 +253,9 @@ func (a *Analyzer) inferSliceExpression(expr *ast.SliceExpression) (Type, expres
 	a.checkSliceBounds(expr, leftType)
 	originName, originToken, originLocal, originStorage, generation := a.referenceOriginForExpression(expr.Left)
 	return Type{
-		Name:                        typeDisplayName(*leftType.Element) + "[]",
+		Name:                        typeDisplayName(element) + "[]",
 		Kind:                        SliceType,
-		Element:                     leftType.Element,
+		Element:                     &element,
 		ReferenceOriginName:         originName,
 		ReferenceOriginToken:        originToken,
 		ReferenceOriginLocal:        originLocal,

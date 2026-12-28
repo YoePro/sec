@@ -86,8 +86,9 @@ fn Fill() Result[void, CollectionError] {
 				t.Errorf("%s: Append %d receiver %+v, array owner %+v", profile, index, plan.Receiver, array.Owner)
 			}
 		}
-		if _, ok := analyzer.ResolvedAllocationPlanOf(calls[3]); ok {
-			t.Errorf("%s: a list append has a dynamic-array allocation plan", profile)
+		// A dynamic list grows the same backing (rules/memory/layout.md § 21(7a)).
+		if plan, ok := analyzer.ResolvedAllocationPlanOf(calls[3]); !ok || plan.Operation != AllocationDynamicArrayAppend || plan.ArrayType.Name != "list" {
+			t.Errorf("%s: list append plan %+v", profile, plan)
 		}
 		// P18-07/08: identities, relations and the backing transition.
 		allocations := map[AllocationIdentityID]bool{}

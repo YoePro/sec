@@ -199,7 +199,8 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
         number != 5 && number != 6 && number != 7 && number != 8 &&
         number != 9 && number != 10 && number != 11 && number != 12 && number != 13 &&
         number != 14 && number != 15 && number != 16 && number != 17 &&
-        number != 18 && number != 19 && number != 20 && number != 21)
+        number != 18 && number != 19 && number != 20 && number != 21 &&
+        number != 24)
       return operation->emitError("unsupported Sec dialect schema version");
     // SEC-MLIR-P19 section 105: Arena and allocation-context types exist
     // only from schema 15, also inside signatures and type attributes.
@@ -266,6 +267,16 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
         return operation->emitError()
                << "dynamic-array types require schema 14, module declares schema "
                << number;
+    }
+    // Interface views belong to schema 24 (sec_mlir_dialect_v24.md § 1).
+    if (number < 24) {
+      bool hasInterface = false;
+      module.walk([&](Operation *nested) {
+        hasInterface |= isa<InterfaceDefinitionOp, InterfaceTableOp, InterfaceViewOp, InterfaceUpcastOp>(nested) ||
+                        bool(findOperationType(nested, [](Type type) { return isa<InterfaceType>(type); }));
+      });
+      if (hasInterface)
+        return operation->emitError() << "interface views require schema 24, module declares schema " << number;
     }
     // C signatures belong to schema 21 (sec_mlir_dialect_v21.md § 12).
     if (number < 21) {
@@ -472,6 +483,19 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
     if (!function.isExternal() || (foreign && foreign.getValue()))
       return operation->emitError(
           "an imported Sec declaration has no body and is not extern");
+    return success();
+  }
+  // The declaration a call through an interface view names (dialect v24 § 3).
+  if (name == "sec.interface_slot") {
+    auto function = dyn_cast<func::FuncOp>(operation);
+    auto facts = dyn_cast<DictionaryAttr>(value);
+    auto interface = facts ? facts.getAs<TypeAttr>("interface") : TypeAttr();
+    auto slot = facts ? facts.getAs<IntegerAttr>("slot") : IntegerAttr();
+    auto foreign = operation->getAttrOfType<BoolAttr>("sec.extern");
+    if (!function || !interface || !isa<InterfaceType>(interface.getValue()) || !slot || !slot.getType().isInteger(32) || slot.getInt() < 0)
+      return operation->emitError("sec.interface_slot names the interface and the slot of a func.func");
+    if (!function.isExternal() || !function.isPrivate() || operation->hasAttr("sec.imported") || (foreign && foreign.getValue()))
+      return operation->emitError("an interface slot is a private Sec declaration without a body");
     return success();
   }
   // The generated function that ends static storage at shutdown (dialect v21 § 25).

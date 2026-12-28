@@ -1,0 +1,33 @@
+# Merge-only supplement for governance/declarations.yaml.
+# Merge into existing integration frontend.interfaces; do not append another
+# integration with that ID or replace historical implemented/test evidence.
+# Reconcile existing overlapping MD-107/MD-108 remaining entries during merge.
+# Target version: 0.1.1. Baseline: 7111032587b9388a1886d52132f26d0ba380bf3a.
+schema_version: 1
+area: declarations
+purpose: Supplement existing interface frontend and analysis implementation tracking.
+integrations:
+  - id: frontend.interfaces
+    area: frontend-analysis-and-tooling
+    status: partial
+    revised: "2026-12-28"
+    rules:
+      - rules/declarations/interfaces.md
+      - rules/declarations/generics.md
+      - rules/declarations/properties.md
+      - rules/memory/borrowing.md
+      - rules/analysis/call_graph.md
+    remaining:
+      - "MD107-000001: Generalize the existing interface-by-value parameter rejection from Iterator-specific handling to every interface, including complete generic instantiations; diagnose invalid declarations during source checking and explain shared/mutable borrowed views and named generic constraints."
+      - "MD107-000002: Verify all parameter and call-resolution paths preserve the distinction between borrowed dynamic views and concrete named generic constraints; preserve authorized ordinary implicit borrowing, explicit conformance, existing ownership and MD-120 complete-instantiation requirements."
+      - "MD108-000001: Publish canonical resolved conformance, full interface-instantiation, inherited requirement/accessor identity, receiver capability and callable-contract facts for view formation, parent conversion and dynamic member calls; reuse existing semantic plans and do not duplicate backend table layout."
+      - "MD108-000002: Complete any missing frontend validation for runtime-dispatchable members, property accessors and upcasts; preserve static/consuming/type-level exclusions, ordinary borrowing restrictions, inheritance conflicts and existing visibility rules."
+      - "MD108-000003: Preserve abstract-call effects, stack and reentry contracts and open call-graph target sets, using existing analysis rules; distinguish statically justified specialization/devirtualization from abstract dynamic dispatch."
+      - "MD108-000004: Keep frontend diagnostics and LSP interpretation consistent with MD-107/MD-108; never present a bare interface parameter as an implicit generic or owned boxed value."
+    required_tests:
+      - "MD107-000001: Negative source cases for ordinary and generic by-value interface parameters, with the appropriate diagnostic and actionable alternatives."
+      - "MD107-000002: Valid borrowed views and named generic constraints; independent concrete view arguments, repeated generic parameter identity, explicit conformance, full instantiation and existing borrow/move rules."
+      - "MD108-000001: Canonical resolved identity and inherited member/property slot inputs through direct, transitive and diamond inheritance; preserve overloads and diagnose semantic conflicts."
+      - "MD108-000002: Shared/mutable authority, reborrowing, static and consuming receiver exclusions, property/accessor resolution and valid/invalid upcasts."
+      - "MD108-000003: Declared effect, stack and reentry guarantees, open target sets and statically proved concrete calls, including iterator member requirements."
+      - "MD108-000004: Source diagnostic and LSP regression coverage; preserve existing implemented interface checks."

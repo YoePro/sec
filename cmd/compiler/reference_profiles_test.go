@@ -48,26 +48,39 @@ func TestReferenceProfileMatrix(t *testing.T) {
 	}
 }
 
-// TestInterfaceViewKeepsItsBoundary requires a borrowed interface view to stop
-// at a named capability boundary: MD-108 has not chosen its representation.
-// Rules: rules/mlir/packages/sec-mlir-dialect_package26.md — § 27.
-func TestInterfaceViewKeepsItsBoundary(t *testing.T) {
+// TestInterfaceViewsPerTarget requires a view to be two addresses and its table
+// a constant of code addresses on 32- and 64-bit plans, with no registry,
+// allocation or table built at run time.
+// Rules: rules/declarations/interfaces.md — § 7.2(1)–(2), (5)–(6), (8).
+func TestInterfaceViewsPerTarget(t *testing.T) {
 	testsupport.RequireSecMLIROptPath(t)
 	source := filepath.Join(t.TempDir(), "view.sec")
 	program := `module main
 
-interface Sized {
+interface Named {
+    @noAlloc
+    fn Id() int
+}
+
+interface Sized implements Named {
+    @noAlloc
     fn Area() int
 }
 
 type Square struct { side: int }
 
 impl Square implements Sized {
+    fn Id() int { return 1 }
     fn Area() int { return self.side * self.side }
 }
 
+@noAlloc
+fn Name(item: ref Named) int {
+    return item.Id()
+}
+
 fn Measure(item: ref Sized) int {
-    return item.Area()
+    return item.Area() + Name(item)
 }
 
 fn main() int {
@@ -78,8 +91,33 @@ fn main() int {
 	if err := os.WriteFile(source, []byte(program), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, stderr, code := runCLIForDiagnostics(t, "emit-llvm", source, "-o", "-")
-	if code == 0 || !strings.Contains(stderr, "unsupported-lowering") || !strings.Contains(stderr, "type Sized") {
+	table := regexp.MustCompile(`(?m)^@\S+ = (private|internal) (unnamed_addr )?constant \[(\d) x ptr\]`)
+	support := regexp.MustCompile(`@(__sec_\w*interface\w*|malloc|free)\b`)
+	for _, target := range []string{"linux-amd64", "linux-arm64", "linux-armv7"} {
+		llvm, stderr, code := runCLIForDiagnostics(t, "emit-llvm", source, "--target", target, "-o", "-")
+		if code != 0 {
+			t.Fatalf("%s: %d %s", target, code, stderr)
+		}
+		// Id; and Id, Area and the table of Named.
+		sizes := map[string]int{}
+		for _, match := range table.FindAllStringSubmatch(llvm, -1) {
+			sizes[match[3]]++
+		}
+		if len(sizes) != 2 || sizes["1"] != 1 || sizes["3"] != 1 {
+			t.Errorf("%s: tables %v\n%s", target, sizes, llvm)
+		}
+		if !strings.Contains(llvm, "{ ptr, ptr }") {
+			t.Errorf("%s: no view of two addresses", target)
+		}
+		if found := support.FindString(llvm); found != "" {
+			t.Errorf("%s: a view needs runtime support %s", target, found)
+		}
+	}
+	// The requirement does not promise what the caller has to.
+	if err := os.WriteFile(source, []byte(strings.Replace(program, "@noAlloc\n", "", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, code := runCLIForDiagnostics(t, "check", source); code == 0 || !strings.Contains(stderr, "noAlloc") {
 		t.Fatalf("code %d, stderr:\n%s", code, stderr)
 	}
 }

@@ -18,6 +18,15 @@ const (
 	// AllocationDynamicArrayAppendRange appends a compact range segment
 	// (`values.Append(1..9)`) as one operation.
 	AllocationDynamicArrayAppendRange AllocationOperationKind = "dynamic-array-append-range"
+	// AllocationListInsert adds one element at a position of a list; an
+	// invalid position adds nothing and allocates nothing (§ 13.10).
+	AllocationListInsert AllocationOperationKind = "list-insert"
+	// AllocationListReserve and AllocationListWithCapacity reserve capacity
+	// without adding an element (`items.Reserve(n)`, `list[T].WithCapacity(n)`);
+	// Count is set only for a compile-time n.
+	// Rules: rules/collections/collections.md — § 13.12.
+	AllocationListReserve      AllocationOperationKind = "list-reserve"
+	AllocationListWithCapacity AllocationOperationKind = "list-with-capacity"
 )
 
 // ResolvedAllocationOperationPlan is the read-only allocation fact of one
@@ -97,9 +106,13 @@ type ResolvedBackingTransitionPlan struct {
 }
 
 // recordDynamicArrayAllocation publishes the plan of a resolved Append on an
-// owning dynamic array.
+// owning dynamic array or dynamic list, of a list Insert, and of a list capacity reservation.
+// Rules: rules/collections/collections.md — §§ 6.7, 13.5, 13.10, 13.12.
 func (a *Analyzer) recordDynamicArrayAllocation(call *ast.CallExpression, member *ast.MemberExpression, contract CompilerKnownMember) {
-	if a.summaryPass || contract.ID != "CKM-DYNAMIC-ARRAY-APPEND" {
+	if a.summaryPass || contract.ID != "CKM-DYNAMIC-ARRAY-APPEND" && contract.ID != "CKM-LIST-APPEND" && contract.ID != "CKM-LIST-INSERT" && contract.ID != "CKM-LIST-RESERVE" {
+		if !a.summaryPass && contract.ID == "CKM-LIST-WITHCAPACITY" {
+			a.recordListCreation(call, member, contract)
+		}
 		return
 	}
 	receiverType, ok := a.expressionTypes[member.Object]
@@ -117,6 +130,13 @@ func (a *Analyzer) recordDynamicArrayAllocation(call *ast.CallExpression, member
 		Context: context, StorageOrigin: context.Origin,
 		Fallible: true, FailureType: builtinType("CollectionError"), AllocationFailureType: builtinType("AllocationError"),
 		Source: member.Property.Token,
+	}
+	if contract.ID == "CKM-LIST-INSERT" {
+		plan.Operation = AllocationListInsert
+	}
+	if contract.ID == "CKM-LIST-RESERVE" {
+		plan.Operation = AllocationListReserve
+		plan.Count, plan.MayAllocate = a.requestedCapacity(call)
 	}
 	if entry, rangeAppend := a.resolvedRangeAppends[call]; rangeAppend {
 		plan.Operation, plan.Count = AllocationDynamicArrayAppendRange, nil
@@ -189,10 +209,58 @@ func (a *Analyzer) resolveAllocationIdentities(plan *ResolvedAllocationOperation
 	plan.Transition.InvalidatesElementReferences = true
 }
 
+// requestedCapacity reads the element count of a reservation: the exact value
+// when it is constant, and whether it may allocate at all.
+// Rules: rules/collections/collections.md — § 13.12.
+func (a *Analyzer) requestedCapacity(call *ast.CallExpression) (*big.Int, bool) {
+	if len(call.Arguments) != 1 {
+		return nil, true
+	}
+	count, constant := a.integerConstantValue(call.Arguments[0])
+	if !constant || count == nil {
+		return nil, true
+	}
+	return new(big.Int).Set(count), count.Sign() != 0
+}
+
+// recordListCreation publishes the temporary owner and the growth plan of
+// `list[T].WithCapacity(n)`: the new list is an empty owner whose capacity is
+// reserved before it becomes the result.
+// Rules: rules/collections/collections.md — § 13.12;
+// rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 20-37.
+func (a *Analyzer) recordListCreation(call *ast.CallExpression, member *ast.MemberExpression, contract CompilerKnownMember) {
+	result := a.refinedCompilerKnownType(contract.Result)
+	if result.Kind != ResultType || len(result.TypeArgs) == 0 || !ownsGrowableBacking(result.TypeArgs[0]) {
+		return
+	}
+	_, plan, _, ok := a.materializedArrayOwner(call, member, contract, result.TypeArgs[0], AllocationListWithCapacity, "list-with-capacity")
+	if !ok {
+		return
+	}
+	if plan.Count, plan.MayAllocate = a.requestedCapacity(call); !plan.MayAllocate {
+		plan.Allocation, plan.BackingRelation, plan.ReclamationAuthority, plan.ReclamationPlan = 0, "", "", 0
+		plan.AddressStability, plan.MemorySpace = "", 0
+		a.resolveAllocationIdentities(&plan, call)
+	}
+	a.allocationOperationPlans[call] = plan
+}
+
+// growsOwnedBacking reports the operations that grow the backing of an owner
+// Semantic IR represents (package18 §§ 56, 63-67; collections.md § 13.12).
+func growsOwnedBacking(kind AllocationOperationKind) bool {
+	switch kind {
+	case AllocationDynamicArrayAppend, AllocationDynamicArrayAppendRange, AllocationStringToRuneArray,
+		AllocationStringToByteArray, AllocationStringToCharArray, AllocationDynamicArrayFill,
+		AllocationListReserve, AllocationListWithCapacity, AllocationListInsert:
+		return true
+	}
+	return false
+}
+
 // IsDynamicArrayAppendGrowth reports whether an allocation fact is the
 // collection growth of a single-value or non-empty range-segment Append on
 // an owning T[], a string rune-array materialization, or a dynamic-array
-// fill (§ 50(2)), with a published receiver and a resolved allocation
+// fill (§ 50(2)), or a list capacity reservation, with a published receiver and a resolved allocation
 // identity — the form P18
 // Semantic IR represents with its context, identity and authority.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 56, 63–67.
@@ -204,7 +272,7 @@ func (a *Analyzer) IsDynamicArrayAppendGrowth(fact AllocationContextFact) bool {
 		return false
 	}
 	for _, plan := range a.allocationOperationPlans {
-		if (plan.Operation == AllocationDynamicArrayAppend || plan.Operation == AllocationDynamicArrayAppendRange || plan.Operation == AllocationStringToRuneArray || plan.Operation == AllocationStringToByteArray || plan.Operation == AllocationStringToCharArray || plan.Operation == AllocationDynamicArrayFill) && plan.MayAllocate && plan.Receiver != nil && plan.Allocation != 0 &&
+		if growsOwnedBacking(plan.Operation) && plan.MayAllocate && plan.Receiver != nil && plan.Allocation != 0 &&
 			plan.Source.File == fact.Source.File && plan.Source.Line == fact.Source.Line && plan.Source.Column == fact.Source.Column {
 			return true
 		}

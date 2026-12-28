@@ -139,11 +139,11 @@ LogicalResult verifyFunction(func::FuncOp function) {
         if (auto *terminator = predecessor->getTerminator())
           if (auto capacity = dyn_cast_or_null<sec::DynamicArrayHasCapacityOp>(terminator->getPrevNode()))
             if (capacity.getOwner() == appendOwner)
-              ensuredCount = capacity.getCount();
+              ensuredCount = capacity.getCount().value_or("");
         if (ensuredCount.empty())
           if (Block *growth = predecessor->getSinglePredecessor())
             if (auto grow = dyn_cast<sec::DynamicArrayGrowBackingOp>(&growth->front()))
-              ensuredCount = grow.getCount();
+              ensuredCount = grow.getCount().value_or("");
         if (ensuredCount != wantCount)
           return op->emitOpError("appends ") << wantCount << " values but the ensured capacity covers "
                                              << (ensuredCount.empty() ? StringRef("an unknown count") : ensuredCount),

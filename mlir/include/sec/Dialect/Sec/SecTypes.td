@@ -228,6 +228,15 @@ def Sec_CSignatureType : Sec_Type<"CSignature", "c_signature"> {
   let assemblyFormat = "`<` $signature `>`";
 }
 
+// Schema 24: the referent of a borrowed interface view, named by the canonical
+// identity of the complete interface instance (interfaces.md § 7.2). No value
+// has this type; only !sec.ref and !sec.ref_mut of it exist.
+def Sec_InterfaceType : Sec_Type<"Interface", "interface"> {
+  let summary = "Interface behind a borrowed view (schema 24)";
+  let parameters = (ins "::mlir::StringAttr":$identity);
+  let assemblyFormat = "`<` $identity `>`";
+}
+
 // Schema 12 (SEC-MLIR-P16): bounded non-owning reference values. Runtime
 // length, origin and epoch are value facts, never type parameters.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package16.md sections 88-90;

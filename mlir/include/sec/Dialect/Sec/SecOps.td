@@ -347,7 +347,10 @@ def Sec_UnitToIntegerOp : Sec_Op<"unit.to_integer", [Pure]> {
 // the finest scale of operators.md § 27.2(2)-(3).
 def Sec_UnitRoundOp : Sec_Op<"unit.round", [Pure]> {
   let summary = "Exact unit transform rounded once into another numeric carrier";
+  // fixed_scale: the grid of a fixed-scale decimal candidate (contracts.md
+  // section 16); without it the finest scale that holds the value is taken.
   let arguments = (ins StrAttr:$factor, StrAttr:$offset, StrAttr:$mode,
+                       OptionalAttr<I32Attr>:$fixed_scale,
                        StrArrayAttr:$failures, OptionalAttr<StrAttr>:$source,
                        OptionalAttr<StrAttr>:$target, AnyType:$value);
   let results = (outs AnyType:$candidate, Variadic<I1>:$flags);
@@ -1043,6 +1046,7 @@ include "sec/Dialect/Sec/SecArenaOps.td"
 include "sec/Dialect/Sec/SecLayoutOps.td"
 include "sec/Dialect/Sec/SecCallABIOps.td"
 include "sec/Dialect/Sec/SecRawPointerOps.td"
+include "sec/Dialect/Sec/SecInterfaceOps.td"
 
 // MD-114 §6: pure detached values; no hardware or physical representation.
 def Sec_RegisterExtractOp : Sec_Op<"register.extract", [Pure]> {

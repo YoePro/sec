@@ -208,18 +208,14 @@ fn Indent(value: string, prefix: string) Result[string, CollectionError] {
  * Does not require a temporary array of lines.
  */
 fn Dedent(value: string) Result[string, CollectionError] {
-    let mut common:    Option[string] := None()
-    let mut position:  uint           := 0
-    let mut lineStart: uint           := 0
+    let mut common:    Option[StringView] := None()
+    let mut position:  uint               := 0
+    let mut lineStart: uint               := 0
 
     // First pass: determine the common indentation.
     for character in value {
         if character in [10r, 13r, 133r, 8232r, 8233r] {
-            let line := try value[lineStart..<position].ToString() {
-                Err(_) => {
-                    panic "Dedent: invalid line bounds"
-                }
-            }
+            let line := value[lineStart..<position]
 
             common = _UpdateDedentPrefix(common, line)
 
@@ -232,11 +228,7 @@ fn Dedent(value: string) Result[string, CollectionError] {
 
     // Process the final line when no separator follows it.
     if lineStart < value.Len {
-        let line := try value.Slice(lineStart, value.Len) {
-            Err(_) => {
-                panic "Dedent: invalid final line bounds"
-            }
-        }
+        let line := value[lineStart..<value.Len]
 
         common = _UpdateDedentPrefix(common, line)
     }
@@ -260,11 +252,7 @@ fn Dedent(value: string) Result[string, CollectionError] {
 
     for character in value {
         if character in [10r, 13r, 133r, 8232r, 8233r] {
-            let line := try value.Slice(lineStart, position) {
-                Err(_) => {
-                    panic "Dedent: invalid output line bounds"
-                }
-            }
+            let line := value[lineStart..<position]
 
             try _AppendDedentedLine(builder, line, indentation)
 
@@ -279,11 +267,7 @@ fn Dedent(value: string) Result[string, CollectionError] {
     }
 
     if lineStart < value.Len {
-        let line := try value.Slice(lineStart, value.Len) {
-            Err(_) => {
-                panic "Dedent: invalid output suffix bounds"
-            }
-        }
+        let line := value[lineStart..<value.Len]
 
         try _AppendDedentedLine(builder, line, indentation)
     }
@@ -617,7 +601,7 @@ fn _IsWhitespaceRune(character: rune) bool {
  * Allocation:
  * May grow the destination builder.
  */
-fn _AppendDedentedLine(builder: ref mut Builder, line: string, indentation: string) Result[void, CollectionError] {
+fn _AppendDedentedLine(builder: ref mut Builder, line: StringView, indentation: StringView) Result[void, CollectionError] {
     let mut indentationOnly := true
 
     for character in line {
@@ -632,11 +616,7 @@ fn _AppendDedentedLine(builder: ref mut Builder, line: string, indentation: stri
     }
 
     if line.StartsWith(indentation) {
-        let suffix := try line.Slice(indentation.Len, line.Len) {
-            Err(_) => {
-                panic "Dedent: invalid line suffix bounds"
-            }
-        }
+        let suffix := line[indentation.Len..<line.Len]
 
         try builder.Append(suffix)
     } else {
@@ -665,9 +645,9 @@ fn _AppendDedentedLine(builder: ref mut Builder, line: string, indentation: stri
  * content-bearing line has been encountered.
  *
  * Allocation:
- * Uses non-allocating string slices.
+ * Uses borrowed ranges of the source text; does not allocate.
  */
-fn _UpdateDedentPrefix(current: Option[string], line: string) Option[string] {
+fn _UpdateDedentPrefix(current: Option[StringView], line: StringView) Option[StringView] {
     let mut length: uint := 0
 
     while length < line.Len {
@@ -685,11 +665,7 @@ fn _UpdateDedentPrefix(current: Option[string], line: string) Option[string] {
         return current
     }
 
-    let indentation := try line.Slice(0, length) {
-        Err(_) => {
-            panic "Dedent: invalid indentation bounds"
-        }
-    }
+    let indentation := line[0..<length]
 
     match current {
         None => {
@@ -708,11 +684,7 @@ fn _UpdateDedentPrefix(current: Option[string], line: string) Option[string] {
                 matched += 1
             }
 
-            let shared := try previous.Slice(0, matched) {
-                Err(_) => {
-                    panic "Dedent: invalid common prefix bounds"
-                }
-            }
+            let shared := previous[0..<matched]
 
             return Some(shared)
         }

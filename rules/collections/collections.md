@@ -1,7 +1,7 @@
 # Collections
 
 **Created:** 2026-08-11  
-**Last updated:** 2026-12-03 (§§ 8.3–8.4 fallible element replacement, MD-124); 2026-12-01 (§§ 5.6b, 15.1A set literals and protected collection literals, MD-137, Sec 0.1.1); 2026-11-30 (§ 6.7A transactional element ownership, MD-135); 2026-11-08 (§ 14.4 missing-key failure: panic, or IndexError.OutOfBounds under try); 2026-10-19 (P16-04 canonical slice normalization, failure and classification synchronization)
+**Last updated:** 2026-12-28 (§ 3.1 `len` receiver families); 2026-12-03 (§§ 8.3–8.4 fallible element replacement, MD-124); 2026-12-01 (§§ 5.6b, 15.1A set literals and protected collection literals, MD-137, Sec 0.1.1); 2026-11-30 (§ 6.7A transactional element ownership, MD-135); 2026-11-08 (§ 14.4 missing-key failure: panic, or IndexError.OutOfBounds under try); 2026-10-19 (P16-04 canonical slice normalization, failure and classification synchronization)
 **Document revision:** 1  
 **Language version:** Sec 0.1  
 **Status:** Draft for Sec 0.1
@@ -197,7 +197,8 @@ The compiler-known global:
 len(value)
 ```
 
-is defined for strings, owning arrays and shared or mutable slices
+is defined for strings, fixed and owning arrays, shared or mutable slices,
+`list`, `map` and `set`, including bounded forms
 (`rules/library/core-library.md` § 1.4). `len(value)` and `value.Len` describe
 the same logical count and both have type `uint` (MD-074/MD-088, 2026-10-17);
 there is no signed `len` and no conversion inside it. Signed offset arithmetic
@@ -1030,6 +1031,12 @@ let inclusive := ref values[1..3]
 
 There is no required `AsSlice()` or `Slice()` method.
 
+A shared borrow `ref values` of a whole owning dynamic array `T[]` is a slice over
+every element, exactly like `ref values[..]`: its type is written `ref T[]`, the
+slice type itself (owner decision 2026-12-28). The borrow stays visible, and it
+blocks growth of the owner like any other slice. A fixed array `T[N]` still
+requires `[..]`; that and the other forms of MD-149 are undecided.
+
 There is no implicit owner-to-slice conversion.
 
 A `ref mut T[]` requires mutable borrowing authority over the source.
@@ -1464,6 +1471,9 @@ Dynamic-array `RemoveAt` is the explicit owning extraction operation defined by
 this rulebook.
 
 A slice never transfers ownership merely through indexing.
+
+An explicit move `<-values[i]` out of a fixed array is an error in Sec 0.1.x, also
+at a constant index (`rules/memory/ownership.md` § 18.1).
 
 ---
 

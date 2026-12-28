@@ -60,6 +60,10 @@ type CompilerKnownMember struct {
 	// Category is the semantic-authority classification that determines
 	// replacement and conflict policy.
 	Category CompilerKnownMemberCategory
+	// DeclarationSource is the Sec source file that owns the declaration; it
+	// is empty for a compiler-semantic member (compiler_known_authority.go).
+	// Rules: rules/compiler/compiler_known_members.md — § 113C(1)–(3).
+	DeclarationSource string
 	// Rule, Receiver, and TargetRestriction are presentation metadata for
 	// hover and synthetic definitions (compiler_known_synthetic.go).
 	Rule              string
@@ -224,6 +228,16 @@ func CompilerKnownFunctions() []CompilerKnownFunction {
 			Result:   compilerKnownResult(types["string"], types["StringError"]),
 			Internal: true,
 		},
+		{
+			// The body of string.Concat: one allocation for all parts.
+			ID:   "CKF-STRING-CONCAT",
+			Name: "_stringConcat",
+			Parameters: []FunctionParameter{
+				{Name: "parts", Type: compilerKnownSharedReference(NewDynamicArrayType(types["string"]))},
+			},
+			Result:   compilerKnownResult(types["string"], types["StringError"]),
+			Internal: true,
+		},
 	}
 }
 
@@ -256,6 +270,7 @@ func CompilerKnownMembersForType(typ Type, static bool) []CompilerKnownMember {
 		members[index].Selectable = !static && IsSelectableMember(typ, members[index].Name)
 		members[index].AllocationBehavior = collectionGrowthContract(typ, members[index])
 		members[index] = withSyntheticMetadata(classifyCompilerKnownMember(members[index]))
+		members[index].DeclarationSource = compilerKnownDeclarationSource(typ, members[index])
 		members[index] = instantiateCompilerKnownPresentation(members[index], typ)
 	}
 	return members
@@ -448,12 +463,17 @@ func compilerKnownValueMembers(typ Type) []CompilerKnownMember {
 	if sequence.Kind == RawPtrType {
 		members = append(members, compilerKnownRawPointerMembers(sequence)...)
 	}
-	if typ.Name == "Arena" {
+	if sequence.Name == "Arena" {
 		members = append(members,
 			CompilerKnownMember{ID: "CKM-ARENA-NEW", Name: "New", Kind: CompilerKnownMethod},
 			CompilerKnownMember{ID: "CKM-ARENA-ALLOC", Name: "Alloc", Kind: CompilerKnownMethod},
 			CompilerKnownMember{ID: "CKM-ARENA-RESET", Name: "Reset", Kind: CompilerKnownMethod, Result: builtinType("void")},
 			CompilerKnownMember{ID: "CKM-ARENA-RELEASE", Name: "Release", Kind: CompilerKnownMethod, Result: builtinType("void")},
+			// The Owner integration members; inferArenaCall owns their typing.
+			// Rules: rules/memory/arena.md — § 133; rules/memory/owner.md — §§ 5–6, 9.2.
+			CompilerKnownMember{ID: "CKM-ARENA-NEWOWNER", Name: "NewOwner", Kind: CompilerKnownMethod},
+			CompilerKnownMember{ID: "CKM-ARENA-PREPAREOWNER", Name: "PrepareOwner", Kind: CompilerKnownMethod},
+			CompilerKnownMember{ID: "CKM-ARENA-ABANDONPREPARED", Name: "AbandonPrepared", Kind: CompilerKnownMethod, Result: builtinType("void")},
 			// MD-153: get-only, allocation-free, nonblocking and panic-free;
 			// a true observation proves one nonexhausting Reset of the same
 			// domain and epoch state (arena_reset_headroom.go).
@@ -626,6 +646,9 @@ func compilerKnownStaticMembers(typ Type) []CompilerKnownMember {
 		members = append(members,
 			CompilerKnownMember{ID: "CKM-STRING-FROMBYTEARRAY", Name: "FromByteArray", Kind: CompilerKnownAssociatedFunction, Result: toStringResultType()},
 			CompilerKnownMember{ID: "CKM-STRING-FROMRUNEARRAY", Name: "FromRuneArray", Kind: CompilerKnownAssociatedFunction, Result: toStringResultType()},
+			// Owner decision 2026-12-28: the only form of string.Concat.
+			// Rules: rules/library/core-library.md — § 5.2A.
+			CompilerKnownMember{ID: "CKM-STRING-CONCAT", Name: "Concat", Kind: CompilerKnownAssociatedFunction, Result: toStringResultType()},
 		)
 	}
 	if dynamicCollection(typ) && ((typ.Name == "list" || typ.Name == "set") && len(typ.TypeArgs) == 1 || typ.Name == "map" && len(typ.TypeArgs) == 2) {

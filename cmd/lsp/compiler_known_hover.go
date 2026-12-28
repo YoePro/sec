@@ -9,7 +9,7 @@ import (
 // compilerKnownMemberHover presents the canonical friendly registry facts and
 // retains authority, effects, availability and caller obligations. Completion
 // documentation and signature help reuse this same projection.
-// Rules: rules/compiler/compiler_known_members.md — "LSP", "Synthetic definitions";
+// Rules: rules/compiler/compiler_known_members.md — "LSP", "Synthetic definitions", § 113C(5);
 // rules/memory/raw_pointers.md — §35(2–6).
 func compilerKnownMemberHover(sourceRange lspRange, member sema.CompilerKnownMember) hoverResult {
 	facts := member.DisplayFacts()
@@ -49,6 +49,10 @@ func compilerKnownMemberHover(sourceRange lspRange, member sema.CompilerKnownMem
 		category = "\n\nCompiler-known operation."
 	case sema.PrivilegedCoreMember:
 		category = "\n\nPrivileged core member."
+	}
+	// § 113C(5): a source-owned member names the file that declares it.
+	if member.DeclarationSource != "" {
+		category += "\n\nDeclaration: " + member.DeclarationAuthorityText() + "."
 	}
 	contents := fmt.Sprintf("%s\n\nCompiler-known %s `%s`.%s%s%s%s", declaration, facts.Kind, facts.Label, resolved, category, effects, documentation)
 	if member.TargetRestriction != "" {

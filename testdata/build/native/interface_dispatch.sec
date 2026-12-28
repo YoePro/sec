@@ -1,0 +1,194 @@
+// Calls, properties and upcasts through borrowed interface views
+// (rules/declarations/interfaces.md § 7.2).
+module main
+
+interface Root {
+    fn Id() int
+}
+
+interface Left implements Root {
+    fn A() int
+}
+
+interface Right implements Root {
+    fn B() int
+}
+
+interface Both implements Left, Right {
+    fn C() int
+}
+
+type Small struct { n: int }
+type Large struct { pad: string, n: int }
+
+impl Small implements Both {
+    fn Id() int { return 1 }
+    fn A() int { return 2 }
+    fn B() int { return 4 }
+    fn C() int { return self.n }
+}
+
+impl Large implements Both {
+    fn Id() int { return 100 }
+    fn A() int { return 200 }
+    fn B() int { return 400 }
+    fn C() int { return self.n }
+}
+
+fn root(value: ref Root) int { return value.Id() }
+fn right(value: ref Right) int { return value.B() + root(value) + value.Id() }
+fn both(value: ref Both) int { return right(value) + root(value) + value.C() + value.A() }
+
+// The object and the table of a view follow the selected argument.
+fn pick(first: bool, a: ref Both, b: ref Both) ref Both {
+    if first { return a }
+    return b
+}
+
+// One generic interface and one generic type, each with two instances.
+interface Source[T] {
+    fn Get() T
+}
+
+type Cell[T] struct { value: T }
+
+impl Cell[T] implements Source[T] {
+    fn Get() T { return self.value }
+}
+
+fn number(source: ref Source[int]) int { return source.Get() }
+fn text(source: ref Source[string]) string { return source.Get() }
+fn anyOf[T](source: ref Source[T]) T { return source.Get() }
+fn through[T](cell: ref Cell[T]) T { return anyOf(cell) }
+
+// Overloads, values returned in memory, slices and errors.
+type Record struct { a: int, b: int, c: int, name: string }
+
+type Rejected union error {
+    Negative,
+}
+
+interface Work {
+    fn Of(value: int) int
+    fn Of(value: string) int
+    fn Make(from: Record, name: string) Record
+    fn May(accept: bool) Result[int, Rejected]
+    fn Sum(values: ref int[], start: uint) int
+    fn Keep(values: ref int[]) ref int[]
+    fn At() ref int
+    @noAlloc
+    @noPanic
+    fn Plain() int
+}
+
+type Worker struct { x: int }
+
+impl Worker implements Work {
+    fn Of(value: int) int { return value }
+    fn Of(value: string) int { return 20 }
+    fn Make(from: Record, name: string) Record {
+        return Record { a: from.a + self.x, b: from.b, c: from.c, name: name }
+    }
+    fn May(accept: bool) Result[int, Rejected] {
+        if accept { return Ok(self.x) }
+        return Err(Rejected.Negative)
+    }
+    fn Sum(values: ref int[], start: uint) int {
+        let mut total := self.x
+        for value in values { total += value }
+        return total
+    }
+    fn Keep(values: ref int[]) ref int[] { return values }
+    fn At() ref int { return ref self.x }
+    @noAlloc
+    @noPanic
+    fn Plain() int { return self.x }
+}
+
+@noAlloc
+@noPanic
+fn plain(work: ref Work) int { return work.Plain() }
+
+fn drive(work: ref Work, values: ref int[]) int {
+    if work.Of(3) + work.Of("a") != 23 { return 11 }
+    let made := work.Make(Record { a: 1, b: 2, c: 3, name: "old" }, "new")
+    if made.name != "new" || made.a + made.b + made.c != 10 { return 12 }
+    let mut seen := 0
+    match work.May(true) {
+        Ok(value) => { seen = value }
+        Err(_) => { return 13 }
+    }
+    match work.May(false) {
+        Ok(_) => { return 14 }
+        Err(_) => { seen += 10 }
+    }
+    if seen != 14 { return 15 }
+    if work.Sum(work.Keep(values), 0) != 10 { return 16 }
+    let place := work.At()
+    if *place != 4 || plain(work) != 4 { return 17 }
+    return 0
+}
+
+// Readable, writable and fallible properties.
+interface Level {
+    property Value: int { get
+        set value }
+    property Checked: int { get
+        try set value Rejected }
+}
+
+type Tank struct { value: int, writes: int }
+
+impl Tank implements Level {
+    property Value: int {
+        get { return self.value }
+        set value {
+            self.value = value
+            self.writes += 1
+        }
+    }
+    property Checked: int {
+        get { return self.value }
+        try set value Rejected {
+            if value < 0 { return Err(Rejected.Negative) }
+            self.value = value
+        }
+    }
+}
+
+fn refill(level: ref mut Level) void {
+    level.Value = level.Value + 5
+    level.Value += 2
+}
+
+fn check(level: ref mut Level, value: int) Result[int, Rejected] {
+    try level.Checked = value
+    return Ok(level.Checked)
+}
+
+fn main() int {
+    let small := Small { n: 8 }
+    let large := Large { pad: "x", n: 800 }
+    if both(ref small) != 17 { return 1 }
+    if both(ref large) != 1700 { return 2 }
+    if pick(true, ref small, ref large).C() != 8 || pick(false, ref small, ref large).C() != 800 { return 3 }
+    let seven := Cell[int] { value: 7 }
+    let word := Cell[string] { value: "abc" }
+    if number(ref seven) != 7 || text(ref word) != "abc" || through(ref word) != "abc" || through(ref seven) != 7 { return 4 }
+    let worker := Worker { x: 4 }
+    let values: int[3] := [1, 2, 3]
+    let driven := drive(ref worker, ref values[..])
+    if driven != 0 { return driven }
+    let mut tank := Tank { value: 1, writes: 0 }
+    refill(ref mut tank)
+    if tank.value != 8 || tank.writes != 2 { return 5 }
+    match check(ref mut tank, 30) {
+        Ok(value) => { if value != 30 { return 6 } }
+        Err(_) => { return 7 }
+    }
+    match check(ref mut tank, -1) {
+        Ok(_) => { return 8 }
+        Err(_) => { if tank.value != 30 { return 9 } }
+    }
+    return 0
+}

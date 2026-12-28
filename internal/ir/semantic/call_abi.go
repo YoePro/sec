@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"sec/internal/abi"
+	"sec/internal/sema"
 )
 
 // CallABIRefID identifies one record of a module's call ABI table; zero means
@@ -106,6 +107,10 @@ func (b *builder) attachCallABIs() error {
 		record := CallABIRecord{Function: fn.ID, Convention: convention}
 		if err := b.appendCallABI(model, modelError, fn, &record, fn.Location); err != nil {
 			return err
+		}
+		if fn.InterfaceSlot != nil && record.Missing != "" {
+			// Only its plan tells how to call through a table entry.
+			return &UnsupportedFeatureError{Feature: "interface dispatch of " + fn.Name + " without a resolved call ABI (" + record.Missing + ")", Package: b.maxPackage, Location: fn.Location}
 		}
 		fn.CallABI, records[fn.ID] = record.ID, record.ID
 	}
@@ -220,7 +225,7 @@ func (b *builder) planCallABI(model *abi.Model, fn *Function, record *CallABIRec
 		}
 	}
 	if !typeHasKind(b.module.Types, fn.ReturnType, TypeVoid) {
-		result, err := value(fn.ReturnType, nil, false)
+		result, err := value(fn.ReturnType, returnedReference(b.module.Types, fn.ReturnType), false)
 		if err != nil {
 			return err
 		}
@@ -235,6 +240,9 @@ func (b *builder) planCallABI(model *abi.Model, fn *Function, record *CallABIRec
 			continue
 		}
 		argument, err := value(parameter.Value.Type, parameter.Reference, true)
+		if fn.InterfaceSlot != nil && index == hiddenParameterCount(fn) {
+			argument, err = b.interfaceObjectRequest(parameter)
+		}
 		if err != nil {
 			return fmt.Errorf("parameter %d: %w", index, err)
 		}
@@ -254,6 +262,17 @@ func (b *builder) planCallABI(model *abi.Model, fn *Function, record *CallABIRec
 	}
 	record.Plan, record.Resolved, record.Fingerprint = plan, true, plan.Fingerprint()
 	return nil
+}
+
+// returnedReference states that a directly returned reference or view is a
+// proven one: its validity was settled in the callee, and a caller that needs
+// an epoch keeps that of its own argument.
+// Rules: rules/memory/reference_model.md — § 45(6); rules/platform/abi.md — § 21.
+func returnedReference(types *TypeTable, id TypeID) *ReferenceMetadata {
+	if !referenceRepresented(types, id) {
+		return nil
+	}
+	return packReference(packIdentity, sema.ReferenceProvenanceParameter, "caller-owned-borrow")
 }
 
 // CallABIOf returns the call ABI record a reference names.
@@ -423,6 +442,13 @@ func verifyCallABIRecord(module *Module, fn *Function, record CallABIRecord, lay
 	for ordinal, operand := range operands {
 		if record.Operands[ordinal] != operand {
 			return fmt.Errorf("parameter %d maps to operand %d instead of %d", ordinal, record.Operands[ordinal], operand)
+		}
+		if fn.InterfaceSlot != nil && operand == hiddenParameterCount(fn) {
+			// The implementation takes the object's address, not the view.
+			if info, err := spec.Parameters[ordinal].Info.Snapshot(); err != nil || info.Kind != abi.Direct || len(info.Parts) != 1 {
+				return fmt.Errorf("the receiver of an interface slot is one address")
+			}
+			continue
 		}
 		if err := agrees(fmt.Sprintf("parameter %d", ordinal), fn.Parameters[operand].Value.Type, spec.Parameters[ordinal]); err != nil {
 			return err

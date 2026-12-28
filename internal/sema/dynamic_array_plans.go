@@ -89,13 +89,35 @@ type DynamicArrayOwner struct {
 	Temporary bool
 }
 
+// growableElement returns the element type of an owning sequence with growable
+// contiguous backing: `T[]` or the dynamic `list[T]`. Both store Len live
+// elements in one relocatable backing; list[T, Capacity] has bounded storage.
+// Rules: rules/collections/collections.md — §§ 3, 13.1–13.3.
+func growableElement(typ Type) (Type, bool) {
+	if typ.Kind == ArrayType && arrayShapeOf(typ) == ArrayShapeDynamic && typ.Element != nil {
+		return *typ.Element, true
+	}
+	if isCompilerKnownListType(typ) && dynamicCollection(typ) {
+		return typ.TypeArgs[0], true
+	}
+	return Type{}, false
+}
+
+// ownsGrowableBacking reports a type growableElement recognizes.
+// Rules: rules/collections/collections.md — §§ 3, 13.1–13.3.
+func ownsGrowableBacking(typ Type) bool {
+	_, growable := growableElement(typ)
+	return growable
+}
+
 // ResolveDynamicArrayPlan derives the type-level plan of an owning dynamic
-// array. It is pure and reports false for any other type.
+// array or dynamic list. It is pure and reports false for any other type.
+// Rules: rules/collections/collections.md — §§ 3, 13.1–13.3.
 func ResolveDynamicArrayPlan(typ Type) (ResolvedDynamicArrayPlan, bool) {
-	if typ.Kind != ArrayType || arrayShapeOf(typ) != ArrayShapeDynamic || typ.Element == nil {
+	element, growable := growableElement(typ)
+	if !growable {
 		return ResolvedDynamicArrayPlan{}, false
 	}
-	element := *typ.Element
 	plan := ResolvedDynamicArrayPlan{
 		ArrayType: typ, ElementType: element,
 		CopyClass: CopyClassificationOf(typ), ElementCopyClass: CopyClassificationOf(element),
@@ -289,8 +311,10 @@ func dynamicArrayBackingKey(place Place) (string, bool) {
 		root = fmt.Sprintf("referent-of-%d", place.RootID)
 	}
 	var path strings.Builder
-	for _, projection := range place.Projections {
+	for step, projection := range place.Projections {
 		switch {
+		case projection.Kind == PlaceDereference && step == 0 && place.StorageIdentity == 0:
+			// The root already names the referent of its binding.
 		case projection.Kind == PlaceField || projection.Kind == PlaceUnionPayload:
 			path.WriteString("." + projection.Name)
 		case projection.Kind == PlaceIndex && projection.ConstantIndex != nil:
@@ -323,8 +347,8 @@ func dynamicArrayAccessKey(place Place) (string, bool) {
 	return fmt.Sprintf("dynamic-array-access:%d%s", place.RootID, path.String()), true
 }
 
-// ResolvedDynamicArrayPlanOf reads the plan of an expression of type `T[]`,
-// with its owner identities when the expression is a published Place. It
+// ResolvedDynamicArrayPlanOf reads the plan of an expression of type `T[]` or
+// `list[T]`, or a reference to a list, with its owner identities when the expression is a published Place. It
 // allocates nothing and infers nothing; the result is detached.
 func (a *Analyzer) ResolvedDynamicArrayPlanOf(expr ast.Expression) (ResolvedDynamicArrayPlan, bool) {
 	if a == nil || expr == nil {
@@ -334,7 +358,7 @@ func (a *Analyzer) ResolvedDynamicArrayPlanOf(expr ast.Expression) (ResolvedDyna
 	if !ok {
 		return ResolvedDynamicArrayPlan{}, false
 	}
-	plan, dynamic := ResolveDynamicArrayPlan(typ)
+	plan, dynamic := ResolveDynamicArrayPlan(dereferenceType(typ))
 	if !dynamic {
 		return ResolvedDynamicArrayPlan{}, false
 	}
@@ -351,6 +375,13 @@ func (a *Analyzer) ResolvedDynamicArrayPlanOf(expr ast.Expression) (ResolvedDyna
 // (MD-074; package18 §§ 13, 50).
 func (a *Analyzer) IsDynamicArrayLengthCall(call *ast.CallExpression) bool {
 	return a != nil && a.dynamicArrayLengthCalls[call]
+}
+
+// IsFixedArrayLengthCall reports whether a call is the compiler-known len(...)
+// of a fixed array or a reference to one: the same uint count as `.Len`.
+// Rules: rules/compiler/compiler_known_members.md — §§ 41(2A), 41(7).
+func (a *Analyzer) IsFixedArrayLengthCall(call *ast.CallExpression) bool {
+	return a != nil && a.fixedArrayLengthCalls[call]
 }
 
 // IsStringSubrangeCall reports whether a call is the validated core-private

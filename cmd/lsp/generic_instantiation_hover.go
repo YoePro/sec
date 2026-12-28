@@ -104,3 +104,17 @@ func genericInstantiationHover(program *ast.Program, analyzer *sema.Analyzer, to
 	}
 	return ""
 }
+
+// nestedTypeNamedAt returns the type of a reference such as `Box[int].Mark`
+// when token is its last name. The name stands in no table of its own: the
+// owner's instance is part of the type.
+// Rules: rules/declarations/generics.md — § 23A; rules/declarations/impl.md — § 10.
+func nestedTypeNamedAt(program *ast.Program, analyzer *sema.Analyzer, token lexer.Token) (sema.Type, bool) {
+	for _, ref := range astTypeReferencesInProgram(program) {
+		if sameSourceToken(ref.NameToken, token) && !sameSourceToken(ref.Token, token) {
+			typ, ok := analyzer.ResolvedSourceTypeAt(ref.Token.File, ref.Token.Line, ref.Token.Column)
+			return typ, ok && len(typ.OwnerArguments) != 0
+		}
+	}
+	return sema.Type{}, false
+}

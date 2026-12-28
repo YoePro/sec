@@ -17,19 +17,24 @@ func (a *Analyzer) prepareMethodGenericCandidates(call *ast.CallExpression, func
 	owner := dereferenceType(receiver.Type)
 	if !instance {
 		member, ok := call.Callee.(*ast.MemberExpression)
-		if !ok || len(member.OwnerGenericArguments) == 0 {
+		if !ok {
 			return functions, true
 		}
 		object := member.Object
-		if indexed, ok := object.(*ast.IndexExpression); ok {
+		if indexed, ok := object.(*ast.IndexExpression); ok && len(member.OwnerGenericArguments) > 0 {
 			object = indexed.Left
 		}
 		name, ok := typePathFromExpression(object)
 		if !ok {
 			return functions, true
 		}
+		reference, written := a.memberOwnerReference(member, a.resolveTypeName(name))
+		if !written {
+			return functions, true
+		}
+		reference.Token = expressionToken(object)
 		var resolved bool
-		owner, resolved = a.resolveType(&ast.TypeReference{Token: expressionToken(object), Name: name, TypeArgs: member.OwnerGenericArguments})
+		owner, resolved = a.resolveType(reference)
 		if !resolved {
 			return nil, false
 		}

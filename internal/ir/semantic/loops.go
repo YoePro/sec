@@ -58,13 +58,9 @@ func (fb *functionBuilder) buildWhile(stmt *ast.WhileStatement) error {
 		var condition builtValue
 		if !flow.ConditionKnown {
 			var err error
-			condition, err = fb.buildExpr(stmt.Condition, 0)
+			condition, err = fb.buildCondition(stmt.Condition)
 			if err != nil {
 				return err
-			}
-			conditionType, _ := fb.owner.module.Types.Lookup(condition.typ)
-			if conditionType.Kind != TypeBool {
-				return fb.unsupported("non-boolean while condition", stmt.Token)
 			}
 			if err := fb.endFullExpression(); err != nil {
 				return err

@@ -282,7 +282,7 @@ func traceReturnedReference(value ValueID, definitions map[ValueID]Operation, pa
 			return nil, false
 		}
 		switch op.Kind {
-		case OpReferenceCopyShared, OpReferenceMove, OpReferenceReborrowShared, OpReferenceReborrowMutable, OpReferenceDerefPlace,
+		case OpReferenceCopyShared, OpReferenceMove, OpReferenceReborrowShared, OpReferenceReborrowMutable, OpReferenceDerefPlace, OpInterfaceView, OpInterfaceUpcast,
 			// A fresh borrow is a valid returned origin only of static storage;
 			// local value and storage roots end the trace unaccepted.
 			OpReferenceBorrowShared, OpReferenceBorrowMutable:

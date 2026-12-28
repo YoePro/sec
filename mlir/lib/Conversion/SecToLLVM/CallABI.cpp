@@ -49,9 +49,13 @@ constexpr StringLiteral referenceName = "sec.abi.call_plan";
 // the source value of each physical input for diagnostics and debug maps.
 constexpr StringLiteral loweredName = "sec.abi.lowered_inputs";
 
-// The callee of a call through a C function pointer: the pointer is its first
-// input and no parameter of the C signature.
+bool isInterfaceCallee(func::FuncOp function) { return function->hasAttr("sec.interface_callee"); }
+
+// The callee of a call through a C function pointer or a dispatch table: the
+// code address is its first input and no parameter of the signature.
 bool isPointerCallee(func::FuncOp function) {
+  if (isInterfaceCallee(function))
+    return true;
   auto marked = function->getAttrOfType<BoolAttr>("sec.c_pointer_callee");
   return marked && marked.getValue();
 }
@@ -169,9 +173,11 @@ FailureOr<Transport> transportOf(func::FuncOp function, const CallPlan &plan, Ta
   for (Type input : type.getInputs())
     out.inputs.push_back({input, std::nullopt, std::nullopt, true, {input}});
   for (auto [index, value] : llvm::enumerate(plan.parameters)) {
-    if (value.operand >= out.inputs.size())
+    // The plan of a slot counts from the object, not from the code address.
+    size_t position = value.operand + isInterfaceCallee(function);
+    if (position >= out.inputs.size())
       return function.emitError() << "call ABI plan maps parameter " << index << " to a missing input";
-    Input &input = out.inputs[value.operand];
+    Input &input = out.inputs[position];
     if (failed(sizes.check(function, "parameter " + Twine(index), value, input.type)))
       return failure();
     input.parameter = index;
@@ -581,7 +587,7 @@ struct BindForeignSymbolsPass final : sec::impl::SecBindForeignSymbolsBase<BindF
     bool failed = false;
     for (func::FuncOp function : llvm::make_early_inc_range(module.getOps<func::FuncOp>())) {
       auto external = function->getAttrOfType<BoolAttr>("sec.extern");
-      if (!external || !external.getValue() || !function.isExternal())
+      if (!isInterfaceCallee(function) && (!external || !external.getValue() || !function.isExternal()))
         continue;
       if (isPointerCallee(function)) {
         failed |= mlir::failed(callThroughPointer(module, symbols, function));
@@ -648,7 +654,7 @@ struct BindForeignSymbolsPass final : sec::impl::SecBindForeignSymbolsBase<BindF
     Builder types(module.getContext());
     auto sources = function->getAttrOfType<ArrayAttr>(loweredName);
     if (!sources)
-      return function.emitError("needs a resolved call ABI plan to call through a C function pointer");
+      return function.emitError("needs a resolved call ABI plan to call through a function pointer");
     size_t pointer = function.getNumArguments() > 1 && function.getArgAttr(0, "llvm.sret") ? 1 : 0;
     size_t fixed = llvm::count_if(sources.getAsRange<StringAttr>(), [](StringAttr source) { return !source.getValue().starts_with("variadic"); });
     auto variadic = function->getAttrOfType<BoolAttr>("sec.c_variadic");

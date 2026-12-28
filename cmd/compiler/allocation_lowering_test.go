@@ -28,10 +28,11 @@ func TestAllocationLoweringSelectionCLI(t *testing.T) {
 			stdout, stderr, code := runCLIForDiagnostics(t, command, file, "-o", path, "--diagnostic-format=json")
 			// The hosted implicit context routes runtime try concatenation
 			// (allocation.md § 28A(4)) and an owned Arena in a field is
-			// destroyed by its plan, so every route emits both. Alloc
+			// destroyed by its plan, and a list grows as its T[] owner does
+			// (layout.md § 21(7a)), so every route emits all three. Alloc
 			// reaches verified Semantic IR and Sec MLIR (P19); its slice has
 			// no physical form until MD-167.
-			if name == "context" || name == "backing" || name == "domain" && (command == "emit-ir" || command == "emit-sec-mlir") {
+			if name == "context" || name == "backing" || name == "growth" || name == "domain" && (command == "emit-ir" || command == "emit-sec-mlir") {
 				if code != 0 {
 					t.Fatal(command, name, code, stdout, stderr)
 				}

@@ -52,6 +52,8 @@ var explicitDialectSchema uint32
 // and strides the lowering realizes instead of deriving its own.
 // Rules: rules/mlir/dialect-versions/sec_mlir_dialect_v20.md — § 1;
 // rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 31, 35.
+//
+// A module with interface views needs schema 24 (sec_mlir_dialect_v24.md § 1).
 const dialectSchemaVersion = 21
 
 // emitSecDialect builds verified-ready Sec dialect MLIR text for one analyzed
@@ -126,7 +128,7 @@ func emitSecDialectModule(module *semantic.Module, analyzed analyzedProgram, tar
 	}
 	scalarPlan.BoundedMemory = analyzed.Analyzer.BoundedMemoryFacts()
 	options := secmlirlowering.EmitOptions{ExportSymbols: export}
-	options.DialectVersion = dialectSchemaVersion
+	options.DialectVersion = secmlirlowering.RequiredSchema(module, dialectSchemaVersion)
 	if explicitDialectSchema != 0 {
 		options.DialectVersion = explicitDialectSchema
 	}

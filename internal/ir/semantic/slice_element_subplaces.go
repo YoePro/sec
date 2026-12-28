@@ -46,9 +46,24 @@ func (fb *functionBuilder) sliceElementSubplace(expr ast.Expression, projections
 	}
 }
 
-// lowerSliceElementSubplaceBorrow lowers `ref s[i].f` / `ref mut s[i].f`.
-func (fb *functionBuilder) lowerSliceElementSubplaceBorrow(expr *ast.RefExpression) (builtValue, bool, error) {
-	reference, ok := fb.owner.analyzer.ResolvedReferencePlanOf(expr)
+// impliedBorrow is the borrow a call makes of an argument written without
+// `ref`: the receiver a method observes or changes in place.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package15.md — §§ 47-48.
+func (fb *functionBuilder) impliedBorrow(expr ast.Expression) (*ast.RefExpression, bool) {
+	if fb.callArgument != expr {
+		return nil, false
+	}
+	plan, ok := fb.owner.analyzer.ResolvedReferencePlanOf(expr)
+	if !ok || !plan.Implicit {
+		return nil, false
+	}
+	return &ast.RefExpression{Token: expressionToken(expr), Mutable: plan.Facts.MutableAuthority, Value: expr}, true
+}
+
+// lowerSliceElementSubplaceBorrow lowers `ref s[i].f` / `ref mut s[i].f`,
+// written out or implied by a call; site is the expression Sema planned.
+func (fb *functionBuilder) lowerSliceElementSubplaceBorrow(expr *ast.RefExpression, site ast.Expression) (builtValue, bool, error) {
+	reference, ok := fb.owner.analyzer.ResolvedReferencePlanOf(site)
 	if !ok {
 		return builtValue{}, false, nil
 	}

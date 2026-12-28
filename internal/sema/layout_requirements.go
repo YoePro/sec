@@ -72,6 +72,11 @@ func (m layoutMapper) of(typ Type, visiting map[string]bool) layout.LayoutRequir
 		requirement.Kind, requirement.Descriptor = layout.LayoutDescriptor, "arena"
 		return requirement
 	}
+	if typ.Kind == StructType && ownsGrowableBacking(typ) {
+		// A dynamic list has the descriptor of an owning array (layout.md § 21(7a)).
+		requirement.Kind, requirement.Descriptor = layout.LayoutDescriptor, "dynamic-array"
+		return requirement
+	}
 	if isAtomicType(typ) {
 		// MD-095: Atomic[T] is atomic storage over T, never a fieldless
 		// struct; the resolver applies the target's atomic minimum
@@ -233,6 +238,12 @@ func (m layoutMapper) of(typ Type, visiting map[string]bool) layout.LayoutRequir
 			if typ.Element != nil && typ.Element.Kind == SliceType {
 				// ref T[] / ref mut T[] is the safe slice (layout.md § 21(6)).
 				requirement.Descriptor = "slice"
+				break
+			}
+			if typ.Element != nil && typ.Element.Kind == InterfaceType {
+				// ref I / ref mut I also carries the dispatch table
+				// (interfaces.md § 7.2(1)).
+				requirement.Descriptor = "interface-view"
 				break
 			}
 			// The proven/dynamic-epoch policy is a per-reference plan and

@@ -187,7 +187,7 @@ func (a *Analyzer) switchEnumCaseVariant(expr ast.Expression, subjectType Type) 
 	}
 	typeName = a.resolveTypeName(typeName)
 	typ, ok := a.types[typeName]
-	if ok && len(member.OwnerGenericArguments) > 0 {
+	if ok && len(typ.GenericParameters) > 0 {
 		// `Mode[string].A` names a member of one concrete enum, whose type
 		// the case expression already carries (enums.md "Generic enums").
 		typ, ok = a.expressionTypes[member]

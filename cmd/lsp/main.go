@@ -2803,7 +2803,7 @@ func lspTypeName(typ sema.Type) string {
 		if len(arguments) == 0 {
 			return typ.Name
 		}
-		return typ.Name + "[" + strings.Join(arguments, ", ") + "]"
+		return ast.TypeArgumentText(typ.Name, typ.OwnerArguments, arguments)
 	}
 	if typ.Kind != "" {
 		return string(typ.Kind)

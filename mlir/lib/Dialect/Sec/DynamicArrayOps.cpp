@@ -159,12 +159,22 @@ LogicalResult DynamicArrayHasBackingOp::verify() {
                            [](Type type) { return type.isInteger(1); }, "i1");
 }
 
+// verifyRequestedCount requires exactly one of the constant count and the
+// runtime uint count of a reservation (sec_mlir_dialect_v14.md section 13E).
+static LogicalResult verifyRequestedCount(Operation *op, std::optional<StringRef> count, Value additional) {
+  if (count.has_value() == static_cast<bool>(additional))
+    return op->emitOpError("requires either a constant element count or a runtime one");
+  if (additional && !isa<UIntType>(additional.getType()))
+    return op->emitOpError("takes a runtime element count of type uint");
+  if (count && !positiveCount(*count))
+    return op->emitOpError("requires a positive canonical element count");
+  return success();
+}
+
 LogicalResult DynamicArrayHasCapacityOp::verify() {
   if (failed(requireDynamicArraySchema(*this)) || failed(ownerArray(*this, getOwner(), false)))
     return failure();
-  if (!positiveCount(getCount()))
-    return emitOpError("requires a positive canonical element count");
-  return success();
+  return verifyRequestedCount(*this, getCount(), getAdditional());
 }
 
 LogicalResult DynamicArrayIndexInBoundsOp::verify() {
@@ -247,6 +257,17 @@ LogicalResult DynamicArrayRemoveAtOp::verify() {
   return success();
 }
 
+LogicalResult DynamicArrayMoveLastOp::verify() {
+  if (failed(requireDynamicArraySchema(*this)) || failed(ownerArray(*this, getOwner(), true)))
+    return failure();
+  if (!isIndexType(getIndex().getType()))
+    return emitOpError("requires a built-in integer index");
+  // Section 13F: only the runtime index_in_bounds guard admits the move.
+  if (getBoundsKind() != "runtime-check" || getBoundsProof() != "guarded")
+    return emitOpError("requires its runtime index_in_bounds guard");
+  return success();
+}
+
 LogicalResult DynamicArrayAppendRangePreparedOp::verify() {
   if (failed(requireDynamicArraySchema(*this)))
     return failure();
@@ -264,13 +285,15 @@ LogicalResult DynamicArrayAppendRangePreparedOp::verify() {
 }
 
 LogicalResult DynamicArrayGrowBackingOp::verify() {
+  if (getInputs().size() > 2 || (getCount() && getInputs().size() > 1))
+    return emitOpError("takes at most a selected allocation context and a runtime element count");
   if (failed(verifyArrayContext(*this, getContext()))) return failure();
   if (failed(requireDynamicArraySchema(*this)) || failed(ownerArray(*this, getOwner(), true)))
     return failure();
   if (!isAllocationError(getError().getType()))
     return emitOpError("produces failed and core::AllocationError");
-  if (!positiveCount(getCount()))
-    return emitOpError("requires a positive canonical element count");
+  if (failed(verifyRequestedCount(*this, getCount(), getAdditional())))
+    return failure();
   if (failed(verifyAllocationFacts(*this)))
     return failure();
   auto transition = getTransition();

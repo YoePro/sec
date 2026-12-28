@@ -84,14 +84,20 @@ func (plan *pointAllocationPlan) validate(ctx context.Context, candidate Candida
 }
 
 func (plan *pointAllocationPlan) checkInventory(ctx context.Context) error {
-	root, err := os.OpenRoot(plan.ledgerDir)
+	return checkWorkspaceInventory(ctx, plan.ledgerDir, plan.ledgerName, plan.expected, plan.before)
+}
+
+// checkWorkspaceInventory reuses discovery's name-only policy for mutations.
+// Contract: governance/governance-schema-v2.md §§3.1,10.
+func checkWorkspaceInventory(ctx context.Context, ledgerDir, ledgerName string, expected map[string][]byte, before *WorkspaceDiscovery) error {
+	root, err := os.OpenRoot(ledgerDir)
 	if err != nil {
 		return err
 	}
 	seen := map[string]bool{}
 	walkErr := walkV2Candidates(ctx, root.FS(), func(name string) error {
-		if _, known := plan.expected[path.Join(plan.ledgerName, name)]; !known {
-			return &Diagnostic{File: name, Field: "registration", Message: "unregistered fragment appeared during allocation"}
+		if _, known := expected[path.Join(ledgerName, name)]; !known {
+			return &Diagnostic{File: name, Field: "registration", Message: "unregistered fragment appeared during workspace mutation"}
 		}
 		seen[name] = true
 		return nil
@@ -103,16 +109,16 @@ func (plan *pointAllocationPlan) checkInventory(ctx context.Context) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	for _, source := range plan.before.data.Fragments {
+	for _, source := range before.data.Fragments {
 		if !seen[source.Registration.Path] {
-			return &Diagnostic{File: source.Registration.Path, Field: "source", Message: "registered fragment disappeared during allocation"}
+			return &Diagnostic{File: source.Registration.Path, Field: "source", Message: "registered fragment disappeared during workspace mutation"}
 		}
 	}
 	return ctx.Err()
 }
 
 // checkPreservation verifies the intended semantic delta after serialization:
-// only one counter and one appended minimal point. Existing optional evidence,
+// only one counter and one inserted minimal point. Existing optional evidence,
 // aliases, defaults, historical dates and record order retain their exact values.
 // Contract: governance/governance-schema-v2.md §§2.1,4.3–4.4,10.
 func (plan *pointAllocationPlan) checkPreservation(after *WorkspaceDiscovery) error {
@@ -152,14 +158,20 @@ func (plan *pointAllocationPlan) checkPreservation(after *WorkspaceDiscovery) er
 			continue
 		}
 		if len(integration.Remaining) == 0 {
-			return fmt.Errorf("allocation did not append its new point")
+			return fmt.Errorf("allocation did not insert its new point")
 		}
-		last := len(integration.Remaining) - 1
-		expected := WorkPoint{ID: plan.preview.ID, Description: plan.request.Description, Created: &plan.preview.Created}
+		last := plan.request.Position - 1
+		if plan.request.Position == 0 {
+			last = len(integration.Remaining) - 1
+		}
+		if last < 0 || last >= len(integration.Remaining) {
+			return fmt.Errorf("allocation position out of range")
+		}
+		expected := plan.allocatedPoint()
 		if !reflect.DeepEqual(integration.Remaining[last], expected) {
 			return fmt.Errorf("allocation new point differs from its generated record")
 		}
-		integration.Remaining = integration.Remaining[:last]
+		integration.Remaining = append(integration.Remaining[:last], integration.Remaining[last+1:]...)
 		found = true
 	}
 	if !found || !reflect.DeepEqual(model, before.Snapshot()) {

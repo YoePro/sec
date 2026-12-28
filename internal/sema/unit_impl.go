@@ -56,11 +56,27 @@ func (a *Analyzer) registerUnitImplStatement(stmt *ast.ImplStatement) {
 				if a.isUnitConversionFunctionTarget(unit, member) && a.validateUnitConversionDimensions(unit, member) {
 					a.registerFunctionDeclarationNamed(member, unitFunctionKey(unit, ""))
 				}
+				// A unit has no instance: its functions take no receiver.
+				for _, key := range []string{unitFunctionKey(unit, member.Name.Value), unitFunctionKey(unit, "")} {
+					for index := range a.functions[key] {
+						a.functions[key][index].Static = true
+					}
+				}
 			})
 		default:
 			a.addErrorAtToken(stmt.Target.Token, "impl <%s> may contain only unit metadata and functions", unit)
 		}
 	}
+}
+
+// ResolvedUnitFunctionForDeclaration returns the function `<U>.Name` that impl,
+// an `impl <U>` block, declares as decl; false for any other implementation.
+// Rules: rules/types/units.md — § 31(1)-(2).
+func (a *Analyzer) ResolvedUnitFunctionForDeclaration(impl *ast.ImplStatement, decl *ast.FunctionDeclaration) (Function, bool) {
+	if a == nil || impl == nil || impl.Target == nil || !a.shadowedUnitImpls[impl] || decl == nil || decl.Name == nil {
+		return Function{}, false
+	}
+	return a.lookupFunctionByToken(unitFunctionKey(impl.Target.Name, decl.Name.Value), decl.Name.Token)
 }
 
 // analyzeUnitImplBody analyzes the function bodies of `impl <U>`.

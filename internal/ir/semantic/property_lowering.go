@@ -71,6 +71,22 @@ func (b *builder) registerPropertyAccessors(owner string, property *ast.Property
 // specialization for the owner's concrete type arguments.
 func (fb *functionBuilder) demandAccessor(accessor sema.Function, owner sema.Type, token lexer.Token) (FunctionID, sema.Function, error) {
 	b := fb.owner
+	if view := iteratorReferent(b.concreteType(owner)); view.Kind == sema.InterfaceType {
+		// Through a view the accessor is the requirement's own slot.
+		kind := sema.InterfaceSlotGetter
+		if len(accessor.Parameters) != 0 {
+			kind = sema.InterfaceSlotSetter
+		}
+		accessor.Parameters = append([]sema.FunctionParameter(nil), accessor.Parameters...)
+		for index := range accessor.Parameters {
+			accessor.Parameters[index].Type = b.concreteType(accessor.Parameters[index].Type)
+		}
+		callee, requirement, err := fb.interfaceSlotCall(view, kind, accessor, token)
+		if err != nil {
+			return "", accessor, err
+		}
+		return callee.ID, requirement, nil
+	}
 	key := genericTemplateKey(accessor)
 	if decl := b.importedAccessors[key]; decl != nil {
 		return b.declareImportedAccessor(decl, accessor)
@@ -199,9 +215,10 @@ func (fb *functionBuilder) propertyAccess(expr ast.Expression) (sema.ResolvedPro
 	if !declared {
 		return access, nil, nil, false
 	}
+	view := iteratorReferent(fb.owner.concreteType(access.OwnerType)).Kind == sema.InterfaceType
 	built := func(accessor *sema.Function) bool {
-		if accessor == nil {
-			return false
+		if accessor == nil || view {
+			return view
 		}
 		key := genericTemplateKey(*accessor)
 		return fb.owner.specializations.templates[key] != nil || fb.owner.importedAccessors[key] != nil

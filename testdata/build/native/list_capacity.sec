@@ -1,0 +1,123 @@
+// Native list capacity: Capacity, Reserve and WithCapacity
+// (rules/collections/collections.md §§ 13.4, 13.12, 16). Every check returns
+// its own exit status.
+module main
+
+fn More(xs: ref mut list[int], n: uint) Result[void, CollectionError] {
+	return xs.Reserve(n)
+}
+
+fn Created(n: uint) Result[uint, CollectionError] {
+	let xs := try list[int].WithCapacity(n)
+	return Ok(xs.Capacity)
+}
+
+fn reserve() Result[int, CollectionError] {
+	let mut xs: list[int]
+	if xs.Capacity != 0 {
+		return Ok(1)
+	}
+	try xs.Reserve(0)
+	if xs.Capacity != 0 {
+		return Ok(2)
+	}
+	try xs.Reserve(100)
+	let reserved := xs.Capacity
+	if reserved < 100 || xs.Len != 0 {
+		return Ok(3)
+	}
+	for i in 0..<100 {
+		try xs.Append(i)
+	}
+	if xs.Capacity != reserved || xs.Len != 100 {
+		return Ok(4)
+	}
+	try More(ref mut xs, 50)
+	let larger := xs.Capacity
+	if larger < 150 || xs[99] != 99 || xs.Len != 100 {
+		return Ok(5)
+	}
+	try More(ref mut xs, 3)
+	if xs.Capacity != larger {
+		return Ok(6)
+	}
+	return Ok(0)
+}
+
+fn create() Result[int, CollectionError] {
+	let none := try Created(0)
+	let some := try Created(7)
+	if none != 0 || some < 7 {
+		return Ok(11)
+	}
+	let empty := try list[string].WithCapacity(0)
+	if empty.Capacity != 0 || !empty.IsEmpty {
+		return Ok(12)
+	}
+	let mut rows := try list[list[string]].WithCapacity(3)
+	let mut row := try list[string].WithCapacity(2)
+	try row.Append("x")
+	try rows.Append(<-row)
+	if rows[0][0] != "x" || rows.Capacity < 3 {
+		return Ok(13)
+	}
+	return Ok(0)
+}
+
+// A refused reservation leaves the list as it was.
+fn refuse() Result[int, CollectionError] {
+	match Created(18446744073709551615) {
+		Ok(_) => {
+			return Ok(21)
+		}
+		Err(error) => {
+			if error != CollectionError.SizeOverflow {
+				return Ok(22)
+			}
+		}
+	}
+	match Created(288230376151711743) {
+		Ok(_) => {
+			return Ok(23)
+		}
+		Err(error) => {
+			if error != CollectionError.AllocationFailed {
+				return Ok(24)
+			}
+		}
+	}
+	let mut xs: list[int]
+	try xs.Append(5)
+	let before := xs.Capacity
+	match More(ref mut xs, 18446744073709551615) {
+		Ok => {
+			return Ok(25)
+		}
+		Err(error) => {
+			if error != CollectionError.SizeOverflow {
+				return Ok(26)
+			}
+		}
+	}
+	if xs.Capacity != before || xs.Len != 1 || xs[0] != 5 {
+		return Ok(27)
+	}
+	return Ok(0)
+}
+
+fn main() int {
+	let checks: Result[int, CollectionError][3] := [reserve(), create(), refuse()]
+	for check in checks {
+		match check {
+			Ok(status) => {
+				if status != 0 {
+					return status
+				}
+			}
+			Err(_) => {
+				return 90
+			}
+		}
+	}
+	return 0
+}

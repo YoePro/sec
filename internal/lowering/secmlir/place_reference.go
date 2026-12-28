@@ -286,6 +286,8 @@ func (e *emitter) emitPlaceReference(function *semantic.Function, operation sema
 		return referenceOperation("sec.ref.reborrow_shared", true)
 	case semantic.OpReferenceReborrowMutable:
 		return referenceOperation("sec.ref.reborrow_mut", true)
+	case semantic.OpInterfaceView, semantic.OpInterfaceUpcast:
+		return e.emitInterfaceReference(function, operation, values)
 	case semantic.OpReferenceFromRaw:
 		return referenceOperation("sec.ref.from_raw", false)
 	case semantic.OpReferenceIsValid:

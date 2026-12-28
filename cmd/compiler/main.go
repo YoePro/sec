@@ -2651,20 +2651,14 @@ func formatTypeRef(ref *ast.TypeReference) string {
 	}
 
 	if len(ref.TypeArgs) > 0 {
-		out += "["
-		for i, arg := range ref.TypeArgs {
-			if i > 0 {
-				out += ", "
-			}
-			out += formatTypeRef(arg)
+		arguments := make([]string, 0, len(ref.TypeArgs)+1)
+		for _, arg := range ref.TypeArgs {
+			arguments = append(arguments, formatTypeRef(arg))
 		}
 		if ref.EventCapacitySet && ref.EventCapacityExpression != nil {
-			if len(ref.TypeArgs) > 0 {
-				out += ", "
-			}
-			out += ref.EventCapacityExpression.String()
+			arguments = append(arguments, ref.EventCapacityExpression.String())
 		}
-		out += "]"
+		out = ast.TypeArgumentText(out, ref.OwnerArguments, arguments)
 	}
 
 	return refPrefix + out

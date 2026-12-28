@@ -19,7 +19,7 @@ module str
  *
  * Unicode:
  * Empty-separator splitting and predicate-based fields operate at rune
- * boundaries. Positions passed to string.Slice are rune indexes (MD-071,
+ * boundaries. Positions of string ranges are rune indexes (MD-071,
  * 2026-10-17).
  *
  * Rulebook:
@@ -107,10 +107,9 @@ fn SplitN(value: string, separator: string, maxParts: uint) Result[string[], Col
     for part in value.Split(separator) {
         if result.Len == maxParts - 1 {
             // Preserve the complete unsplit remainder.
-            let remainder := try value.Slice(position, value.Len) {
-                Err(_) => {
-                    panic "SplitN: invalid remainder position"
-                }
+            let remainderView := value[position..<value.Len]
+            let remainder := try remainderView.ToString() {
+                Err(error) => return Err(_StringToCollectionError(error))
             }
 
             try result.Append(remainder)
@@ -163,10 +162,9 @@ fn SplitAfter(value: string, separator: string) Result[string[], CollectionError
         if separator.SizeOf > 0 && end < value.Len {
             let nextPosition := end + separator.Len
 
-            let retained := try value.Slice(position, nextPosition) {
-                Err(_) => {
-                    panic "SplitAfter: invalid separator bounds"
-                }
+            let retainedView := value[position..<nextPosition]
+            let retained := try retainedView.ToString() {
+                Err(error) => return Err(_StringToCollectionError(error))
             }
 
             try result.Append(retained)
@@ -225,10 +223,9 @@ fn SplitAfterN(value: string, separator: string, maxParts: uint) Result[string[]
     for part in value.Split(separator) {
         if result.Len == maxParts - 1 {
             // Preserve the complete unsplit remainder.
-            let remainder := try value.Slice(position, value.Len) {
-                Err(_) => {
-                    panic "SplitAfterN: invalid remainder position"
-                }
+            let remainderView := value[position..<value.Len]
+            let remainder := try remainderView.ToString() {
+                Err(error) => return Err(_StringToCollectionError(error))
             }
 
             try result.Append(remainder)
@@ -240,10 +237,9 @@ fn SplitAfterN(value: string, separator: string, maxParts: uint) Result[string[]
         if separator.SizeOf > 0 && end < value.Len {
             let nextPosition := end + separator.Len
 
-            let retained := try value.Slice(position, nextPosition) {
-                Err(_) => {
-                    panic "SplitAfterN: invalid separator bounds"
-                }
+            let retainedView := value[position..<nextPosition]
+            let retained := try retainedView.ToString() {
+                Err(error) => return Err(_StringToCollectionError(error))
             }
 
             try result.Append(retained)
@@ -319,10 +315,9 @@ fn Fields(value: string) Result[string[], CollectionError] {
     for character in value {
         if character.IsWhitespace {
             if inField {
-                let field := try value.Slice(start, position) {
-                    Err(_) => {
-                        panic "Fields: invalid field bounds"
-                    }
+                let fieldView := value[start..<position]
+                let field := try fieldView.ToString() {
+                    Err(error) => return Err(_StringToCollectionError(error))
                 }
 
                 try result.Append(field)
@@ -341,10 +336,9 @@ fn Fields(value: string) Result[string[], CollectionError] {
     // Materialize the final field if the string
     // does not end with whitespace.
     if inField {
-        let field := try value.Slice(start, position) {
-            Err(_) => {
-                panic "Fields: invalid final field bounds"
-            }
+        let fieldView := value[start..<position]
+        let field := try fieldView.ToString() {
+            Err(error) => return Err(_StringToCollectionError(error))
         }
 
         try result.Append(field)
@@ -385,10 +379,9 @@ fn FieldsBy(value: string, separator: fn(rune) bool) Result[string[], Collection
     for character in value {
         if separator(character) {
             if inField {
-                let field := try value.Slice(start, position) {
-                    Err(_) => {
-                        panic "FieldsBy: invalid field bounds"
-                    }
+                let fieldView := value[start..<position]
+                let field := try fieldView.ToString() {
+                    Err(error) => return Err(_StringToCollectionError(error))
                 }
 
                 try result.Append(field)
@@ -405,14 +398,40 @@ fn FieldsBy(value: string, separator: fn(rune) bool) Result[string[], Collection
     }
 
     if inField {
-        let field := try value.Slice(start, position) {
-            Err(_) => {
-                panic "FieldsBy: invalid final field bounds"
-            }
+        let fieldView := value[start..<position]
+        let field := try fieldView.ToString() {
+            Err(error) => return Err(_StringToCollectionError(error))
         }
 
         try result.Append(field)
     }
 
     return Ok(result)
+}
+
+/**
+ * Converts text materialization failures into collection storage failures.
+ *
+ * Description:
+ * Materializing a validated range of valid UTF-8 can only fail to obtain
+ * storage. Size failures keep their identity.
+ *
+ * Parameters:
+ * - failure: The original string failure.
+ *
+ * Returns:
+ * The corresponding collection error.
+ *
+ * Allocation:
+ * Does not allocate.
+ */
+fn _StringToCollectionError(failure: StringError) CollectionError {
+    match failure {
+        StringError.Allocation(cause) where cause == AllocationError.InvalidSize => {
+            return CollectionError.SizeOverflow
+        }
+        _ => {
+            return CollectionError.AllocationFailed
+        }
+    }
 }

@@ -20,7 +20,7 @@ func (fb *functionBuilder) buildMatchExpressionArm(arm *ast.MatchArm, plan sema.
 		return fb.unsupported("non-expression match arm", arm.Token)
 	}
 	depth := len(fb.temporaries)
-	value, err := fb.buildExpr(arm.Body, resultType)
+	value, err := fb.buildArmValue(arm.Body, resultType)
 	if err != nil {
 		return err
 	}
@@ -66,7 +66,7 @@ func (fb *functionBuilder) buildMatchExpressionBlockArm(arm *ast.MatchArm, plan 
 		return nil
 	}
 	depth := len(fb.temporaries)
-	value, err := fb.buildExpr(final.Expression, resultType)
+	value, err := fb.buildArmValue(final.Expression, resultType)
 	if err != nil {
 		return err
 	}
@@ -94,4 +94,40 @@ func (fb *functionBuilder) finishMatchExpressionArm(arm *ast.MatchArm, plan sema
 	fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: merge.ID, Arguments: []ValueID{value.id}}}, MatchID: matchID, MatchArmIndex: plan.SourceIndex, MatchStage: "body-exit", MatchPatternKind: string(plan.PatternKind), Location: location(arm.Token)})
 	fb.current = nil
 	return nil
+}
+
+// buildArmValue builds the value a match arm passes to its merge. A holder
+// bound out of a payload (`Some(p) => p`) has no reference facts of its own,
+// so it is read with Sema's facts and the merge can cover every arm.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package15.md — §§ 101-102;
+// rules/memory/borrowing.md — § 12.
+func (fb *functionBuilder) buildArmValue(body ast.Expression, resultType TypeID) (builtValue, error) {
+	holder, named := body.(*ast.Identifier)
+	if !named {
+		return fb.buildExpr(body, resultType)
+	}
+	fact, bound := fb.owner.analyzer.ResolvedBindingOf(holder)
+	held, known := fb.bindings[fact.ID]
+	if !bound || !known || held.typ != resultType || held.storage != 0 || held.capture != 0 || !fb.owner.lowersOwnership() {
+		return fb.buildExpr(body, resultType)
+	}
+	typ, _ := fb.owner.module.Types.Lookup(held.typ)
+	_, own := fb.references[held.value]
+	if shared := typ.Kind == TypeReference && !typ.Mutable || typ.Kind == TypeSharedSlice || typ.Kind == TypeStringView; own || !shared {
+		return fb.buildExpr(body, resultType)
+	}
+	source, metadata, err := fb.referenceHolder(holder)
+	if err != nil {
+		return builtValue{}, err
+	}
+	// The arm passes on a shared copy; the holder keeps its own borrow.
+	copied, kind := cloneReferenceMetadata(metadata), OpSliceCopyShared
+	copied.SourceBorrow = copied.Borrow
+	if typ.Kind == TypeReference {
+		kind = OpReferenceCopyShared
+	}
+	value := fb.newValue(source.typ, OwnershipSharedReference, location(holder.Token))
+	fb.emit(Operation{Kind: kind, Operands: []ValueID{source.id}, Results: []Value{value}, Reference: copied, Location: location(holder.Token)})
+	fb.recordReference(value.ID, copied)
+	return builtValue{id: value.ID, typ: source.typ}, nil
 }

@@ -48,11 +48,12 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 				return Type{}, expressionValue{}, false
 			}
 			a.compilerKnownMemberFacts[sourceTokenLocation(memberExpr.Property.Token)] = member
+			a.bindCoreDeclaration(memberExpr.Property.Token, typ, member)
 			if isCancellationContextType(typ) && a.expressionNamesType(memberExpr.Object) {
 				return a.inferCancellationContextCall(expr, member)
 			}
 			switch member.Name {
-			case "FromByteArray", "FromRuneArray":
+			case "FromByteArray", "FromRuneArray", "Concat":
 				return a.inferCompilerKnownStringConstructor(expr, member)
 			case "FromBuffer", "WithCapacity", "Growable":
 				return a.inferArenaConstructorCall(expr, member)
@@ -95,7 +96,7 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 	if a.rejectThreadObserverMember(lookupType, memberExpr.Property.Value, memberExpr.Property.Token) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 	}
-	if lookupType.Kind == StringType && (memberExpr.Property.Value == "FromByteArray" || memberExpr.Property.Value == "FromRuneArray") {
+	if lookupType.Kind == StringType && (memberExpr.Property.Value == "FromByteArray" || memberExpr.Property.Value == "FromRuneArray" || memberExpr.Property.Value == "Concat") {
 		a.addErrorAtTokenWithMetadata(memberExpr.Property.Token, diagnostics.UnknownCallTarget,
 			"Call string."+memberExpr.Property.Value+"(data) using the type name; the input is borrowed.",
 			"string.%s is static and cannot be called through an instance", memberExpr.Property.Value)
@@ -145,13 +146,9 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 		if len(expr.Arguments) > 0 {
 			return Type{}, expressionValue{}, false
 		}
-		// The compiler-known member keeps core's declaration as its real
-		// source, so navigation reaches the helper implementation (§ 52.1(5)).
-		if declaration, declared := a.exactToStringDeclaration(lookupType); declared {
-			a.bindDefinition(memberExpr.Property.Token, declaration.Token)
-		}
 	}
 	a.compilerKnownMemberFacts[sourceTokenLocation(memberExpr.Property.Token)] = member
+	a.bindCoreDeclaration(memberExpr.Property.Token, lookupType, member)
 	if isProcessObserverType(lookupType) && member.Name == "Wait" {
 		return a.inferProcessObserverWait(expr, memberExpr)
 	}
@@ -340,6 +337,9 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 		valueType, _ := a.inferExpressionWithExpected(expr.Arguments[0], argumentType)
 		if !a.canInitialize(argumentType, valueType, expr.Arguments[0]) {
 			a.addErrorAtToken(expressionToken(expr.Arguments[0]), "%s argument must be %s, got %s", member.Name, typeDisplayName(argumentType), typeDisplayName(valueType))
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+		}
+		if !a.checkListSearch(expr, lookupType, member) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
 		return a.refinedCompilerKnownType(member.Result), expressionValue{Display: expr.String()}, true

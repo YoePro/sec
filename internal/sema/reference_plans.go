@@ -360,6 +360,11 @@ func (a *Analyzer) recordResolvedPlace(expr ast.Expression, place Place) {
 			a.resolvedPlaces[member.Property] = clonePlace(place)
 		}
 	}
+	if referent := dereferenceType(place.Type); place.Type.Kind == ReferenceType && ownsGrowableBacking(referent) {
+		// A list is grown and observed through `ref mut list[T]`; its owner is
+		// the referent Place (collections.md §§ 13.4-13.5).
+		place = a.canonicalDereferencePlace(expr, clonePlace(place), place.Type)
+	}
 	a.recordDynamicArrayOwner(expr, place)
 }
 
@@ -958,6 +963,15 @@ func (a *Analyzer) dynamicArrayBackingDomainOf(place Place) InvalidationDomainID
 		}
 	}
 	return 0
+}
+
+// WholeSliceDomainOf returns the backing domain of the slice over every element
+// of the owning T[] at place, the one `ref owner[..]` depends on. The borrow of
+// the owner itself names no element and therefore no backing.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 24, 47, 77.
+func (a *Analyzer) WholeSliceDomainOf(place Place) InvalidationDomainID {
+	place.Projections = append(append([]PlaceProjection(nil), place.Projections...), PlaceProjection{Kind: PlaceSlice})
+	return a.dynamicArrayBackingDomainOf(place)
 }
 
 // publishedArrayDomainOf finds the longest strict prefix of a Place that an

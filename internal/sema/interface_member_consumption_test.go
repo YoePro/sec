@@ -3,7 +3,7 @@ package sema
 import "testing"
 
 // Moving an owned member out needs the mutable receiver the requirement
-// grants. Whether a member may stay empty on return is questions.md question 10.
+// grants. A member may not stay empty on return.
 // Rules: rules/declarations/interfaces.md — §§ 3.3, 6;
 // rules/memory/ownership.md — partial ownership.
 func TestInterfaceMethodConsumesOwnedMember(t *testing.T) {

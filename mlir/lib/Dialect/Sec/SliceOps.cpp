@@ -493,6 +493,24 @@ static bool isFormattedScalar(Type type) {
              sec::Decimal128Type, sec::CharType, sec::RuneType, sec::StringType>(type);
 }
 
+// isStringSequence admits the borrowed string sequence string.Concat joins: a
+// fixed array, slice or owning array, or the Place of an owning one. Lowering
+// passes resolve the sequence to its LLVM descriptor first.
+// Rules: rules/library/core-library.md — § 5.2A.
+static bool isStringSequence(Type type) {
+  if (auto place = dyn_cast<PlaceType>(type))
+    return isa<DynamicArrayType>(place.getElementType()) && isStringSequence(place.getElementType());
+  if (auto array = dyn_cast<sec::ArrayType>(type))
+    return isa<StringType>(array.getElementType());
+  if (auto slice = dyn_cast<SliceType>(type))
+    return isa<StringType>(slice.getElementType());
+  if (auto slice = dyn_cast<SliceMutType>(type))
+    return isa<StringType>(slice.getElementType());
+  if (auto owner = dyn_cast<DynamicArrayType>(type))
+    return isa<StringType>(owner.getElementType());
+  return type.getDialect().getNamespace() == "llvm";
+}
+
 // One concatenation or interpolation materialization: the selected context
 // first, one kind per segment with its exact type, a formatter exactly for the
 // builtin-formatted segments, and a result shaped by the failure mode.
@@ -519,8 +537,12 @@ LogicalResult StringMaterializeOp::verify() {
     // Result can carry InvalidUtf8(offset).
     if (formatter == "CKM-STRING-FROMBYTEARRAY" && (kinds.size() != 1 || getFailure() != "try"))
       return emitOpError("requires the UTF-8 decoding formatter to be the only segment of a \"try\" materialization");
+    // string.Concat likewise joins the one sequence it borrows.
+    bool joins = formatter == "CKM-STRING-CONCAT";
+    if (joins && (kinds.size() != 1 || getFailure() != "try"))
+      return emitOpError("requires the Concat formatter to be the only segment of a \"try\" materialization");
     if (name == "builtin-formatted")
-      matches = isFormattedScalar(type);
+      matches = joins ? isStringSequence(type) : isFormattedScalar(type);
     else if (name == "constant-string" || name == "string" || name == "fallible-text" ||
              name == "materialized-string")
       matches = isa<StringType>(type);

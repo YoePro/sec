@@ -106,8 +106,8 @@ integrations:
       family (owned by core/error.sec), capability interfaces, and streaming
       transfer helpers. The root files type-check together with the existing
       Linux file API, which now uses IOErrorLegacy until the two error families
-      are merged. The transfer helpers cannot yet be called with concrete types
-      because conversion to borrowed interface references is undecided (MD-026).
+      are merged. The transfer helpers take concrete readers and writers as
+      borrowed interface views.
     rules:
       - sec/stdlib/io/std-io.md
       - rules/library/stdlib.md
@@ -130,10 +130,10 @@ integrations:
       - file.linux.amd64.sec stays in module io, uses IOErrorLegacy, and maps the shared io.SeekOrigin to Linux whence values instead of declaring its own SeekOrigin
       - Sema registers the error marker on enum and union type headers, so interface requirements analyzed before type bodies accept declared error types in Result channels
       - "P15-75 source-check repair (2026-10-30): transfer helpers and legacy file Copy form ordinary checked slices before the IO try; Directory.Next forms its byte view before string materialization, so its handler binds only StringError. The ordinary bounds panic path stays distinct from IOError/IOErrorLegacy, no new error mapping or concrete-interface dispatch is introduced, and CopyN discards its mutable slice holder before reading the buffer. Both target-aware IO import/API checks pass; MD-026 and runtime materialization dependencies remain open."
+      - "borrowed concrete references pass as interface views (MD-026 part 1, answered by MD-108; closed 2026-12-28): the transfer helpers take a program's own reader and writer and run natively, also with short reads and writes. WriteAll, ReadAll and Copy in testdata/build/native/io_transfer.sec"
     remaining:
       - "Compiler tests that load the io library fail on its current source (found in the full go test run 2026-11-17): TestCompilerLoadsIOReadFileIntoAPI and TestCompilerLoadsIOWriteSeekAndDirectoryAPIs (cmd/compiler/main_test.go) report S1091 at sec/stdlib/io/transfer.sec:81 (a try binding Err(error) over IndexError and CollectionError with no common channel) and an undefined STDOUT at sec/stdlib/io/write.linux.amd64.sec:24. The library source must be brought in line with the current Sema."
       - merge IOErrorLegacy into IOError, or define the concrete-resource error family the file API keeps (std-io.md § 27), and make File and Directory implement the root interfaces
-      - decide and implement conversion of borrowed concrete references to borrowed interface references so the transfer helpers can be called with concrete readers and writers (MD-026)
       - write the io sub-books and packages listed in std-io.md § 29 (reader, writer, seek, buffer, buffered, text, memory, pipe, limit, multi, section, tee, stdio)
       - add the std-io.md § 28 behavior tests, including deliberately short reads and writes, once interface dispatch can execute
     verification:

@@ -8,3 +8,6 @@ automation/
 /governance/licensing/patent-policy.md
 
 codex.md
+# Local yamlstatus operational state and durable lock coordination.
+/governance/.yamlstatus/
+/governance/yamlstatus.lock/

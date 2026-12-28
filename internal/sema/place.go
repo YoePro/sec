@@ -686,7 +686,8 @@ func (a *Analyzer) resolvePlacePath(expr ast.Expression) (Place, bool) {
 			containerType = base.Type
 		}
 		containerType = dereferenceType(containerType)
-		if containerType.Kind != ArrayType && containerType.Kind != SliceType || containerType.Element == nil {
+		element, contiguous := slicedElement(containerType)
+		if !contiguous {
 			return Place{}, false
 		}
 		projection := a.slicePlaceProjectionWithLength(expr, containerType, staticSliceExtent(base))
@@ -701,7 +702,7 @@ func (a *Analyzer) resolvePlacePath(expr ast.Expression) (Place, bool) {
 				base.AlternativeOrigins[index].Projections = appendSliceProjection(base.AlternativeOrigins[index].Projections, projection)
 			}
 		}
-		base.Type = Type{Name: typeDisplayName(*containerType.Element) + "[]", Kind: SliceType, Element: containerType.Element}
+		base.Type = Type{Name: typeDisplayName(element) + "[]", Kind: SliceType, Element: &element}
 		base.PartialMoveSafe = false
 		return base, true
 	default:

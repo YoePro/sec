@@ -64,8 +64,8 @@ fn main() int {
 }
 
 // Growth is found through any number of templates, but only where
-// something concrete demands it. A
-// by-value cycle stays a layout failure, and finite cycles stay valid.
+// something concrete demands it. A type that contains a larger instance of
+// itself never converges, demanded or not, and finite cycles stay valid.
 //
 // Rules: rules/compiler/monomorphization.md — §§ 18.2–18.6;
 // rules/memory/layout.md — § 25(3).
@@ -74,7 +74,6 @@ func TestNonConvergenceIsProvenOverTheDemandedGraph(t *testing.T) {
 	for name, test := range map[string]struct {
 		source, message string
 		line            int
-		id              string
 	}{
 		"mutual recursion": {source: mutual + "fn main() int { return Q[int](3) }", line: 5, message: "recursion through R specializes A as Option[A]"},
 		"undemanded":       {source: mutual + "fn main() int { return 0 }"},
@@ -83,7 +82,7 @@ func TestNonConvergenceIsProvenOverTheDemandedGraph(t *testing.T) {
 		"permuted":     {source: "fn P[A, B](n: int) int {\n    if n == 0 { return 0 }\n    return P[B, A](n - 1)\n}\nfn main() int { return P[int, bool](3) }"},
 		"finite types": {source: "type Tree[T] struct { v: T, next: Tree[T][] }\ntype Flip[A, B] struct { v: A, w: B, next: Flip[B, A][] }\nfn F(a: ref Tree[int], b: ref Flip[int, int]) int { return a.v + b.v }"},
 		"by-value growth": {source: "type Grow[T] struct { v: T, next: Option[Grow[Option[T]]] }\nfn F(g: ref Grow[int]) int { return g.v }",
-			line: 3, message: "infinite size", id: diagnostics.RecursiveStructLayout},
+			line: 3, message: "the instances never converge"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			errors := analyzeSourceRaw(t, "module main\n\n"+test.source+"\n")
@@ -91,10 +90,7 @@ func TestNonConvergenceIsProvenOverTheDemandedGraph(t *testing.T) {
 				assertSemaErrors(t, errors, nil)
 				return
 			}
-			id := test.id
-			if id == "" {
-				id = diagnostics.NonConvergingSpecialization
-			}
+			id := diagnostics.NonConvergingSpecialization
 			if len(errors) != 1 || errors[0].ID != id || errors[0].Line != test.line || !strings.Contains(errors[0].Message, test.message) {
 				t.Fatalf("errors = %v, want one %s at line %d with %q", errors, id, test.line, test.message)
 			}

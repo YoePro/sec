@@ -225,7 +225,6 @@ internal/ir/semantic:(*functionBuilder).takePrepared
 internal/ir/semantic:(*functionBuilder).templateFunction
 internal/ir/semantic:(*functionBuilder).trackOwned
 internal/ir/semantic:(*functionBuilder).trackOwnedParameters
-internal/ir/semantic:(*functionBuilder).tryBindingMoves
 internal/ir/semantic:(*functionBuilder).tryGuardCandidate
 internal/ir/semantic:(*functionBuilder).typeHasKind
 internal/ir/semantic:(*functionBuilder).unionVariantPayload
@@ -243,7 +242,6 @@ internal/ir/semantic:accessorDeclaration
 internal/ir/semantic:accessorSignature
 internal/ir/semantic:activePayloadTrivial
 internal/ir/semantic:addValue
-internal/ir/semantic:aggregatePathContainsIndex
 internal/ir/semantic:arrayElementDefaultable
 internal/ir/semantic:bindingOf
 internal/ir/semantic:blockEndsWithTestOf
@@ -910,7 +908,6 @@ internal/sema:(*Analyzer).commitFallibleBoundsIndex
 internal/sema:(*Analyzer).commitFallibleDynamicArrayIndex
 internal/sema:(*Analyzer).commitFallibleMapIndex
 internal/sema:(*Analyzer).commitTryFailurePoints
-internal/sema:(*Analyzer).compileTimeExpressionExecutes
 internal/sema:(*Analyzer).compilerKnownCountArgument
 internal/sema:(*Analyzer).compilerKnownUintArgument
 internal/sema:(*Analyzer).concreteConstraintMethod
@@ -1006,7 +1003,6 @@ internal/sema:(*Analyzer).inferOwningConstructionValue
 internal/sema:(*Analyzer).inferPlaceBase
 internal/sema:(*Analyzer).inferPrefixExpression
 internal/sema:(*Analyzer).inferRangeMembershipExpression
-internal/sema:(*Analyzer).inferRoundedConversion
 internal/sema:(*Analyzer).inferRuneArrayToStringCall
 internal/sema:(*Analyzer).inferRuntimeCallExpression
 internal/sema:(*Analyzer).inferScalarOperatorType
@@ -1038,7 +1034,6 @@ internal/sema:(*Analyzer).isRegisterBitField
 internal/sema:(*Analyzer).isRoundingModeArgument
 internal/sema:(*Analyzer).isTestTypeMember
 internal/sema:(*Analyzer).isUnboundSwitchPatternName
-internal/sema:(*Analyzer).isUnitConversionFunctionTarget
 internal/sema:(*Analyzer).isZeroOrOneIntegerConstant
 internal/sema:(*Analyzer).joinTryAssignmentEdges
 internal/sema:(*Analyzer).knownSecCallTargets
@@ -1106,7 +1101,6 @@ internal/sema:(*Analyzer).recordCleanupTrySite
 internal/sema:(*Analyzer).recordCompilerKnownEffects
 internal/sema:(*Analyzer).recordDefinition
 internal/sema:(*Analyzer).recordDiscardedPlaceFacts
-internal/sema:(*Analyzer).recordDynamicArrayAllocation
 internal/sema:(*Analyzer).recordDynamicArrayIndexPlan
 internal/sema:(*Analyzer).recordDynamicArrayOwner
 internal/sema:(*Analyzer).recordFixedArrayIndexPlan
@@ -1557,7 +1551,6 @@ internal/sema:NewUpperStackBound
 internal/sema:ParseAnalysisDepth
 internal/sema:PitfallRules
 internal/sema:ResolveDestructionPlans
-internal/sema:ResolveDynamicArrayPlan
 internal/sema:TriviallyDestructible
 internal/sema:TypeDisplayName
 internal/sema:TypePackElementName
@@ -1693,7 +1686,6 @@ internal/sema:copyBoolMap
 internal/sema:copyBorrows
 internal/sema:copyConstInts
 internal/sema:copyLocalRefContainers
-internal/sema:copyMoved
 internal/sema:copyReferenceOriginTypes
 internal/sema:customFreeTypeIn
 internal/sema:decidedComparison
@@ -1722,7 +1714,6 @@ internal/sema:entryError
 internal/sema:entryProblems
 internal/sema:enumHasValue
 internal/sema:equalIntSlices
-internal/sema:equalityComparable
 internal/sema:errorPayloadPlace
 internal/sema:escapeArgumentMayBeRetained
 internal/sema:escapeReturnMode
@@ -2036,7 +2027,6 @@ internal/sema:resolvedStructExpressionAction
 internal/sema:resolvedToken
 internal/sema:reverseComparisonOperator
 internal/sema:rootAddressSpace
-internal/sema:rootPlaceMovedState
 internal/sema:rootPlaceReasonState
 internal/sema:roundRat
 internal/sema:runtimeFacilityDisplay

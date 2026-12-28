@@ -36,7 +36,7 @@ func (a *Analyzer) inferCompilerKnownFunction(expr *ast.CallExpression) (Type, e
 		if dereferenceType(argumentType).Kind == SliceType {
 			a.recordSliceLengthUse(expr, expr.Arguments[0])
 		}
-		if IsStringValueType(argumentType) && !a.summaryPass {
+		if IsStringValueType(dereferenceType(argumentType)) && !a.summaryPass {
 			if a.stringLengthCalls == nil {
 				a.stringLengthCalls = map[*ast.CallExpression]bool{}
 			}
@@ -48,6 +48,12 @@ func (a *Analyzer) inferCompilerKnownFunction(expr *ast.CallExpression) (Type, e
 			}
 			a.dynamicArrayLengthCalls[expr] = true
 			a.recordTemporaryArrayOwner(expr.Arguments[0])
+		}
+		if _, fixed := FixedArrayLength(dereferenceType(argumentType)); fixed && !a.summaryPass {
+			if a.fixedArrayLengthCalls == nil {
+				a.fixedArrayLengthCalls = map[*ast.CallExpression]bool{}
+			}
+			a.fixedArrayLengthCalls[expr] = true
 		}
 		// The registry result: uint, the same count as .Len (MD-074/MD-088).
 		return knownFunction.Result, expressionValue{Display: expr.String()}, true
@@ -78,7 +84,7 @@ func (a *Analyzer) inferCompilerInternalFunction(expr *ast.CallExpression, known
 		return Type{Kind: InvalidType}, result, true
 	}
 
-	if known.ID == "CKF-STRING-FROM-UTF8" {
+	if known.ID == "CKF-STRING-FROM-UTF8" || known.ID == "CKF-STRING-CONCAT" {
 		return a.inferStringFromUtf8Intrinsic(expr, known)
 	}
 

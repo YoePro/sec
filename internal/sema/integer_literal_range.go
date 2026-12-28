@@ -89,6 +89,8 @@ func (a *Analyzer) noteConstantOperands(expr ast.Expression, target Type) {
 		if !suffixFamilyIncludes(expr.Suffix(), target) {
 			return
 		}
+	case *ast.QuantityLiteral:
+		a.noteConstantOperands(expr.Value, target)
 	case *ast.PrefixExpression:
 		a.noteConstantOperands(expr.Right, target)
 	case *ast.InfixExpression:

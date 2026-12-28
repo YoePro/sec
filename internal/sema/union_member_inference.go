@@ -28,8 +28,8 @@ func (a *Analyzer) inferUnionVariantExpression(expr *ast.MemberExpression) (Type
 	if definition, exists := a.typeDefinitionTokens[typeName]; exists {
 		a.bindDefinition(expressionToken(owner), definition)
 	}
-	if len(expr.OwnerGenericArguments) > 0 {
-		concrete, resolved := a.resolveType(&ast.TypeReference{Token: expr.Token, Name: typeName, TypeArgs: expr.OwnerGenericArguments})
+	if reference, written := a.memberOwnerReference(expr, typeName); written {
+		concrete, resolved := a.resolveType(reference)
 		if !resolved {
 			return Type{Kind: InvalidType}, true
 		}

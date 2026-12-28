@@ -4205,3 +4205,35 @@ integrations:
         result: "Passed 2026-12-25 (LLVM 24.0.0git): full native-enabled internal/mlir 76.770s, compiler native add/loop/overflow trap 19.152s, final focused object tests 0.106s and vet. Both native suites used 2 GiB MemoryMax, no swap, GOMAXPROCS=2 and GOMEMLIMIT=384MiB. Real ELF-32/ELF-64, Mach-O and COFF objects passed; foreign code was not executed. Wrong versions/revisions, different resolved build directories, missing version identity, target overrides, failed/malformed/wrong-target objects and ELF executables were rejected. Existing output and temporary-output cleanup verified. P27-15 closed: package TODO unchecked 22 to 21, owner implemented 2 to 3 and remaining 8 to 8 (point previously only in TODO). P27-26 stays open for linked-artifact publication and full toolchain qualification; no full repository suite or CMake/lit rerun."
       - command: systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 env GOMAXPROCS=2 GOMEMLIMIT=384MiB SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test -p 1 ./internal/mlir ./internal/linking -count=1; SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test -p 1 ./cmd/compiler -run 'Test(BuildPublicationBoundaries|BuildLinkFailureDiagnostics|RetainedSecMLIRIsVerified)$|TestNativeTrackBuildsAndRuns/(add|loop|overflow_trap)$' -count=1 -v; go vet -p 1 ./internal/mlir ./cmd/compiler
         result: "Passed 2026-12-25: complete native-enabled internal/mlir 113.054s and internal/linking 2.673s; focused compiler suite 127.224s including all eight new publication cases, existing link failure diagnostics, retained verified Sec MLIR, native add/loop/overflow trap. Focused IR/object qualification tests passed 0.351s and vet passed. Both native runs used systemd MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2, GOMEMLIMIT=384MiB. Failures preserve previous output, do not publish absent destinations and remove staging files; early rejection never invokes the linker. P27-26 closed: package TODO unchecked 21 to 20, owner implemented 3 to 4, remaining 8 unchanged because this point was previously TODO-only; lowering.yaml remaining 47 unchanged. No full repository, CMake/lit or complete LinkPlan artifact-conformance claim."
+
+  - id: lowering.interface-views
+    area: interface-view-representation-and-dispatch
+    status: implemented
+    revised: "2026-12-28"
+    repository_baseline: 7111032
+    summary: >-
+      Package 29: the dynamic borrowed interface view of MD-057, MD-107 and
+      MD-108, with immutable dispatch tables and the reference and callable ABI
+      contracts of Packages 24-26. Static constraint dispatch stays separate and
+      no owned interface value or boxing is added.
+    rules:
+      - rules/declarations/interfaces.md
+      - rules/compiler/semantic_ir.md
+      - rules/declarations/properties.md
+      - rules/control-flow/flowcontrol_for.md
+      - rules/memory/borrowing.md
+      - rules/analysis/call_graph.md
+      - rules/mlir/dialect-versions/sec_mlir_dialect_v24.md
+      - rules/mlir/lowering-versions/sec_mlir_lowering_v25.md
+    implemented:
+      - "MD108-000101: registered as Package 29 (2026-12-28), since Package 28 is a pending proposal; the interface items of frontend.interfaces and the Package 26 § 27 gate point here and are not tracked twice. The dialect schema revision is assigned with the first operation (MD108-000105)"
+      - "MD108-000102: closed 2026-12-28; interfaces.md § 7.2(2)-(4): one definition per complete interface instance and one table per conformance. Parents come first in declared order, a requirement inherited twice has one slot, overloads and accessors have their own, and direct parents follow as separate entries. Code internal/sema/interface_dispatch.go, internal/ir/semantic/interface_views.go; TestInterfaceTablesFollowTheRequirementOrder, TestInterfaceDispatchLeavesStaticRequirementsOut"
+      - "MD108-000103: closed 2026-12-28; interfaces.md § 7.2(1), (8): the interface-view descriptor is the reference in its own form followed by the table address, on 32- and 64-bit plans. An Arena reference is validated for the call and checked again after an argument that may end its epoch; the view then holds the bare address. TestInterfaceViewLayout, interface_memory.sec, interface_stale_argument.sec"
+      - "MD108-000104: closed 2026-12-28; semantic_ir.md § 63(6)-(8): interface.view, interface.upcast and interface.call, where the call names the declaration of the slot and follows the ordinary call rules. The verifier rejects twelve broken facts; constraint calls stay concrete. TestInterfaceTablesFollowTheRequirementOrder, TestInterfaceVerifierRejectsForeignFacts, TestInterfaceCallSelectionBecomesASlotCall"
+      - "MD108-000105: closed 2026-12-28; sec_mlir_dialect_v24.md: !sec.interface, sec.interface.definition, table, view and upcast at schema 24, which a module declares only when it has a view. The call is sec.call.direct of the slot declaration. Lit schema24-interface-views.mlir and invalid-schema24-interface-views.mlir with 19 refusals"
+      - "MD108-000106: closed 2026-12-28; sec_mlir_lowering_v25.md § 5: tables are internal constants made where a view or a child table needs them; a module that views an imported conformance holds its own copy, which nothing can observe. No registry, no run-time construction, no allocation. TestInterfaceViewsPerTarget, TestImportedInterfacesRunNatively"
+      - "MD108-000107: closed 2026-12-28; sec_mlir_lowering_v25.md § 6: the slot has its own CallABIPlan from the requirement. A method with the same inputs stands in the table itself; one that takes no allocation context stands behind a compiler-made adapter, and one that needs a context its requirement rules out is refused. interface_dispatch.sec, interface_memory.sec"
+      - "MD108-000108: closed 2026-12-28; sec_mlir_lowering_v25.md §§ 2-4: views of concrete objects, shared and mutable reborrows and upcasts over one or more steps run natively, also through a diamond and from a generic function. interface_dispatch.sec, imported_interfaces; TestInterfaceViewRefusals for authority, overlap and escape"
+      - "MD108-000109: closed 2026-12-28; interfaces.md §§ 7.2, 8: methods, overloads, getters, setters, compound updates and try set through a view run natively over several concrete types, with results in memory, owned arguments, errors and returned references. FormatComposite writes to a caller-defined FormatSink[E]. interface_dispatch.sec, interface_memory.sec"
+      - "MD108-000110: closed 2026-12-28; flowcontrol_for.md § 37.1; semantic_ir.md § 64(8): a loop over ref mut Iterator[T] calls Next through its slot. Owned elements are released on fallthrough, continue, return and exhaustion. interface_memory.sec"
+      - "MD108-000111: closed 2026-12-28; the native fixtures run in TestNativeTrackBuildsAndRuns and TestImportedInterfacesRunNatively, LLVM form on linux-amd64, linux-arm64 and linux-armv7 in TestInterfaceViewsPerTarget, which replaces the former boundary test. Other package 26 boundaries are unchanged"

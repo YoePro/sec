@@ -781,6 +781,7 @@ integrations:
       - implement target-profile root panic endpoint selection
       - implement managed task or thread containment outcomes when their concurrency vertical exists
       - preserve selected cleanup policy without introducing implicit general unwinding runtime
+      - Preserve the canonical failure reason and source-location provenance through Semantic IR and lowering until the selected panic policy is materialized, map internal reason codes to the registered PanicID wherever panic information is exposed, and never use the trap realization where the policy requires reporting, containment or cleanup (panic.md §§ 8.1(4)-(6), 13(9)-(10); rules/corrections/applied/MD-101-MD-103-closure-correction-20261226-20261228.md § 1); add focused tests
     required_tests:
       - assert false reaches AssertionFailed endpoint
       - assertion message path performs no heap allocation

@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"sec/internal/ast"
 	"sec/internal/sema"
 )
 
@@ -79,5 +80,5 @@ func sourceTypeName(typ sema.Type) string {
 	for _, arg := range typ.ConstArgs {
 		args = append(args, strconv.FormatInt(arg, 10))
 	}
-	return name + "[" + strings.Join(args, ", ") + "]"
+	return ast.TypeArgumentText(name, typ.OwnerArguments, args)
 }

@@ -138,6 +138,7 @@ integrations:
       - complete TaskObserver semantics and non-owning restrictions
       - complete path-sensitive task lifecycle analysis across every control-flow construct
       - complete transferability checks for owned values, borrows, captures, detach, and migration
+      - "MD-166 explicit conversion of an owning handle to a named type over Task[T] or Thread[T]: decide whether such a type is permitted, then either move the handle and keep its must-resolve, join, await, detach and discard rules, or diagnose it; today the source stays unresolved (S1280) while the converted value escapes the rule. internal/sema/typecompatibility/matrix_test.go follows the decision"
       - represent task creation, lifecycle, outcome, cancellation, panic, failure, await, join, and detach explicitly in Semantic IR
       - lower task operations through the selected target/runtime model without host leakage or a mandatory universal runtime
     required_tests:

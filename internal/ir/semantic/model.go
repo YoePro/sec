@@ -327,6 +327,10 @@ type Module struct {
 	// CallABIs is the read-only call ABI table of the same plan
 	// (P25-28; call_abi.go): one record per function.
 	CallABIs []CallABIRecord `json:",omitempty"`
+	// Interfaces and InterfaceTables are the dispatch shapes and tables of the
+	// module's borrowed interface views (interface_views.go).
+	Interfaces      []*InterfaceDefinition `json:",omitempty"`
+	InterfaceTables []*InterfaceTable      `json:",omitempty"`
 }
 
 // ConversionProof is the Sema-established exactness contract carried by
@@ -388,6 +392,13 @@ type Function struct {
 	// C callback bridge calls (c_function_pointers.go).
 	CPointerCallee bool       `json:",omitempty"`
 	CallbackOf     FunctionID `json:",omitempty"`
+	// InterfaceSlot marks the body-less declaration a call through an
+	// interface view names (interface_views.go).
+	InterfaceSlot *InterfaceSlotFacts `json:",omitempty"`
+	// InterfaceAdapterOf names the implementing function a compiler-made
+	// table entry passes its arguments to without the slot's allocation
+	// context.
+	InterfaceAdapterOf FunctionID `json:",omitempty"`
 	// CallABI names the function's call ABI record; the source signature
 	// above is never rewritten to it (package25 § 38).
 	CallABI  CallABIRefID `json:",omitzero"`
@@ -1110,6 +1121,10 @@ type Operation struct {
 	// an Arena it is proven not to reset, in ascending order.
 	// Rules: rules/memory/reference_model.md — § 45(6).
 	PreservedArenas []int `json:",omitempty"`
+	// InterfaceTable is the dispatch table of an interface.view, and
+	// InterfacePath the parent indexes an interface.upcast follows.
+	InterfaceTable InterfaceTableID `json:",omitzero"`
+	InterfacePath  []int            `json:",omitempty"`
 	// Property marks a call.direct as a property accessor operation
 	// (semantic_ir.md § 26; property_ops.go).
 	Property *PropertyFacts

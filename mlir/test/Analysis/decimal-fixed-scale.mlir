@@ -114,3 +114,17 @@ module attributes {sec.decimal_fixed_scales = {"main::Cents" = 2 : i32}} {
   // expected-error @+1 {{static of a fixed-scale type has scale 1, want 2}}
   "sec.static.global"() <{initial = "aggregate", is_mutable = false, sym_name = "line", type = !sec.struct<identity = "main::Line", typeArguments = [], fields = [#sec.struct_field<ordinal = 0, name = "count", type = !sec.int, tags = []>, #sec.struct_field<ordinal = 1, name = "price", type = !sec.named<"main::Cents", !sec.decimal>, tags = []>]>}> {sec.static_initializer = ["3", {decimal = {coefficient = "15", scale = 1 : i32}}], sec.static_id = 1 : i32} : () -> ()
 }
+
+// -----
+
+// A unit.round proves the fixed scale it rounds to, and no other.
+module attributes {sec.decimal_fixed_scales = {"main::Cents" = 2 : i32}} {
+  func.func @rounded(%d: !sec.decimal) -> (!sec.named<"main::Cents", !sec.decimal>, !sec.named<"main::Cents", !sec.decimal>) {
+    %r, %failed, %range = "sec.unit.round"(%d) <{factor = "1", failures = ["OutOfRange"], fixed_scale = 2 : i32, mode = "floor", offset = "0"}> : (!sec.decimal) -> (!sec.decimal, i1, i1)
+    %a = "sec.named.convert"(%r) : (!sec.decimal) -> !sec.named<"main::Cents", !sec.decimal>
+    %w, %wfailed, %wrange = "sec.unit.round"(%d) <{factor = "1", failures = ["OutOfRange"], fixed_scale = 3 : i32, mode = "floor", offset = "0"}> : (!sec.decimal) -> (!sec.decimal, i1, i1)
+    // expected-error @+1 {{without proving scale 2}}
+    %b = "sec.named.convert"(%w) : (!sec.decimal) -> !sec.named<"main::Cents", !sec.decimal>
+    return %a, %b : !sec.named<"main::Cents", !sec.decimal>, !sec.named<"main::Cents", !sec.decimal>
+  }
+}

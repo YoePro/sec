@@ -18,12 +18,14 @@ type deferredFunction struct {
 func (b *builder) buildReachedDeferred() error {
 	for len(b.deferred) != 0 {
 		var reached []deferredFunction
+		callees := interfaceTargets(b.module)
 		for _, fn := range b.module.Functions {
-			for _, id := range calleesOf(fn.Blocks) {
-				if pending, ok := b.deferred[id]; ok {
-					delete(b.deferred, id)
-					reached = append(reached, pending)
-				}
+			callees = append(callees, calleesOf(fn.Blocks)...)
+		}
+		for _, id := range callees {
+			if pending, ok := b.deferred[id]; ok {
+				delete(b.deferred, id)
+				reached = append(reached, pending)
 			}
 		}
 		if len(reached) == 0 {

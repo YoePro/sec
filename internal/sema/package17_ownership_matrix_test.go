@@ -202,7 +202,7 @@ func TestPackage17OwnershipRejectionMatrix(t *testing.T) {
 	want := map[string]string{
 		"CustomCopy": "move-only", "MissingTransfer": "explicit <-",
 		"CustomFieldMove": "custom free", "CustomFieldDiscard": "defines free",
-		"ArrayElementMove": "cannot be moved out by indexing", "UseAfterMove": "no longer available",
+		"ArrayElementMove": "cannot be moved out of a fixed array", "UseAfterMove": "no longer available",
 		"MutableReferenceCopy": "move-only", "MutableSliceCopy": "move-only",
 	}
 	if len(errors) != len(want) {

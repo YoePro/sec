@@ -50,7 +50,7 @@ func (fb *functionBuilder) buildScalarToStringOf(call ast.Expression, object ast
 		return value, true, err
 	}
 	if id != "CKM-TOSTRING-BOOL" && id != "CKM-TOSTRING-SIGNED-INTEGER" && id != "CKM-TOSTRING-UNSIGNED-INTEGER" && id != "CKM-TOSTRING-FLOAT" && id != "CKM-TOSTRING-DECIMAL" && id != "CKM-TOSTRING-CHAR" && id != "CKM-TOSTRING-RUNE" &&
-		id != "CKM-TOSTRING-CHAR-SEQUENCE" && id != "CKM-TOSTRING-RUNE-SEQUENCE" && id != formatterFromByteArray {
+		id != "CKM-TOSTRING-CHAR-SEQUENCE" && id != "CKM-TOSTRING-RUNE-SEQUENCE" && id != formatterFromByteArray && id != formatterConcat {
 		return builtValue{}, false, nil
 	}
 	loc := location(token)
@@ -94,6 +94,11 @@ func (fb *functionBuilder) buildScalarToStringOf(call ast.Expression, object ast
 		sequence = true
 		if !isByteSequence(fb.owner.module.Types, receiverType) {
 			return builtValue{}, true, fb.unsupported("UTF-8 decoding of a "+receiverSema.Name+" value", token)
+		}
+	} else if id == formatterConcat {
+		sequence = true
+		if !isStringSequence(fb.owner.module.Types, receiverType) {
+			return builtValue{}, true, fb.unsupported("string.Concat of a "+receiverSema.Name+" value", token)
 		}
 	} else if sequence && !isFormattedSequence(fb.owner.module.Types, receiverType) {
 		return builtValue{}, true, fb.unsupported("ToString of a "+receiverSema.Name+" sequence receiver", token)

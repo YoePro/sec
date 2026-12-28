@@ -1,0 +1,34 @@
+// A later argument resets the Arena the viewed object lives in. The view is
+// checked again right before the call, which then panics
+// (rules/declarations/interfaces.md § 7.2(1); rules/memory/reference_model.md § 45(6)).
+module main
+
+interface Named {
+    fn Id() int
+}
+
+type Slot struct { x: int }
+
+impl Slot implements Named {
+    fn Id() int { return self.x }
+}
+
+fn wipe(arena: ref mut Arena) int {
+    arena.Reset()
+    return 1
+}
+
+fn use(value: ref Named, by: int) int { return value.Id() + by }
+
+fn run() Result[int, AllocationError] {
+    let mut arena := try Arena.WithCapacity(256)
+    let slot := try arena.New[Slot]()
+    return Ok(use(slot, wipe(ref mut arena)))
+}
+
+fn main() int {
+    match run() {
+        Ok(value) => { return value }
+        Err(_) => { return 99 }
+    }
+}

@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-02
-- Last updated: 2026-12-26 (§ 20(10) `UnitDimension` value); 2026-12-15 (§§ 20(9), 21(6)–(7), 22(6), 23(5), 25(7) descriptor representations, owner decisions); 2026-12-01 (§ 25(6) `Owner[T]` indirection boundary, Sec 0.1.1); 2026-11-24 (§§ 8(8), 28(7), 47.6 atomic storage layout, MD-095); 2026-11-20
+- Last updated: 2026-12-28 (§ 21(7a) dynamic `list[T]` descriptor); 2026-12-26 (§ 20(10) `UnitDimension` value); 2026-12-15 (§§ 20(9), 21(6)–(7), 22(6), 23(5), 25(7) descriptor representations, owner decisions); 2026-12-01 (§ 25(6) `Owner[T]` indirection boundary, Sec 0.1.1); 2026-11-24 (§§ 8(8), 28(7), 47.6 atomic storage layout, MD-095); 2026-11-20
 - Document revision: 2.1
 - Sec language version: 0.1
 - Canonical path: `rules/memory/layout.md`
@@ -422,6 +422,8 @@ decimal128:
 § 21(6) **Slice descriptor (owner decision 2026-12-15).** On the `hosted`, `freestanding` and `rtos` plans a safe slice `ref T[]`/`ref mut T[]` is exactly two fields in this order: `data`, the address of the first element, then `len`, the element count as an unsigned integer of the plan's index (pointer) width. There is no capacity, owner or byte-length field; a zero-length slice has `len` 0 and its `data` is never dereferenced. The element layout does not change the descriptor's size or alignment.
 
 § 21(7) **Owning dynamic-array descriptor (owner decision 2026-12-15).** On the same plans an owning dynamic array `T[]` (P18, move-only) is exactly four fields in this order: `data` (address of the first element of the separate backing, § 21(3)), `len` and `capacity` (unsigned integers of the plan's index width; `.Len` and `.Capacity` are distinct observations, MD-058), then `allocator`, the address of the allocation context that owns the backing. An empty array with no backing has `capacity` 0 and its `data` is never dereferenced.
+
+§ 21(7a) **Dynamic list (2026-12-28).** On the same plans a dynamic `list[T]` has the descriptor of § 21(7). This is an implementation choice of the native layout contract, not source semantics (`collections.md` § 13.2): `list[T]` and `T[]` stay different types with no conversion between them. A bounded `list[T, Capacity]` has no representation here yet.
 
 § 21(8) **Arena value and domain record (owner decision 2026-12-19, MD-168).** On the `hosted`, `freestanding` and `rtos` plans an `Arena` value is exactly four fields in this order: `base` (the address of the first usable byte of its current backing), `cursor` (the next allocation offset from `base`) and `capacity` (the usable bytes from `base`), both unsigned integers of the plan's index width, then `allocator`, the address of the allocation context that owns or lent the backing. The ArenaDomain record is separate, stable storage at the start of the backing: exactly one field `epoch`, the current epoch as an unsigned integer of the plan's logical epoch width (`reference_model.md` §§ 33–34, MD-140). Its address is the domain identity that a dynamic reference's `domain` (§ 22(6)) and an `Owner`'s `domain` (§ 25(7)) hold. The record's size and alignment are Arena metadata that consume backing capacity (`arena.md` § 114A); `capacity` excludes it. Moving an Arena copies only the value and never moves the record (`arena.md` § 7(5)–(7)). A default Arena without backing (`arena.md` § 131(3)) has `capacity` 0, a `base` that is never dereferenced and no domain record until its first backing. The form is the same on all three plans; epoch metadata elimination stays governed by `arena.md` §§ 38(7), 105.
 

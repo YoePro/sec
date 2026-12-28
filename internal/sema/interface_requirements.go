@@ -40,6 +40,7 @@ func (a *Analyzer) interfaceMethodRequirement(interfaceName string, fn *ast.Func
 				a.addErrorAtToken(param.Type.Token, "interface method parameter %q cannot have type void", param.Name.Value)
 				continue
 			}
+			a.rejectInterfaceByValueParameter(param.Name.Value, paramType, param.Type.Token)
 			if param.Consuming && paramType.Kind == ReferenceType {
 				if paramType.ReferenceMutable {
 					a.reportInvalidParameterMode(param.Name.Token, "consuming parameter cannot use ref mut type")

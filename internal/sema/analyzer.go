@@ -168,6 +168,7 @@ type Analyzer struct {
 	implBlockModules           map[string]string
 	validImplStatements        map[*ast.ImplStatement]bool
 	currentImplTarget          string
+	currentImplRoot            string // outermost lexical owner of a nested impl
 	currentModule              string
 	currentSourceFile          string
 	genericTypes               map[string]Type
@@ -304,6 +305,7 @@ type Analyzer struct {
 	floatCheckedGetters            map[*ast.MemberExpression]FloatCheckedGetterPlan
 	structEqualities               map[*ast.InfixExpression]ResolvedStructEquality
 	membershipEqualities           map[*ast.InfixExpression]ResolvedStructEqualityField
+	collectionSearches             map[*ast.CallExpression]ResolvedCollectionSearch
 	activeCollectionIterations     []activeCollectionIteration
 	// structural holds what each function mutates structurally below its
 	// parameters, and the calls made while a loop iterates.
@@ -915,6 +917,9 @@ type Analyzer struct {
 	// dynamicArrayLengthCalls are the compiler-known len(...) calls whose
 	// argument is an owning dynamic array (P18 § 50).
 	dynamicArrayLengthCalls map[*ast.CallExpression]bool
+	// fixedArrayLengthCalls are the len(...) calls on a fixed array, whose
+	// count belongs to its type.
+	fixedArrayLengthCalls map[*ast.CallExpression]bool
 	// stringLengthCalls are the compiler-known len(...) calls whose argument
 	// is a builtin string value (P23 § 5).
 	stringLengthCalls map[*ast.CallExpression]bool
@@ -1160,6 +1165,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.unsafeSites, a.unsafeSiteIndex, a.unsafeContexts = nil, nil, nil
 	a.unsafePrefixes, a.usedUnsafePrefixes, a.unsafeAdvisories = nil, nil, nil
 	a.dynamicArrayLengthCalls = nil
+	a.fixedArrayLengthCalls = nil
 	a.stringLengthCalls = nil
 	a.stringSubrangeCalls = nil
 	a.fixedArrayFillCalls = nil
@@ -1310,6 +1316,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.floatCheckedGetters = nil
 	a.structEqualities = nil
 	a.membershipEqualities = nil
+	a.collectionSearches = nil
 	a.interfaceSetterErrorRefs = nil
 	a.interfaceSetterErrors = nil
 	a.activeCollectionIterations = nil
@@ -1515,6 +1522,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.implBlockModules = map[string]string{}
 	a.validImplStatements = map[*ast.ImplStatement]bool{}
 	a.currentImplTarget = ""
+	a.currentImplRoot = ""
 	a.currentModule = ""
 	a.currentSourceFile = ""
 	a.genericTypes = nil
@@ -1573,6 +1581,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.analyzeEnumDeclarations(program)
 	a.analyzeImplTypeDeclarations(program)
 	a.refreshTypesResolvedThroughNestedImplDeclarations(program)
+	a.rejectNonConvergingTypes()
 	a.applyCustomFreeDeclarations()
 	a.refreshInterfaceSignatureTypes()
 	a.validateStructLayoutCycles(program)
@@ -1702,19 +1711,38 @@ func (a *Analyzer) validateTestDeclarations(program *ast.Program) {
 // again after the ones it names, once; a recursive type keeps the reference to
 // its own declaration.
 func (a *Analyzer) refreshTypesResolvedThroughNestedImplDeclarations(program *ast.Program) {
-	declarations := map[string]*ast.TypeDeclStatement{}
+	declarations := map[string]func(){}
 	modules := map[string]string{}
 	order := []string{}
+	add := func(name string, resolve func()) {
+		if _, exists := declarations[name]; !exists {
+			declarations[name], modules[name] = resolve, a.currentModule
+			order = append(order, name)
+		}
+	}
 	a.withProgramModules(program, func(statement ast.Statement) {
+		if impl, ok := statement.(*ast.ImplStatement); ok {
+			a.addNestedTypeResolvers(impl, add)
+			return
+		}
 		declaration, ok := statement.(*ast.TypeDeclStatement)
-		if !ok || declaration == nil || declaration.Name == nil || !declaration.Union && declaration.StructType == nil || len(declaration.GenericParameters) > 0 {
+		if !ok || declaration == nil || declaration.Name == nil || !declaration.Union && declaration.StructType == nil {
 			return
 		}
 		name := declaration.Name.Value
-		if _, exists := declarations[name]; !exists {
-			declarations[name], modules[name] = declaration, a.currentModule
-			order = append(order, name)
-		}
+		add(name, func() {
+			a.withGenericTypeParameters(declaration.GenericParameters, func() {
+				implements := a.types[name].Implements
+				var typ Type
+				if declaration.Union {
+					typ = a.typeFromUnionDeclaration(name, declaration)
+				} else {
+					typ = a.typeFromStructDeclaration(declaration)
+				}
+				typ.Implements = implements
+				a.types[name] = typ
+			})
+		})
 	})
 	visited, refreshed := map[string]bool{}, map[string]bool{}
 	var refresh func(name string)
@@ -1738,20 +1766,13 @@ func (a *Analyzer) refreshTypesResolvedThroughNestedImplDeclarations(program *as
 			return
 		}
 		refreshed[name] = true
-		previous, implements := a.currentModule, a.types[name].Implements
+		previous := a.currentModule
 		a.currentModule = modules[name]
-		var typ Type
-		if declaration := declarations[name]; declaration.Union {
-			typ = a.typeFromUnionDeclaration(name, declaration)
-		} else {
-			typ = a.typeFromStructDeclaration(declaration)
-		}
-		typ.Implements = implements
-		a.types[name] = typ
+		declarations[name]()
 		a.currentModule = previous
 		// A generic instance built before holds the old copy.
 		maps.DeleteFunc(a.genericTypeInstances, func(_ genericInstanceKey, instance Type) bool {
-			holds := false
+			holds := instance.Name == name
 			walkStoredTypes(instance, map[string]bool{}, func(part Type) { holds = holds || part.Name == name })
 			return holds
 		})
@@ -2459,7 +2480,13 @@ func (a *Analyzer) registerTypeDeclarations(program *ast.Program) {
 				origin = stmt.Name.Value
 			}
 			params := a.genericParameterNames(stmt.GenericParameters)
-			a.types[stmt.Name.Value] = Type{Name: stmt.Name.Value, Module: a.currentModule, Kind: InvalidType, GenericParameters: params, ExplicitlyNonCopyable: noCopy, NoCopyPolicyOrigin: origin, ErrorAssignable: stmt.ErrorType}
+			module := a.currentModule
+			if stmt.Name.Value == "ArithmeticError" && a.isTrustedCoreBuiltinDeclaration(stmt.Name.Value, stmt.Name.Token) {
+				// The declaration becomes the compiler-known type, so a signature
+				// analyzed ahead of it already names that identity.
+				module = a.types[stmt.Name.Value].Module
+			}
+			a.types[stmt.Name.Value] = Type{Name: stmt.Name.Value, Module: module, Kind: InvalidType, GenericParameters: params, ExplicitlyNonCopyable: noCopy, NoCopyPolicyOrigin: origin, ErrorAssignable: stmt.ErrorType}
 		case *ast.InterfaceDeclaration:
 			if stmt.Name == nil {
 				return
@@ -2844,7 +2871,7 @@ func typeReferenceDisplayName(ref *ast.TypeReference) string {
 		if ref.EventCapacitySet && ref.EventCapacityExpression != nil {
 			parts = append(parts, ref.EventCapacityExpression.String())
 		}
-		out += "[" + strings.Join(parts, ", ") + "]"
+		out = ast.TypeArgumentText(out, ref.OwnerArguments, parts)
 	}
 	return out
 }
@@ -2975,14 +3002,15 @@ func (a *Analyzer) analyzeImplTypeDeclarations(program *ast.Program) {
 			switch member := member.(type) {
 			case *ast.TypeDeclStatement:
 				qualified := impl.Target.Name + "." + member.Name.Value
-				a.withImplTarget(impl.Target.Name, func() {
+				a.withImplScope(impl, func() {
 					a.withGenericTypeParameters(genericParams, func() {
 						a.analyzeNestedTypeDeclaration(qualified, member)
+						a.publishNestedType(qualified, target)
 					})
 				})
 			case *ast.UnitDeclStatement:
 				qualified := impl.Target.Name + "." + member.Name.Value
-				a.withImplTarget(impl.Target.Name, func() {
+				a.withImplScope(impl, func() {
 					a.withGenericTypeParameters(genericParams, func() {
 						a.analyzeNestedUnitDeclaration(qualified, member)
 					})
@@ -2993,11 +3021,13 @@ func (a *Analyzer) analyzeImplTypeDeclarations(program *ast.Program) {
 					continue
 				}
 				if existing := a.types[qualified]; existing.Kind == EnumType {
+					a.publishNestedType(qualified, target)
 					continue
 				}
-				a.withImplTarget(impl.Target.Name, func() {
+				a.withImplScope(impl, func() {
 					a.withGenericTypeParameters(genericParams, func() {
 						a.analyzeEnumDeclaration(qualified, member)
+						a.publishNestedType(qualified, target)
 					})
 				})
 			}
@@ -4495,6 +4525,9 @@ func (a *Analyzer) matchPatternInfoNoDiagnostics(pattern ast.Expression, subject
 				return matchPatternInfo{Kind: pattern.Value, PayloadVariant: pattern.Value}, true
 			}
 		}
+		if pattern.Value != "_" {
+			return matchPatternInfo{}, false
+		}
 		return matchPatternInfo{BindingName: pattern.Value, BindingType: subjectType, Kind: "catchall"}, true
 	default:
 		return matchPatternInfo{}, false
@@ -5571,7 +5604,7 @@ func mergeLocalReferenceOrigins(origins []localReferenceOrigin, missing bool) lo
 }
 
 func sameReferenceOrigin(left, right localReferenceOrigin) bool {
-	if left.Name != right.Name || left.Local != right.Local || left.MatchScoped != right.MatchScoped || left.Mutable != right.Mutable || left.Unknown != right.Unknown {
+	if left.Name != right.Name || left.Local != right.Local || left.MatchScoped != right.MatchScoped || left.Mutable != right.Mutable || left.Unknown != right.Unknown || left.Empty != right.Empty {
 		return false
 	}
 	if len(left.Arena) != len(right.Arena) || left.ArenaMixed != right.ArenaMixed {
@@ -6235,6 +6268,16 @@ func (a *Analyzer) analyzeTypeDeclarationBody(stmt *ast.TypeDeclStatement) {
 func (a *Analyzer) analyzeNestedTypeDeclaration(qualifiedName string, stmt *ast.TypeDeclStatement) {
 	a.validateGenericTypeParameterNames(stmt.GenericParameters)
 	a.validateGenericParameterTypeShadowing(stmt.GenericParameters)
+	a.validateGenericParameterConstraints(stmt.GenericParameters)
+	a.withGenericTypeParameters(stmt.GenericParameters, func() {
+		a.resolveNestedTypeDeclaration(qualifiedName, stmt)
+	})
+}
+
+// resolveNestedTypeDeclaration publishes the declaration under its qualified
+// name while its own and its owner's type parameters are in scope.
+// Rules: rules/declarations/impl.md — § 9; rules/declarations/generics.md — §§ 5, 30.
+func (a *Analyzer) resolveNestedTypeDeclaration(qualifiedName string, stmt *ast.TypeDeclStatement) {
 	if stmt.Union {
 		a.types[qualifiedName] = a.typeFromUnionDeclaration(qualifiedName, stmt)
 		return
@@ -6838,7 +6881,7 @@ func (a *Analyzer) registerImplStatement(stmt *ast.ImplStatement) {
 			continue
 		}
 		if initializer, ok := member.(*ast.InitDeclaration); ok {
-			a.withImplTarget(stmt.Target.Name, func() {
+			a.withImplScope(stmt, func() {
 				a.withGenericTypeParameters(genericParams, func() {
 					a.registerInitDeclaration(stmt.Target.Name, target, initializer)
 				})
@@ -6846,7 +6889,7 @@ func (a *Analyzer) registerImplStatement(stmt *ast.ImplStatement) {
 			continue
 		}
 		if free, ok := member.(*ast.FreeDeclaration); ok {
-			a.withImplTarget(stmt.Target.Name, func() {
+			a.withImplScope(stmt, func() {
 				a.withGenericTypeParameters(genericParams, func() {
 					a.registerFreeDeclaration(stmt.Target.Name, free)
 				})
@@ -6879,7 +6922,7 @@ func (a *Analyzer) registerImplStatement(stmt *ast.ImplStatement) {
 			methods[name] = fn.Name.Token
 			// Method headers enter their own generic scope inside the owner's
 			// scope, just as their bodies do (generics.md §§5.6,9,30).
-			a.withImplTarget(stmt.Target.Name, func() {
+			a.withImplScope(stmt, func() {
 				a.withGenericTypeParameters(genericParams, func() {
 					a.registerFunctionDeclarationNamed(fn, stmt.Target.Name+"."+fn.Name.Value)
 					if a.isUnitConversionFunctionTarget(stmt.Target.Name, fn) && a.validateUnitConversionDimensions(stmt.Target.Name, fn) {
@@ -6936,7 +6979,7 @@ func (a *Analyzer) registerImplStatement(stmt *ast.ImplStatement) {
 		var propertyType Type
 		var typeOK bool
 		var errorType *Type
-		a.withImplTarget(stmt.Target.Name, func() {
+		a.withImplScope(stmt, func() {
 			a.withGenericTypeParameters(genericParams, func() {
 				propertyType, typeOK = a.resolveType(property.Type)
 				if property.Setter != nil && property.Setter.Fallible && !property.Setter.Invalid {
@@ -7132,8 +7175,12 @@ func (a *Analyzer) registerImplEventDeclaration(targetName string, target *Type,
 	events[name] = event.Name.Token
 }
 
+// isUnitConversionFunctionTarget reports a function of `impl <U>` that is named
+// like the unit: its conversion function.
+// Rules: rules/types/units.md — § 31(2).
 func (a *Analyzer) isUnitConversionFunctionTarget(targetName string, fn *ast.FunctionDeclaration) bool {
-	if fn == nil || fn.Name == nil || fn.Name.Value != targetName {
+	// An imported unit's impl target is module-qualified, its function is not.
+	if fn == nil || fn.Name == nil || fn.Name.Value != targetName[strings.LastIndex(targetName, ".")+1:] {
 		return false
 	}
 	target := a.unitTypeEntry(targetName)
@@ -7290,19 +7337,19 @@ func (a *Analyzer) analyzeImplBody(stmt *ast.ImplStatement) {
 	for _, member := range stmt.Members {
 		switch member := member.(type) {
 		case *ast.FunctionDeclaration:
-			a.withImplTarget(stmt.Target.Name, func() {
+			a.withImplScope(stmt, func() {
 				a.withGenericTypeParameters(genericParams, func() {
 					a.analyzeFunctionBodyNamed(member, stmt.Target.Name+"."+member.Name.Value)
 				})
 			})
 		case *ast.InitDeclaration:
-			a.withImplTarget(stmt.Target.Name, func() {
+			a.withImplScope(stmt, func() {
 				a.withGenericTypeParameters(genericParams, func() {
 					a.analyzeInitBody(stmt.Target.Name, member)
 				})
 			})
 		case *ast.FreeDeclaration:
-			a.withImplTarget(stmt.Target.Name, func() {
+			a.withImplScope(stmt, func() {
 				a.withGenericTypeParameters(genericParams, func() {
 					a.analyzeFreeBody(stmt.Target.Name, member)
 				})
@@ -7313,7 +7360,7 @@ func (a *Analyzer) analyzeImplBody(stmt *ast.ImplStatement) {
 				continue
 			}
 
-			a.withImplTarget(stmt.Target.Name, func() {
+			a.withImplScope(stmt, func() {
 				a.withGenericTypeParameters(genericParams, func() {
 					if a.summaryPass {
 						a.analyzeGetterBody(target, member, registeredProperty.Type)
@@ -8499,6 +8546,7 @@ func (a *Analyzer) resolveFunctionType(ref *ast.TypeReference) (Type, bool) {
 			a.reportInvalidParameterMode(paramRef.Token, "function type cannot combine consuming, reference and variadic parameter modes")
 			ok = false
 		}
+		a.rejectInterfaceByValueParameter("", paramType, paramRef.Token)
 		params = append(params, paramType)
 	}
 
@@ -8933,12 +8981,41 @@ func (a *Analyzer) resolveTypeName(name string) string {
 		return name
 	}
 
-	qualified := a.currentImplTarget + "." + name
-	if _, ok := a.types[qualified]; ok {
-		return qualified
+	for owner := a.currentImplTarget; ; {
+		if qualified := owner + "." + name; a.typeRegistered(qualified) {
+			return qualified
+		}
+		// An impl written inside its owner's impl sees the owner's nested
+		// types by their short names (impl.md §§ 9, 10).
+		separator := strings.LastIndexByte(owner, '.')
+		if separator < 0 || len(owner) <= len(a.currentImplRoot) || a.currentImplRoot == "" {
+			return name
+		}
+		owner = owner[:separator]
 	}
+}
 
-	return name
+// typeRegistered reports a declared type name.
+// Rules: rules/foundations/names_scopes_visibility.md — § 17.
+func (a *Analyzer) typeRegistered(name string) bool {
+	_, ok := a.types[name]
+	return ok
+}
+
+// withImplScope enters an impl's member scope. An impl written inside others
+// keeps the outermost owner, whose short names it also sees.
+// Rules: rules/declarations/impl.md — §§ 9, 10.
+func (a *Analyzer) withImplScope(impl *ast.ImplStatement, fn func()) {
+	previous := a.currentImplRoot
+	a.currentImplRoot = ""
+	if impl.NestedOwner != "" {
+		a.currentImplRoot = impl.NestedOwner
+		for depth := impl.NestedDepth; depth > 1; depth-- {
+			a.currentImplRoot = a.currentImplRoot[:strings.LastIndexByte(a.currentImplRoot, '.')]
+		}
+	}
+	defer func() { a.currentImplRoot = previous }()
+	a.withImplTarget(impl.Target.Name, fn)
 }
 
 // typePathFromExpression retains the symbolic path of a type/member selector,
@@ -9000,8 +9077,8 @@ func (a *Analyzer) lookupStaticSymbolOnMember(expr *ast.MemberExpression) (Symbo
 	if !ok || symbol.Storage != StorageOriginStatic {
 		return Symbol{}, false
 	}
-	if len(expr.OwnerGenericArguments) > 0 {
-		owner, resolved := a.resolveType(&ast.TypeReference{Token: expr.Token, Name: typeName, TypeArgs: expr.OwnerGenericArguments})
+	if reference, written := a.memberOwnerReference(expr, typeName); written {
+		owner, resolved := a.resolveType(reference)
 		if !resolved {
 			return Symbol{}, false
 		}
@@ -11268,6 +11345,10 @@ func (a *Analyzer) analyzeMatchPattern(pattern ast.Expression, subjectType Type)
 				return info, true
 			}
 		}
+		if pattern.Value != "_" {
+			a.reportUnknownMatchVariant(pattern, subjectType)
+			return matchPatternInfo{}, false
+		}
 		return matchPatternInfo{BindingName: pattern.Value, BindingType: subjectType, Kind: "catchall"}, true
 	default:
 		a.addErrorAtToken(expressionToken(pattern), "non-structural match pattern reached semantic analysis; use switch for literal or range selection")
@@ -12572,24 +12653,17 @@ func typeDisplayName(typ Type) string {
 		return name
 	}
 	if typ.Name != "" && (len(typ.TypeArgs) > 0 || len(typ.ConstArgs) > 0) {
-		out := typ.Name + "["
-		for i, arg := range typ.TypeArgs {
-			if i > 0 {
-				out += ", "
-			}
-			out += typeDisplayName(arg)
+		arguments := make([]string, 0, len(typ.TypeArgs)+len(typ.ConstArgs)+1)
+		for _, arg := range typ.TypeArgs {
+			arguments = append(arguments, typeDisplayName(arg))
 		}
-		for i, arg := range typ.ConstArgs {
-			if len(typ.TypeArgs) > 0 || i > 0 {
-				out += ", "
-			}
-			out += fmt.Sprintf("%d", arg)
+		for _, arg := range typ.ConstArgs {
+			arguments = append(arguments, strconv.FormatInt(arg, 10))
 		}
 		if typ.EventCapacitySet {
-			out += fmt.Sprintf(", %d", typ.EventCapacity)
+			arguments = append(arguments, strconv.FormatInt(typ.EventCapacity, 10))
 		}
-		out += "]"
-		return out
+		return ast.TypeArgumentText(typ.Name, typ.OwnerArguments, arguments)
 	}
 	if typ.Name != "" && typ.Unit != "" && !typ.Named && typ.Name != typ.Unit {
 		return typ.Name + "<" + typ.Unit + ">"

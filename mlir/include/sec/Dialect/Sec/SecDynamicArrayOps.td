@@ -55,9 +55,11 @@ def Sec_DynamicArrayCapacityInternalOp : Sec_DynamicArrayObserveOp<"dynamic_arra
 def Sec_DynamicArrayHasBackingOp : Sec_DynamicArrayObserveOp<"dynamic_array.has_backing",
     "Test whether the owner has an established backing domain">;
 
+// The number of further elements is the constant `count` or, for a list
+// reservation (section 13E), the runtime uint `additional`; exactly one.
 def Sec_DynamicArrayHasCapacityOp : Sec_Op<"dynamic_array.has_capacity", [NoMemoryEffect]> {
   let summary = "Test whether `count` more elements fit without growth";
-  let arguments = (ins AnyType:$owner, StrAttr:$count);
+  let arguments = (ins AnyType:$owner, Optional<AnyType>:$additional, OptionalAttr<StrAttr>:$count);
   let results = (outs I1:$result);
   let hasVerifier = 1;
 }
@@ -120,6 +122,16 @@ def Sec_DynamicArrayRemoveAtOp : Sec_Op<"dynamic_array.remove_at"> {
   let hasVerifier = 1;
 }
 
+// Section 13F (collections.md section 13.10): the last live element moves to
+// a guarded in-bounds index and the elements from there on shift one step
+// right. It relocates within the backing: no copy, length or epoch change.
+def Sec_DynamicArrayMoveLastOp : Sec_Op<"dynamic_array.move_last"> {
+  let summary = "Move the last element to a guarded index";
+  let arguments = (ins AnyType:$owner, AnyType:$index, BoolAttr:$index_signed,
+                       StrAttr:$bounds_kind, StrAttr:$bounds_proof);
+  let hasVerifier = 1;
+}
+
 // Section 13D (collections.md section 3.4): instance SizeOf is Len times the
 // element layout stride of the target plan, an unchecked uint observation.
 def Sec_DynamicArrayPayloadSizeOp : Sec_Op<"dynamic_array.payload_size", [NoMemoryEffect]> {
@@ -130,12 +142,21 @@ def Sec_DynamicArrayPayloadSizeOp : Sec_Op<"dynamic_array.payload_size", [NoMemo
 }
 
 // Section 91: fallible backing establishment or growth with its static
-// canonical transition; failure leaves the owner unchanged.
+// canonical transition; failure leaves the owner unchanged. The inputs are an
+// optional selected allocation context, then the optional runtime number of
+// further elements that replaces `count` (section 13E).
 def Sec_DynamicArrayGrowBackingOp : Sec_Op<"dynamic_array.grow_backing"> {
   let summary = "Compiler/core-internal fallible backing growth";
-  let arguments = !con((ins AnyType:$owner, Optional<AnyType>:$context, StrAttr:$count), Sec_BackingFacts);
+  let arguments = !con((ins AnyType:$owner, Variadic<AnyType>:$inputs, OptionalAttr<StrAttr>:$count), Sec_BackingFacts);
   let results = (outs I1:$failed, AnyType:$error);
   let hasVerifier = 1;
+  let extraClassDeclaration = [{
+    ::mlir::Value getContext() {
+      auto inputs = getInputs();
+      return !inputs.empty() && (getCount() || inputs.size() > 1) ? inputs.front() : ::mlir::Value();
+    }
+    ::mlir::Value getAdditional() { return getCount() || getInputs().empty() ? ::mlir::Value() : getInputs().back(); }
+  }];
 }
 
 // Sections 92-96: general storage transitions of one owner's backing domain.

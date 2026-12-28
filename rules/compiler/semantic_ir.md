@@ -1791,6 +1791,18 @@ dispatch class
 
 § 63(5) Interface representation must not silently imply one universal runtime vtable when static resolution is sufficient.
 
+§ 63(6) A borrowed interface view (`rules/declarations/interfaces.md` § 7.2) uses three operations. Each carries the resolved interface instance, conformance, slot, authority, validity and call contract it needs, and is verified against them; a lower stage never finds them again by name.
+
+```text
+interface.view     form a view from a valid reference and its resolved conformance
+interface.upcast   project a view to a parent interface, keeping reference and borrow facts
+interface.call     call a method or property accessor through its slot
+```
+
+§ 63(7) A call through a generic constraint resolves to the concrete callable and uses none of these operations.
+
+§ 63(8) The callee of `interface.call` is the declaration of the slot: a function without a body that has the requirement's signature with the view as receiver. Ownership, borrow, effect and call ABI rules apply to it as to any direct call. The slot carries the hidden allocation context unless the requirement is `@noAlloc`. A table entry whose method takes no context is an adapter that drops the context and calls the method.
+
 ---
 
 ## § 64 Compiler-known `Iterator[T]`
@@ -1819,6 +1831,8 @@ source loop-binding mode
 § 64(6) Compiler-known collection/range/string iteration may specialize directly, but the resulting semantics must remain equivalent to the resolved iteration contract.
 
 § 64(7) Lower stages must not reintroduce a closed whitelist of user-visible iterable types as the language rule.
+
+§ 64(8) A loop over a borrowed `ref mut Iterator[T]` calls `Next` with the ordinary `interface.call` of § 63(6). It has no dispatch of its own.
 
 ---
 
@@ -3500,9 +3514,10 @@ element Place, destroys no old element, consumes no direct source and publishes
 no store; the required validity checks (temporal before spatial) dominate the
 success edge's Place access, and only an established proof may omit the check.
 The verifier rejects an unchecked index or premature source consumption.
-Non-trivial replacement, lists, dynamic arrays and physical lowering remain
-named fail-closed boundaries until their owning package supports them; the
-completed P16 acceptance subset is unchanged.
+Fixed arrays, slices, dynamic arrays and dynamic lists run natively, with owned
+elements too (2026-12-28). A bounded list `list[T, N]` remains a named
+fail-closed boundary until its storage is lowered; the completed P16 acceptance
+subset is unchanged.
 
 ---
 

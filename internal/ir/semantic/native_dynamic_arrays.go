@@ -25,7 +25,8 @@ func moduleMentionsDynamicArray(program *ast.Program, identity string) bool {
 		_ = walk.Inspect(statement, func(node any) error {
 			switch node := node.(type) {
 			case *ast.TypeReference:
-				found = found || node.Slice && node.ElementType != nil && !node.Ref && !node.MutableRef
+				found = found || node.Slice && node.ElementType != nil && !node.Ref && !node.MutableRef ||
+					node.Name == "list" && len(node.TypeArgs) == 1
 			case *ast.MemberExpression:
 				// The compiler-known string producers yield an owner no type
 				// need spell (compiler_known_members.md §§ 47-49).
@@ -33,6 +34,9 @@ func moduleMentionsDynamicArray(program *ast.Program, identity string) bool {
 					switch node.Property.Value {
 					case "ToByteArray", "ToCharArray", "ToRuneArray":
 						found = true
+					case "WithCapacity":
+						// `list[T].WithCapacity(n)` (collections.md § 13.12).
+						found = found || namesList(node)
 					}
 				}
 			}
@@ -43,6 +47,17 @@ func moduleMentionsDynamicArray(program *ast.Program, identity string) bool {
 		}
 	}
 	return false
+}
+
+// namesList reports an associated member of `list[T]`.
+// Rules: rules/collections/collections.md — § 13.12.
+func namesList(member *ast.MemberExpression) bool {
+	owner := member.Object
+	if index, indexed := owner.(*ast.IndexExpression); indexed {
+		owner = index.Left
+	}
+	name, ok := owner.(*ast.Identifier)
+	return ok && name.Value == "list"
 }
 
 // lowersDynamicArrays reports whether this build lowers owning dynamic

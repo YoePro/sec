@@ -322,6 +322,9 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 			return nil, err
 		}
 	}
+	if err := b.buildInterfaceAdapters(); err != nil {
+		return nil, err
+	}
 	if err := b.completeDestructionPlans(); err != nil {
 		return nil, err
 	}
@@ -372,6 +375,8 @@ func firstCustomFreeDeclaration(program *ast.Program) (*ast.FreeDeclaration, boo
 }
 
 type builder struct {
+	// interfaceAdapters lists the methods whose table entries are adapters.
+	interfaceAdapters []FunctionID
 	// demanded, deferOwn and deferred implement BuildOptions.Demanded: own
 	// functions not demanded yet wait in deferred until a built body calls
 	// them.
@@ -896,6 +901,13 @@ func (b *builder) internTypeOnce(t sema.Type) (TypeID, error) {
 		}
 		return b.internQuantityType(t)
 	}
+	if t.Kind == sema.StructType {
+		if list, dynamic := sema.ResolveDynamicArrayPlan(t); dynamic {
+			// A dynamic list has the representation of an owning `T[]`
+			// (collections.md §§ 13.1–13.3).
+			return b.internGrowableType(t, list.ElementType)
+		}
+	}
 	if t.Kind == sema.ArrayType {
 		if b.maxPackage < 14 {
 			return 0, &UnsupportedFeatureError{Feature: "array type " + t.Name, Package: b.maxPackage}
@@ -918,6 +930,9 @@ func (b *builder) internTypeOnce(t sema.Type) (TypeID, error) {
 	}
 	if t.Kind == sema.HardwareInstanceType {
 		return 0, &UnsupportedFeatureError{Feature: "hardware register instance " + t.Name + " (register.hw.bind, MD-077 § 18(3)-(4))", Package: b.maxPackage}
+	}
+	if t.Kind == sema.InterfaceType && b.maxPackage >= sliceLoweringPackage {
+		return b.internInterfaceType(t), nil
 	}
 	if t.Kind == sema.ForeignFunctionType {
 		return b.internCFunctionPointer(t)
@@ -993,6 +1008,24 @@ func (b *builder) internTypeOnce(t sema.Type) (TypeID, error) {
 	return b.module.Types.Intern(base), nil
 }
 
+// internGrowableType interns an owning `T[]` or a dynamic `list[T]`, a
+// Package 18 type of its own (§ 52).
+// Rules: rules/collections/collections.md — §§ 3, 13.1–13.3;
+// rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 4, 5, 52.
+func (b *builder) internGrowableType(t, element sema.Type) (TypeID, error) {
+	if !b.lowersDynamicArrays() {
+		return 0, &UnsupportedFeatureError{Feature: "dynamic array type " + t.Name, Package: b.maxPackage}
+	}
+	if b.maxPackage < dynamicArrayLoweringPackage && !b.nativeDynamicArrayElement(element) {
+		return 0, &UnsupportedFeatureError{Feature: "native dynamic array " + t.Name + " whose element needs destruction or is a reference", Package: b.maxPackage}
+	}
+	id, err := b.internType(element)
+	if err != nil {
+		return 0, err
+	}
+	return b.module.Types.InternDynamicArray(id)
+}
+
 // internArrayType implements SEC-MLIR Package 14 sections 9-13 and 27-28 for
 // the Semantic IR type layer only. Array construction, indexing and storage
 // operations remain separate Package 14 work items.
@@ -1005,18 +1038,7 @@ func (b *builder) internArrayType(t sema.Type) (TypeID, error) {
 	}
 	length, fixed := sema.FixedArrayLength(t)
 	if !fixed {
-		// Owning `T[]` is a Package 18 type of its own (§ 52).
-		if !b.lowersDynamicArrays() {
-			return 0, &UnsupportedFeatureError{Feature: "dynamic array type " + t.Name, Package: b.maxPackage}
-		}
-		if b.maxPackage < dynamicArrayLoweringPackage && !b.nativeDynamicArrayElement(*t.Element) {
-			return 0, &UnsupportedFeatureError{Feature: "native dynamic array " + t.Name + " whose element needs destruction or is a reference", Package: b.maxPackage}
-		}
-		element, err := b.internType(*t.Element)
-		if err != nil {
-			return 0, err
-		}
-		return b.module.Types.InternDynamicArray(element)
+		return b.internGrowableType(t, *t.Element)
 	}
 	element, err := b.internType(*t.Element)
 	if err != nil {
@@ -1529,7 +1551,7 @@ func (fb *functionBuilder) buildStatements(statements []ast.Statement) error {
 				continue
 			}
 			if member, id, known := fb.dynamicArrayMutatorCall(call); known {
-				if id == "CKM-DYNAMIC-ARRAY-REMOVEAT" {
+				if strings.HasSuffix(id, "-REMOVEAT") {
 					// discard.md § 10: the unused Option is implicitly
 					// consumed at the end of the statement.
 					if err := fb.discardExpression(call, DiscardImplicitCallResult, call.Token); err != nil {
@@ -1655,6 +1677,11 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 			fact.Type.Named && sema.IsStringValueType(fact.Type) || fb.namedArrayLiteral(stmt.Value, fact.Type) || resultLiteral(stmt.Value) {
 			bindingType, err = fb.owner.internType(fact.Type)
 			if err != nil {
+				return err
+			}
+		}
+		if reference, ok := stmt.Value.(*ast.RefExpression); ok && !reference.Mutable && sourceSliceType(fact.Type) {
+			if bindingType, _, err = fb.owner.internSourceSliceType(fact.Type); err != nil {
 				return err
 			}
 		}
@@ -2328,13 +2355,9 @@ func (fb *functionBuilder) buildIf(stmt *ast.IfStatement) error {
 	if stmt.OptionBinding != nil {
 		return fb.buildOptionBindingIf(stmt)
 	}
-	condition, err := fb.buildExpr(stmt.Condition, 0)
+	condition, err := fb.buildCondition(stmt.Condition)
 	if err != nil {
 		return err
-	}
-	conditionType, _ := fb.owner.module.Types.Lookup(condition.typ)
-	if conditionType.Kind != TypeBool {
-		return fb.unsupported("non-boolean if condition", stmt.Token)
 	}
 	thenBlock := fb.newBlock()
 	var elseBlock, merge *Block
@@ -2606,12 +2629,25 @@ func (fb *functionBuilder) buildExpressionValue(expr ast.Expression, expected Ty
 	if value, handled, err := fb.buildPackExpression(expr, expected); handled {
 		return value, err
 	}
+	if value, handled, err := fb.wholeOwnerView(expr, expected); handled {
+		return value, err
+	}
 	if value, handled, err := fb.p16SliceExpression(expr); handled {
 		return value, err
 	}
 	if fb.owner.maxPackage >= referenceLoweringPackage || fb.nativeArenaReference(expr) || fb.nativeArenaNewUse(expr) {
 		if value, err := fb.p15Reference(expr); err != errNotReference {
 			return value, err
+		}
+	}
+	if literal, ok := expr.(*ast.CollectionLiteral); ok && fb.owner.lowersDynamicArrays() {
+		// `list[T] {}`, written or the omitted default (collections.md § 13.3).
+		if plan, dynamic := fb.owner.analyzer.ResolvedDynamicArrayPlanOf(literal); dynamic {
+			typeID, err := fb.owner.internType(plan.ArrayType)
+			if err != nil {
+				return builtValue{}, err
+			}
+			return fb.buildDynamicArrayEmpty(typeID, location(literal.Token)), nil
 		}
 	}
 	if arrayLiteral, ok := expr.(*ast.ArrayLiteral); ok && fb.owner.lowersDynamicArrays() {
@@ -2676,7 +2712,7 @@ func (fb *functionBuilder) buildExpressionValue(expr ast.Expression, expected Ty
 		if fb.owner.analyzer.IsTypePackForward(call) {
 			return fb.buildCall(call)
 		}
-		if target, found := fb.owner.analyzer.ResolvedCallTarget(call); found && isGenericInstance(target.Function) {
+		if target, found := fb.owner.analyzer.ResolvedCallTarget(call); found && target.Kind != sema.ResolvedInterfaceMethodCall && isGenericInstance(target.Function) {
 			if _, err := fb.owner.demandSpecialization(call, target.Function); err != nil {
 				return builtValue{}, err
 			}
@@ -2852,8 +2888,14 @@ func (fb *functionBuilder) buildExpressionValue(expr ast.Expression, expected Ty
 		}
 		if fb.owner.maxPackage >= 14 && e.Property != nil {
 			member, resolved := fb.owner.analyzer.CompilerKnownMemberAt(e.Property.Token.File, e.Property.Token.Line, e.Property.Token.Column)
-			if resolved && member.ID == "CKM-LEN-ARRAY" {
-				return fb.buildFixedArrayLength(e, typeID)
+			if resolved && (member.ID == "CKM-LEN-ARRAY" || member.ID == "CKM-LEN-LIST") {
+				return fb.buildFixedArrayLength(e.Object, e.Property.Token, typeID)
+			}
+			if resolved && member.ID == "CKM-LIST-CAPACITY" && fb.owner.lowersDynamicArrays() && fb.receiverIsDynamicArray(e.Object) {
+				return fb.buildListCapacity(e)
+			}
+			if resolved && (member.ID == "CKM-ISEMPTY-ARRAY" || member.ID == "CKM-ISEMPTY-LIST") {
+				return fb.buildArrayIsEmpty(e)
 			}
 			// P23 phase A: Len counts scalars, value SizeOf counts UTF-8 bytes.
 			if resolved && (member.ID == "CKM-LEN-STRING" || member.ID == "CKM-SIZEOF-VALUE") && fb.receiverIsStringValue(e.Object) {
@@ -2861,8 +2903,6 @@ func (fb *functionBuilder) buildExpressionValue(expr ast.Expression, expected Ty
 			}
 			if resolved && fb.owner.lowersDynamicArrays() && fb.receiverIsDynamicArray(e.Object) {
 				switch member.ID {
-				case "CKM-ISEMPTY-ARRAY":
-					return fb.buildDynamicArrayIsEmpty(e)
 				case "CKM-SIZEOF-VALUE":
 					return fb.buildDynamicArrayPayloadSize(e)
 				case "CKM-PTR-VALUE":
@@ -3162,55 +3202,57 @@ func (fb *functionBuilder) buildExpressionValue(expr ast.Expression, expected Ty
 	}
 }
 
-// buildFixedArrayLength connects the compiler-known fixed-array Len property to
+// buildFixedArrayLength connects the compiler-known fixed-array Len property and
+// len(array) to
 // the compact, foldable Semantic IR array.len operation without reconstructing
 // member semantics from its source spelling.
 //
 // Rules:
 //   - rules/mlir/packages/sec-mlir-dialect_package14.md sections 29 and 65
 //   - rules/mlir/semantic-ir/sec_semantic_ir_fixed_array_v1.md — "Array length"
+//   - rules/compiler/compiler_known_members.md — §§ 34, 41(2A), 41(7)
 //   - rules/mlir/packages/sec-mlir-dialect_package17.md — §65 whole-array observation without copying
-func (fb *functionBuilder) buildFixedArrayLength(expr *ast.MemberExpression, resultType TypeID) (builtValue, error) {
-	receiverType, ok := fb.observedType(expr.Object)
+func (fb *functionBuilder) buildFixedArrayLength(source ast.Expression, at lexer.Token, resultType TypeID) (builtValue, error) {
+	receiverType, ok := fb.observedType(source)
 	if !ok {
 		return builtValue{}, fmt.Errorf("fixed-array Len receiver has no resolved type")
 	}
 	length, fixed := sema.FixedArrayLength(receiverType)
 	if !fixed {
 		if _, dynamic := sema.ResolveDynamicArrayPlan(receiverType); dynamic && fb.owner.lowersDynamicArrays() {
-			return fb.buildDynamicArrayLength(expr.Object, expr.Property.Token)
+			return fb.buildDynamicArrayLength(source, at)
 		}
-		return builtValue{}, fb.unsupported("non-fixed array Len", expr.Token)
+		return builtValue{}, fb.unsupported("non-fixed array Len", at)
 	}
 	if fb.owner.lowersOwnership() && !fb.owner.triviallyDestructible(receiverType) {
-		if _, binding := expr.Object.(*ast.Identifier); !binding {
-			_, literal := expr.Object.(*ast.ArrayLiteral)
-			if !isFreshOwner(expr.Object) && !literal {
-				return builtValue{}, fb.unsupported("owned fixed-array temporary observation cleanup (P17-40)", expr.Token)
+		if _, binding := source.(*ast.Identifier); !binding {
+			_, literal := source.(*ast.ArrayLiteral)
+			if !isFreshOwner(source) && !literal {
+				return builtValue{}, fb.unsupported("owned fixed-array temporary observation cleanup (P17-40)", at)
 			}
 			// The fresh array is still evaluated and lives to the end of the
 			// full expression; its length is the exact fixed count.
-			source, err := fb.buildExpr(expr.Object, 0)
+			array, err := fb.buildExpr(source, 0)
 			if err != nil {
 				return builtValue{}, err
 			}
-			fb.holdTemporary(source, receiverType, expr.Token)
+			fb.holdTemporary(array, receiverType, at)
 		}
 		// Sema proved this stable binding available. Fixed length is a pure
 		// observation, so neither load nor copy a non-trivial owned array.
-		return fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int).Set(length), Location: location(expr.Property.Token)}, resultType), nil
+		return fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int).Set(length), Location: location(at)}, resultType), nil
 	}
-	if holder, ok := expr.Object.(*ast.Identifier); ok {
+	if holder, ok := source.(*ast.Identifier); ok {
 		if typ, known := fb.owner.analyzer.ResolvedTypeOf(holder); known && typ.Kind == sema.ReferenceType {
 			// The length is part of the referent's type; nothing is read.
-			return fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int).Set(length), Location: location(expr.Property.Token)}, resultType), nil
+			return fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int).Set(length), Location: location(at)}, resultType), nil
 		}
 	}
 	arrayType, err := fb.owner.internType(receiverType)
 	if err != nil {
 		return builtValue{}, err
 	}
-	receiver, err := fb.buildObservedValue(expr.Object, arrayType)
+	receiver, err := fb.buildObservedValue(source, arrayType)
 	if err != nil {
 		return builtValue{}, err
 	}
@@ -3219,7 +3261,7 @@ func (fb *functionBuilder) buildFixedArrayLength(expr *ast.MemberExpression, res
 	}
 	return fb.result(Operation{
 		Kind: OpArrayLength, Operands: []ValueID{receiver.id},
-		ArrayLength: length.String(), Location: location(expr.Property.Token),
+		ArrayLength: length.String(), Location: location(at),
 	}, resultType), nil
 }
 
@@ -3798,11 +3840,7 @@ func (fb *functionBuilder) buildTryHandler(expr *ast.TryExpression, plan sema.Re
 		if handler.Guard == nil || guardFalse == nil {
 			return fb.unsupported("guarded try handler without a continuation", handler.Token)
 		}
-		boolType, err := fb.owner.internType(sema.Type{Name: "bool", Kind: sema.BoolType})
-		if err != nil {
-			return err
-		}
-		guard, err := fb.buildExpr(handler.Guard, boolType)
+		guard, err := fb.buildCondition(handler.Guard)
 		if err != nil {
 			return err
 		}

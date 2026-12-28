@@ -140,6 +140,8 @@ bool provesScale(DictionaryAttr table, Value value, int64_t want, llvm::DenseSet
     return integerConstant(rescale.getScale()) == want;
   if (auto round = dyn_cast<sec::DecimalRoundToOp>(producer))
     return integerConstant(round.getScale()) == want;
+  if (auto rounded = dyn_cast<sec::UnitRoundOp>(producer))
+    return rounded.getFixedScaleAttr() && rounded.getFixedScaleAttr().getInt() == want;
   if (auto abs = dyn_cast<sec::DecimalAbsOp>(producer))
     return provesScale(table, abs.getValue(), want, visiting);
   if (auto widen = dyn_cast<sec::DecimalWidenOp>(producer))
@@ -484,7 +486,7 @@ LogicalResult verifyConversions(ModuleOp module) {
       // decimal only keeps its value in a type that is at least as wide.
       Type source = round.getValue().getType(), candidate = round.getCandidate().getType();
       unsigned kind = decimalKind(source);
-      bool widened = kind && decimalKind(candidate) >= kind && round.getFactor() == "1" && round.getOffset() == "0";
+      bool widened = kind && !round.getFixedScaleAttr() && decimalKind(candidate) >= kind && round.getFactor() == "1" && round.getOffset() == "0";
       if ((kind && !widened) || (isBinaryFloat(source) && !isBinaryFloat(candidate))) {
         round.emitOpError("a runtime decimal or binary-float source needs its failure checks");
         return WalkResult::interrupt();

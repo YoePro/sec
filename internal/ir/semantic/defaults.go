@@ -181,7 +181,7 @@ func (fb *functionBuilder) buildResolvedDefaultPlan(typ sema.Type, resolution se
 		}
 		return fb.result(op, typeID), nil
 	}
-	if resolution.Kind == sema.EmptyDynamicArrayDefault && fb.owner.lowersDynamicArrays() {
+	if _, dynamic := sema.ResolveDynamicArrayPlan(typ); fb.owner.lowersDynamicArrays() && (resolution.Kind == sema.EmptyDynamicArrayDefault || resolution.Kind == sema.CollectionDefault && dynamic) {
 		// P18 § 7: the canonical empty owner; no element, no allocation.
 		return fb.buildDynamicArrayEmpty(typeID, loc), nil
 	}

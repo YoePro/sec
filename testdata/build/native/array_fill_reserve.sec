@@ -1,0 +1,40 @@
+// `fill(value, count)` of an owning array reserves the whole run-time count
+// before it writes an element (rules/collections/collections.md § 17;
+// rules/compiler/compiler_known_members.md § 50(2)). A count that cannot be
+// stored fails at once instead of filling memory first.
+module main
+
+fn Filled(count: uint) Result[int[], CollectionError] {
+	let values: int[] := try fill(7, count)
+	return Ok(<-values)
+}
+
+fn main() int {
+	match Filled(1000) {
+		Ok(values) => {
+			if values.Len != 1000 || values[0] != 7 || values[999] != 7 {
+				return 1
+			}
+		}
+		Err(_) => {
+			return 2
+		}
+	}
+	match Filled(0) {
+		Ok(values) => {
+			if values.Len != 0 {
+				return 3
+			}
+		}
+		Err(_) => {
+			return 4
+		}
+	}
+	match Filled(1152921504606846976) {
+		Ok(_) => {
+			return 5
+		}
+		Err(_) => {}
+	}
+	return 0
+}

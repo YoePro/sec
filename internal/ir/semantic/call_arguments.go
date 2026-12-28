@@ -45,6 +45,11 @@ func (fb *functionBuilder) buildOrdinaryCallArgument(arg ast.Expression, paramet
 		if err != nil {
 			return builtValue{}, "", err
 		}
+		if parameter != nil {
+			if v, _, err = fb.interfaceViewArgument(v, expected, parameter.Type, expressionToken(arg)); err != nil {
+				return builtValue{}, "", err
+			}
+		}
 		if v.typ != expected {
 			return builtValue{}, "", fb.unsupported("reference argument whose type differs from its parameter", expressionToken(arg))
 		}

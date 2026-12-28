@@ -65,10 +65,18 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 		return fb.buildStringSubrange(call)
 	}
 	if fb.owner.analyzer.IsStringLengthCall(call) && fb.owner.maxPackage >= stringValuePackage && len(call.Arguments) == 1 {
-		return fb.buildStringValueLength(call.Arguments[0], call.Token, false)
+		return fb.buildStringValueLength(borrowedArgument(call.Arguments[0]), call.Token, false)
 	}
 	if fb.owner.analyzer.IsDynamicArrayLengthCall(call) && fb.owner.lowersDynamicArrays() && len(call.Arguments) == 1 {
 		return fb.buildDynamicArrayLength(call.Arguments[0], call.Token)
+	}
+	if fb.owner.analyzer.IsFixedArrayLengthCall(call) && len(call.Arguments) == 1 {
+		result, _ := fb.owner.analyzer.ResolvedTypeOf(call)
+		count, err := fb.owner.internType(result)
+		if err != nil {
+			return builtValue{}, err
+		}
+		return fb.buildFixedArrayLength(borrowedArgument(call.Arguments[0]), call.Token, count)
 	}
 	if plan, fill := fb.owner.analyzer.ResolvedStringFillOf(call); fill {
 		return fb.buildStringFill(call, plan)
@@ -78,6 +86,9 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 	}
 	if plan, allocating := fb.owner.analyzer.ResolvedAllocationPlanOf(call); allocating && fb.owner.lowersDynamicArrays() {
 		if member, ok := call.Callee.(*ast.MemberExpression); ok && member.Property != nil {
+			if plan.Operation == sema.AllocationListReserve || plan.Operation == sema.AllocationListWithCapacity {
+				return fb.buildListReservation(call, member, plan)
+			}
 			return fb.buildDynamicArrayAppend(call, member, plan)
 		}
 	}
@@ -87,8 +98,13 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 	if fb.owner.analyzer.IsFixedArrayFillCall(call) {
 		return fb.buildFixedArrayFill(call)
 	}
+	if search, found := fb.owner.analyzer.ResolvedCollectionSearchOf(call); found && fb.owner.lowersDynamicArrays() {
+		if member, ok := call.Callee.(*ast.MemberExpression); ok && fb.receiverIsDynamicArray(member.Object) {
+			return fb.buildListSearch(call, member, search)
+		}
+	}
 	if member, id, known := fb.dynamicArrayMutatorCall(call); known {
-		if id == "CKM-DYNAMIC-ARRAY-REMOVEAT" {
+		if strings.HasSuffix(id, "-REMOVEAT") {
 			return fb.buildDynamicArrayRemoveAt(call, member)
 		}
 		return fb.buildDynamicArrayClear(call, member)
@@ -127,7 +143,7 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 			if known, ok := fb.owner.analyzer.CompilerKnownMemberAt(site.File, site.Line, site.Column); ok && (known.ID == "CKM-RESULT-OK" || known.ID == "CKM-RESULT-ERR") {
 				return fb.buildResultProjection(call, member, known.ID == "CKM-RESULT-OK")
 			}
-			if known, ok := fb.owner.analyzer.CompilerKnownMemberAt(site.File, site.Line, site.Column); ok && (known.ID == "CKM-STRING-FROMRUNEARRAY" || known.ID == formatterFromByteArray) && len(call.Arguments) == 1 {
+			if known, ok := fb.owner.analyzer.CompilerKnownMemberAt(site.File, site.Line, site.Column); ok && (known.ID == "CKM-STRING-FROMRUNEARRAY" || known.ID == formatterFromByteArray || known.ID == formatterConcat) && len(call.Arguments) == 1 {
 				// The borrowed runes encode exactly like a rune sequence's
 				// ToString, and the bytes are validated and copied
 				// (compiler_known_members.md § 73; core-library.md § 5.2).
@@ -152,6 +168,11 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 			value, _, err := fb.buildScalarToStringOf(call, borrowedArgument(call.Arguments[0]), callee.Token, formatterFromByteArray)
 			return value, err
 		}
+		if callee, named := call.Callee.(*ast.Identifier); named && callee.Value == "_stringConcat" && len(call.Arguments) == 1 {
+			// The core capability behind string.Concat (core-library.md § 5.2A).
+			value, _, err := fb.buildScalarToStringOf(call, borrowedArgument(call.Arguments[0]), callee.Token, formatterConcat)
+			return value, err
+		}
 		if operation, register := fb.owner.analyzer.ResolvedRegisterOperationOf(call); register {
 			return fb.buildHardwareRegisterOperation(call, operation)
 		}
@@ -162,11 +183,19 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 		}
 		return builtValue{}, fb.unsupported("unresolved function call", call.Token)
 	}
-	if resolved.Kind == sema.ResolvedInterfaceMethodCall {
-		return builtValue{}, fb.unsupported("interface method dispatch", call.Token)
-	}
 	receiverMutable := resolved.Function.ReceiverMutable
-	if err := fb.constraintCall(call, &resolved); err != nil {
+	throughView := resolved.Kind == sema.ResolvedInterfaceMethodCall
+	var view builtValue
+	var viewAction ArgumentAction
+	var slot FunctionID
+	if throughView {
+		// The slot's declaration is the callee; lowering finds the
+		// implementation in the view's table (interfaces.md § 7.2).
+		var err error
+		if slot, resolved.Function, view, viewAction, err = fb.interfaceCallTarget(call, resolved.Function); err != nil {
+			return builtValue{}, err
+		}
+	} else if err := fb.constraintCall(call, &resolved); err != nil {
 		return builtValue{}, err
 	}
 	// An unexpanded homogeneous pack is neither one scalar parameter nor C
@@ -197,6 +226,8 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 	}
 	if resolved.Function.Initializer {
 		// Demanded above.
+	} else if throughView {
+		callee = slot
 	} else if !isGenericInstance(resolved.Function) {
 		if err := fb.owner.declareImportedCallee(resolved.Function, call.Token); err != nil {
 			return builtValue{}, err
@@ -220,7 +251,9 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 	}
 	args := make([]ValueID, 0, len(call.Arguments)+1)
 	actions := make([]ArgumentAction, 0, len(call.Arguments)+1)
-	if instance, hardware := fb.hardwareReceiverArgument(call); instanceMethod && hardware {
+	if throughView {
+		args, actions = append(args, view.id), append(actions, viewAction)
+	} else if instance, hardware := fb.hardwareReceiverArgument(call); instanceMethod && hardware {
 		// MD-077 § 12(2): a member called on a hardware instance runs its
 		// hardware variant with the lent instance authority.
 		variant, err := fb.owner.demandHardwareVariant(resolved.Function, call.Token)

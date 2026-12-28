@@ -28,6 +28,7 @@ type unitRound struct {
 	factor, offset   *big.Rat
 	failures         []sema.ConversionFailureKind
 	minimum, maximum *big.Int
+	fixedScale       *int32
 }
 
 // unitRoundFailures is the complete failure list of a source, candidate and
@@ -67,7 +68,7 @@ func (fb *functionBuilder) buildUnitRound(expr, argument ast.Expression, plan un
 	}
 	facts := &UnitConversionFacts{
 		Source: quantityIdentity(types, sourceType), Target: quantityIdentity(types, targetType),
-		Factor: plan.factor.RatString(), Offset: plan.offset.RatString(),
+		Factor: plan.factor.RatString(), Offset: plan.offset.RatString(), FixedScale: plan.fixedScale,
 	}
 	if plan.minimum != nil && plan.maximum != nil {
 		facts.Minimum, facts.Maximum = plan.minimum.String(), plan.maximum.String()
@@ -129,14 +130,14 @@ func (fb *functionBuilder) buildRoundedCarrier(expr, argument ast.Expression, pl
 		if value, err = fb.unitConstant(plan.Value, targetCarrier, expr); err == nil && plan.NegativeZero {
 			value = fb.result(Operation{Kind: OpFloatNeg, Operands: []ValueID{value.id}, Location: loc}, targetCarrier)
 		}
-	case identityRoundingTransform(plan) && !plan.Checked && integerCarrierOf(types, sourceType) == targetCarrier:
+	case identityRoundingTransform(plan) && plan.FixedScale == nil && !plan.Checked && integerCarrierOf(types, sourceType) == targetCarrier:
 		if value, err = fb.buildExpr(argument, sourceType); err == nil {
 			value = fb.readCarrier(value, loc)
 		}
 	default:
 		value, err = fb.buildUnitRound(expr, argument, unitRound{
 			source: plan.Source, target: plan.Target, mode: mode, factor: plan.Factor, offset: plan.Offset,
-			failures: fb.owner.analyzer.CheckedConversionFailuresOf(expr), minimum: plan.Minimum, maximum: plan.Maximum,
+			failures: fb.owner.analyzer.CheckedConversionFailuresOf(expr), minimum: plan.Minimum, maximum: plan.Maximum, fixedScale: plan.FixedScale,
 		}, targetType, point, protected)
 	}
 	if err != nil {
@@ -159,6 +160,9 @@ func (fb *functionBuilder) publishRounded(expr ast.Expression, value builtValue,
 			carrierType, err := fb.owner.internType(plan.CarrierType)
 			if err != nil {
 				return builtValue{}, err
+			}
+			if plan.Unavailable == "" && plan.FixedScale != nil {
+				return fb.finishFixedScaleContracts(call, plan, value, targetType, point, protected)
 			}
 			if plan.Unavailable == "" {
 				plan.Unavailable = namedContractReadiness(fb.owner.module.Types, carrierType, plan)
@@ -196,6 +200,9 @@ func verifyUnitRound(module *Module, op Operation, values map[ValueID]Value) err
 	source, candidate := values[op.Operands[0]].Type, op.Results[0].Type
 	if !unitRoundPair(module.Types, source, candidate) {
 		return fmt.Errorf("unit.round requires a plain numeric operand and a decimal or binary-float candidate, or an integer candidate of a binary float")
+	}
+	if op.UnitConversion.FixedScale != nil && (op.RoundingMode == unitExactMode || !isPlainDecimalType(module.Types, candidate)) {
+		return fmt.Errorf("a fixed scale requires a rounded decimal candidate")
 	}
 	known := op.RoundingMode == unitExactMode
 	for _, kind := range floatRoundKindOf {

@@ -339,7 +339,7 @@ public:
     }
     if (isa<sec::RefBorrowSharedOp, sec::RefBorrowMutOp, sec::RefCopySharedOp,
             sec::RefMoveOp, sec::RefReborrowSharedOp, sec::RefReborrowMutOp,
-            sec::PlaceDerefOp,
+            sec::InterfaceViewOp, sec::InterfaceUpcastOp, sec::PlaceDerefOp,
             sec::SliceCopySharedOp, sec::SliceMoveMutOp>(definition))
       return trace(definition->getOperand(0), tail, origins);
     // MD-115: a complete view preserves its current path, not its root;

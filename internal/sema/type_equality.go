@@ -29,6 +29,46 @@ func canCompareEquality(left Type, right Type) bool {
 	return sameConcreteType(left, right)
 }
 
+// customFreePart names the type with its own free that keeps typ from having a
+// derived equality: typ itself, or a part it holds by value.
+// Rules: rules/foundations/operators.md — § 51.
+func customFreePart(typ Type) string {
+	seen := map[string]bool{}
+	var find func(Type) string
+	find = func(typ Type) string {
+		key := canonicalTypeIdentity(typ)
+		if seen[key] || typ.Kind == ReferenceType {
+			return ""
+		}
+		seen[key] = true
+		if typ.CustomFree {
+			return typeDisplayName(typ)
+		}
+		parts := []Type{}
+		if typ.Kind == ArrayType && typ.Element != nil {
+			parts = append(parts, *typ.Element)
+		}
+		for _, field := range typ.Fields {
+			parts = append(parts, field.Type)
+		}
+		for _, variant := range typ.UnionVariants {
+			if variant.Payload != nil {
+				parts = append(parts, *variant.Payload)
+			}
+			for _, field := range variant.PayloadFields {
+				parts = append(parts, field.Type)
+			}
+		}
+		for _, part := range parts {
+			if owner := find(part); owner != "" {
+				return owner
+			}
+		}
+		return ""
+	}
+	return find(typ)
+}
+
 // sameComparableArrayType requires the same complete fixed-array type, including
 // nominal wrappers and nested element identities. Shape agreement alone is not
 // type identity, and owning T[] never gains ordinary array equality here.

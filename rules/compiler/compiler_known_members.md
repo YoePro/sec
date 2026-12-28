@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-05
-- **Last updated:** 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-28 (Amendment MD-150 float member shapes and eligibility, numeric Unit); 2026-11-28 (§ 50(2A) MD-155 fill count signedness); 2026-11-27 (MD-109 static string materializers); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-28 (§ 113C declaration authority; §§ 9, 41, 76, 97.7–97.9, 102; §§ 108–110 retired); 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-28 (Amendment MD-150 float member shapes and eligibility, numeric Unit); 2026-11-28 (§ 50(2A) MD-155 fill count signedness); 2026-11-27 (MD-109 static string materializers); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/compiler/compiler_known_members.md`
@@ -454,15 +454,15 @@ Ptr and Len form one compact low-level naming pair;
 Length would duplicate Len;
 duplicate aliases increase language, formatter, LSP, test, and documentation
 surface;
-the global len function has a distinct signed-index purpose and existing
-bootstrap usage.
+the global len function is the call form of the same unsigned count and has
+existing bootstrap usage.
 ```
 
 ---
 
 ## § 10 Legacy lowercase member spellings
 
-**§ 10(1)** The repository currently contains lowercase intrinsic spellings:
+**§ 10(1)** Lowercase intrinsic spellings remain from older sources:
 
 ```text
 .ptr
@@ -1378,6 +1378,13 @@ fn len[T](value: ref T[]) uint
 
 fn len[T](value: ref mut T[]) uint
 ```
+
+**§ 41(2A)** `len` also accepts fixed arrays, `list[T]`, `map[K, V]` and `set[T]`,
+including their bounded forms, with the same `uint` result and logical count as
+`.Len`. The signatures of § 41(2) and this paragraph describe one compiler-owned
+receiver family, not actual source overload declarations. Element, key, value
+and extent facts are inferred from the argument. No other type qualifies, and a
+user type with a `Len` member does not.
 
 **§ 41(3)** The compiler infers `T`.
 
@@ -2382,6 +2389,12 @@ static fn FromByteArray(data: ref byte[]) Result[string, StringError]
 static fn FromRuneArray(data: ref rune[]) Result[string, StringError]
 ```
 
+**§ 71(1a)** `static fn Concat(parts: ref string[]) Result[string, StringError]`
+(`CKM-STRING-CONCAT`) belongs to the same surface; its contract is
+`rules/library/core-library.md` § 5.2A. Beneath it, `_stringConcat`
+(`CKF-STRING-CONCAT`) takes one borrowed string sequence and is available only to
+loader-proven core, under the authority rules of § 72(2).
+
 **§ 71(2)** Both are static associated functions with no instance receiver, not
 instance methods or constructor casts. They borrow `data` for the call and
 return an independently owned immutable string without consuming, modifying,
@@ -2600,6 +2613,10 @@ Arena.New
 Arena.Alloc
 Arena.Reset
 Arena.Release
+Arena.HasResetHeadroom
+Arena.NewOwner
+Arena.PrepareOwner
+Arena.AbandonPrepared
 ```
 
 **§ 76(3)** Their detailed semantics are owned by `arena.md`.
@@ -3312,6 +3329,10 @@ Infinity where applicable
 NegativeInfinity where applicable
 NaN where applicable
 Scale where canonically defined
+Unit (every numeric type, associated only)
+Abs, Floor, Ceiling, Truncate, Round (float properties)
+IsFinite, IsInfinite, IsNaN, IsNormal, IsSubnormal (float properties)
+Min, Max, Clamp (float methods)
 ```
 
 ### § 97.7 Raw pointers
@@ -3324,6 +3345,8 @@ VolatileWrite
 Offset
 AddBytes
 Difference
+AsRef (unsafe, get-only property)
+AsRefMut (unsafe, get-only property)
 ```
 
 ### § 97.8 Arena
@@ -3336,6 +3359,10 @@ New
 Alloc
 Reset
 Release
+HasResetHeadroom
+NewOwner
+PrepareOwner
+AbandonPrepared
 ```
 
 ### § 97.9 Iteration protocol
@@ -3344,8 +3371,9 @@ Release
 CKM-ITERATOR-NEXT
     source contract: explicit implements Iterator[T]
     concrete operation: mut Next() Option[T]
-    dispatch: statically resolved
-    runtime support: none
+    dispatch: static for concrete and constrained generic iteration;
+              runtime interface dispatch for a borrowed `ref mut Iterator[T]` view
+    runtime support: none beyond the borrowed view
 ```
 
 **§ 97.9(1)** The `Iterator[T]` interface and `for` behavior are defined by
@@ -3512,7 +3540,7 @@ owning sequence runtime length;
 shared slice;
 mutable slice;
 Len result uint;
-len result int;
+len result uint, equal to Len for every eligible receiver family;
 argument evaluated once;
 large-length representability;
 invalid receiver;
@@ -3654,189 +3682,25 @@ complete source path.
 
 ---
 
-## § 108 Implementation plan
+## § 108 Implementation plan (retired)
 
-### § 108.1 Phase 1 — Registry foundation
-
-1. Add stable `CompilerKnownMemberID`.
-2. Add one canonical registry.
-3. Replace scattered string checks gradually.
-4. Add canonical and legacy spellings.
-5. Add synthetic declaration metadata.
-6. Validate registry uniqueness.
-
-### § 108.2 Phase 2 — Unified member resolution
-
-1. Resolve compiler-known and core members through one member system.
-2. Preserve origin category.
-3. Integrate overload resolution.
-4. Integrate named-type inheritance.
-5. Integrate generic constraints.
-6. Reject illegal user overrides.
-
-### § 108.3 Phase 3 — Core validation
-
-1. Load privileged core declarations.
-2. Match them to registry entries.
-3. Validate signatures.
-4. Validate unsafe and ownership behavior.
-5. Validate effect declarations.
-6. Report compiler/core mismatch.
-
-### § 108.4 Phase 4 — Fundamental members
-
-**§ 108.4(1)** Implement in this order:
-
-```text
-Len;
-global len;
-Ptr;
-SizeOf;
-string identity ToString;
-byte/char/rune sequence ToString;
-ToByteArray;
-ToCharArray;
-ToRuneArray;
-numeric representation properties;
-remaining ToString implementations.
-```
-
-### § 108.5 Phase 5 — Semantic IR
-
-1. Add explicit intrinsic operations.
-2. Preserve stable member IDs.
-3. Preserve effects.
-4. Preserve allocation context.
-5. Preserve unsafe provenance.
-6. Preserve target/layout dependencies.
-
-### § 108.6 Phase 6 — Sec MLIR
-
-1. Add high-level operations.
-2. Add verifiers.
-3. Add constant folding.
-4. Add effect interfaces.
-5. Add helper-call lowering.
-6. Add target specialization.
-7. Lower to standard MLIR and LLVM.
-
-### § 108.7 Phase 7 — Tooling
-
-1. LSP completion.
-2. Synthetic definitions.
-3. Hover and effects.
-4. Legacy migration.
-5. Formatter support.
-6. Generated API documentation.
-
-### § 108.8 Phase 8 — Migration
-
-1. Replace `.ptr` with `.Ptr` in normative examples.
-2. Replace `.len` with `.Len` in normative examples.
-3. Retain `len(...)` where it is used; it now returns `uint`, the same as
-   `.Len`, and signed offsets need an explicit checked conversion.
-4. Update core and stdlib source.
-5. Update bootstrap source.
-6. Remove legacy compatibility after the migration gate.
+**§ 108(1)** Retired 2026-12-28. The order and state of the implementation are
+kept in `governance/core.yaml` (`compiler.compiler-known-surfaces`), not in this
+rulebook. The number stays reserved.
 
 ---
 
-## § 109 Implementation graph nodes
+## § 109 Implementation graph nodes (retired)
 
-**§ 109(1)** Recommended nodes include:
-
-```text
-CKM-REGISTRY
-CKM-STABLE-IDS
-CKM-UNIFIED-LOOKUP
-CKM-CORE-VALIDATION
-CKM-LEGACY-MIGRATION
-CKM-PTR
-CKM-LEN-PROPERTY
-CKM-LEN-FUNCTION
-CKM-SIZEOF
-CKM-TOSTRING
-CKM-BYTE-SEQUENCE-TOSTRING
-CKM-CHAR-SEQUENCE-TOSTRING
-CKM-RUNE-SEQUENCE-TOSTRING
-CKM-STRING-TOBYTEARRAY
-CKM-STRING-TOCHARARRAY
-CKM-STRING-TORUNEARRAY
-CKM-NUMERIC-PROPERTIES
-CKM-RAWPTR
-CKM-ARENA
-CKM-SEMANTIC-IR
-CKM-MLIR
-CKM-DIAGNOSTICS
-CKM-LSP
-CKM-FORMATTER
-CKM-TESTS
-```
-
-**§ 109(2)** Codex must not implement the complete compiler-known-member model as one
-undifferentiated task.
+**§ 109(1)** Retired 2026-12-28. The registry (§ 7) is the inventory of
+identities, and § 97 lists what it must hold. The number stays reserved.
 
 ---
 
-## § 110 Current repository synchronization
+## § 110 Repository status (retired)
 
-**§ 110(1)** The repository currently contains partial direct Sema handling and partial core
-stubs for several members.
-
-**§ 110(2)** The implementation inventory must verify current code before assigning status.
-
-**§ 110(3)** Known partial areas include:
-
-```text
-lowercase ptr resolution;
-lowercase len properties;
-global len recognition;
-string ToString;
-rune ToString stub;
-string ToRuneArray stub;
-byte/char/rune-sequence ToString recognition;
-Arena semantic members;
-RawPtr type and operations;
-numeric core declarations.
-```
-
-**§ 110(4)** Implemented frontend foundation:
-
-```text
-one typed Sema-owned compiler-known member registry;
-stable CKM identities for the currently exposed entries;
-canonical Ptr and Len lookup with lowercase migration spellings;
-global len recognition;
-value-form and type-form SizeOf type resolution;
-universal fallback and byte/char/rune-sequence ToString type resolution;
-string ToByteArray, ToCharArray, and ToRuneArray type resolution;
-both static string materializers: type-qualified lookup, borrowed input,
-independent result, instance-call and consuming-marker rejection;
-internal _stringFromUtf8 authority (core only);
-integer Min, Max, and Bits and floating representation property lookup;
-RawPtr Read, Write, VolatileRead, VolatileWrite, Offset, AddBytes, and Difference validation;
-stable CKM-RAWPTR-VOLATILE-READ and CKM-RAWPTR-VOLATILE-WRITE identities;
-unsafe, non-void, argument-type, and explicit volatile-effect validation;
-Arena constructor and instance-member validation;
-compiler-known Iterator[T] identity and CKM-ITERATOR-NEXT Sema resolution;
-LSP value and static member completion sourced from the same registry;
-canonical compiler-known member TextMate highlighting.
-```
-
-**§ 110(5)** Known architectural work includes:
-
-```text
-canonical casing migration;
-complete allocation-aware materialization;
-explicit Semantic IR operations;
-Sec MLIR operations;
-target/profile validation;
-complete diagnostics.
-```
-
-**§ 110(6)** This section is informative implementation status.
-
-**§ 110(7)** It does not weaken the normative rules.
+**§ 110(1)** Retired 2026-12-28. What is implemented, and what remains, is
+recorded in governance with its evidence. The number stays reserved.
 
 ---
 
@@ -3937,8 +3801,8 @@ ref mut tensor_view[T, Rank]
 **§ 113(2)** It also recognizes `Shape[Rank]`, `Strides[Rank]`, `TensorLayout[Rank]`,
 `Axes[Rank]`, `AxisList[Count]`, `MemorySpace`, `StorageRequest`,
 `ShapedStorageRequest[Rank]`, `StorageError` and `ShapeError` as
-compiler-known supporting identities. Under the § 21 A/B rule (MD-016 closure,
-2026-10-21) the metadata types, `StorageRequest`, `ShapedStorageRequest`,
+compiler-known supporting identities. Under the declaration-authority rule of § 113C
+the metadata types, `StorageRequest`, `ShapedStorageRequest`,
 `StorageError` and `ShapeError` are **A** (real declarations in
 `shaped-types.md` §§ 4.1, 6.0, 7.1, 11, 15.3, 29.3, 29.5); `MemorySpace` is
 public but its compiler-private representation is **B**; the shaped families
@@ -3974,7 +3838,7 @@ For each concrete receiver the registry records stable IDs, receiver
 patterns, rank/type substitutions, argument names and ownership modes, result
 and rank conditions, error channels, effects, addressability, borrow
 provenance and target availability, and LSP synthesizes the exact specialized
-signature from them (MD-016 closure § 14).
+signature from them.
 
 **§ 113(8)** Associated `Rank`, `Shape`, and `Len` exist only when the complete value is a
 static type fact. Runtime-shaped tensors and tensor views do not synthesize
@@ -3984,11 +3848,10 @@ type-level runtime `Shape` or `Len` values.
 diagnostics consume this same registry. No LSP-local shaped member inventory is
 permitted.
 
-### § 113.1 Shaped metadata families (MD-016 part 1)
+### § 113.1 Shaped metadata families
 
 **§ 113.1(1)** The five shaped metadata families are compiler-known nominal types whose exact
-declarations are owned by `shaped-types.md` §§ 4.1, 6.0, 7.1 and 15.3
-(`rules/corrections/applied/md016-shaped-metadata-declarations-correction-20261018.md`). Their registry entries are exactly:
+declarations are owned by `shaped-types.md` §§ 4.1, 6.0, 7.1 and 15.3. Their registry entries are exactly:
 
 | Family | Members | Read-only indexed expression | Construction |
 | --- | --- | --- | --- |
@@ -4004,7 +3867,7 @@ with ordinary bounds semantics, not public methods. No other constructor,
 iterator, mutable accessor, cast, pointer member, public field, `ToString`,
 `.Len` or shaped-payload `.SizeOf` exists on these descriptors. `ShapeError`
 resolves through the ordinary nominal registry with exactly the nine
-cases of `shaped-types.md` § 29.3 — since the MD-016 closure (2026-10-21)
+cases of `shaped-types.md` § 29.3 — since 2026-10-21
 an error **union** whose ninth case is `InitError(StorageError)`; `InvalidStep`
 was removed (step validity uses `RangeError`). Hover and signature help show the exact
 declarations, structured comments and, for `Axes`/`AxisList`,
@@ -4031,6 +3894,209 @@ definition.
 **§ 113B(3)** A concrete Target and Variant are required; when either cannot be resolved the call is diagnosed instead of returning invented defaults. CTE and `Current()` never inspect Git or the filesystem themselves.
 
 **§ 113B(4)** During `sec build`, `VersionBuild` and `VersionRendered` reflect that invocation's resolved build number, including an automatic candidate before its persistence. During `sec check` and LSP analysis without a build invocation they reflect the stored build number and the version rendered from it; analysis neither reserves nor increments it. The result is reproducible for one complete `CompilationPlan` and its explicit metadata inputs; observable build metadata is part of the semantic and code-generation cache identity (`rules/projects/projects.md` §§ 33–34).
+
+---
+
+## § 113C Declaration authority
+
+**§ 113C(1)** Every compiler-known declaration and operation has exactly one declaration
+authority:
+
+- **A, real Sec declaration.** The authoritative declaration is Sec source in the
+  named owning module, with its complete syntax: receiver, visibility,
+  parameters and passing modes, generics, result and error types, modifiers,
+  eligibility and effects. The compiler may know its identity or special
+  properties; the source declaration keeps the authority.
+- **B, compiler-semantic only.** The compiler supplies identity, availability and
+  the structural contract. No Sec declaration is needed to create it. A Sec-like
+  signature printed in a rulebook or generated by tooling documents the public
+  contract and is not a bodyless source declaration. B may be public and called
+  from ordinary Sec; it does not mean private or unsafe.
+
+**§ 113C(2)** A and B are independent of the categories of § 5. A privileged core
+declaration is A; an intrinsic or compiler fallback with a source-visible
+spelling may be B. A helper body, low-level lowering or implementation strategy
+does not decide the class.
+
+**§ 113C(3)** The class is decided per canonical identity and eligible receiver, and
+where necessary per overload. Equal spelling does not establish equal
+semantics, a common declaration owner or universal availability.
+
+**§ 113C(4)** The contract of a B entry is its signature and eligibility stated here
+together with the referenced owner paragraphs. The registry records, or
+references unambiguously, receiver and type substitutions, generic constraints,
+argument names and passing modes, result, error and failure behavior,
+addressability, mutability, authority, ownership and borrow effects,
+allocation, evaluation order, target and profile availability and required
+diagnostics. A list of names is not a contract.
+
+**§ 113C(5)** For an A entry the trusted source declaration is the definition, and LSP
+definition navigation resolves to it. A required declaration that is not yet
+executable states its implementation boundary; no result or second API is
+invented. For a B entry tooling may generate read-only definition
+documentation, which is not a source declaration. Sema, resolution, completion,
+hover, diagnostics, compile-time evaluation, effects, Semantic IR, Sec MLIR and
+lowering use the same resolved facts; no tooling-only inventory exists.
+
+### § 113C.1 Pointer, size, length and emptiness
+
+| Identity or receiver | Class | Contract |
+|---|---|---|
+| `value.Ptr` | B | unsafe, get-only; exact `RawPtr[...]` result by receiver and addressability (§§ 23–32) |
+| `value.SizeOf` | B | get-only `uint`; physical size or logical payload byte count by category (§§ 43–48) |
+| `Type.SizeOf` | B | get-only associated `uint`; complete-type layout of the selected plan (§§ 43–46) |
+| `value.Len` | B | get-only `uint`; logical count of the eligible receiver (§§ 33–39) |
+| `len(value)` | B | one argument, `uint` result (§§ 41–42) |
+| collection `value.IsEmpty` | B | get-only `bool`, equal to `value.Len == 0` (§ 40) |
+| `string.IsEmpty` | A | ordinary get-only core property `bool` in `module core`, `sec/core/string.sec` |
+
+**§ 113C.1(1)** `string.IsEmpty` is not a collection registry entry and has no
+`IsEmpty()` call form. `StringView.IsEmpty()` is a separate method of
+`StringView` (§ 21).
+
+**§ 113C.1(2)** `Ptr` keeps its referent, addressability and unsafe requirements and
+grants no ownership or lifetime proof. `Type.SizeOf` is the layout of the whole
+type, while `value.SizeOf` may measure represented payload. A string's `Len`
+counts Unicode scalar values and its `SizeOf` counts UTF-8 bytes. Maps and sets
+have no payload `SizeOf`.
+
+### § 113C.2 Text representation and materialization
+
+**§ 113C.2(1)** These are A, in trusted module `core`:
+
+| Declaration | Owner |
+|---|---|
+| `string`, `bool`, `char`, `rune` `ToString()` | `sec/core/string.sec`, `bool.sec`, `char.sec`, `rune.sec` |
+| numeric `ToString` and formatting overloads that core declares | the numeric core files, each overload with its exact receiver and parameters |
+| `string.FromByteArray`, `FromRuneArray`, `ToByteArray`, `ToCharArray`, `ToRuneArray` | `sec/core/string.sec` |
+| `StringError`, `FormatError` | `sec/core/error.sec` (`rules/library/core-library.md` § 15.1) |
+
+```sec
+impl string {
+    static fn FromByteArray(data: ref byte[]) Result[string, StringError]
+    static fn FromRuneArray(data: ref rune[]) Result[string, StringError]
+    fn ToByteArray() Result[byte[], CollectionError]
+    fn ToCharArray() Result[char[], CollectionError]
+    fn ToRuneArray() Result[rune[], CollectionError]
+}
+```
+
+**§ 113C.2(2)** These are declaration contracts implemented with ordinary source bodies.
+The static constructors borrow their array, keep it on success and failure and
+produce independently owned text; `FromByteArray` performs strict UTF-8
+validation. The three instance conversions create independent owning arrays and
+report `CollectionError` on storage failure, never an aliased or falsely empty
+array. `ToCharArray` is byte-preserving (§ 66). There is no `FromCharArray` and
+no new constructor cast, and a core helper is not a public alternative.
+
+**§ 113C.2(3)** The general `ToString` fallback, including its availability through a
+generic parameter, and every array and slice `ToString`, including `byte`,
+`char` and `rune` sequences, are B with the contract
+`fn ToString() Result[string, StringError]` (§§ 52–62). They are not
+instantiated as source declarations per array length or slice form. A dynamic
+`byte[]` yields the type summary `byte[]` whatever it holds; fixed byte arrays
+and borrowed byte views keep their collection fallback. `StringView.ToString()`
+materializes borrowed text and is B; it is not the string identity method.
+Declared and user-owned `ToString` members keep the uniform result type
+(§ 52.1), and fallback eligibility never creates a competing declaration.
+
+**§ 113C.2(4)** `AllocationError` and `CollectionError` are B: closed error enums with
+`uint` carrier. `AllocationError` has `OutOfMemory`, `Unsupported`,
+`InvalidSize`, `InvalidAlignment`; `CollectionError` has `AllocationFailed`,
+`CapacityExceeded`, `SizeOverflow`, each in that order.
+
+### § 113C.3 Numeric properties and methods
+
+| Member | Eligible family | Class and result |
+|---|---|---|
+| `Min`, `Max` | integer and binary-float types | B, the exact resolved type |
+| `Bits` | integer types | B, `uint` |
+| `Epsilon`, `Infinity`, `NegativeInfinity`, `NaN` | eligible binary-float types | B, the exact resolved type |
+| `Unit` | every numeric type | B, `Option[string]`, associated only |
+
+**§ 113C.3(1)** These associated properties are compile-time facts of the resolved type
+under the active plan. An unavailable constant is rejected, never an `Option`
+or a runtime failure; `Unit` is `Some` of the canonical declared unit identity or
+`None`. Only the PascalCase spellings exist.
+
+**§ 113C.3(2)** `decimal` and `decimal128` `Scale` is B: an instance property of type
+`int32`, with a fallible setter where the type is not fixed-scale
+(`rules/library/core-library.md` §§ 10.1, 10.4, 10A). It is not a type member.
+
+**§ 113C.3(3)** The float instance properties `Abs`, `Floor`, `Ceiling`, `Truncate`,
+`Round`, `IsFinite`, `IsInfinite`, `IsNaN`, `IsNormal`, `IsSubnormal` and the
+methods `Min(other: T) T`, `Max(other: T) T` and
+`Clamp(minimum: T, maximum: T) Result[T, RangeError]` are B, with `T` the exact
+resolved receiver type including nominal identity, unit and contracts
+(`rules/library/core-library.md` § 9.4).
+
+### § 113C.4 Collection operations
+
+**§ 113C.4(1)** `Fill`, `Reverse`, `Append`, `Insert`, `RemoveAt`, `Remove`, `Clear`,
+`Contains`, `ContainsKey`, `IndexOf`, `Sort`, `SortBy`, `Add`, `Union`,
+`Intersection`, `Difference` and `SymmetricDifference` are B for exactly the
+receivers, argument and result contracts of `rules/collections/collections.md`
+§§ 5–7 and 12–15 and § 97.3. Listing a name does not make it available on every
+collection. The registry records the receiver family, bounded or dynamic form,
+type substitution, passing modes, result and error family, mutation,
+ownership transfer, invalidation, allocation and target restrictions.
+
+**§ 113C.4(2)** The contextual `fill` form is B (§ 50). It is not an overloadable source
+function, and it is distinct from the mutable-slice `Fill` member.
+
+**§ 113C.4(3)** `Capacity`, `Reserve` and `WithCapacity` are B as registered in § 97.4
+(`rules/collections/collections.md` §§ 13.12, 14.8, 15.5). `Capacity` is neither
+a length nor a byte size; fixed arrays, dynamic arrays and slices have none of
+the three.
+
+### § 113C.5 Raw pointers
+
+**§ 113C.5(1)** `RawPtr[T]` operations are B (§ 75, `rules/memory/raw_pointers.md`
+§§ 5, 11–18A, `rules/platform/volatile.md`): `Read`, `Write`, `VolatileRead`,
+`VolatileWrite`, `Offset` (not on `RawPtr[void]`), `AddBytes` (on
+`RawPtr[byte]`), `Difference` (same element type) and the unsafe get-only
+properties `AsRef` and `AsRefMut` of a typed pointer. A raw address is no safe
+reference proof, volatile accesses remain distinct observable effects, and no
+source `impl` or new arithmetic operator is introduced.
+
+### § 113C.6 Arena
+
+**§ 113C.6(1)** `Arena` and its members are B (`rules/memory/arena.md` § 5); no source
+declaration is required:
+
+| Member | Contract |
+|---|---|
+| `Arena.FromBuffer(buffer: ref mut byte[])` | `Arena`, borrowed fixed backing (`arena.md` § 10) |
+| `Arena.WithCapacity(capacity: uint)` | `Result[Arena, AllocationError]`, fixed owned backing (§ 12) |
+| `Arena.Growable(initialCapacity: uint)` | `Result[Arena, AllocationError]`, where enabled (§ 13) |
+| `arena.New[T]()` | `Result[ref mut T, AllocationError]`, one initialized value (§§ 18–20) |
+| `arena.Alloc[T](count: uint)` | `Result[ref mut T[], AllocationError]`, `count` initialized elements (§§ 16, 18–22) |
+| `arena.Reset()` | `void`, non-consuming lifecycle transition (§§ 35–42) |
+| `arena.Release()` | `void`, terminal ownership consumption (§§ 43–46) |
+| `arena.HasResetHeadroom` | get-only `bool`, read-only observation and scoped proof (§ 132) |
+| `arena.NewOwner[T](...)` | constructor-selection family returning `Result[Owner[T], AllocationError]`, or `OwnerCreationError[E]` for a fallible initializer (§ 133, `owner.md` §§ 5, 9.2–9.3) |
+| `arena.PrepareOwner[T]()` | `Result[PreparedOwner[T], AllocationError]` (§ 133, `owner.md` §§ 6, 9.2) |
+| `arena.AbandonPrepared[T](-> prepared: PreparedOwner[T])` | `void`, exact-once reservation termination (§ 133) |
+
+### § 113C.7 Iterator protocol
+
+**§ 113C.7(1)** The interface `Iterator[T]` and its requirement are B. In source notation
+the contract is:
+
+```sec
+interface Iterator[T] {
+    // Advances state and returns one owned value, or None at exhaustion.
+    mut fn Next() Option[T]
+}
+```
+
+It documents the compiler-provided interface and requires no core declaration.
+Concrete `Next` methods are ordinary methods of types that explicitly conform; a
+method named `Next` without conformance is not the protocol. Concrete and
+constrained generic iteration calls `Next` statically, and a borrowed
+`ref mut Iterator[T]` view uses runtime interface dispatch
+(`rules/control-flow/flowcontrol_for.md` §§ 37–37.1,
+`rules/declarations/interfaces.md` § 7.1), without implicit allocation.
 
 ---
 

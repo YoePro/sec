@@ -160,21 +160,14 @@ func TestOwnedArrayPartialConstructionCleanup(t *testing.T) {
 func TestOwnedArrayElementsAreOnlyObserved(t *testing.T) {
 	program, analyzer := parseViewSource(t, `module main
 
-let mut freed: int := 0
-
-type Handle struct {
-    n: int,
-}
-
-impl Handle {
-    free {
-        freed += n
-    }
+type Named struct {
+    n:    int,
+    name: string,
 }
 
 fn Same() bool {
-    let left: Handle[2] := [Handle { n: 1 }, Handle { n: 2 }]
-    let right: Handle[2] := [Handle { n: 1 }, Handle { n: 2 }]
+    let left: Named[2] := [Named { n: 1, name: "a" }, Named { n: 2, name: "a" }]
+    let right: Named[2] := [Named { n: 1, name: "a" }, Named { n: 2, name: "a" }]
     return left == right
 }
 `)

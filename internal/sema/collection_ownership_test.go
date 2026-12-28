@@ -33,8 +33,10 @@ func TestCollectionOwnershipClassification(t *testing.T) {
 		plan     DestructionPlanKind
 		parts    int
 	}{
-		{"list[int]", CopyMoveOnly, false, DestructionCollection, 1},
-		{"list[H]", CopyMoveOnly, false, DestructionCollection, 1},
+		// A dynamic list ends as its T[] owner does (layout.md § 21(7a)).
+		{"list[int]", CopyMoveOnly, false, DestructionDynamicArray, 0},
+		{"list[H]", CopyMoveOnly, false, DestructionDynamicArray, 0},
+		{"list[H, 4]", CopyMoveOnly, false, DestructionCollection, 1},
 		{"map[int, H]", CopyMoveOnly, false, DestructionCollection, 2},
 		{"set[int]", CopyMoveOnly, false, DestructionCollection, 1},
 		{"set[int, 4]", CopyMoveOnly, false, DestructionCollection, 1},

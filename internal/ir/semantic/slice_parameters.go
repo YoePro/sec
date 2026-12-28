@@ -208,6 +208,9 @@ func (fb *functionBuilder) borrowWholeOwner(arg ast.Expression, param TypeID) (b
 	if !planned {
 		return builtValue{}, false, nil
 	}
+	if !fixed && plan.Facts.InvalidationDomain == 0 {
+		plan.Facts.InvalidationDomain = fb.owner.analyzer.WholeSliceDomainOf(plan.Place)
+	}
 	whole := &ast.RefExpression{Token: reference.Token, Mutable: reference.Mutable, Value: &ast.SliceExpression{Token: reference.Token, Left: reference.Value}}
 	mode := sema.SliceShared
 	if reference.Mutable {
@@ -223,6 +226,18 @@ func (fb *functionBuilder) borrowWholeOwner(arg ast.Expression, param TypeID) (b
 		err = fb.unsupported("whole-owner slice argument whose type differs from its parameter", reference.Token)
 	}
 	return value, true, err
+}
+
+// wholeOwnerView builds the shared `ref owner` of an owning T[] where a value of
+// type ref T[] is expected: a slice over every element, like `ref owner[..]`.
+// It reports false for any other expression.
+// Rules: rules/collections/collections.md — § 7.3; rules/types/types.md — § 30(4), (7).
+func (fb *functionBuilder) wholeOwnerView(expr ast.Expression, expected TypeID) (builtValue, bool, error) {
+	reference, ok := expr.(*ast.RefExpression)
+	if view, known := fb.owner.module.Types.Lookup(expected); !ok || reference.Mutable || !known || view.Kind != TypeSharedSlice {
+		return builtValue{}, false, nil
+	}
+	return fb.borrowWholeOwner(reference, expected)
 }
 
 // reborrowMutableSliceField lends a mutable slice stored in an aggregate to a

@@ -35,12 +35,12 @@ var subcommands = map[string]func(args []string, out, errOut io.Writer) error{
 	"ready":            runReady,
 	"select":           runWorkSelection,
 	"point":            runPointChange,
-	"migration-report": runMigrationReport,
+	"migration-report": runRetiredMigrationReport,
 }
 
 const editUsage = `Editing commands (flags precede positional arguments; nothing is written without -write):
-  yamlstatus --update [-dir governance] [-repo-ref REF] [-json] [--write [--keep-bak]]
-  yamlstatus migration-report [-dir governance] [-repo-ref REF] [-json] (read-only)
+  yamlstatus --update [-dir governance] [-json] (read-only explicit-v2 check; converter retired)
+  yamlstatus migration-report --help (retirement and historical report location)
   yamlstatus point move|reschedule|default (point -help for planning)
   yamlstatus point show|new|edit|comment|note|remove (point -help for flags)
   yamlstatus point verify|mark-done|mark-partial|reopen (point -help for evidence)

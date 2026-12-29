@@ -1,5 +1,11 @@
 # Temporary explicit v1 integration conversion
 
+> Historical implementation record. The owner accepted the installed migration;
+> the one-time converter and its executable interfaces are retired. The examples
+> below describe the completed operation, not current commands. See
+> [accepted cleanup](../../governance/yamlstatus-v2-cleanup.md) and its manifest.
+
+
 `PlanMigrationBodies` implements the two V2-09 requirements for the complete
 95-field integration map and preservation of historical verification/evidence.
 Authority: [schema contract §§11.1–11.8](../../governance/governance-schema-v2.md).

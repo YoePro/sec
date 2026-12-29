@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "kind": "governance-v2-installed-cutover",
-  "state": "installed-verified-owner-accepted",
+  "state": "installed-verified-owner-accepted-cleanup-complete",
   "target_schema_version": 2,
   "default_target_version": "0.1.1",
   "authorization": "Owner explicitly requested an exact bak/ backup, the live switch, and restoration if it fails.",
@@ -123,9 +123,15 @@
       "GOV-000117"
     ],
     "governance_remaining_before": 9,
-    "governance_remaining_after": 3
+    "governance_remaining_after": 3,
+    "subsequent_completed_points": [
+      "GOV-000113",
+      "GOV-000116",
+      "GOV-000118"
+    ],
+    "governance_remaining_after_cleanup": 0
   },
-  "converter_removed": false,
+  "converter_removed": true,
   "final_owner_acceptance_received": true,
   "restore_rehearsal": {
     "result": "pass",
@@ -143,9 +149,7 @@
     "exact_backup_files_verified": 436,
     "six_controlled_point_transitions_verified": true
   },
-  "cleanup_status": "paused for imminent owner push; previously tested converter code and tests retained intact",
-  "remaining_cleanup_points": [
-    "GOV-000116",
-    "GOV-000118"
-  ]
+  "cleanup_status": "complete after explicit owner acceptance; exact source/data backups and permanent recovery retained",
+  "remaining_cleanup_points": [],
+  "cleanup_report": "governance/yamlstatus-v2-cleanup.json"
 }

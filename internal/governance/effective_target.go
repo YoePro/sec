@@ -2,21 +2,15 @@ package governance
 
 import "errors"
 
-// InitialMigrationTargetVersion is the approved migration baseline, not a
-// toolchain default or a substitute for an absent ordinary index/target.
-// Contract: governance/governance-schema-v2.md §§3.1,6.1,11–13.
-const InitialMigrationTargetVersion = "0.1.1"
-
 var ErrTargetUnavailable = errors.New("effective target is unknown without an explicit target or a validated index default")
 
 type TargetSource string
 
 const (
-	TargetFromPoint            TargetSource = "point"
-	TargetFromIntegration      TargetSource = "integration"
-	TargetFromFragment         TargetSource = "fragment"
-	TargetFromIndex            TargetSource = "index"
-	TargetFromMigrationDefault TargetSource = "migration-default"
+	TargetFromPoint       TargetSource = "point"
+	TargetFromIntegration TargetSource = "integration"
+	TargetFromFragment    TargetSource = "fragment"
+	TargetFromIndex       TargetSource = "index"
 )
 
 // EffectiveTarget is a detached derived value and its winning scope. It is not
@@ -42,17 +36,6 @@ func ResolveEffectiveTarget(point WorkPoint, integration Integration, fragment F
 		fallback = &index.data.DefaultTargetVersion
 	}
 	return resolveEffectiveTarget(point, integration, fragment, fallback, TargetFromIndex)
-}
-
-// ResolveMigrationTarget is an explicit migration-only entry point using the
-// owner-approved initial default beneath authored point/integration/fragment
-// targets. It shares ordinary precedence and validation; no index, source field
-// or historical implemented_in value is synthesized or changed. The actual
-// converter/production migration remains a separate V2-09/V2-10 operation.
-// Contract: governance/governance-schema-v2.md §§3.1,6.1,11–13.
-func ResolveMigrationTarget(point WorkPoint, integration Integration, fragment FragmentHeader) (EffectiveTarget, error) {
-	initial := Version{text: InitialMigrationTargetVersion}
-	return resolveEffectiveTarget(point, integration, fragment, &initial, TargetFromMigrationDefault)
 }
 
 func resolveEffectiveTarget(point WorkPoint, integration Integration, fragment FragmentHeader, fallback *Version, fallbackSource TargetSource) (EffectiveTarget, error) {

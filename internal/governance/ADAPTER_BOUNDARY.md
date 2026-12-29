@@ -56,10 +56,12 @@ remote coordinator, transport server or authentication model is added by this
 engine review. Cross-checkout conflict handling continues to use Git and the
 shared validation rules.
 
-## Remaining rollout gate
+## Accepted rollout and permanent boundary
 
-The engine boundary and coordination documentation can be verified before
-cutover. The live v1-to-v2 migration still requires the separate V2-10 preview,
-agreed baseline, coordinated window and explicit owner write approval. Temporary
-conversion code remains until installed migration and owner acceptance; future
-adapter readiness is not permission to remove it or migrate implicitly.
+The production migration and installed report have been explicitly accepted.
+The one-time converter is retired; complete source and data backups remain
+outside the shared tree under ignored bak/. `CheckExplicitV2Workspace` and the
+CLI `--update` no-op compose permanent validation only. The conversion-only
+initial target fallback is gone; ordinary resolution still needs explicit or
+validated inherited configuration. Accepted cleanup changes no lock, recovery,
+query, mutation, scope or trust obligations described above.

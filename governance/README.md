@@ -24,8 +24,9 @@ source/candidate comparison, validation and recovery evidence.
 contract. The [implementation plan](yamlstatus-v2-implementation-plan.md) defines
 V2-01 through V2-11, tracked in [governance.yaml](governance.yaml). The
 [pre-cutover review](yamlstatus-v2-cutover-review.md) is historical evidence,
-not the current installed-state report. Temporary conversion code is retained
-until final owner acceptance; normal reads and edits never migrate implicitly.
+not the current installed-state report. The installed report has been accepted and temporary conversion code removed;
+see [cleanup](yamlstatus-v2-cleanup.md). Normal reads and edits never migrate
+implicitly; `--update` only validates the current explicit-v2 workspace.
 
 ## Fragment contract
 

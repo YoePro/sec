@@ -126,23 +126,19 @@ are in the rulebooks. What changes for other work:
   views is dialect schema 24 (`sec_mlir_dialect_v24.md`); every other module
   stays at 21. Lowering is v25. Codex: rebuild `sec-mlir-opt` before native tests.
 
-### Codex release — owner accepted migration; cleanup paused for push
+### Codex release — accepted governance-v2 cleanup (2026-12-30)
 
-Owner explicitly accepted the installed schema-v2 final report; GOV-000113
-closed with actual acceptance evidence. governance.yaml Remaining3 →2.
-Owner then requested wrap-up within3 minutes for a GitHub push. One-use converter
-removal was therefore paused: every converter source/test/fixture and affected
-CLI/default-helper file was restored byte-for-byte from the post-cutover backup;
-no partial retirement or dangling source references remain. No ledger conversion
-was undone. Production remains valid schema2, default target0.1.1, with the
-previously tested converter retained intact. GOV-000116 cleanup and GOV-000118
-post-cleanup checks remain open. Installed report marks explicit acceptance.
-
-Backups remain Git-ignored under bak/: original pre-cutover436-file snapshot
-and the separate pre-cleanup accepted-v2 snapshot. No Sec/manual source changes,
-main Git index edits, commits or pushes. Next work is conditional V2-11 cleanup;
-do not reconvert or change persistent IDs. Retained converter/current model
-validation, transaction, recovery and v1 read compatibility are unchanged.
+GOV-000116/118 close the final two governance.yaml points (Remaining 2 → 0).
+43 one-use converter/report/test/fixture files and conversion-only defaults
+are retired after owner acceptance. Historical source hashes/references and
+fresh exact backup are recorded in governance/yamlstatus-v2-cleanup.json.
+Permanent validation, transactions/recovery, native editing and v1 reads remain.
+`--update` is a strict read-only explicit-v2 check; deprecated write flags are
+no-ops on valid v2 input. `migration-report` explains retirement; `-repo-ref`
+is retired. New trimpath bin/yamlstatus installed. Normal/race/vet, real
+integrity/decision/version/scope/readiness/no-op and path/format checks pass.
+Use canonical point IDs and `point mark-done` for completion; do not edit state
+lists/status/counters manually. No Sec/manual or other compiler work changed.
 
 ### Claude release — volatile, Arena, large values and static shutdown (2026-12-27)
 

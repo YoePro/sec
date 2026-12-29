@@ -56,10 +56,11 @@ integration/reference edits still use the shared engine; see
 [V2_LEGACY_EDITING.md](V2_LEGACY_EDITING.md). V1 standalone compatibility remains
 available without weakening validation of the registered v2 workspace.
 
-The temporary converter and full semantic report remain available until final
-owner acceptance. A repeat `--update` validates the complete v2 workspace and
-returns a no-op. Conversion phase documents describe the completed preparation;
-they do not imply that production is still v1 or authorize another migration.
+The owner has accepted the installed migration. The one-time converter and
+conversion-report generator are retired; historical reports and exact backups
+remain. `--update` is now a read-only explicit-v2 validation/no-op guard. See
+[accepted cleanup](../../governance/yamlstatus-v2-cleanup.md) for compatibility
+and verification. The phase documents below are historical implementation notes.
 
 The following sections document individual engine/API boundaries and their
 verification history. Narrow model readers still certify only their declared
@@ -563,17 +564,10 @@ it does not certify local records, workspace integrity or query/filter scope.
 For explicit standalone contexts an available point/integration/fragment target
 can resolve locally. If no target is available and the index is absent, the
 result is `ErrTargetUnavailable`; no toolchain or migration default is guessed.
-The migration-only `ResolveMigrationTarget(point, integration, fragment)` uses
-the same precedence with the approved `InitialMigrationTargetVersion` (`0.1.1`)
-as its lowest default and reports `migration-default` provenance. It does not
-materialize that default or invent historical implementation versions. This
-policy is deliberately separate from ordinary configured index defaults.
-
-The converter and production migration belong to V2-09/V2-10. SemVer
-exact/cumulative filtering, derived status, reporting, additive references and
-controlled move/default-change version pinning are composed by the corresponding
-V2-05/V2-06 services, rather than inferred by this target resolver. No existing v1 CLI output or live fragment is converted by these
-read-only helpers.
+The conversion-only initial target helper was retired after accepted migration.
+Ordinary effective target lookup has no migration fallback; its precedence,
+validation and unknown-target behavior remain unchanged. Version selection,
+status, references and mutation planners reuse their permanent typed services.
 
 ### V2-05 SemVer version selection API
 
@@ -851,7 +845,7 @@ UTC leases with the existing lock and transaction engine; mutations preview
 until `-write`. The default lease is two hours; live reservations cannot be
 silently stolen. See [V2_CLAIMS.md](V2_CLAIMS.md) for examples, JSON fields,
 expiry/override rules, stale-target cleanup and coverage boundaries. These
-commands require complete v2 input and do not migrate the live v1 ledger.
+commands require complete v2 input and never migrate data.
 `yamlstatus select` chooses uniformly from ready work by default; `-sequential`
 uses version/priority/numeric-ID order. Add `-claim -by NAME` to preview a
 reservation, and `-write` to choose and reserve atomically under one writer
@@ -891,21 +885,25 @@ The reusable validation, query, decision and mutation APIs are reviewed in
 [ADAPTER_BOUNDARY.md](../../internal/governance/ADAPTER_BOUNDARY.md), including
 local lock/claim limits, Git history and the future MCP boundary. The external
 adapter contract test uses the engine directly, without CLI parsing or another
-persistence path. Live schema migration and converter removal retain their
-separate V2-10/V2-11 acceptance gates.
+persistence path. The production migration is accepted and its one-time
+conversion layer has been retired; the permanent engine boundary remains.
 
-### Explicit schema migration
+### Post-cutover schema status
 
-`yamlstatus --update [-dir governance] [-repo-ref REF] [-json]` previews the full
-v1-to-v2 conversion. Add `--write` to apply the complete reviewed workspace
-through the common journal/recovery engine; `--keep-bak` retains originals.
-A complete valid v2 workspace is checked and left unchanged. Mixed/invalid data,
-source-review discrepancies, stale inputs and backup collisions fail closed.
-These flags cannot be combined with selection, statistics or repair options.
-The JSON envelope includes the full semantic report, source fingerprint and
-explicit publication/recovery outcome. Raw source bytes are not serialized;
-private-root masking follows the migration report policy. A blocked report
-still produces JSON and exits nonzero. See
-[the migration update contract](../../internal/governance/MIGRATION_UPDATE.md)
-for coverage, result schema, failure handling and read-only rehearsal.
-Production V2-10 cutover still requires explicit owner review and authorization.
+```sh
+bin/yamlstatus --update -json
+```
+
+This only validates a complete explicitly versioned v2 workspace. Valid input
+returns the existing no-op envelope with `preview.unchanged: true` and every
+publication flag false. The empty snapshot_id is not a migration authority.
+Deprecated `--update --write [--keep-bak]` combinations remain no-ops; no writer
+is acquired and no backup is created. Other combinations fail. Invalid, mixed,
+unsupported or inherited-only schemas never convert, repair or fall back.
+
+The one-time converter/report and `-repo-ref` option were retired after owner
+acceptance. `migration-report --help` locates the historical installed report;
+ordinary invocation returns an actionable retirement error. Ordinary v1 read
+compatibility remains available separately. See the
+[cleanup manifest](../../governance/yamlstatus-v2-cleanup.json) and
+[permanent recovery/adapter boundary](../../internal/governance/ADAPTER_BOUNDARY.md).

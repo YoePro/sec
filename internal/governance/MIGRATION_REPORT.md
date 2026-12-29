@@ -1,5 +1,11 @@
 # Read-only semantic migration report
 
+> Historical implementation record. The owner accepted the installed migration;
+> the one-time converter and its executable interfaces are retired. The examples
+> below describe the completed operation, not current commands. See
+> [accepted cleanup](../../governance/yamlstatus-v2-cleanup.md) and its manifest.
+
+
 `yamlstatus migration-report` exposes the V2-09 report required by
 [governance-schema-v2.md §12](../../governance/governance-schema-v2.md).
 `BuildMigrationReport` is the pure engine API; `ReadWorkspaceMigrationReport`

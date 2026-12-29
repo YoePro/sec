@@ -1,5 +1,11 @@
 # Temporary v1 point-list conversion
 
+> Historical implementation record. The owner accepted the installed migration;
+> the one-time converter and its executable interfaces are retired. The examples
+> below describe the completed operation, not current commands. See
+> [accepted cleanup](../../governance/yamlstatus-v2-cleanup.md) and its manifest.
+
+
 `PlanMigrationPointLists` is the point-list phase of V2-09. It implements
 [governance-schema-v2.md §§3.2, 4.2–4.3, 11.1–11.2](../../governance/governance-schema-v2.md)
 and returns an immutable `MigrationPointPlan`. It performs no filesystem IO,

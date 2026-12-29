@@ -1,5 +1,11 @@
 # Explicit v1-to-v2 migration
 
+> Historical implementation record. The owner accepted the installed migration;
+> the one-time converter and its executable interfaces are retired. The examples
+> below describe the completed operation, not current commands. See
+> [accepted cleanup](../../governance/yamlstatus-v2-cleanup.md) and its manifest.
+
+
 `yamlstatus --update` plans the complete registry; `--update --write` applies
 that plan through the permanent workspace transaction/recovery engine. It does
 not implement a second writer, repair source anomalies, or authorize a live

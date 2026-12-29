@@ -1074,65 +1074,24 @@ integrations:
     lifecycle:
       revised: "2026-12-29"
     summary: >-
-      V2-09 in yamlstatus-v2-implementation-plan.md revision 1.1. Depends on V2-01 through V2-05 and approved V2-03 dispositions. Implement isolated temporary v1-to-v2 conversion and semantic audit based on governance-schema-v2.md sections 11–12. Do not write live governance fragments before V2-10 authorization.
+      The one-time complete v1-to-v2 converter, semantic report and transactional conversion completed their purpose and passed the accepted production migration. After explicit owner acceptance, their code/tests/temporary fixtures and conversion-only defaults were retired under V2-11. Historical verification records remain unchanged; retired paths, hashes and former references are preserved in the cleanup manifest and exact private backup. Permanent model validation, transaction/recovery, queries and mutations remain.
     rules:
       - governance/README.md
       - cmd/yamlstatus/README.md
       - governance/governance-schema-v2.md
       - governance/yamlstatus-v2-implementation-plan.md
     code:
-      - internal/governance/migration_points.go
-      - internal/governance/migration_points_decode.go
-      - internal/governance/migration_points_inputs.go
-      - internal/governance/migration_prefixes.go
       - internal/governance/MIGRATION_POINTS.md
-      - internal/governance/migration_envelopes.go
-      - internal/governance/migration_envelopes_index.go
-      - internal/governance/migration_envelopes_fragments.go
       - internal/governance/MIGRATION_ENVELOPES.md
-      - internal/governance/migration_bodies.go
-      - internal/governance/migration_body_fields.go
-      - internal/governance/migration_body_nodes.go
-      - internal/governance/migration_body_records.go
-      - internal/governance/migration_body_provenance.go
-      - internal/governance/migration_body_evidence.go
       - internal/governance/MIGRATION_BODIES.md
-      - internal/governance/migration_report.go
-      - internal/governance/migration_report_model.go
-      - internal/governance/migration_report_values.go
-      - internal/governance/migration_report_rows.go
-      - internal/governance/migration_report_comments.go
-      - internal/governance/migration_report_io.go
-      - internal/governance/migration_report_privacy.go
       - internal/governance/MIGRATION_REPORT.md
-      - cmd/yamlstatus/migration_report.go
       - cmd/yamlstatus/edit.go
       - bin/yamlstatus
-      - internal/governance/migration_update.go
-      - internal/governance/migration_update_inputs.go
-      - internal/governance/migration_update_stage.go
       - internal/governance/MIGRATION_UPDATE.md
-      - cmd/yamlstatus/migration_update.go
       - cmd/yamlstatus/cli.go
-    tests:
-      - internal/governance/migration_points_test.go
-      - internal/governance/migration_points_inputs_test.go
-      - internal/governance/migration_points_rehearsal_test.go
-      - internal/governance/migration_envelopes_test.go
-      - internal/governance/migration_envelopes_validation_test.go
-      - internal/governance/migration_envelopes_rehearsal_test.go
-      - internal/governance/migration_bodies_test.go
-      - internal/governance/migration_body_shapes_test.go
-      - internal/governance/migration_bodies_rehearsal_test.go
-      - internal/governance/testdata/migration/all-fields.yaml
-      - internal/governance/migration_report_test.go
-      - internal/governance/migration_report_io_test.go
-      - internal/governance/migration_report_privacy_test.go
-      - cmd/yamlstatus/migration_report_test.go
-      - internal/governance/migration_update_test.go
-      - internal/governance/migration_update_process_test.go
-      - internal/governance/migration_acceptance_test.go
-      - cmd/yamlstatus/migration_update_test.go
+      - governance/yamlstatus-v2-cleanup.md
+      - governance/yamlstatus-v2-cleanup.json
+    tests: []
     implemented:
       - id: GOV-000101
         description: Convert the three canonical point lists to structured work points, insert missing empty state lists, retain exact original task text and historical IDs, and allocate canonical IDs deterministically by existing integration, state-list and point order.
@@ -1163,10 +1122,13 @@ integrations:
         result: "2026-12-28: PASS final normal engine4.826s/CLI2.890s; full race engine24.158s/CLI25.975s; vet; trimpath bin/yamlstatus build; Windows amd64 engine test-binary compile-only outside checkout. All test/build/vet commands ran under systemd MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2, GOMEMLIMIT=384MiB. Closed the intact canonical three-point-list conversion requirement. PlanMigrationPointLists requires an explicit actual v1 registry and exactly its registered immutable source set, orders files by registrations, and uses the locked initial prefixes rather than filename guesses. Unknown prefixes, missing/extra/duplicate sources, invalid registry/provenance/scopes and mixed/unsupported fragments fail without partial candidates. Per origin numbering starts at one, following integration order then implemented/partial/remaining/list order, using exact big integers and the shared canonical ID grammar. All three lists are explicit; empty owners survive. Text scalars retain exact decoded whitespace, Unicode, punctuation and folded text; structured descriptions retain exact task text and original legacy_id; explicit legacy expectations remain explicit, never manufactured from descriptions. The existing closed WorkPoint decoder and global identity accumulator validate generated records and aliases; no new state/identity model or history store. Dates, authors, verification, versions, priorities, references and blockers are not fabricated, and integration metadata/requirements/findings are not promoted to points. Immutable snapshots include index/fragment hashes, source-location to canonical/legacy identity mappings, inserted missing lists, per-state counts and tentative final counters. Synthetic tests cover every supported shape/state, missing/empty lists, ordering, canonical-looking aliases, cross-file/library duplicate and alias collisions, malformed/null/conflicting inputs, source diagnostics, cancellation, detached snapshots, deterministic reruns, complete registry context and numeric padding/rollover beyond uint64. Explicit read-only point-phase rehearsal against all46 current registrations passed twice: 7155 points,125 historical structured IDs,367 missing lists; implemented5721/partial63/remaining1371 before bookkeeping. Every source task/state/legacy identity was compared independently; original index/fragment bytes remained unchanged. This is migration-point-lists-only coverage, not full metadata/index conversion, filesystem inventory proof, CLI update/write, complete migration reporting or final V2-09 acceptance. One-time code is isolated in migration_points files and migration_prefixes, with coverage documentation and README link. Before bookkeeping, fresh v1 listfiles JSON was byte-identical to baseline. Text/binary privacy and diff checks pass. No production migration, Sec/manual/compiler/native work, MD/bug lifecycle writes, web-root write or commit. V2-09 Remaining7 to6, implemented0 to1, status planned to partial; governance.yaml Remaining23 to22, implemented95 to96, Partial0 unchanged. Observed HEAD 7111032587b9388a1886d52132f26d0ba380bf3a; current Claude handoff preserved."
     corrections:
       introduced_by: rules/corrections/applied/governance-yamlstatus-v2-20261226.yaml
+    notes:
+      - kind: general
+        text: After explicit owner acceptance of the installed migration, one-use converter implementation/tests were retired under GOV-000116. The former live code/tests references and exact source hashes are preserved in governance/yamlstatus-v2-cleanup.json and the named ignored backup. Historical verification commands/results remain unchanged; the permanent schema-status tests do not claim to rerun the retired converter or its 95-field conversion matrix.
   - id: governance.yamlstatus-v2-10-cutover
     area: governance
     summary: >-
-      Owner-authorized production schema-v2 cutover completed 2026-12-29 from an exact recoverable bak snapshot. All46 registered fragments and index committed under one shared writer, reconciled independently and checked with no-op/version/scope/statistics/readiness queries. Final owner acceptance is pending and the converter is retained.
+      Owner-authorized production schema-v2 cutover completed from the exact recoverable bak snapshot. All 46 registered fragments and index were reconciled independently, checked and explicitly accepted by the owner (GOV-000113). The conditional one-time converter cleanup is complete under V2-11; original data and guarded recovery remain retained.
     rules:
       - governance/README.md
       - cmd/yamlstatus/README.md
@@ -1221,7 +1183,7 @@ integrations:
         date: "2026-12-29"
   - id: governance.yamlstatus-v2-11-cleanup
     area: governance
-    summary: Reusable structured engine and local coordination boundaries are verified. Production schema2 documentation, help, AI instructions and recovery/operational exclusions are consolidated. Temporary converter removal and post-cleanup final handoff await explicit acceptance of the installed V2-10 report.
+    summary: Accepted production schema-v2 cleanup complete. One-time converter/report/tests and conversion-only defaults are retired with exact backup, hashes and historical references retained. Permanent validation, version dispatch, transactions/recovery, queries/mutations and v1 reads remain. Strict read-only post-cutover status, documentation, normal/race/vet and production queries are verified.
     rules:
       - governance/README.md
       - cmd/yamlstatus/README.md
@@ -1231,8 +1193,13 @@ integrations:
       - internal/governance/ADAPTER_BOUNDARY.md
       - governance/yamlstatus-v2-cutover-result.md
       - governance/yamlstatus-v2-cutover-result.json
+      - cmd/yamlstatus/schema_status.go
+      - internal/governance/schema_status.go
+      - governance/yamlstatus-v2-cleanup.md
+      - governance/yamlstatus-v2-cleanup.json
     tests:
       - internal/governance/adapter_boundary_test.go
+      - cmd/yamlstatus/schema_status_test.go
     implemented:
       - id: GOV-000114
         description: Document known local-lock and local-claim limitations, Git-based change history and the future MCP integration boundary without introducing an MCP transport, SQLite or network coordination.
@@ -1244,14 +1211,24 @@ integrations:
           - result: 'PASS: current governance/CLI README, command help and private codex.md describe installed schema2, persistent IDs, derived status, fresh point completion evidence, version/scope queries, controlled mutations and recovery/operational exclusions. Historical review labeled and installed report linked. bak/ and retained YAML backups are Git-ignored; normal/race/vet pass.'
             date: "2026-12-29"
         completed: "2026-12-29"
-    partial: []
-    remaining:
       - id: GOV-000116
         description: Remove obsolete one-time v1-to-v2 conversion and special repair code only after accepted migration, retaining permanent version dispatch, validation, transaction, recovery and agreed compatible read paths.
+        verifications:
+          - result: 'PASS: explicit owner acceptance GOV-000113 preceded removal of 43 one-use converter/report/test/fixture files and migration-only defaults. Every source hash and former code/tests reference is retained in governance/yamlstatus-v2-cleanup.json and the verified exact backup. Permanent version dispatch, validation, journaled publication/recovery, queries/mutations and ordinary v1 reads remain. New strict read-only status guards pass normal/race tests and vet; installed trimpath binary passes real integrity/decisions/version/scope/readiness/no-op checks. V2-09 and V2-11 have zero missing paths.'
+            date: "2026-12-29"
+        completed: "2026-12-29"
       - id: GOV-000118
         description: Run final normal and race-enabled tests and go vet, verify the real migrated workspace with yamlstatus check and version-aware read-only queries, and publish the implementation handoff.
+        verifications:
+          - result: 'PASS: final normal tests cmd/yamlstatus 2.183s and internal/governance 3.639s; full race 18.264s and 17.258s; go vet and retirement regressions pass. All Go commands used systemd MemoryMax=2G,MemorySwapMax=0,GOMAXPROCS=2,GOMEMLIMIT=384MiB. Trimpath executable installed and privacy checked. Actual migrated workspace passes check, check -decisions, per-file JSON, exact/cumulative 0.1.1 and all-scope queries, ready sequential selection, explicit-v2 update and deprecated-write no-op, current reference and formatting checks. Exact 392-file accepted-v2 backup verified; index and all other 45 fragments unchanged. Final acceptance/cleanup reports and concise Codex release published in shared handoff; Claude entries preserved.'
+            date: "2026-12-29"
+        completed: "2026-12-29"
+    partial: []
+    remaining: []
     verifications:
       - command: go test ./cmd/yamlstatus ./internal/governance -count=1; go test -race ./cmd/yamlstatus ./internal/governance -count=1; go vet ./cmd/yamlstatus ./internal/governance (resource-limited)
         result: 2026-12-29 PASS independent V2-11 engine/coordination reviews (original remaining3 and4, moved intact). New external-package TestExternalAdapterUsesSharedEngine validates complete v2 input, queries decisions with missing-archive uncertainty, previews and stages allocation and completion, publishes through the shared transaction engine, revalidates workspace integrity and computes structured compiler/library statistics without CLI imports, flag parsing, private engine helpers or a second writer. TestExternalAdapterGetsStructuredDiagnosticsAndCancellation proves located Diagnostic values and context cancellation. ADAPTER_BOUNDARY.md documents structured read/query versus mutation APIs, narrow coverage, detached snapshots, publication/recovery outcomes, advisory local claims, local-filesystem leases, independent-checkout limitations, Git-based history and future MCP reuse without introducing a transport, SQLite or distributed coordinator. Targeted external tests0.035s; full normal cmd/yamlstatus3.525s and internal/governance5.908s; race27.848s and28.171s; vet clean. All Go checks used systemd MemoryMax=2G,MemorySwapMax=0,GOMAXPROCS=2,GOMEMLIMIT=384MiB. CLI documentation links the reviewed boundary. Production remains v1; real-workspace migration, post-cutover final documentation, accepted-cutover converter removal and final production handoff remain open. No source-language, Sec/manual or live schema changes. V2-11 remaining5 to3, implemented0 to2, status partial; governance.yaml Remaining11 to9. Fresh cutover preview and isolated rehearsal are separate V2-10 preparation, not production acceptance.
+      - result: 'PASS: accepted V2-11 cleanup complete; GOV-000116 and GOV-000118 have fresh point-specific successful evidence. All 43 retired source/test/fixture hashes and former references archived in cleanup manifest and exact private backup; historical conversion verifications retained. Permanent validation/recovery/mutation/query boundaries remain tested, with new strict no-write status guards. Final normal/race/vet and production integrity/decision/version/scope/readiness/no-op/path/fmt checks pass; handoff and accepted reports synchronized. governance.yaml Remaining 2 to 0; no IDs allocated/removed and no index counter changes.'
+        date: "2026-12-29"
     corrections:
       introduced_by: rules/corrections/applied/governance-yamlstatus-v2-20261226.yaml

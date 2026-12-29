@@ -1,6 +1,6 @@
 # Installed governance schema-v2 migration
 
-**State: installed, verified and explicitly accepted by the owner.**
+**State: installed, verified, explicitly accepted by the owner; cleanup complete.**
 
 The owner explicitly requested an exact backup in `bak/`, the live switch and
 restoration if it failed. The complete registered workspace was migrated through
@@ -82,11 +82,15 @@ GOV-000112 and GOV-000117, with fresh evidence, preserving their IDs and
 all unrelated points. This changes governance.yaml Remaining **9 → 3**;
 it is implementation progress after reconciliation, not migration data loss.
 
-The owner has explicitly accepted this installed report. GOV-000113 records
-that acceptance. Converter removal (GOV-000116) and the post-cleanup final
-validation/handoff (GOV-000118) remain open. Cleanup was paused for the owner's
-imminent GitHub push; the complete previously tested converter code and tests
-were retained, with no partially removed files or dangling references.
+The owner explicitly accepted this installed report (GOV-000113). The subsequent
+converter retirement (GOV-000116) and final verification/handoff (GOV-000118)
+complete governance.yaml: Remaining **2 → 0** for this cleanup. All historical
+migration fidelity metrics above remain unchanged. The
+[cleanup report](yamlstatus-v2-cleanup.md) and its
+[manifest](yamlstatus-v2-cleanup.json) preserve retired paths and source hashes,
+the fresh accepted-v2 backup and actual normal/race/vet and operational checks.
+Permanent validation, ordinary v1 reads, queries, native editing and guarded
+recovery remain. The original source/data backups remain Git-ignored.
 
 The previous cutover-review files are historical reviewed snapshots. This
 installed report records the owner's authorization of the exact current source

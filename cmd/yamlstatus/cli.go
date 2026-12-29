@@ -68,10 +68,9 @@ func runCLI(args []string, out, errOut io.Writer) error {
 	html := flags.Bool("html", false, "Return the output as HTML.")
 	itemOnly := flags.Bool("itemonly", false, "Only show the status for items")
 	listFiles := flags.Bool("listfiles", false, "List YAML files with Implemented, Remaining and Partial counts and per-file percentages (supports -json)")
-	update := flags.Bool("update", false, "Preview complete explicit v1-to-v2 migration (supports -json; no implicit repairs)")
-	writeUpdate := flags.Bool("write", false, "With --update, commit the reviewed complete migration transaction")
-	keepBackups := flags.Bool("keep-bak", false, "With --update --write, retain original .bak files")
-	repoReference := flags.String("repo-ref", "", "With --update, explicit repository reference (default Git HEAD)")
+	update := flags.Bool("update", false, "Read-only complete explicit-v2 check; converter retired (supports -json)")
+	writeUpdate := flags.Bool("write", false, "Deprecated --update compatibility option; valid v2 remains unchanged")
+	keepBackups := flags.Bool("keep-bak", false, "Deprecated --update --write compatibility option; no backup or write occurs")
 	v2 := v2ReadOptions{}
 	flags.BoolVar(&v2.detailed, "detailed", false, "Detailed validated v2 statistics (supports -json)")
 	flags.StringVar(&v2.target, "target", "", "V2 exact effective target version")
@@ -105,7 +104,7 @@ func runCLI(args []string, out, errOut io.Writer) error {
 		return err
 	}
 	*dir = resolvedDir
-	if handled, err := dispatchMigrationUpdate(flags, *dir, *repoReference, *update, *writeUpdate, *keepBackups, *jsonOutput, out); handled {
+	if handled, err := dispatchSchemaStatus(flags, *dir, *update, *writeUpdate, *keepBackups, *jsonOutput, out); handled {
 		return err
 	}
 	if handled, err := dispatchV2Read(flags, *dir, v2, out); handled {

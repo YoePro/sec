@@ -1,5 +1,11 @@
 # Temporary v1 registry and fragment-envelope conversion
 
+> Historical implementation record. The owner accepted the installed migration;
+> the one-time converter and its executable interfaces are retired. The examples
+> below describe the completed operation, not current commands. See
+> [accepted cleanup](../../governance/yamlstatus-v2-cleanup.md) and its manifest.
+
+
 `PlanMigrationEnvelopes` implements the V2-09 registry/counter/scope/default and
 schema-envelope requirement from
 [governance-schema-v2.md §§3, 11.1–12](../../governance/governance-schema-v2.md).

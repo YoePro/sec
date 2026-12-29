@@ -1,0 +1,464 @@
+{
+  "schema_version": 1,
+  "kind": "accepted-governance-v2-cleanup",
+  "state": "complete",
+  "owner_acceptance": "Explicit acceptance of the installed final report, already recorded by GOV-000113.",
+  "backup": "bak/governance-v2-cleanup-20261229T225859Z",
+  "retired_files": [
+    {
+      "path": "internal/governance/migration_envelopes.go",
+      "sha256": "fd9b8fa10053d1b34f67ed1c9417c4223dcedb315ac3ddce3600042e0d66b982"
+    },
+    {
+      "path": "internal/governance/migration_bodies.go",
+      "sha256": "023f1e363757c130d79cb1687d1c42f5089a23f6b810722b3dcc0f9fb6b11896"
+    },
+    {
+      "path": "internal/governance/migration_update_inputs.go",
+      "sha256": "1305f2fe37a991506fd3134d2b2b32e505edd91b749b94fb73591dc6a6965cb6"
+    },
+    {
+      "path": "internal/governance/migration_report_rows.go",
+      "sha256": "cdc13f64521fe3edfbba24083dbd399698655e105bda6020f81b2d2673853d03"
+    },
+    {
+      "path": "internal/governance/migration_report_values.go",
+      "sha256": "a7b50da01a084b2011a140a650c01b60c19d7f5d16d20a28d6a161d042f555a6"
+    },
+    {
+      "path": "internal/governance/migration_report_io.go",
+      "sha256": "6fca923c05fe691ac2bb6ff4849080ba71d036eb43d684d975b81cd894a9fe49"
+    },
+    {
+      "path": "internal/governance/migration_points.go",
+      "sha256": "cc95b0ba3b95091996f982322329a2607c129c036cafa19faf6e98b97b3a301e"
+    },
+    {
+      "path": "internal/governance/migration_points_test.go",
+      "sha256": "d2f3720c3e613e99053aecba6b48064d956d9f1c75c410dc2272379639dee8e0"
+    },
+    {
+      "path": "internal/governance/migration_prefixes.go",
+      "sha256": "d9c68081501c5a052f8a636013469704ea2203fcef6a8981398fb29c18fef4bf"
+    },
+    {
+      "path": "internal/governance/migration_points_inputs.go",
+      "sha256": "c0ddcd9e3fa8810704a4e83a57e37163c1c68380de26750db53d77c291990e6a"
+    },
+    {
+      "path": "internal/governance/migration_report_privacy.go",
+      "sha256": "33db0df03dc89545856eedc6fe48e64ba54a7e9a4b430fe123cbeae73beb258d"
+    },
+    {
+      "path": "internal/governance/migration_update_process_test.go",
+      "sha256": "0f630e8dc5e7b46df089ba84293d785f1cee6a23961a21dd767b865735e04fbb"
+    },
+    {
+      "path": "internal/governance/migration_update.go",
+      "sha256": "582e52fc5f68c3afd41c3d4201a4bb3e8fac5e6baafa420fe880acd88ce7452c"
+    },
+    {
+      "path": "internal/governance/migration_report.go",
+      "sha256": "bc31d2865e6a058c22a977830685b2d05cd4745cfceb1abc2ff7feb9128ce56b"
+    },
+    {
+      "path": "internal/governance/migration_envelopes_test.go",
+      "sha256": "4f3730de4eacaef93e28adec6b87680ec660624babc62ff1e19eff7987925bcd"
+    },
+    {
+      "path": "internal/governance/migration_report_io_test.go",
+      "sha256": "f5cccec00b586e97a617ed8a8a8acd40713de7b311e06d85a5291d77ef78a78c"
+    },
+    {
+      "path": "internal/governance/migration_report_model.go",
+      "sha256": "e3872989eef10d23613d355f1e98222c09c2d5b544f5fc12adfd8692f5c11cb5"
+    },
+    {
+      "path": "internal/governance/migration_update_stage.go",
+      "sha256": "9dda332578c9f8711af5ce0168b049e595e38f0e03b3921de086bbf6e5f90780"
+    },
+    {
+      "path": "internal/governance/migration_acceptance_test.go",
+      "sha256": "8923fe625d3d01394baa8c6e8dd0522e03f1a2ddefb3a25caa27cb0cfd8325b7"
+    },
+    {
+      "path": "internal/governance/migration_envelopes_fragments.go",
+      "sha256": "68da687f5efc0ac50f6f2a402c93f7071882caf9b3c9321304d546f87afe77e0"
+    },
+    {
+      "path": "internal/governance/migration_bodies_rehearsal_test.go",
+      "sha256": "ea7b6614fb8dc3b9c71db1c7baa3ca90da15d15d9ad023135e3032024cba238d"
+    },
+    {
+      "path": "internal/governance/migration_body_evidence.go",
+      "sha256": "d67e057103f3f141468a6fed4f0ebdcac4c358c7a8f2bc2db6a7decda81fa379"
+    },
+    {
+      "path": "internal/governance/migration_points_rehearsal_test.go",
+      "sha256": "524be36cdc852de0896501f483e633c1b8aeaaa5ab240bf4d039aeb3055378c9"
+    },
+    {
+      "path": "internal/governance/migration_body_fields.go",
+      "sha256": "2e34e5736e42b04673fe23b4fea7430b0c78e711f6442d075b6e1d7ab3c272ab"
+    },
+    {
+      "path": "internal/governance/migration_report_comments.go",
+      "sha256": "2d0a7458e6810dad64c092315077ae8ccf8bd9b797817d06d54148d9b3f7ecec"
+    },
+    {
+      "path": "internal/governance/migration_body_records.go",
+      "sha256": "5e2308889c2d11a5b9c8e815b74b072300408f9295c7522daee856d59f7917f7"
+    },
+    {
+      "path": "internal/governance/migration_points_decode.go",
+      "sha256": "04b4c2d6e9f505105177348d65a076ccc04f196f5c6205a9c2dfa3b5f5bcdfd6"
+    },
+    {
+      "path": "internal/governance/migration_envelopes_validation_test.go",
+      "sha256": "7814d1ed5159ec377536d0674a76439a0935e64a835e4adb3f885077c42c2cbc"
+    },
+    {
+      "path": "internal/governance/migration_body_nodes.go",
+      "sha256": "bccb1c0fab6235a6fd8941bbdd5006a539d27c16c2f8dd5d7db73050fe37b77c"
+    },
+    {
+      "path": "internal/governance/migration_update_test.go",
+      "sha256": "27f22d6622866c9365018bba2df14c2c2942a843be69201dd0283cea720bdd85"
+    },
+    {
+      "path": "internal/governance/migration_report_privacy_test.go",
+      "sha256": "4d7c33431064010315e7d87a39c7f6e4b3e42ccf8bf0d04837feac5ee30cc45e"
+    },
+    {
+      "path": "internal/governance/migration_envelopes_index.go",
+      "sha256": "3186568a6fb2038a230df57a2107b91e8fb80e469ab8f82b6d240dd2504d8af4"
+    },
+    {
+      "path": "internal/governance/migration_body_shapes_test.go",
+      "sha256": "7fb235be48d2b4f8e8924555d2a8ecc87057e3b764401c03e7cc3c2738d6a0e8"
+    },
+    {
+      "path": "internal/governance/migration_envelopes_rehearsal_test.go",
+      "sha256": "be2647794df3e4c3c13bbe83808d778b2e2d920d4f1f921cb3a8ef8053835fd8"
+    },
+    {
+      "path": "internal/governance/migration_bodies_test.go",
+      "sha256": "cb23b5a00d7b7c22c63bedf6333d0c79d6d2d472aa6eeb5649933ade6be44f33"
+    },
+    {
+      "path": "internal/governance/migration_points_inputs_test.go",
+      "sha256": "6137b7078a402c9ef33b00cb544f76a03532ebefbfd00ec66d9b09d14dad59c7"
+    },
+    {
+      "path": "internal/governance/migration_body_provenance.go",
+      "sha256": "34c16cb9bb223e2a1dee5a855a6999b6b64ddeab9b5b2f1ff443aae3a9258b99"
+    },
+    {
+      "path": "internal/governance/migration_report_test.go",
+      "sha256": "20fba3c34b17df64e9754fc414f70489821966298dd8212fc6b229a3d2edddce"
+    },
+    {
+      "path": "cmd/yamlstatus/migration_update.go",
+      "sha256": "a044fefdb2879e5efb44169993e5ebf039b029a8ef9ac575b73bdeb6dd1a427e"
+    },
+    {
+      "path": "cmd/yamlstatus/migration_report.go",
+      "sha256": "f235cc3ee5a346baeb39338ef4dce7153c4da3152cdaa3c98b07ded27d42875d"
+    },
+    {
+      "path": "cmd/yamlstatus/migration_update_test.go",
+      "sha256": "7cf1366d181913264e4326abc57438ced4eb7fdd8fcb815b9ce5966c46359d23"
+    },
+    {
+      "path": "cmd/yamlstatus/migration_report_test.go",
+      "sha256": "5d31c7b54f0aed115630d82f329142e206b3b6d0a011c7cd4ffc4663b3fbdffc"
+    },
+    {
+      "path": "internal/governance/testdata/migration/all-fields.yaml",
+      "sha256": "0b6a3c64034b0cfa91128c65f917c803d9c171eb742a8dcb09cb6734fbe62ed8"
+    }
+  ],
+  "retired_live_references": [
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_points.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_points_decode.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_points_inputs.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_prefixes.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_envelopes.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_envelopes_index.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_envelopes_fragments.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_bodies.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_body_fields.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_body_nodes.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_body_records.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_body_provenance.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_body_evidence.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_report.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_report_model.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_report_values.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_report_rows.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_report_comments.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_report_io.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_report_privacy.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "cmd/yamlstatus/migration_report.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_update.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_update_inputs.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "internal/governance/migration_update_stage.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "code",
+      "path": "cmd/yamlstatus/migration_update.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "tests",
+      "path": "internal/governance/migration_points_test.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "tests",
+      "path": "internal/governance/migration_points_inputs_test.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "tests",
+      "path": "internal/governance/migration_points_rehearsal_test.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "tests",
+      "path": "internal/governance/migration_envelopes_test.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "tests",
+      "path": "internal/governance/migration_envelopes_validation_test.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "tests",
+      "path": "internal/governance/migration_envelopes_rehearsal_test.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "tests",
+      "path": "internal/governance/migration_bodies_test.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "tests",
+      "path": "internal/governance/migration_body_shapes_test.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "tests",
+      "path": "internal/governance/migration_bodies_rehearsal_test.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "tests",
+      "path": "internal/governance/testdata/migration/all-fields.yaml"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "tests",
+      "path": "internal/governance/migration_report_test.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "tests",
+      "path": "internal/governance/migration_report_io_test.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "tests",
+      "path": "internal/governance/migration_report_privacy_test.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "tests",
+      "path": "cmd/yamlstatus/migration_report_test.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "tests",
+      "path": "internal/governance/migration_update_test.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "tests",
+      "path": "internal/governance/migration_update_process_test.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "tests",
+      "path": "internal/governance/migration_acceptance_test.go"
+    },
+    {
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "field": "tests",
+      "path": "cmd/yamlstatus/migration_update_test.go"
+    }
+  ],
+  "historical_evidence_preserved": true,
+  "permanent_engines_retained": [
+    "version dispatch and v1 read compatibility",
+    "closed v2 models and global validation",
+    "workspace lock/staging/journal/publication/rollback/recovery",
+    "queries, statistics, readiness, decisions and mutations"
+  ],
+  "replacement_code": [
+    "internal/governance/schema_status.go",
+    "cmd/yamlstatus/schema_status.go"
+  ],
+  "replacement_tests": [
+    "cmd/yamlstatus/schema_status_test.go"
+  ],
+  "notes": [
+    "Converter-only migration default helper and its tests are removed; normal effective target lookup still requires explicit or validated inherited configuration.",
+    "Deleted code/test paths are preserved in this manifest and their exact source backup. Historical verification records in governance are not rewritten."
+  ],
+  "tests": {
+    "normal": {
+      "cmd/yamlstatus": "2.183s PASS",
+      "internal/governance": "3.639s PASS"
+    },
+    "race": {
+      "cmd/yamlstatus": "18.264s PASS",
+      "internal/governance": "17.258s PASS"
+    },
+    "vet": "PASS",
+    "targeted_retirement_cli": "PASS"
+  },
+  "production_checks": {
+    "integrity": "PASS",
+    "decisions": "PASS",
+    "statistics": "PASS",
+    "target_0_1_1_all_scopes": "PASS",
+    "through_0_1_1": "PASS",
+    "ready_sequential": "PASS",
+    "update_noop": "PASS",
+    "deprecated_update_write_noop": "PASS"
+  },
+  "go_build_trimpath": true,
+  "completed_points": [
+    "GOV-000116",
+    "GOV-000118"
+  ],
+  "governance_counts": {
+    "before": {
+      "implemented": 116,
+      "remaining": 2,
+      "partial": 0
+    },
+    "after": {
+      "implemented": 118,
+      "remaining": 0,
+      "partial": 0
+    }
+  },
+  "final_checks": {
+    "integrity": "PASS",
+    "decisions": "PASS",
+    "formatting": "unchanged",
+    "current_reference_paths": "PASS",
+    "unrelated_points_and_ids": "unchanged",
+    "index_and_other_45_fragments": "byte-identical",
+    "handoff": "updated"
+  }
+}

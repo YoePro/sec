@@ -90,33 +90,6 @@ func TestEffectiveTargetHistoricalVersionIsNeverInferred(t *testing.T) {
 	}
 }
 
-func TestExplicitInitialMigrationTarget(t *testing.T) {
-	point := WorkPoint{ImplementedIn: targetVersion(t, "3.0.0")}
-	integration := Integration{}
-	fragment := FragmentHeader{SchemaVersion: SchemaV2}
-	for _, source := range []TargetSource{TargetFromMigrationDefault, TargetFromFragment, TargetFromIntegration, TargetFromPoint} {
-		switch source {
-		case TargetFromFragment:
-			fragment.TargetVersion = targetVersion(t, "0.2.0")
-		case TargetFromIntegration:
-			integration.TargetVersion = targetVersion(t, "0.3.0")
-		case TargetFromPoint:
-			point.TargetVersion = targetVersion(t, "0.4.0")
-		}
-		result, err := ResolveMigrationTarget(point, integration, fragment)
-		expected := map[TargetSource]string{TargetFromMigrationDefault: "0.1.1", TargetFromFragment: "0.2.0", TargetFromIntegration: "0.3.0", TargetFromPoint: "0.4.0"}[source]
-		if err != nil || result.Source != source || result.Version.String() != expected || point.ImplementedIn.String() != "3.0.0" {
-			t.Fatal(result, err)
-		}
-	}
-	if InitialMigrationTargetVersion != "0.1.1" || fragment.EffectiveTargetVersion != nil {
-		t.Fatal("migration materialized defaults")
-	}
-	if _, err := ResolveEffectiveTarget(WorkPoint{}, Integration{}, FragmentHeader{}, nil); !errors.Is(err, ErrTargetUnavailable) {
-		t.Fatal("migration default leaked into ordinary lookup", err)
-	}
-}
-
 func TestEffectiveTargetRejectsExplicitInvalidValuesAndIndexContexts(t *testing.T) {
 	valid := targetVersion(t, "1.0.0")
 	for _, tc := range []struct {
@@ -139,9 +112,6 @@ func TestEffectiveTargetRejectsExplicitInvalidValuesAndIndexContexts(t *testing.
 				t.Fatal(result, err)
 			}
 		})
-	}
-	if _, err := ResolveMigrationTarget(WorkPoint{TargetVersion: &Version{}}, Integration{}, FragmentHeader{}); err == nil {
-		t.Fatal("migration repaired invalid explicit target")
 	}
 }
 

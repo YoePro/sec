@@ -73,6 +73,11 @@ func (r *Resolver) resolveEnum(base ResolvedLayout, key string, requirement Layo
 	base.Completeness = LayoutComplete
 	base.ValidBitPattern = "closed enum values {" + strings.Join(values, ",") + "}"
 	base.Provenance = "enum over " + storage.TypeIdentity + " (layout.md §14)"
+	if requirement.EnumOpen {
+		base.OpenBitWidth = width
+		base.ValidBitPattern = "every value of " + storage.TypeIdentity
+		base.Provenance = "C enum over " + storage.TypeIdentity + " (ffi.md § 19)"
+	}
 	return r.publish(base, key)
 }
 

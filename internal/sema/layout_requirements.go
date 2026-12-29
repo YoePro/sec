@@ -118,6 +118,9 @@ func (m layoutMapper) of(typ Type, visiting map[string]bool) layout.LayoutRequir
 		switch {
 		case typ.Name == "float":
 			requirement.TargetSized = true
+		case wideFloatBits(typ.FloatBits):
+			// C long double is stored in 16 bytes, also x87's 80 bits.
+			requirement.WidthBits = 128
 		case typ.FloatBits != 0:
 			requirement.WidthBits = uint16(typ.FloatBits)
 		case typ.Name == "float32":
@@ -172,6 +175,7 @@ func (m layoutMapper) of(typ Type, visiting map[string]bool) layout.LayoutRequir
 			}
 			underlying := m.of(carrierType, visiting)
 			requirement.Carrier = &underlying
+			requirement.EnumOpen = enumIsOpen(typ)
 		}
 		for _, name := range typ.EnumValues {
 			member := typ.EnumConsts[name]
@@ -188,7 +192,11 @@ func (m layoutMapper) of(typ Type, visiting map[string]bool) layout.LayoutRequir
 			requirement.RegisterBitWidth = uint16(typ.RegisterWidth)
 		}
 	case StructType:
-		requirement.Kind = layout.LayoutStruct
+		if typ.ForeignIncomplete {
+			requirement.Kind = layout.LayoutOpaque
+			return requirement
+		}
+		requirement.Kind, requirement.Overlapping = layout.LayoutStruct, typ.ForeignUnion
 		var modifiers StructLayoutModifiers
 		if m.analyzer != nil {
 			modifiers, _ = m.analyzer.StructLayoutModifiersOf(typ)
@@ -197,7 +205,10 @@ func (m layoutMapper) of(typ Type, visiting map[string]bool) layout.LayoutRequir
 		for _, field := range typ.Fields {
 			fieldModifiers := modifiers.Fields[field.Name]
 			requirement.Fields = append(requirement.Fields, layout.FieldRequirement{Name: field.Name, Requirement: m.of(field.Type, visiting),
-				MinAlign: copyBig(fieldModifiers.MinAlign), ByteOffset: copyBig(fieldModifiers.ByteOffset)})
+				MinAlign: copyBig(fieldModifiers.MinAlign), ByteOffset: copyBig(fieldModifiers.ByteOffset), Bitfield: bitfieldRequirement(field)})
+		}
+		for _, field := range typ.UnnamedBitfields {
+			requirement.UnnamedBitfields = append(requirement.UnnamedBitfields, layout.UnnamedBitfieldRequirement{Before: field.Before, Width: field.Width, Requirement: m.of(field.Type, visiting)})
 		}
 	case ArrayType:
 		count, fixed := exactFixedArrayLength(typ)
@@ -231,6 +242,9 @@ func (m layoutMapper) of(typ Type, visiting map[string]bool) layout.LayoutRequir
 		case RawPtrType:
 			// The default data address space (layout.md § 23(5)).
 			requirement.Descriptor = "rawptr"
+		case FunctionType:
+			// {code, environment} (layout.md § 23A).
+			requirement.Descriptor = "callable"
 		case ForeignFunctionType:
 			// One code address of the target (abi.md § 22).
 			requirement.Descriptor = "c-function"

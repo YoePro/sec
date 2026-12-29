@@ -80,6 +80,7 @@ type Lexer struct {
 	column        int
 	diagnostics   []Diagnostic
 	sourceContent debuginfo.SourceContent
+	header        callableHeader
 }
 
 // State is the complete rewind point required by speculative parser lookahead.
@@ -88,6 +89,7 @@ type State struct {
 	Line        int
 	Column      int
 	Diagnostics int
+	header      callableHeader
 }
 
 // New creates a lexer for source without a file identity.
@@ -186,20 +188,21 @@ func decodeSource(input string, file string) ([]rune, []int, []Diagnostic) {
 // Snapshot captures speculative lexer state without copying immutable source
 // or byte-boundary data.
 func (l *Lexer) Snapshot() State {
-	return State{Pos: l.pos, Line: l.line, Column: l.column, Diagnostics: len(l.diagnostics)}
+	return State{Pos: l.pos, Line: l.line, Column: l.column, Diagnostics: len(l.diagnostics), header: l.header}
 }
 
 // Seek moves the lexer to the scalar that starts at byte offset, which the
 // caller knows to be at line and column (the end of a token it lexed from the
 // same source, for example). It reports false when offset is not a scalar
-// boundary of the source. Lexical diagnostics already collected stay.
+// boundary of the source. Lexical diagnostics already collected stay. The offset
+// must not lie inside a callable signature that has an MLIR body.
 // Rules: rules/foundations/lexical_structure.md — §§1.1, 1.3.
 func (l *Lexer) Seek(offset, line, column int) bool {
 	index := sort.SearchInts(l.byteOffsets, offset)
 	if index >= len(l.byteOffsets) || l.byteOffsets[index] != offset || line < 1 || column < 1 {
 		return false
 	}
-	l.pos, l.line, l.column = index, line, column
+	l.pos, l.line, l.column, l.header = index, line, column, callableHeader{}
 	return true
 }
 
@@ -208,6 +211,7 @@ func (l *Lexer) Restore(state State) {
 	l.pos = state.Pos
 	l.line = state.Line
 	l.column = state.Column
+	l.header = state.header
 	if state.Diagnostics >= 0 && state.Diagnostics <= len(l.diagnostics) {
 		l.diagnostics = l.diagnostics[:state.Diagnostics]
 	}

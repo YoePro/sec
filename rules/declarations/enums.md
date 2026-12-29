@@ -976,7 +976,8 @@ An `extern "C" type Name enum { ... }` is separate from both ordinary closed
 Sec enums and `bit[N]` hardware enums. Its representation is selected by the
 active C ABI and its value domain is open over every representable raw value;
 foreign interpretation therefore requires an unknown fallback where exhaustive
-handling is needed.
+handling is needed. `rules/platform/ffi.md` § 19 also states its omitted values and
+its default: § 6.2 applies only where C agrees, and § 8.1 does not apply.
 
 ---
 

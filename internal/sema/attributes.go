@@ -59,7 +59,7 @@ func (a *Analyzer) validateAttributeSemantics(program *ast.Program) {
 			if statement != nil {
 				check(statement.Attributes)
 			}
-		case *ast.ImportStatement, *ast.InterfaceDeclaration, *ast.UnitDeclStatement, *ast.StructStatement, *ast.LetGroupStatement, *ast.TestDeclaration, *ast.HardwareDeclaration:
+		case *ast.ImportStatement, *ast.MLIRImportStatement, *ast.InterfaceDeclaration, *ast.UnitDeclStatement, *ast.StructStatement, *ast.LetGroupStatement, *ast.TestDeclaration, *ast.HardwareDeclaration:
 			check(ast.StatementAttributes(statement))
 		case *ast.LetStatement:
 			if statement != nil {

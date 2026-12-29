@@ -207,7 +207,7 @@ func (a *Analyzer) warnIncompleteEnumSwitch(stmt *ast.SwitchStatement, tracker *
 	if stmt == nil || tracker == nil || tracker.subjectType.Kind != EnumType {
 		return
 	}
-	if tracker.subjectType.BitWidth > 0 {
+	if enumIsOpen(tracker.subjectType) {
 		return
 	}
 	missing := []string{}
@@ -249,7 +249,7 @@ func (t *switchCoverageTracker) isExhaustive() bool {
 	if isIntegerType(t.subjectType) {
 		return t.coversIntegers()
 	}
-	if t.subjectType.Kind != EnumType || t.subjectType.BitWidth > 0 {
+	if t.subjectType.Kind != EnumType || enumIsOpen(t.subjectType) {
 		return false
 	}
 	classes := map[string]bool{}

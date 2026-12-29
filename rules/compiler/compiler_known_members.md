@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-05
-- **Last updated:** 2026-12-28 (§ 113C declaration authority; §§ 9, 41, 76, 97.7–97.9, 102; §§ 108–110 retired); 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-28 (Amendment MD-150 float member shapes and eligibility, numeric Unit); 2026-11-28 (§ 50(2A) MD-155 fill count signedness); 2026-11-27 (MD-109 static string materializers); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-29 (§§ 5.7(2), 20 private helper with MLIR body); 2026-12-28 (§ 113C declaration authority; §§ 9, 41, 76, 97.7–97.9, 102; §§ 108–110 retired); 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-28 (Amendment MD-150 float member shapes and eligibility, numeric Unit); 2026-11-28 (§ 50(2A) MD-155 fill count signedness); 2026-11-27 (MD-109 static string materializers); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/compiler/compiler_known_members.md`
@@ -302,7 +302,7 @@ obtain target ABI classification.
 **§ 5.7(1)** A representation-sensitive implementation helper may instead be an ordinary
 private core function whose name begins with `__`.
 
-**§ 5.7(2)** Such a helper may contain a small direct MLIR/LLVM implementation when the
+**§ 5.7(2)** Such a helper may have an MLIR body (`rules/memory/unsafe.md` § 56) when the
 supported privileged-core syntax and contracts permit it. The need for
 low-level implementation does not by itself make the helper compiler-known.
 
@@ -889,6 +889,8 @@ result.len  = end - start
 name-specific backend call-emission case merely because its implementation is
 low-level. A compiler-known identity remains permitted only if separate
 semantic or analysis requirements make compiler ownership necessary.
+
+**§ 20(8)** The helper is an ordinary source-file-private Sec function with an MLIR body (`rules/library/core-library.md` § 29). Writing it in MLIR grants no compiler-known identity; a compiler-known identity is used only where the compiler must own semantic existence, lookup, analysis, language guarantees or lowering identity. The temporary compatibility identity is retired once the source helper preserves the contract.
 
 ---
 

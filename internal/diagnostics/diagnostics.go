@@ -33,6 +33,12 @@ const SetLiteralElementTypeMismatch = "S1277"
 // Rules: rules/foundations/grammar.md — §72A(2); MD-137 § 9(4).
 const ParserSetLiteralSeparator = "P2045"
 
+// ParserMLIRBodyPlacement rejects an MLIR body on a callable that cannot have
+// one: a function without `unsafe`, a foreign function, an interface
+// requirement or a lambda.
+// Rules: rules/foundations/grammar.md — §§ 32(6), 36(3); rules/memory/unsafe.md — § 56.2.
+const ParserMLIRBodyPlacement = "P2046"
+
 // PreparedOwnerDomainUnproved rejects AbandonPrepared when Sema cannot prove
 // that the reservation belongs to the receiver's ArenaDomain on every path.
 // Rules: rules/memory/owner.md — §6(9).
@@ -92,6 +98,7 @@ const (
 	LexerUnterminatedInterpolatedString           = "L1019"
 	LexerInvalidSourceCharacter                   = "L1020"
 	LexerUnescapedInterpolationClosingBrace       = "L1021"
+	LexerUnterminatedMLIRBody                     = "L1022"
 	ParserSyntaxError                             = "P2001"
 	ParserMissingToken                            = "P2002"
 	ParserUnexpectedToken                         = "P2003"
@@ -306,6 +313,20 @@ const (
 	// InvalidForeignCallback rejects a callable that c::callback cannot adapt
 	// (rules/platform/ffi.md § 25).
 	InvalidForeignCallback = "S1309"
+	// IncompleteForeignType rejects a use of a bodyless extern "C" struct that
+	// needs its size (rules/platform/ffi.md § 17).
+	IncompleteForeignType    = "S1319"
+	ForeignUnionConstruction = "S1320"
+	// InvalidForeignBitfield rejects the declaration of a C bitfield, and
+	// ForeignBitfieldAccess its address and a value not proven to fit it
+	// (rules/platform/ffi.md § 20).
+	InvalidForeignBitfield = "S1321"
+	ForeignBitfieldAccess  = "S1322"
+	// InvalidFlexibleArray rejects a misplaced c::flex[T], and
+	// FlexibleArrayAccess a use other than its address behind a reference
+	// (rules/platform/ffi.md § 22).
+	InvalidFlexibleArray = "S1323"
+	FlexibleArrayAccess  = "S1324"
 	// InvalidDereferenceOperand rejects prefix `*` on a value that is not a
 	// safe direct reference (rules/memory/references.md, MD-063).
 	InvalidDereferenceOperand = "S1310"
@@ -1036,6 +1057,12 @@ var registry = map[string]Definition{
 	InitializerFieldNotSet:                        {ID: InitializerFieldNotSet, Name: "construction.field-not-set", Family: "construction", DefaultSeverity: SeverityError, Mandatory: true},
 	ReceiverFieldLeftEmpty:                        {ID: ReceiverFieldLeftEmpty, Name: "ownership.receiver-field-left-empty", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
 	InvalidForeignCallback:                        {ID: InvalidForeignCallback, Name: "ffi.invalid-callback", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
+	IncompleteForeignType:                         {ID: IncompleteForeignType, Name: "ffi.incomplete-foreign-type", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
+	InvalidForeignBitfield:                        {ID: InvalidForeignBitfield, Name: "ffi.invalid-c-bitfield", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
+	ForeignBitfieldAccess:                         {ID: ForeignBitfieldAccess, Name: "ffi.c-bitfield-access", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
+	InvalidFlexibleArray:                          {ID: InvalidFlexibleArray, Name: "ffi.invalid-flexible-array", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
+	FlexibleArrayAccess:                           {ID: FlexibleArrayAccess, Name: "ffi.flexible-array-access", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
+	ForeignUnionConstruction:                      {ID: ForeignUnionConstruction, Name: "ffi.foreign-union-construction", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	IllegalForeignType:                            {ID: IllegalForeignType, Name: "ffi.illegal-foreign-type", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	NullOutsideUnsafe:                             {ID: NullOutsideUnsafe, Name: "ffi.null-outside-unsafe", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	NullWithoutRawPointerContext:                  {ID: NullWithoutRawPointerContext, Name: "ffi.null-without-raw-pointer-context", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
@@ -1125,6 +1152,7 @@ var registry = map[string]Definition{
 	LexerUnterminatedInterpolatedString:           {ID: LexerUnterminatedInterpolatedString, Name: "lexer.unterminated-interpolated-string", Family: "lexer", DefaultSeverity: SeverityError, Mandatory: true},
 	LexerInvalidSourceCharacter:                   {ID: LexerInvalidSourceCharacter, Name: "lexer.invalid-source-character", Family: "lexer", DefaultSeverity: SeverityError, Mandatory: true},
 	LexerUnescapedInterpolationClosingBrace:       {ID: LexerUnescapedInterpolationClosingBrace, Name: "lexer.unescaped-interpolation-closing-brace", Family: "lexer", DefaultSeverity: SeverityError, Mandatory: true},
+	LexerUnterminatedMLIRBody:                     {ID: LexerUnterminatedMLIRBody, Name: "lexer.unterminated-mlir-body", Family: "lexer", DefaultSeverity: SeverityError, Mandatory: true},
 	LexerNonNFCIdentifier: {
 		ID: LexerNonNFCIdentifier, Name: "lexer.non-nfc-identifier", Family: "lexer", DefaultSeverity: SeverityError, Mandatory: true,
 	},
@@ -1193,6 +1221,7 @@ var registry = map[string]Definition{
 	ParserExecutionRequirementRepeatedClause: parserDefinition(ParserExecutionRequirementRepeatedClause, "parser.repeated-execution-requirement-clause"),
 	ParserExecutionRequirementMalformed:      parserDefinition(ParserExecutionRequirementMalformed, "parser.malformed-execution-requirement-clause"),
 	ParserSetLiteralSeparator:                parserDefinition(ParserSetLiteralSeparator, "parser.set-literal-separator"),
+	ParserMLIRBodyPlacement:                  parserDefinition(ParserMLIRBodyPlacement, "parser.mlir-body-placement"),
 	ParserMutFnInImpl:                        parserDefinition(ParserMutFnInImpl, "parser.mut-fn-in-impl"),
 	ParserCompatibilitySyntax: {
 		ID:              ParserCompatibilitySyntax,

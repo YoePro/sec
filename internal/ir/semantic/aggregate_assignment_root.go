@@ -3,11 +3,13 @@ package semantic
 import "sec/internal/ast"
 
 // aggregateRoot is the mutable root an element or field assignment rebuilds:
-// a local's storage or a module or function-local static.
+// a local's storage, the captured Place of one, or a module or function-local
+// static.
 type aggregateRoot struct {
 	typ     TypeID
 	storage StorageID
 	static  StaticID
+	place   ValueID
 }
 
 // aggregateRootOf resolves the root of an aggregate assignment. A static
@@ -32,10 +34,10 @@ func (fb *functionBuilder) aggregateRootOf(root *ast.Identifier, use string) (ag
 		return aggregateRoot{}, fb.unsupported(use+" through a receiver root", root.Token)
 	}
 	bind, ok := fb.bindings[fact.ID]
-	if !ok || bind.storage == 0 || !bind.mutable || !fb.storageAllowed(bind.typ) {
+	if !ok || bind.storage == 0 && bind.capture == 0 || !bind.mutable || !fb.storageAllowed(bind.typ) {
 		return aggregateRoot{}, fb.unsupported(use+" without trivial mutable root storage", root.Token)
 	}
-	return aggregateRoot{typ: bind.typ, storage: bind.storage}, nil
+	return aggregateRoot{typ: bind.typ, storage: bind.storage, place: bind.capture}, nil
 }
 
 // loadAggregateRoot reads the whole root once.
@@ -44,7 +46,7 @@ func (fb *functionBuilder) loadAggregateRoot(root aggregateRoot, loc Location) b
 	if root.static != 0 {
 		return fb.result(Operation{Kind: OpStaticLoad, Static: root.static, Location: loc}, root.typ)
 	}
-	return fb.result(Operation{Kind: OpStorageLoad, Storage: root.storage, Location: loc}, root.typ)
+	return fb.readBindingPlace(binding{storage: root.storage, capture: root.place, typ: root.typ}, loc)
 }
 
 // storeAggregateRoot commits the rebuilt root with exactly one store.
@@ -54,5 +56,5 @@ func (fb *functionBuilder) storeAggregateRoot(root aggregateRoot, value builtVal
 		fb.emit(Operation{Kind: OpStaticStore, Static: root.static, Operands: []ValueID{value.id}, Location: loc})
 		return
 	}
-	fb.emit(Operation{Kind: OpStorageStore, Storage: root.storage, Operands: []ValueID{value.id}, Location: loc})
+	fb.writeBindingPlace(binding{storage: root.storage, capture: root.place}, value.id, loc)
 }

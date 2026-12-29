@@ -67,7 +67,7 @@ func TestParseRejectsMalformedRemovedAndUnsupportedForeignForms(t *testing.T) {
 		{"let x: c::(1) := 0", compilerdiagnostics.ParserMalformedForeignQualification, "expected a name immediately after c::"},
 		{"let f := c::fn(1)", compilerdiagnostics.ParserUnsupportedForeignForm, "c::fn(...) R is a type, not a value"},
 		{"let f: c::callback(F) := 0", compilerdiagnostics.ParserInvalidTypeReference, "is an expression, not a type"},
-		{"let f: c::flex[int] := 0", compilerdiagnostics.ParserUnsupportedForeignForm, "c::flex is a distinct foreign form"},
+		{"let f := c::flex(1)", compilerdiagnostics.ParserUnsupportedForeignForm, "c::flex[T] is the type of a field, not a value"},
 	}
 	for _, test := range tests {
 		p := New(lexer.New("module main\nfn Use() void {\n    " + test.source + "\n}\n"))
@@ -172,6 +172,24 @@ fn Use(compare: c::fn(RawPtr[void], c::int) c::int, log: c::fn(RawPtr[c::char], 
 		p.ParseProgram()
 		if len(p.Diagnostics()) == 0 {
 			t.Fatalf("%q was accepted", source)
+		}
+	}
+}
+
+// Rules: rules/platform/ffi.md — §§ 22, 51; rules/foundations/grammar.md — ForeignTypeReference.
+func TestFlexibleArrayType(t *testing.T) {
+	result := New(lexer.New("extern \"C\" type Path struct {\n    count: c::int,\n    points: c::flex[RawPtr[c::int]] `key:\"v\"`,\n}\n")).Parse()
+	if len(result.Diagnostics) != 0 {
+		t.Fatalf("a flexible-array member produced diagnostics: %+v", result.Diagnostics)
+	}
+	field := result.Program.Statements[0].(*ast.TypeDeclStatement).StructType.Fields[1]
+	if typ := field.Type; !typ.ForeignFlexible || typ.Name != "c::flex" || len(typ.TypeArgs) != 1 || typ.TypeArgs[0].Name != "RawPtr" ||
+		typ.TypeArgumentOpen.Lexeme != "[" || typ.TypeArgumentClose.Lexeme != "]" || len(field.Tags) != 1 {
+		t.Fatalf("wrong type: %+v", typ)
+	}
+	for _, source := range []string{"c::flex", "c::flex[]", "c::flex[byte", "c :: flex[byte]"} {
+		if result := New(lexer.New("extern \"C\" type Bad struct {\n    d: " + source + ",\n}\n")).Parse(); len(result.Diagnostics) == 0 {
+			t.Errorf("%s parses", source)
 		}
 	}
 }

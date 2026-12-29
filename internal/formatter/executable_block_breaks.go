@@ -62,6 +62,12 @@ func executableBlockBreakEdits(text string, parsed cst.ParsedDocument) []formatt
 				joins = append(joins, join)
 			}
 		}
+		// § 33: `mlir {` ends the signature's line like any body brace.
+		if element.HasRole(cst.MLIRBodyMarker) || element.HasRole(cst.MLIRBodyOpen) {
+			if join, ok := headerBraceJoin(document, index); ok {
+				joins = append(joins, join)
+			}
+		}
 	}
 	for _, group := range document.Groups {
 		if group.Close < 0 {

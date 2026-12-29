@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-28
-- **Last updated:** 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-30 (Amendment block-expression borrows); 2026-10-27 (MD-117 pack arguments, § 15.5)
+- **Last updated:** 2026-12-29 (§ 28 static writes through calls, MD-158); 2026-12-29 (§§ 8.1, 24, 28, 35.8 foreign borrows are call-bounded); 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-30 (Amendment block-expression borrows); 2026-10-27 (MD-117 pack arguments, § 15.5)
 - **Document revision:** 2.4
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/memory/borrowing.md`
@@ -278,6 +278,8 @@ proves ownership availability only. It does not prove that no conflicting borrow
 **§ 8.1(13)** Ownership availability and borrow liveness are independent: a `ConditionallyAvailable` Place (`ownership.md` § 5) never keeps an unrelated borrow live after all its dependencies end, an `Available` Place never authorizes access conflicting with a live borrow, and a borrow end never repairs availability after a move.
 
 **§ 8.1(14)** Sema is the sole authority for these end points and publishes them per path with `BorrowID`, `LifetimeID` and a resolved control-flow position or edge; Semantic IR emits `ref.end-borrow` there (`sec-mlir-dialect_package15.md` §§ 49–50). An arm- or scope-exit marker conforms only where it is the semantic end. When Sema cannot establish the facts, compilation or emission fails clearly instead of emitting a guessed schedule (MD-065, `rules/corrections/applied/md065-path-exact-borrow-end-correction-20261021.md`).
+
+**§ 8.1(15)** An extern call retains a safe borrow only for the duration of the call (§ 24(2)); a later compiler-readable retention contract would be an explicit extension, never an inference.
 
 ### § 8.2 Holder termination
 
@@ -725,7 +727,7 @@ creates mutable borrowed authority to the active payload and requires mutable au
 
 **§ 24(1)** An extern parameter of type `ref T` or `ref mut T` represents a non-null safe Sec borrow specialized to the foreign call boundary when the canonical FFI rulebook permits that parameter form.
 
-**§ 24(2)** Such a foreign borrow is call-bounded unless an explicit FFI retention contract says otherwise.
+**§ 24(2)** Such a foreign borrow is call-bounded. Sec 0.1.1 has no source or metadata form that permits foreign retention (`rules/platform/ffi.md` § 58); a pointer that may be retained is a `RawPtr[T]`.
 
 **§ 24(3)** Foreign code must not retain a call-bounded Sec safe-reference address after the call.
 
@@ -792,6 +794,24 @@ creates mutable borrowed authority to the active payload and requires mutable au
 **§ 28(4)** For an opaque/imported call with insufficient effect/retention information, borrow analysis must use the conservative contract defined by the function/FFI/module rules rather than assuming a shorter or non-retained borrow.
 
 **§ 28(5)** Borrow-related function summaries may be inferred/serialized for separate compilation, but they must not change the source-level contract silently.
+
+**§ 28(6)** An opaque foreign operation on a `RawPtr[T]` is neither assumed retaining nor assumed non-retaining.
+
+**§ 28(7)** (MD-158, owner decision 2026-12-29, `rules/corrections/applied/MD-154-MD-158-MD-164-policy-and-project-configuration-correction-20261229-20261229.md` § 3.) A call is checked against the caller's live borrows of mutable static Places. A call to a known body uses the transitive summary of the mutable statics that the body may write or mutably borrow.
+
+**§ 28(8)** A call whose target set is proven closed (`rules/analysis/call_graph.md` § 48) uses the union of the summaries of every possible target. A contribution that is opaque or unproven, in a target or in one of its callees, is treated as § 28(9) says.
+
+**§ 28(9)** A call with an unknown or open target set may modify every mutable static, unless compiler-proven or lawfully trusted facts exclude it for every possible target. A list of the implementations known today is not such a proof, and neither is an unrelated effect such as `@noAlloc`.
+
+**§ 28(10)** The rule is the same for function values, closures, interface calls, foreign calls and callbacks that a foreign call may make. Constructing a closure is not a call.
+
+**§ 28(11)** A call that may conflict is rejected. Proofs that two Places are disjoint apply as elsewhere:
+
+```sec
+let loan := ref GlobalState
+callback()                   // invalid if callback may write GlobalState
+Use(loan)
+```
 
 ---
 
@@ -1034,7 +1054,7 @@ conflicting outstanding borrow
 
 ### § 35.8 FFI/reference model
 
-**§ 35.8(1)** Extern `ref`/`ref mut` parameter is call-bounded/non-retained absent explicit retention contract.
+**§ 35.8(1)** Extern `ref`/`ref mut` parameter is call-bounded and non-retained; no foreign-retention contract form exists in Sec 0.1.1.
 
 **§ 35.8(2)** Runtime generation validity does not make an aliasing-invalid borrow legal.
 

@@ -1,0 +1,19 @@
+# Merge into governance/tooling.yaml, tooling.destruction; replace MD-154 blocker.
+# Coordinate frontend.ownership-v2 and existing diagnostic registry. Target 0.1.1.
+schema_version: 1
+area: tooling
+purpose: Diagnostic and editor presentation of forbidden ownership bookkeeping.
+integrations:
+  - id: tooling.destruction
+    area: diagnostics-lsp-formatter-traceability-destruction
+    status: partial
+    revised: "2026-12-29"
+    rules:
+      - rules/memory/destruction.md
+      - rules/memory/ownership.md
+      - rules/tooling/diagnostics.md
+      - rules/tooling/lsp.md
+    remaining:
+      - "MD154-000004: Register a mandatory error for actual forbidden dynamic ownership bookkeeping, using existing structured path witnesses and frozen policy provenance; identify the Place, conflicting paths and safe restructuring or explicit discard convergence where applicable; surface the same result in LSP."
+    required_tests:
+      - "MD154-000004: Stable registered diagnostic, source/policy and path evidence, meaningful mentor help, no diagnostic for statically resolved cases, no suppression by diagnostic preset or optional LSP analysis settings in compiler checks."

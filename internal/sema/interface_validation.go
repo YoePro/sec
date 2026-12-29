@@ -119,6 +119,7 @@ func (a *Analyzer) validateTypeImplementsInterface(typ Type, iface Type) {
 			if a.hasCompatibleInterfaceMethod(typ, iface, []Function{method}, required) && validDefinitionToken(method.Token) {
 				member := a.interfaceMember("method", required.Name, required.Token, method.Token)
 				member.RequirementMutable, member.ImplementationMutable, member.Static = required.ReceiverMutable, method.ReceiverMutable, required.Static
+				member.Guarantees, member.callable = guaranteeNames(required.EffectGuarantees), callableID(method)
 				fact.Members = append(fact.Members, member)
 				break
 			}

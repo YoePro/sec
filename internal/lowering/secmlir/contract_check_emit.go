@@ -99,6 +99,10 @@ func (e *emitter) emitValidatedNamed(operation semantic.Operation, values map[se
 // a non-constant value may enter a constrained type without a check.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 21, 26.
 func (e *emitter) emitNamedConvert(operation semantic.Operation, values map[semantic.ValueID]semantic.Value) error {
+	if typ, ok := e.module.Types.Lookup(operation.Results[0].Type); ok && typ.Kind == semantic.TypeBool {
+		// bool and c::bool are one MLIR type (ffi.md § 7).
+		return e.emitSemanticIntegerOperation(operation, "builtin.unrealized_conversion_cast", "", "", values)
+	}
 	if e.schemaVersion >= namedContractSchema && operation.DefaultOrigin != nil {
 		e.extraAttributes = append(e.extraAttributes, `sec.contract_proof = "prevalidated-default"`)
 	}

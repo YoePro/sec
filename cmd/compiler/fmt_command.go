@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -51,6 +53,7 @@ func runFmtCommand(args []string) error {
 	var paths []string
 	check, stdin, literalPaths := false, false, false
 	var overrides formatconfig.Overrides
+	mlirFormatter := ""
 	for index := 0; index < len(args); index++ {
 		arg := args[index]
 		switch {
@@ -81,6 +84,19 @@ func runFmtCommand(args []string) error {
 				return fmt.Errorf("--indentation-width must be an integer, got %q", raw)
 			}
 			overrides.IndentationWidth = &width
+		case arg == "--mlir-formatter" || strings.HasPrefix(arg, "--mlir-formatter="):
+			program, inline := strings.CutPrefix(arg, "--mlir-formatter=")
+			if !inline {
+				if index+1 >= len(args) {
+					return fmt.Errorf("--mlir-formatter requires a program")
+				}
+				index++
+				program = args[index]
+			}
+			if program == "" {
+				return fmt.Errorf("--mlir-formatter requires a program")
+			}
+			mlirFormatter = program
 		case strings.HasPrefix(arg, "-"):
 			return fmt.Errorf("unknown fmt option: %s", arg)
 		default:
@@ -95,7 +111,7 @@ func runFmtCommand(args []string) error {
 		if err != nil {
 			return err
 		}
-		return formatStdinWithOptions(os.Stdin, os.Stdout, settings.EffectiveOptions(0))
+		return formatStdinWithOptions(os.Stdin, os.Stdout, settings.EffectiveOptions(0), mlirFormatter)
 	}
 	if len(paths) == 0 {
 		return fmt.Errorf("expected at least one source file or directory")
@@ -126,7 +142,10 @@ func runFmtCommand(args []string) error {
 			malformed = append(malformed, file.display)
 			continue
 		}
-		formatted := result.Text
+		formatted, err := formatMLIRBodies(result.Text, mlirFormatter)
+		if err != nil {
+			return fmt.Errorf("%s: %w", file.display, err)
+		}
 		if formatted == string(file.input) {
 			continue
 		}
@@ -144,23 +163,48 @@ func runFmtCommand(args []string) error {
 	return nil
 }
 
+// formatMLIRBodies hands every MLIR body to the program the user named, which
+// reads the body on standard input and writes it on standard output. Without a
+// program the bodies stay as written.
+// Rules: rules/tooling/formatter.md — § 33.
+func formatMLIRBodies(text, program string) (string, error) {
+	if program == "" {
+		return text, nil
+	}
+	return secformatter.FormatMLIRBodies(text, func(body string) (string, error) {
+		command := exec.Command(program)
+		var output, failure bytes.Buffer
+		command.Stdin, command.Stdout, command.Stderr = strings.NewReader(body), &output, &failure
+		if err := command.Run(); err != nil {
+			return "", fmt.Errorf("%s: %w: %s", program, err, strings.TrimSpace(failure.String()))
+		}
+		return output.String(), nil
+	})
+}
+
 // formatStdin formats a stream through the shared formatter with LF line endings
 // and propagates read/write failures to the CLI.
 // Rules: rules/tooling/formatter.md — Command model, `sec fmt --stdin`;
 // Shared implementation; rules/foundations/lexical_structure.md — §2 "Line endings".
 func formatStdin(input io.Reader, output io.Writer) error {
-	return formatStdinWithOptions(input, output, formatconfig.Defaults().EffectiveOptions(0))
+	return formatStdinWithOptions(input, output, formatconfig.Defaults().EffectiveOptions(0), "")
 }
 
 // formatStdinWithOptions formats a stream with the selected formatter
 // options, such as the opt-in Language Corrections of `--fix`.
-func formatStdinWithOptions(input io.Reader, output io.Writer, options secformatter.Options) error {
+func formatStdinWithOptions(input io.Reader, output io.Writer, options secformatter.Options, mlirFormatter string) error {
 	source, err := io.ReadAll(input)
 	if err != nil {
 		return fmt.Errorf("read stdin: %w", err)
 	}
-	text := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(string(source))
-	formatted := secformatter.Format(secformatter.Source{Text: text}, options).Text
+	// The formatter owns line endings: literals and MLIR bodies keep theirs.
+	result := secformatter.Format(secformatter.Source{Text: string(source)}, options)
+	formatted := result.Text
+	if !result.Malformed {
+		if formatted, err = formatMLIRBodies(formatted, mlirFormatter); err != nil {
+			return err
+		}
+	}
 	n, err := io.WriteString(output, formatted)
 	if err == nil && n != len(formatted) {
 		err = io.ErrShortWrite

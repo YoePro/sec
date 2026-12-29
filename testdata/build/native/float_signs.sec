@@ -1,0 +1,27 @@
+module main
+
+// IsPositive and IsNegative of int, the floats and a constrained float; zero
+// and NaN are neither (core-library.md §§ 7.3, 9.3.1).
+let Low: float := -1.5
+let Below: bool := Low.IsNegative
+
+type Offset float64 range -100.0..50.0
+
+fn signs(a: int, b: int) bool {
+    return a.IsPositive && b.IsNegative
+}
+
+fn floats(value: float, narrow: float32, offset: Offset) bool {
+    return value.IsPositive && !value.IsNegative && narrow.IsNegative && offset.IsNegative
+}
+
+fn main() int {
+    assert floats(1.5, -0.25, -3.0)
+    let zero := -0.0
+    assert !zero.IsPositive && !zero.IsNegative
+    assert !float.NaN.IsPositive && !float.NaN.IsNegative
+    assert float.NegativeInfinity.IsNegative
+    assert Below
+    assert signs(1, -2)
+    return 0
+}

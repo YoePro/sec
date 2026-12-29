@@ -19,6 +19,11 @@ func verifyStructDefinitions(module *Module) error {
 		if !sameTypeIDs(definition.TypeArguments, typ.TypeArgs) || !validCopyClassification(definition.CopyClassification) {
 			return fmt.Errorf("invalid struct metadata !%d", definition.TypeID)
 		}
+		if definition.ForeignABI != "" && (definition.ForeignABI != "C" || definition.Defaultable) ||
+			definition.Incomplete && (definition.ForeignABI == "" || len(definition.Fields) != 0) ||
+			definition.Overlapping && (definition.ForeignABI == "" || len(definition.Fields) == 0) {
+			return fmt.Errorf("struct !%d is not a valid C struct", definition.TypeID)
+		}
 		names := map[string]bool{}
 		for index, field := range definition.Fields {
 			if field.ID != StructFieldID(index) || field.Name == "" || names[field.Name] {
@@ -26,6 +31,9 @@ func verifyStructDefinitions(module *Module) error {
 			}
 			if _, ok := module.Types.Lookup(field.Type); !ok {
 				return fmt.Errorf("struct field %s has invalid type", field.Name)
+			}
+			if field.Flexible && !validFlexibleMember(module.Types, definition, index) {
+				return fmt.Errorf("field #%d of !%d is not a valid C flexible-array member", index, definition.TypeID)
 			}
 			names[field.Name] = true
 		}
@@ -91,4 +99,13 @@ func containsOwnedMutableSlice(module *Module, id TypeID) bool {
 		return false
 	}
 	return visit(id)
+}
+
+// validFlexibleMember reports a flexible-array member that is the final field
+// of a C struct, after another field, and has no elements of its own.
+// Rules: rules/platform/ffi.md — § 22; rules/compiler/semantic_ir.md — § 13.
+func validFlexibleMember(types *TypeTable, definition StructDefinition, index int) bool {
+	typ, ok := types.Lookup(definition.Fields[index].Type)
+	return ok && typ.Kind == TypeArray && typ.Length == "0" && definition.ForeignABI == "C" && !definition.Overlapping &&
+		index > 0 && index == len(definition.Fields)-1
 }

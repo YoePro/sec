@@ -19,6 +19,11 @@ func unresolvedConcreteStorage(typ sema.Type, path string) string {
 		return path
 	}
 	for index, argument := range typ.TypeArgs {
+		// A pointer inside its own pointee names that declaration; interning
+		// the pointer type completes it (raw_pointers.md §§ 3-4).
+		if typ.Kind == sema.RawPtrType && argument.Kind == sema.InvalidType && argument.Name != "" {
+			continue
+		}
 		if found := unresolvedConcreteStorage(argument, fmt.Sprintf("%s.argument[%d]", path, index)); found != "" {
 			return found
 		}

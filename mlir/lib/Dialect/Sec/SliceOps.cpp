@@ -286,6 +286,23 @@ LogicalResult SliceLenOp::verify() {
     return emitOpError("slice length requires a bounded slice and uint count result");
   return success();
 }
+// sec_mlir_dialect_v25.md section 16: the pointer has the element type.
+LogicalResult SliceDataPtrOp::verify() {
+  if (failed(requireSliceSchema(*this)) || failed(verifySliceProvenance(*this)))
+    return failure();
+  auto module = getOperation()->getParentOfType<ModuleOp>();
+  if (module->getAttrOfType<IntegerAttr>("sec.dialect_version").getInt() < 25)
+    return emitOpError("requires schema 25");
+  Type element;
+  if (auto shared = dyn_cast<SliceType>(getSource().getType()))
+    element = shared.getElementType();
+  else if (auto exclusive = dyn_cast<SliceMutType>(getSource().getType()))
+    element = exclusive.getElementType();
+  auto pointer = dyn_cast<RawPtrType>(getPointer().getType());
+  if (!element || !pointer || pointer.getElementType() != element)
+    return emitOpError("takes a slice and produces a !sec.raw_ptr to its element type");
+  return success();
+}
 // collections.md section 7.9 (v12 section 25A): Fill writes through a
 // mutable slice only; the value has the element type and is copied trivially.
 LogicalResult SliceFillOp::verify() {

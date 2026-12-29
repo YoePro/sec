@@ -3,6 +3,7 @@ package semantic
 import (
 	"fmt"
 	"math/big"
+	"slices"
 )
 
 // appendReturnOriginPath detaches exact integers and composes consecutive
@@ -156,9 +157,14 @@ func verifyReturnOriginRangeType(module *Module, fn *Function, origin ReturnOrig
 		currentID = fn.Parameters[origin.Parameter].Value.Type
 		current, _ = module.Types.Lookup(currentID)
 	}
-	mutable := current.Kind == TypeMutableSlice || current.Kind == TypeReference && current.Mutable
-	if returned.Kind == TypeMutableSlice && !mutable {
-		return fmt.Errorf("returned mutable slice requires mutable origin authority")
+	// Authority comes from the root and from every held reference on the path; a
+	// value or a static that holds the reference restricts nothing itself.
+	exclusive := func(typ Type) bool {
+		return typ.Kind == TypeMutableSlice || typ.Kind == TypeReference && typ.Mutable
+	}
+	mutable := exclusive(current)
+	if len(origin.Path) != 0 && current.Kind != TypeReference && !boundedView(current.Kind) {
+		mutable = slices.ContainsFunc(origin.Path, func(step ReturnOriginStep) bool { return step.Kind == ReturnOriginDeref })
 	}
 	if current.Kind == TypeReference {
 		currentID = current.Element
@@ -206,10 +212,21 @@ func verifyReturnOriginRangeType(module *Module, fn *Function, origin ReturnOrig
 			}
 			currentID = current.Element
 			current, _ = module.Types.Lookup(currentID)
+		case ReturnOriginDeref:
+			mutable = mutable && exclusive(current)
+			if current.Kind == TypeReference {
+				currentID = current.Element
+				current, _ = module.Types.Lookup(currentID)
+			} else if !boundedView(current.Kind) {
+				return fmt.Errorf("returned range dereferences a value that is no reference")
+			}
 		default:
 			return fmt.Errorf("invalid returned range projection")
 		}
 		previousRange = step.Kind == ReturnOriginSlice
+	}
+	if returned.Kind == TypeMutableSlice && !mutable {
+		return fmt.Errorf("returned mutable slice requires mutable origin authority")
 	}
 	if current.Kind == TypeStringView {
 		if returned.Kind != TypeStringView {

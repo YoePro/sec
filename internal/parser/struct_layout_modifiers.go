@@ -39,6 +39,28 @@ func (p *Parser) parseStructFieldLayoutModifiers() []*ast.LayoutModifier {
 	return modifiers
 }
 
+// parseBitfieldWidth parses the C bitfield width `bit[N]` after a field type.
+// `bit` is contextual: only a following `[` makes it a declarator, so a field
+// named bit stays a field. An empty `[]` keeps a nil width for Sema.
+// Rules: rules/platform/ffi.md — § 20; rules/foundations/grammar.md — § 35(5).
+func (p *Parser) parseBitfieldWidth() *ast.BitfieldWidth {
+	if p.peekToken.Type != lexer.IDENT || p.peekToken.Lexeme != contextualBit || !p.peekFollowedBy(lexer.LBRACKET) {
+		return nil
+	}
+	p.nextToken()
+	width := &ast.BitfieldWidth{Token: p.curToken}
+	p.nextToken()
+	if p.peekToken.Type != lexer.RBRACKET {
+		p.nextToken()
+		width.Width = p.parseExpression(LOWEST)
+	}
+	width.EndToken = p.curToken
+	if p.expectPeek(lexer.RBRACKET) {
+		width.EndToken = p.curToken
+	}
+	return width
+}
+
 // peekFollowedBy reports whether the token after the peek token has type t,
 // without consuming input.
 // Rules: rules/foundations/grammar.md §19(1); rules/declarations/struct.md §15A(1).

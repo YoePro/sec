@@ -71,6 +71,10 @@ type physicalModel struct {
 	variadicFloats bool
 	// foreignInt128 admits the C __int128 extension type (MD-023).
 	foreignInt128 bool
+	// loneX87Upper keeps the original System V rule on Darwin: the upper part
+	// of a `long double` whose lower part a C union makes an integer travels in
+	// a floating register instead of putting the union in memory.
+	loneX87Upper bool
 }
 
 // physicalModels registers the transport model of every C data model a target
@@ -85,7 +89,9 @@ func init() {
 	}
 	sysv := physicalModel{algorithm: algorithmSysV, integers: 6, floats: 8, returnIntegers: 2, returnFloats: 2, stackAlignment: 16, resultInteger: true, callerExtends: true, variadicFloats: true, foreignInt128: true}
 	register(layout.CModelSysVX8664, sysv)
-	register(layout.CModelDarwinX8664, sysv)
+	darwinX64 := sysv
+	darwinX64.loneX87Upper = true
+	register(layout.CModelDarwinX8664, darwinX64)
 	register(layout.CModelWindowsX64, physicalModel{algorithm: algorithmWin64, integers: 4, floats: 4, returnIntegers: 1, returnFloats: 1, stackAlignment: 16, homeBytes: 32, resultInteger: true, sharedSlots: true})
 	aapcs64 := physicalModel{algorithm: algorithmAAPCS64, integers: 8, floats: 8, returnIntegers: 2, returnFloats: 4, stackAlignment: 16, evenPairs: true, foreignInt128: true}
 	register(layout.CModelAAPCS64, aapcs64)

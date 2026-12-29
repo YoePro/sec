@@ -2,6 +2,7 @@ package sema
 
 import (
 	"math/big"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -338,6 +339,80 @@ func TestUnitMismatchNamesTheFailingCondition(t *testing.T) {
 		errors := analyzeSource(t, affineConversionUnits+"fn Use("+tc.parameters+") void {\n    discard "+tc.call+"\n}\n")
 		if len(errors) != 1 || !strings.Contains(errors[0].Message, tc.want) || errors[0].Help == "" {
 			t.Errorf("%s: want %q, got %+v", tc.call, tc.want, errors)
+		}
+	}
+}
+
+// TestRoundedLogarithmicCarriers rounds the exact result once to a decimal, a
+// fixed-scale decimal or a binary float. The expected digits come from an
+// independent 80-digit evaluation.
+//
+// Rules: rules/types/units.md — §§ 22.5(1)–(3), 30(4)–(5); MD-048 conformance P02.
+func TestRoundedLogarithmicCarriers(t *testing.T) {
+	for _, tc := range []struct{ expression, want string }{
+		{"decimal<dBW>(2<W>, RoundingMode.NearestEven)", "3010299956639811952e-18"},
+		{"decimal<dBW>(2<W>, RoundingMode.Ceil)", "3010299956639811953e-18"},
+		{"decimal<W>(5<dBW>, RoundingMode.NearestEven)", "3162277660168379332e-18"},
+		{"decimal<W>(5<dBW>, RoundingMode.Floor)", "3162277660168379331e-18"},
+		{"decimal<W>(20<dBW>, RoundingMode.Floor)", "100e0"},
+		{"float64<dBW>(2<W>, RoundingMode.NearestEven)", "0x1.8151824c7587fp+01"},
+		{"float64<W>(5<dBW>, RoundingMode.NearestEven)", "0x1.94c583ada5b53p+01"},
+		{"float32<dBW>(2<W>, RoundingMode.NearestEven)", "0x1.815182p+01"},
+		{"float32<dBW>(2<W>, RoundingMode.Ceil)", "0x1.815184p+01"},
+		{"float64<W>(-1000000000000<dBW>, RoundingMode.NearestEven)", "0x0p+00"},
+		{"float64<W>(-1000000000000<dBW>, RoundingMode.Ceil)", "0x0.0000000000001p-1022"},
+		{"float64<dBm>(0.001<W>, RoundingMode.Floor)", "0x0p+00"},
+	} {
+		analyzer, errors := analyzeConversion(t, "", "    let x := "+tc.expression+"\n    discard x")
+		assertSemaErrors(t, errors, nil)
+		if len(analyzer.roundedConversions) != 1 {
+			t.Errorf("%s: %d plans", tc.expression, len(analyzer.roundedConversions))
+		}
+		for _, plan := range analyzer.roundedConversions {
+			got := "none"
+			if plan.Decimal != nil {
+				got = plan.Decimal.Coefficient.String() + "e" + big.NewInt(-int64(plan.Decimal.Scale)).String()
+			} else if plan.Value != nil {
+				value, exact := plan.Value.Float64()
+				want, err := strconv.ParseFloat(tc.want, 64)
+				if err != nil || !exact {
+					t.Fatalf("%s: %v %v", tc.expression, err, exact)
+				}
+				if value == want {
+					continue
+				}
+				got = strconv.FormatFloat(value, 'x', -1, 64)
+			}
+			if got != tc.want {
+				t.Errorf("%s = %s, want %s", tc.expression, got, tc.want)
+			}
+		}
+	}
+	for _, tc := range []struct{ expression, want string }{
+		{"float32<W>(400<dBW>, RoundingMode.Floor)", "rounds to a value outside float32<W>"},
+		{"float64<W>(1000000000000<dBW>, RoundingMode.Floor)", "rounds to a value outside float64<W>"},
+		{"decimal<W>(195<dBW>, RoundingMode.Floor)", "rounds to a value outside decimal<W>"},
+		{"decimal<W>(-1000000000000<dBW>, RoundingMode.Ceil)", "cannot be evaluated at compile time"},
+		{"decimal<dBW>(0<W>, RoundingMode.Ceil)", "has no logarithm"},
+	} {
+		_, errors := analyzeConversion(t, "", "    discard "+tc.expression)
+		if len(errors) != 1 || !strings.Contains(errors[0].Message, tc.want) {
+			t.Errorf("%s: want %q, got %+v", tc.expression, tc.want, errors)
+		}
+	}
+	for _, tc := range []struct{ parameters, expression, want string }{
+		{"q: uint16<W>", "decimal<dBW>(q, RoundingMode.Floor)", "InvalidDomain"},
+		{"q: uint8<dBW>", "decimal<W>(q, RoundingMode.Floor)", "OutOfRange"},
+		{"q: uint8<dBW>", "decimal128<W>(q, RoundingMode.Floor)", ""},
+		{"q: int16<dBW>", "float64<W>(q, RoundingMode.Floor)", "OutOfRange"},
+		{"q: int8<dBW>", "float32<W>(q, RoundingMode.Floor)", ""},
+		{"q: float64<W>", "float64<dBW>(q, RoundingMode.Floor)", "requires try"},
+	} {
+		_, errors := analyzeConversion(t, tc.parameters, "    discard "+tc.expression)
+		if tc.want == "" {
+			assertSemaErrors(t, errors, nil)
+		} else if len(errors) != 1 || !strings.Contains(errors[0].Message, tc.want) {
+			t.Errorf("%s: want %q, got %+v", tc.expression, tc.want, errors)
 		}
 	}
 }

@@ -96,3 +96,36 @@ func TestForeignSignaturesRejectIllegalTypesPerPosition(t *testing.T) {
 		}
 	}
 }
+
+// A literal of c::long_double is judged by the target's C format: 1e400 is
+// finite in binary80 and binary128 but not where long double is binary64.
+//
+// Rules:
+//   - rules/platform/ffi.md — § 5
+func TestLongDoubleLiteralFollowsTheTargetFormat(t *testing.T) {
+	tests := []struct {
+		model    layout.CABIModel
+		literal  string
+		accepted bool
+	}{
+		{layout.CModelSysVX8664, "2.5", true},
+		{layout.CModelSysVX8664, "1e400", true},
+		{layout.CModelSysVX8664, "1e5000", false},
+		{layout.CModelWasm32, "1e400", true},
+		{layout.CModelWasm32, "1e5000", false},
+		{layout.CModelWindowsX64, "2.5", true},
+		{layout.CModelWindowsX64, "1e400", false},
+	}
+	for _, test := range tests {
+		p := parser.New(lexer.New("module main\nfn Use() void {\n    let value: c::long_double := " + test.literal + "\n    discard value\n}\n"))
+		result := p.Parse()
+		if result.HasErrors {
+			t.Fatalf("parse %s: %v", test.literal, p.Errors())
+		}
+		analyzer := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{PointerWidthBits: test.model.PointerWidthBits, CABI: test.model})
+		errors := analyzer.Analyze(result.Program)
+		if (len(errors) == 0) != test.accepted {
+			t.Errorf("%s with %s: errors = %v, accepted should be %v", test.literal, test.model.Name, errors, test.accepted)
+		}
+	}
+}

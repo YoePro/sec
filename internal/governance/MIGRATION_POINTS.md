@@ -65,8 +65,9 @@ The [envelope phase](MIGRATION_ENVELOPES.md) now consumes this projection for
 registry counters, prefixes, ownership/scopes and coordinated schema versions.
 
 Full migration still requires the other V2-09 requirements: complete
-explicit field conversion, historical evidence preservation,
 full semantic reporting, update preview/write and transactional acceptance.
+The [body converter](MIGRATION_BODIES.md) now implements explicit field mapping
+and historical evidence preservation, with source-review diagnostics.
 Production V2-10 cutover needs its reviewed dry-run and explicit owner approval.
 One successful point projection does not authorize cutover.
 

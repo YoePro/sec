@@ -45,8 +45,18 @@ func validFloatBinaryKind(kind FloatBinaryKind) bool {
 // value (package20.md §§ 12–19).
 type FloatConstant struct {
 	Bits      uint64
-	Format    uint16 // 32 or 64
+	High      uint64 // the bits above the lowest 64 of an 80- or 128-bit pattern
+	Format    uint16 // 32, 64, 80 or 128
 	Canonical bool
+}
+
+// Hex spells the whole bit pattern.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — § 74.
+func (float FloatConstant) Hex() string {
+	if float.High != 0 {
+		return fmt.Sprintf("%x%016x", float.High, float.Bits)
+	}
+	return fmt.Sprintf("%x", float.Bits)
 }
 
 // floatLiteralBits rounds a source float literal directly into binary32 or
@@ -70,15 +80,49 @@ func (b *builder) floatFormat(typeID TypeID) (uint16, bool) {
 	if typ.BitWidth == 32 || typ.BitWidth == 64 {
 		return typ.BitWidth, true
 	}
-	if width := b.module.PointerWidthBits; width == 32 || width == 64 {
+	if width := b.module.PointerWidthBits; typ.BitWidth == 0 && (width == 32 || width == 64) {
 		return width, true
 	}
 	return 0, false
 }
 
+// wideFloatFormat reports the two formats of C's `long double` that no Sec
+// float has: x87's 80 bits and IEEE binary128.
+// Rules: rules/platform/ffi.md — § 5.
+func wideFloatFormat(bits uint16) bool { return bits == 80 || bits == 128 }
+
+// wideFloatType is wideFloatFormat of a float type or a named type over one; a
+// decimal of 128 bits is none.
+// Rules: rules/platform/ffi.md — § 5; rules/types/types.md — § 11.
+func wideFloatType(types *TypeTable, id TypeID) (uint16, bool) {
+	typ, ok := floatScalarType(types, id)
+	return typ.BitWidth, ok && typ.Kind == TypeFloat && wideFloatFormat(typ.BitWidth)
+}
+
+// validFloatPayload checks that a constant's bits fit its format.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §§ 74, 76.
+func validFloatPayload(float FloatConstant) bool {
+	switch float.Format {
+	case 32:
+		return float.Bits>>32 == 0 && float.High == 0
+	case 64:
+		return float.High == 0
+	case 80:
+		return float.High>>16 == 0
+	}
+	return float.Format == 128
+}
+
 // buildFloatConstant interns a float literal with its canonical bits.
 func (fb *functionBuilder) buildFloatConstant(lexeme string, typeID TypeID, loc Location) (builtValue, error) {
 	format, ok := fb.owner.floatFormat(typeID)
+	if bits, wide := wideFloatType(fb.owner.module.Types, typeID); !ok && wide {
+		high, low, err := constant.WideFloatLiteralBits(lexeme, bits)
+		if err != nil {
+			return builtValue{}, err
+		}
+		return fb.result(Operation{Kind: OpConstFloat, FloatLexeme: lexeme, Float: &FloatConstant{Bits: low, High: high, Format: bits, Canonical: true}, Location: loc}, typeID), nil
+	}
 	if !ok {
 		return fb.result(Operation{Kind: OpConstFloat, FloatLexeme: lexeme, Location: loc}, typeID), nil
 	}
@@ -183,7 +227,8 @@ var floatCoreMethodOperations = map[string]struct {
 	"CKM-FLOAT-ISFINITE": {OpFloatClassify, "finite"}, "CKM-FLOAT-ISINFINITE": {OpFloatClassify, "infinite"},
 	"CKM-FLOAT-ISNAN": {OpFloatClassify, "nan"}, "CKM-FLOAT-ISNORMAL": {OpFloatClassify, "normal"},
 	"CKM-FLOAT-ISSUBNORMAL": {OpFloatClassify, "subnormal"},
-	"CKM-FLOAT-FLOOR":       {OpFloatRound, "floor"}, "CKM-FLOAT-CEILING": {OpFloatRound, "ceiling"},
+	"CKM-FLOAT-ISPOSITIVE":  {OpFloatCompare, string(IntegerCompareGT)}, "CKM-FLOAT-ISNEGATIVE": {OpFloatCompare, string(IntegerCompareLT)},
+	"CKM-FLOAT-FLOOR": {OpFloatRound, "floor"}, "CKM-FLOAT-CEILING": {OpFloatRound, "ceiling"},
 	"CKM-FLOAT-TRUNCATE": {OpFloatRound, "truncate"}, "CKM-FLOAT-ROUND": {OpFloatRound, "nearest-even"},
 }
 
@@ -315,7 +360,7 @@ func (fb *functionBuilder) buildFloatCoreMember(result ast.Expression, member *a
 		operands = append(operands, value.id)
 	}
 	resultType := floatType
-	if operation.kind == OpFloatClassify {
+	if operation.kind == OpFloatClassify || operation.kind == OpFloatCompare {
 		boolean, typed := fb.owner.analyzer.ResolvedTypeOf(result)
 		if !typed {
 			return builtValue{}, true, fb.unsupported("untyped float classification", member.Property.Token)
@@ -325,6 +370,15 @@ func (fb *functionBuilder) buildFloatCoreMember(result ast.Expression, member *a
 		}
 	}
 	op := Operation{Kind: operation.kind, Operands: operands, FloatCore: operation.core, Location: location(member.Property.Token)}
+	if operation.kind == OpFloatCompare {
+		// The sign tests are ordinary comparisons with zero, so both signed
+		// zeros and NaN are neither positive nor negative (§ 9.3.1).
+		zero, err := fb.buildFloatConstant("0.0", floatType, op.Location)
+		if err != nil {
+			return builtValue{}, true, err
+		}
+		op.Operands, op.FloatCore, op.IntegerCompare = append(operands, zero.id), "", IntegerComparePredicate(operation.core)
+	}
 	op.FloatSemantics = resolvedFloatSemantics(fb.owner.module.Types, floatType, op)
 	return fb.result(op, resultType), true, nil
 }

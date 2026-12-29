@@ -16,6 +16,10 @@ import (
 type Candidate struct {
 	Package *Package
 	Origin  string
+	// Content identifies the declarations of every module the package has, so
+	// two packages with one identity and one set of metadata but different
+	// sources are still told apart. Empty when the sources were not read.
+	Content string
 }
 
 // Selector is the optional Variant `c_bindings` table (projects.md § 19(16)).
@@ -187,7 +191,7 @@ func validCandidates(request Request, candidates []Candidate) ([]Candidate, []Di
 		}
 		identity := candidate.Package.ID + "@" + candidate.Package.Version
 		if existing, found := byIdentity[identity]; found {
-			if packageFingerprint(existing.Package) != packageFingerprint(candidate.Package) {
+			if packageFingerprint(existing.Package) != packageFingerprint(candidate.Package) || existing.Content != candidate.Content {
 				diagnostics = append(diagnostics, diagnostic("c-bindings.identity-conflict", "binding package %s is provided by %s and %s with different content", identity, existing.Origin, candidate.Origin))
 			}
 			continue
@@ -233,7 +237,7 @@ func incompatibility(request Request, runtimeVersion *Version, environment Envir
 
 // resolutionFingerprint hashes the normalized semantic facts of a selection;
 // module lists are sorted per layer, so array order, comments and table order
-// never change it. The alias surface joins it once @cAlias is collected.
+// never change it. cbindingplan adds the declarations of the selected modules.
 // Rules: MD-021 correction § 8.8(2).
 func resolutionFingerprint(resolution *Resolution, common, environment []string) string {
 	parts := []string{

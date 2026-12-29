@@ -19,6 +19,8 @@ namespace sec {
 //   projection := ".field#" unsigned | "[" unsigned "]" | "[*]"
 // Schema 12 (MD-115) also admits "[" natural "..<" natural "]" | "[?]";
 // range endpoints are arbitrary precision, unlike legacy uint32 tokens.
+// Schema 25 (dialect v25 § 13) also admits ".deref": from a stored reference,
+// slice or view to what it refers to.
 //   unsigned   := "0" | nonzero-digit digit*
 //
 // Entries are machine-parsable, case-sensitive and whitespace-free; anything
@@ -26,7 +28,7 @@ namespace sec {
 // projections is the verifier's job (MD-085).
 // Rules: rules/mlir/sec_mlir_dialect.md — "Reference metadata (MD-084)", v12.34.
 struct ReturnOriginProjection {
-  enum class Kind { Field, Index, AnyIndex, Range, UnknownRange };
+  enum class Kind { Field, Index, AnyIndex, Range, UnknownRange, Deref };
   Kind kind;
   uint32_t value = 0;
   std::string start, end;
@@ -108,6 +110,8 @@ inline std::optional<ReturnOrigin> parseReturnOrigin(llvm::StringRef text) {
       if (!field)
         return std::nullopt;
       origin.projections.push_back({ReturnOriginProjection::Kind::Field, *field});
+    } else if (text.consume_front(".deref")) {
+      origin.projections.push_back({ReturnOriginProjection::Kind::Deref, 0});
     } else if (text.consume_front("[*]")) {
       origin.projections.push_back({ReturnOriginProjection::Kind::AnyIndex, 0});
     } else if (text.consume_front("[?]")) {

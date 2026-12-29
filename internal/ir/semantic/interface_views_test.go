@@ -178,3 +178,94 @@ func (m *Module) function(id FunctionID) *Function {
 	}
 	return nil
 }
+
+// TestInterfaceSlotKeepsTheDeclaredGuarantees checks that a slot carries the
+// requirement's own guarantees, @noBlock included, that a stronger
+// implementation adds none, and that the verifier rejects facts and bodies that
+// do not hold the contract (MD053-T48).
+// Rules: rules/declarations/interfaces.md — §§ 6–7 Amendment MD-053;
+// rules/compiler/semantic_ir.md — § 63(9).
+func TestInterfaceSlotKeepsTheDeclaredGuarantees(t *testing.T) {
+	build := func() *Module {
+		module, err := analyzedModule(t, `module main
+interface Meter {
+    @noBlock
+    @noAlloc
+    @noPanic
+    fn Value() int
+    fn Plain() int
+}
+type Reading struct { value: int }
+impl Reading implements Meter {
+    fn Value() int { return self.value }
+    fn Plain() int { return self.value }
+}
+type Loud struct { value: int }
+impl Loud {
+    fn Shout() int { panic "no" }
+}
+fn read(meter: ref Meter) int { return meter.Value() + meter.Plain() }
+fn main() int {
+    let reading := Reading { value: 1 }
+    let loud := Loud { value: 1 }
+    if reading.value == 2 { discard loud.Shout() }
+    return read(ref reading)
+}
+`, 19)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return module
+	}
+	slot := func(m *Module, name string) *Function {
+		for _, fn := range m.Functions {
+			if fn.InterfaceSlot != nil && fn.Name == "Meter."+name {
+				return fn
+			}
+		}
+		t.Fatalf("no slot %s", name)
+		return nil
+	}
+	module := build()
+	if err := Verify(module); err != nil {
+		t.Fatal(err)
+	}
+	if got := slot(module, "Value").InterfaceSlot.Guarantees; !slices.Equal(got, []sema.Guarantee{sema.GuaranteeNoAlloc, sema.GuaranteeNoPanic, sema.GuaranteeNoBlock}) {
+		t.Errorf("declared guarantees %v", got)
+	}
+	if plain := slot(module, "Plain"); len(plain.InterfaceSlot.Guarantees) != 0 || plain.NoAlloc || plain.NoPanic {
+		t.Errorf("an undeclared guarantee reached the slot: %+v", plain)
+	}
+	if printed := Format(module); !strings.Contains(printed, " declares=noAlloc,noPanic,noBlock ") {
+		t.Errorf("the printed slot lacks its contract:\n%s", printed)
+	}
+	target := func(m *Module) *Function {
+		return m.function(m.InterfaceTables[0].Slots[slot(m, "Value").InterfaceSlot.Slot])
+	}
+	for name, test := range map[string]struct {
+		change func(*Module)
+		want   string
+	}{
+		"dropped guarantee": {func(m *Module) {
+			slot(m, "Value").InterfaceSlot.Guarantees = slot(m, "Value").InterfaceSlot.Guarantees[1:]
+		}, "other effect facts"},
+		"added guarantee":   {func(m *Module) { slot(m, "Plain").NoPanic = true }, "other effect facts"},
+		"reordered":         {func(m *Module) { slices.Reverse(slot(m, "Value").InterfaceSlot.Guarantees) }, "canonical guarantee set"},
+		"allocating target": {func(m *Module) { target(m).MayAllocate = string(sema.AllocationMayAllocate) }, "may allocate"},
+		"panicking new body": {func(m *Module) {
+			for _, fn := range m.Functions {
+				if strings.Contains(string(fn.ID), "Shout") && len(fn.Blocks) != 0 {
+					target(m).Blocks, target(m).Entry = fn.Blocks, fn.Entry
+				}
+			}
+		}, "reaches panic"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			module := build()
+			test.change(module)
+			if err := Verify(module); err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("got %v, want %q", err, test.want)
+			}
+		})
+	}
+}

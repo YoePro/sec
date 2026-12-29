@@ -77,7 +77,7 @@ func.func @clamp_merge_leak(%x: f32) -> f32 {
 }
 // -----
 func.func @invalid_format() -> f16 {
-  // expected-error@+1 {{result must be !sec.float, f32, or f64}}
+  // expected-error@+1 {{result must be !sec.float, f32, f64, f80, or f128}}
   %v = "sec.const.float"() {lexeme = "1", bits = 0 : i64} : () -> f16
   return %v : f16
 }

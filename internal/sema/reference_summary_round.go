@@ -16,7 +16,7 @@ func (a *Analyzer) referenceSummaryRoundInputs(program *ast.Program, functions m
 		}
 		switch declaration := statement.(type) {
 		case *ast.FunctionDeclaration:
-			if declaration.Body != nil && declaration.Name != nil {
+			if declaration.HasBody() && declaration.Name != nil {
 				bodies[sourceTokenLocation(declaration.Name.Token)] = true
 			}
 		case *ast.ImplStatement:

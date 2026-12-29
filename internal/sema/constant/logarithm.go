@@ -371,3 +371,23 @@ func SeparateBoundaries(divisor int64, enclose func(precision uint) (Enclosure, 
 	}
 	return nil, false
 }
+
+// SettleRounding refines an enclosure of a number proven irrational until round
+// gives both of its ends the same result, which is then the rounding of the
+// number itself: rounding is monotonic, and an irrational number lies on no
+// rounding boundary. It reports false when enclose fails or the bound on the
+// refinement is reached.
+//
+// Rules: rules/types/units.md — § 22.5(2)–(3): one certified final rounding.
+func SettleRounding(enclose func(precision uint) (Enclosure, bool), settled func(low, high *big.Rat) bool) bool {
+	for precision := uint(256); precision <= maximumEnclosurePrecision; precision *= 2 {
+		interval, ok := enclose(precision)
+		if !ok {
+			return false
+		}
+		if settled(interval.Low, interval.High) {
+			return true
+		}
+	}
+	return false
+}

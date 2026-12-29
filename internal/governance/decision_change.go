@@ -146,14 +146,19 @@ func (registers *DecisionRegisters) validateNewDecisionID(id DecisionID) error {
 // fields. Changed fields retain attached field comments and matching reference
 // nodes; removing a reference remains an explicit authored edit.
 func mergeDecisionEdit(target, replacement *yaml.Node, before, after DecisionRecord) {
-	oldValues := map[string]any{"id": before.ID, "area": before.Area, "rulebooks": before.Rulebooks, "description": before.Description, "classification": before.Classification, "status": before.Status}
-	newValues := map[string]any{"id": after.ID, "area": after.Area, "rulebooks": after.Rulebooks, "description": after.Description, "classification": after.Classification, "status": after.Status}
+	oldValues := map[string]any{"id": before.ID, "area": before.Area, "version": before.Version, "rulebooks": before.Rulebooks, "description": before.Description, "classification": before.Classification, "status": before.Status}
+	newValues := map[string]any{"id": after.ID, "area": after.Area, "version": after.Version, "rulebooks": after.Rulebooks, "description": after.Description, "classification": after.Classification, "status": after.Status}
 	for i := 0; i < len(target.Content); i += 2 {
 		key := target.Content[i].Value
 		if reflect.DeepEqual(oldValues[key], newValues[key]) {
 			continue
 		}
 		old, value := target.Content[i+1], mappingNodeValue(replacement, key)
+		if value == nil { // An optional authored version was explicitly removed.
+			target.Content = append(target.Content[:i], target.Content[i+2:]...)
+			i -= 2
+			continue
+		}
 		value.HeadComment, value.LineComment, value.FootComment = old.HeadComment, old.LineComment, old.FootComment
 		if key == "rulebooks" {
 			used := map[int]bool{}
@@ -168,6 +173,9 @@ func mergeDecisionEdit(target, replacement *yaml.Node, before, after DecisionRec
 			}
 		}
 		target.Content[i+1] = value
+	}
+	if before.Version == nil && after.Version != nil {
+		replacePointField(target, "version", mappingNodeValue(replacement, "version"))
 	}
 }
 

@@ -237,6 +237,15 @@ def Sec_InterfaceType : Sec_Type<"Interface", "interface"> {
   let assemblyFormat = "`<` $identity `>`";
 }
 
+// Schema 25: a function value of one callable type, named by its canonical
+// source type (lambda-functions.md §§ 7, 11, 38). Its representation is chosen
+// by lowering.
+def Sec_CallableType : Sec_Type<"Callable", "callable"> {
+  let summary = "Sec function value (schema 25)";
+  let parameters = (ins "::mlir::StringAttr":$identity);
+  let assemblyFormat = "`<` $identity `>`";
+}
+
 // Schema 12 (SEC-MLIR-P16): bounded non-owning reference values. Runtime
 // length, origin and epoch are value facts, never type parameters.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package16.md sections 88-90;

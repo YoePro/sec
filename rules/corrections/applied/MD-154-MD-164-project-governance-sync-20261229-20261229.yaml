@@ -1,0 +1,32 @@
+# Merge into governance/tooling_projects.yaml, tooling.project-discovery-and-boundary.
+# Replace the MD-164-dependent option/output validation subitems; preserve other
+# § 48 validation work. Coordinate existing compiler, linking, debug and LSP owners.
+# Target version 0.1.1.
+schema_version: 1
+area: tooling-projects
+purpose: Typed project option catalog, scoped resolution, safe artifact output and LSP analysis settings.
+integrations:
+  - id: tooling.project-discovery-and-boundary
+    area: tooling-projects
+    status: partial
+    revised: "2026-12-29"
+    rules:
+      - rules/projects/projects.md
+      - rules/compiler/compiler.md
+      - rules/platform/target_profiles.md
+      - rules/compiler/debug_information.md
+      - rules/compiler/linking.md
+      - rules/tooling/diagnostics.md
+      - rules/tooling/lsp.md
+    remaining:
+      - "MD164-000001: Implement registered typed option catalog and scope validation for optimization, debug, debug_placement, strip, lto, diagnostics and ownership_bookkeeping (MD-154); enforce exact value domains/defaults and reject unknown keys, invalid types, stale backend/warnings and build-scoped bounds_checks/overflow_checks with configuration guidance."
+      - "MD164-000002: Resolve ordinary options through the existing § 25 precedence and compiler-plan freeze, retaining project profile selection, mandatory platform constraints and separate diagnostic policy. Deliver effective options to existing compiler, debug/linking and LTO capability consumers; no silent downgrade or semantic weakening."
+      - "MD164-000003: Recognize [analysis].bounds_checks and overflow_checks as LSP-only booleans, default true within existing lsp_depth/resource policy; transport to optional editor analysis without altering any compiler/runtime safety behavior or falsely claiming complete analysis."
+      - "MD164-000004: Validate optional Target.output as a project-root-relative artifact path with no traversal/root escape, including real filesystem containment and symbolic-link checks; preserve default artifact layout/naming and reject actual resolved output collisions before writing."
+      - "MD164-000005: Synchronize sec init, manifest loading/validation, CLI/LSP project configuration diagnostics and existing build/profile consumers with the canonical schema; keep normal/test build distinction and MD-160 selector scope independent."
+    required_tests:
+      - "MD164-000001: Every accepted option and value, absent defaults, wrong types, invalid enum values, unknown keys, stale spellings and disallowed scopes; diagnostic presets preserve mandatory errors."
+      - "MD164-000002: Default/profile/Variant/Target/target-Variant/allowed CLI resolution, selected-profile validation, mandatory platform restrictions, unsupported debug placement or requested LTO rejected, optimization preserves semantics."
+      - "MD164-000003: Optional LSP analysis on/off and budget integration; compiler checks and generated behavior remain identical across all LSP settings."
+      - "MD164-000004: Default and explicit relative output, absolute/drive/traversal rejection, symbolic-link or equivalent root escape, platform filename extensions, collisions across build combinations, no invalid output creation."
+      - "MD164-000005: Valid sec init manifest, focused config errors with location and scope, project/profile overrides and existing independent manifest sections, canonical CLI/LSP configuration behavior."

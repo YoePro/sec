@@ -1,16 +1,16 @@
-schema_version: 1
+schema_version: 2
 area: stdlib
 purpose: Standard-library implementation and catalog status.
 integrations:
   - id: stdlib.units-catalog
     area: standard-library
-    status: partial
-    integrated: "2026-08-07"
-    audited: "2026-08-18"
-    revised: "2026-10-08"
+    lifecycle:
+      integrated: "2026-08-07"
+      revised: "2026-10-08"
+    audit:
+      date: "2026-08-18"
     summary: >-
-      Expands the units package into a documented, metadata-complete catalog of
-      148 physical units across SI and commonly used non-SI systems.
+      Expands the units package into a documented, metadata-complete catalog of 148 physical units across SI and commonly used non-SI systems.
     rules:
       - rules/types/units.md
     code:
@@ -25,89 +25,114 @@ integrations:
       - sec/stdlib/unit/science.sec
       - sec/stdlib/unit/time_frequency.sec
     implemented:
-      - documentation comments on every unit declaration
-      - complete LongName, Symbol, BaseUnit, Status, Dimension, Scale, and System metadata
-      - SI base units and commonly used scaled SI units
-      - geometry, motion, mechanics, pressure, density, viscosity, and flow units
-      - time, frequency, angular, electrical, energy, power, and photometric units
-      - radiation, chemistry, thermal, Imperial, US customary, and nautical units
-      - exact rational scales where standardized exact relationships are available
-      - semantically valid reciprocal helper naming for frequency and conductance formulas
-      - 33 units have explicit safety-relevant Kind metadata; frequency/rotational frequency, energy/torque and other equal-dimension families are semantically distinct (frontend.units-v2, 2026-10-08)
+      - id: STDLIB-000001
+        description: documentation comments on every unit declaration
+      - id: STDLIB-000002
+        description: complete LongName, Symbol, BaseUnit, Status, Dimension, Scale, and System metadata
+      - id: STDLIB-000003
+        description: SI base units and commonly used scaled SI units
+      - id: STDLIB-000004
+        description: geometry, motion, mechanics, pressure, density, viscosity, and flow units
+      - id: STDLIB-000005
+        description: time, frequency, angular, electrical, energy, power, and photometric units
+      - id: STDLIB-000006
+        description: radiation, chemistry, thermal, Imperial, US customary, and nautical units
+      - id: STDLIB-000007
+        description: exact rational scales where standardized exact relationships are available
+      - id: STDLIB-000008
+        description: semantically valid reciprocal helper naming for frequency and conductance formulas
+      - id: STDLIB-000009
+        description: 33 units have explicit safety-relevant Kind metadata; frequency/rotational frequency, energy/torque and other equal-dimension families are semantically distinct (frontend.units-v2, 2026-10-08)
     tests:
       - internal/sema/unit_catalog_test.go
-    verification:
+    verifications:
       - command: go test ./internal/sema -run TestUnitCatalogKinds -count=1
         result: passed on 2026-10-08; projects actual declaration/metadata lines from all ten files, validates all Kind families and conversion/arithmetic boundaries; legacy helper bodies remain outside this verification
     remaining:
-      - migrate legacy helper-function bracket-dimension annotations to revision-2 structural unit syntax and validate complete helper bodies
-      - offset-temperature units after offset conversion support exists
-      - scale-sensitive algebra and automatic fixed scale-path conversion
-      - logarithmic conversion semantics for units such as decibel
-      - additional domain, currency, astronomical, and specialized engineering catalogs
-
+      - id: STDLIB-000010
+        description: migrate legacy helper-function bracket-dimension annotations to revision-2 structural unit syntax and validate complete helper bodies
+      - id: STDLIB-000011
+        description: offset-temperature units after offset conversion support exists
+      - id: STDLIB-000012
+        description: scale-sensitive algebra and automatic fixed scale-path conversion
+      - id: STDLIB-000013
+        description: logarithmic conversion semantics for units such as decibel
+      - id: STDLIB-000014
+        description: additional domain, currency, astronomical, and specialized engineering catalogs
+    partial: []
   - id: stdlib.hardware-bus-infrastructure
     area: standard-library
-    status: planned
-    reviewed: "2026-08-28"
+    audit:
+      reviewed: "2026-08-28"
     summary: >-
-      Tracks the canonical runtime-independent stdlib/hw area and reusable,
-      target-aware bus/controller infrastructure reserved for SPI, I2C, I2S, and
-      UART above compiler/core hardware-register semantics.
+      Tracks the canonical runtime-independent stdlib/hw area and reusable, target-aware bus/controller infrastructure reserved for SPI, I2C, I2S, and UART above compiler/core hardware-register semantics.
     rules:
       - rules/library/stdlib.md
       - rules/platform/hardware-register-access.md
       - rules/platform/target_profiles.md
     remaining:
-      - define the public ownership, borrowing, failure, effect, target-availability, ordering, completion, blocking, suspension, and allocation contracts for hw/spi
-      - define the corresponding public contracts for hw/i2c
-      - define the corresponding public contracts for hw/i2s
-      - define the corresponding public contracts for hw/uart
-      - select ordinary Sec, compiler-known, intrinsic, Semantic IR/MLIR, FFI, or platform implementations per target without changing public contracts
-      - implement and test direct bare-metal/RTOS realizations without an intrinsic general-runtime dependency
-      - implement hosted realizations only where the selected target profile exposes a compatible platform/OS facility
-      - keep device-specific addressing, register indexes, command protocols, polling, reset, and initialization in drivers or device libraries
-    corrections_applied:
-      - rules/corrections/applied/stdlib-hw-correction-20260828.md
-
+      - id: STDLIB-000015
+        description: define the public ownership, borrowing, failure, effect, target-availability, ordering, completion, blocking, suspension, and allocation contracts for hw/spi
+      - id: STDLIB-000016
+        description: define the corresponding public contracts for hw/i2c
+      - id: STDLIB-000017
+        description: define the corresponding public contracts for hw/i2s
+      - id: STDLIB-000018
+        description: define the corresponding public contracts for hw/uart
+      - id: STDLIB-000019
+        description: select ordinary Sec, compiler-known, intrinsic, Semantic IR/MLIR, FFI, or platform implementations per target without changing public contracts
+      - id: STDLIB-000020
+        description: implement and test direct bare-metal/RTOS realizations without an intrinsic general-runtime dependency
+      - id: STDLIB-000021
+        description: implement hosted realizations only where the selected target profile exposes a compatible platform/OS facility
+      - id: STDLIB-000022
+        description: keep device-specific addressing, register indexes, command protocols, polling, reset, and initialization in drivers or device libraries
+    corrections:
+      applied:
+        - rules/corrections/applied/stdlib-hw-correction-20260828.md
+    implemented: []
+    partial: []
   - id: stdlib.net-url-percent-encoding
     area: standard-library
-    status: partial
-    integrated: "2026-09-25"
+    lifecycle:
+      integrated: "2026-09-25"
     summary: >-
-      Implements the RFC 3986 ASCII byte classification used by net/url percent
-      encoding while retaining the public percent encode, decode, and
-      normalization bodies as separately unfinished standard-library work.
+      Implements the RFC 3986 ASCII byte classification used by net/url percent encoding while retaining the public percent encode, decode, and normalization bodies as separately unfinished standard-library work.
     rules:
       - sec/stdlib/net/url/std-net-url.md
     code:
       - sec/stdlib/net/url/percent.sec
     implemented:
-      - classify ASCII letters, digits, hyphen, period, underscore, and tilde as unreserved bytes
-      - classify the complete RFC 3986 sub-delimiter set as literal bytes
-      - classify component-specific colon, at-sign, slash, and question-mark bytes without implicit char-to-byte conversion
-      - keep literal-percent input outside every literal-byte class so PercentEncode emits its percent escape
+      - id: STDLIB-000023
+        description: classify ASCII letters, digits, hyphen, period, underscore, and tilde as unreserved bytes
+      - id: STDLIB-000024
+        description: classify the complete RFC 3986 sub-delimiter set as literal bytes
+      - id: STDLIB-000025
+        description: classify component-specific colon, at-sign, slash, and question-mark bytes without implicit char-to-byte conversion
+      - id: STDLIB-000026
+        description: keep literal-percent input outside every literal-byte class so PercentEncode emits its percent escape
     remaining:
-      - implement UTF-8 PercentEncode(string, Component)
-      - complete PercentDecode UTF-8 validation and string construction
-      - implement NormalizePercentEncoding
-      - add executable standard-library behavior tests for every byte value and component context
-    verification:
+      - id: STDLIB-000027
+        description: implement UTF-8 PercentEncode(string, Component)
+      - id: STDLIB-000028
+        description: complete PercentDecode UTF-8 validation and string construction
+      - id: STDLIB-000029
+        description: implement NormalizePercentEncoding
+      - id: STDLIB-000030
+        description: add executable standard-library behavior tests for every byte value and component context
+    verifications:
       - command: go run ./cmd/compiler sema sec/stdlib/net/url/percent.sec
         result: passed with 0 errors and 0 warnings on 2026-09-25
-
+    partial: []
   - id: stdlib.io-root
     area: standard-library
-    status: partial
-    integrated: "2026-10-02"
-    document_revision: "0.2"
+    lifecycle:
+      integrated: "2026-10-02"
+    documents:
+      primary:
+        revision: "0.2"
     summary: >-
-      Tracks the root io package from stdlib/io/std-io.md: the common IOError
-      family (owned by core/error.sec), capability interfaces, and streaming
-      transfer helpers. The root files type-check together with the existing
-      Linux file API, which now uses IOErrorLegacy until the two error families
-      are merged. The transfer helpers take concrete readers and writers as
-      borrowed interface views.
+      Tracks the root io package from stdlib/io/std-io.md: the common IOError family (owned by core/error.sec), capability interfaces, and streaming transfer helpers. The root files type-check together with the existing Linux file API, which now uses IOErrorLegacy until the two error families are merged. The transfer helpers take concrete readers and writers as borrowed interface views.
     rules:
       - sec/stdlib/io/std-io.md
       - rules/library/stdlib.md
@@ -123,31 +148,44 @@ integrations:
     tests:
       - internal/sema/analyzer_test.go
     implemented:
-      - IOError with the std-io § 6.2 variants is declared in core/error.sec with the error marker, so Result channels and every package can use it without importing io; results.sec is dropped from the root manifest
-      - IOErrorLegacy keeps the 27-variant errno-oriented family of the existing file and directory API beside IOError in core/error.sec, each variant documenting its inferred meaning and closest IOError variant for the planned merge
-      - interfaces.sec declares Reader, Writer, ReaderAt, WriterAt, SeekOrigin, Seeker, Flusher, Closer, and the seven composite interfaces exactly as std-io.md § 7 specifies, with mut fn receivers for sequential operations
-      - transfer.sec implements ReadAtLeast, ReadExactly, bounded ReadAll, WriteAll with zero-progress detection, streaming Copy, and CopyN through the root interfaces with bounded 4096-byte working storage
-      - file.linux.amd64.sec stays in module io, uses IOErrorLegacy, and maps the shared io.SeekOrigin to Linux whence values instead of declaring its own SeekOrigin
-      - Sema registers the error marker on enum and union type headers, so interface requirements analyzed before type bodies accept declared error types in Result channels
-      - "P15-75 source-check repair (2026-10-30): transfer helpers and legacy file Copy form ordinary checked slices before the IO try; Directory.Next forms its byte view before string materialization, so its handler binds only StringError. The ordinary bounds panic path stays distinct from IOError/IOErrorLegacy, no new error mapping or concrete-interface dispatch is introduced, and CopyN discards its mutable slice holder before reading the buffer. Both target-aware IO import/API checks pass; MD-026 and runtime materialization dependencies remain open."
-      - "borrowed concrete references pass as interface views (MD-026 part 1, answered by MD-108; closed 2026-12-28): the transfer helpers take a program's own reader and writer and run natively, also with short reads and writes. WriteAll, ReadAll and Copy in testdata/build/native/io_transfer.sec"
+      - id: STDLIB-000031
+        description: IOError with the std-io § 6.2 variants is declared in core/error.sec with the error marker, so Result channels and every package can use it without importing io; results.sec is dropped from the root manifest
+      - id: STDLIB-000032
+        description: IOErrorLegacy keeps the 27-variant errno-oriented family of the existing file and directory API beside IOError in core/error.sec, each variant documenting its inferred meaning and closest IOError variant for the planned merge
+      - id: STDLIB-000033
+        description: interfaces.sec declares Reader, Writer, ReaderAt, WriterAt, SeekOrigin, Seeker, Flusher, Closer, and the seven composite interfaces exactly as std-io.md § 7 specifies, with mut fn receivers for sequential operations
+      - id: STDLIB-000034
+        description: transfer.sec implements ReadAtLeast, ReadExactly, bounded ReadAll, WriteAll with zero-progress detection, streaming Copy, and CopyN through the root interfaces with bounded 4096-byte working storage
+      - id: STDLIB-000035
+        description: file.linux.amd64.sec stays in module io, uses IOErrorLegacy, and maps the shared io.SeekOrigin to Linux whence values instead of declaring its own SeekOrigin
+      - id: STDLIB-000036
+        description: Sema registers the error marker on enum and union type headers, so interface requirements analyzed before type bodies accept declared error types in Result channels
+      - id: STDLIB-000037
+        description: 'P15-75 source-check repair (2026-10-30): transfer helpers and legacy file Copy form ordinary checked slices before the IO try; Directory.Next forms its byte view before string materialization, so its handler binds only StringError. The ordinary bounds panic path stays distinct from IOError/IOErrorLegacy, no new error mapping or concrete-interface dispatch is introduced, and CopyN discards its mutable slice holder before reading the buffer. Both target-aware IO import/API checks pass; MD-026 and runtime materialization dependencies remain open.'
+      - id: STDLIB-000038
+        description: 'borrowed concrete references pass as interface views (MD-026 part 1, answered by MD-108; closed 2026-12-28): the transfer helpers take a program''s own reader and writer and run natively, also with short reads and writes. WriteAll, ReadAll and Copy in testdata/build/native/io_transfer.sec'
     remaining:
-      - "Compiler tests that load the io library fail on its current source (found in the full go test run 2026-11-17): TestCompilerLoadsIOReadFileIntoAPI and TestCompilerLoadsIOWriteSeekAndDirectoryAPIs (cmd/compiler/main_test.go) report S1091 at sec/stdlib/io/transfer.sec:81 (a try binding Err(error) over IndexError and CollectionError with no common channel) and an undefined STDOUT at sec/stdlib/io/write.linux.amd64.sec:24. The library source must be brought in line with the current Sema."
-      - merge IOErrorLegacy into IOError, or define the concrete-resource error family the file API keeps (std-io.md § 27), and make File and Directory implement the root interfaces
-      - write the io sub-books and packages listed in std-io.md § 29 (reader, writer, seek, buffer, buffered, text, memory, pipe, limit, multi, section, tee, stdio)
-      - add the std-io.md § 28 behavior tests, including deliberately short reads and writes, once interface dispatch can execute
-    verification:
+      - id: STDLIB-000039
+        description: 'Compiler tests that load the io library fail on its current source (found in the full go test run 2026-11-17): TestCompilerLoadsIOReadFileIntoAPI and TestCompilerLoadsIOWriteSeekAndDirectoryAPIs (cmd/compiler/main_test.go) report S1091 at sec/stdlib/io/transfer.sec:81 (a try binding Err(error) over IndexError and CollectionError with no common channel) and an undefined STDOUT at sec/stdlib/io/write.linux.amd64.sec:24. The library source must be brought in line with the current Sema.'
+      - id: STDLIB-000040
+        description: merge IOErrorLegacy into IOError, or define the concrete-resource error family the file API keeps (std-io.md § 27), and make File and Directory implement the root interfaces
+      - id: STDLIB-000041
+        description: write the io sub-books and packages listed in std-io.md § 29 (reader, writer, seek, buffer, buffered, text, memory, pipe, limit, multi, section, tee, stdio)
+      - id: STDLIB-000042
+        description: add the std-io.md § 28 behavior tests, including deliberately short reads and writes, once interface dispatch can execute
+    verifications:
       - command: SEC_MLIR_BIN="${SEC_MLIR_BIN}" go test ./cmd/compiler -run 'TestCompilerLoadsIO(ReadFileIntoAPI|WriteSeekAndDirectoryAPIs)' -count=1
         result: Passed 2026-10-30 using checked-in IO fixtures and the actual linux-amd64 CLI check path, including transitive imports and the target scalar plan. No diagnostic filter, skipped IO check, runtime string or dynamic-interface execution claim.
       - command: go run ./cmd/compiler sema sec/stdlib/io
         result: passed on 2026-10-02 with no io diagnostics; only the known S1040 core date/duration parameter shadowing remains
       - command: go test ./internal/sema -run TestInterfaceRequirementsAcceptDeclaredErrorTypes -count=1
         result: passed on 2026-10-02
-
+    partial: []
   - id: stdlib.unicode-tables
     area: standard-library
-    status: partial
-    integrated: "2026-10-10"
+    lifecycle:
+      integrated: "2026-10-10"
+      revised: "2026-11-06"
     summary: Generates the complete Unicode 18.0.0 scalar classification catalog for core/rune and stdlib/unicode from six pinned offline UCD inputs, independently of the Go toolchain. Public casing APIs and executable library tests remain separately listed.
     rules:
       - rules/library/core-library.md
@@ -169,17 +207,27 @@ integrations:
       - sec/core/unicode_digits_generated.sec
       - sec/core/unicode_properties_generated.sec
     implemented:
-      - "UnicodeData.txt: General_Category with First/Last range expansion and Cn for unassigned code points; simple upper/lower/title mappings with the UAX #44 defaults (identity, title falls back to upper)"
-      - "SpecialCasing.txt: full lower/title/upper sequences with language and context conditions; commented-out entries ignored"
-      - "CaseFolding.txt: simple (C+S), full (C+F) and Turkic (T) case folding"
-      - "IsLetter tables generated from UCD 18.0.0 General_Category L (Lu, Ll, Lt, Lm, Lo): 694 maximal ranges; every Go unicode 15.0.0 letter is kept and 22068 letters are added"
-      - "Version lock (2026-11-06): SHA-256 pins for UnicodeData, SpecialCasing, DerivedCoreProperties, CaseFolding, PropList and emoji/emoji-data; versioned headers are checked, including the emoji file's distinct version marker. Wrong-version, missing and modified inputs are rejected before rendering/writing outputs."
-      - "Complete scalar classification catalog (2026-11-06; rules/library/core-library.md §11.3): all 30 General_Category values, eight aggregate classes, 63 binary properties from DerivedCoreProperties/PropList/emoji-data and 11 common aliases give 112 rune predicates and unicode functions. InCB enumerated values are not silently treated as booleans. Surrogates are removed from rune tables; Cs is empty. Identical property tables share immutable core storage; stdlib wrappers hold no duplicate tables."
-      - "Core rune integration (2026-11-06): approximate letter/case, emoji, whitespace, punctuation, symbol and mark blocks delegate to generated data. Emoji and EmojiPresentation remain distinct; Emoji includes keycap bases. Noncharacter covers plane endings, while IsValid retains all legal scalars including noncharacters. Legacy digit/hex helpers stay ASCII-only. Source-backed compiler and LSP checks cover the generated extension properties and unicode wrappers."
-      - "Reproducible complete output family (2026-11-06): one generation produces core letters, decimal zeros, shared classification ranges/rune extensions and the unicode module. -check reports every stale or missing artifact without writing; -core-output redirects every core artifact. Tests exhaustively compare category membership over all code points, validate scalar/normalized table invariants, cover exact emoji/whitespace/case/noncharacter facts, reject tampered property sources and verify current output bytes."
+      - id: STDLIB-000043
+        description: 'UnicodeData.txt: General_Category with First/Last range expansion and Cn for unassigned code points; simple upper/lower/title mappings with the UAX #44 defaults (identity, title falls back to upper)'
+      - id: STDLIB-000044
+        description: 'SpecialCasing.txt: full lower/title/upper sequences with language and context conditions; commented-out entries ignored'
+      - id: STDLIB-000045
+        description: 'CaseFolding.txt: simple (C+S), full (C+F) and Turkic (T) case folding'
+      - id: STDLIB-000046
+        description: 'IsLetter tables generated from UCD 18.0.0 General_Category L (Lu, Ll, Lt, Lm, Lo): 694 maximal ranges; every Go unicode 15.0.0 letter is kept and 22068 letters are added'
+      - id: STDLIB-000047
+        description: 'Version lock (2026-11-06): SHA-256 pins for UnicodeData, SpecialCasing, DerivedCoreProperties, CaseFolding, PropList and emoji/emoji-data; versioned headers are checked, including the emoji file''s distinct version marker. Wrong-version, missing and modified inputs are rejected before rendering/writing outputs.'
+      - id: STDLIB-000048
+        description: 'Complete scalar classification catalog (2026-11-06; rules/library/core-library.md §11.3): all 30 General_Category values, eight aggregate classes, 63 binary properties from DerivedCoreProperties/PropList/emoji-data and 11 common aliases give 112 rune predicates and unicode functions. InCB enumerated values are not silently treated as booleans. Surrogates are removed from rune tables; Cs is empty. Identical property tables share immutable core storage; stdlib wrappers hold no duplicate tables.'
+      - id: STDLIB-000049
+        description: 'Core rune integration (2026-11-06): approximate letter/case, emoji, whitespace, punctuation, symbol and mark blocks delegate to generated data. Emoji and EmojiPresentation remain distinct; Emoji includes keycap bases. Noncharacter covers plane endings, while IsValid retains all legal scalars including noncharacters. Legacy digit/hex helpers stay ASCII-only. Source-backed compiler and LSP checks cover the generated extension properties and unicode wrappers.'
+      - id: STDLIB-000050
+        description: 'Reproducible complete output family (2026-11-06): one generation produces core letters, decimal zeros, shared classification ranges/rune extensions and the unicode module. -check reports every stale or missing artifact without writing; -core-output redirects every core artifact. Tests exhaustively compare category membership over all code points, validate scalar/normalized table invariants, cover exact emoji/whitespace/case/noncharacter facts, reject tampered property sources and verify current output bytes.'
     remaining:
-      - decide and generate the Sec casing API and tables (simple and full upper/lower/title mapping, SpecialCasing conditions, Cased/Case_Ignorable contexts, case folding) from the parsed data
-      - Add executable standard-library behavior tests for the generated unicode module once the compilation track lowers the required rune property access and table operations. The real 2026-11-06 emit-ir probe of testdata/unicode_classification_valid.sec stops at the explicit package-17 member expression boundary (line 31); generator data tests, full category-domain checks and successful compiler/LSP source checks are not native execution evidence.
+      - id: STDLIB-000051
+        description: decide and generate the Sec casing API and tables (simple and full upper/lower/title mapping, SpecialCasing conditions, Cased/Case_Ignorable contexts, case folding) from the parsed data
+      - id: STDLIB-000052
+        description: Add executable standard-library behavior tests for the generated unicode module once the compilation track lowers the required rune property access and table operations. The real 2026-11-06 emit-ir probe of testdata/unicode_classification_valid.sec stops at the explicit package-17 member expression boundary (line 31); generator data tests, full category-domain checks and successful compiler/LSP source checks are not native execution evidence.
     tests:
       - cmd/unicodegen/main_test.go
       - cmd/unicodegen/ucd_test.go
@@ -187,7 +235,7 @@ integrations:
       - cmd/compiler/unicode_tables_test.go
       - cmd/lsp/unicode_tables_test.go
       - testdata/unicode_classification_valid.sec
-    verification:
+    verifications:
       - command: go run ./cmd/compiler emit-ir testdata/unicode_classification_valid.sec -o <output>
         result: "Capability boundary confirmed 2026-11-06: exits 4 with unsupported-lowering, package 17 member expression at testdata/unicode_classification_valid.sec:31:56. No native execution success claimed."
       - command: go run ./cmd/compiler sema sec/stdlib/unicode/unicode.sec
@@ -204,17 +252,14 @@ integrations:
         result: passed on 2026-10-10 with fixture parsing of all four files, malformed-input and wrong-version rejection, tampered-file hash rejection, Unicode 18.0.0 data facts, Go unicode 15.0.0 letter preservation and the generated unicode.sec being current
       - command: go run ./cmd/compiler sema sec/stdlib/unicode/unicode.sec
         result: passed with 0 errors and 0 warnings on 2026-10-10
-    revised: "2026-11-06"
-
+    partial: []
   - id: stdlib.temporal-arithmetic-error
     area: standard-library
-    status: partial
-    integrated: "2026-10-18"
-    revised: "2026-10-18"
+    lifecycle:
+      integrated: "2026-10-18"
+      revised: "2026-10-18"
     summary: >-
-      MD-083 (decided 2026-10-18): TemporalArithmeticError is the canonical
-      public error type of stdlib temporal/arithmetic; core ArithmeticError
-      keeps its own identity and is never redeclared or repurposed.
+      MD-083 (decided 2026-10-18): TemporalArithmeticError is the canonical public error type of stdlib temporal/arithmetic; core ArithmeticError keeps its own identity and is never redeclared or repurposed.
     rules:
       - sec/stdlib/temporal/arithmetic/std-temporal-arithmetic.md
       - sec/stdlib/temporal/std-temporal.md
@@ -222,56 +267,53 @@ integrations:
       - sec/stdlib/temporal/arithmetic/period.sec
       - sec/stdlib/temporal/arithmetic/apply.sec
     implemented:
-      - TemporalArithmeticError (NotImplemented, InvalidTarget, OutOfRange, UnsupportedSystem) is declared in arithmetic/period.sec and returned by AddMonths and AddPeriod; std-temporal-arithmetic.md § 3(3) and std-temporal.md § 18(3a) fix the name; a temporal declaration named ArithmeticError is rejected by S1028 and core ArithmeticError stays usable beside the temporal type
+      - id: STDLIB-000053
+        description: TemporalArithmeticError (NotImplemented, InvalidTarget, OutOfRange, UnsupportedSystem) is declared in arithmetic/period.sec and returned by AddMonths and AddPeriod; std-temporal-arithmetic.md § 3(3) and std-temporal.md § 18(3a) fix the name; a temporal declaration named ArithmeticError is rejected by S1028 and core ArithmeticError stays usable beside the temporal type
     tests:
       - cmd/compiler/temporal_arithmetic_error_test.go
-    verification:
+    verifications:
       - command: go test ./cmd/compiler -run TestTemporalArithmeticErrorKeepsCoreIdentity -count=1
         result: passed on 2026-10-18
     remaining:
-      - "TestTemporalArithmeticErrorKeepsCoreIdentity (cmd/compiler/temporal_arithmetic_error_test.go) fails on the current temporal calendar source (found 2026-11-17): undefined CalendarError at sec/stdlib/temporal/calendar/partial.sec:127 and partial_hebrew.sec:88/105, plus a missing return in calendar._hebrewPartialWithinCore. The calendar sources must declare or import CalendarError consistently."
-      - extend the variant set only through revision of the temporal rulebooks as temporal arithmetic is implemented (the success paths are still NotImplemented)
-
+      - id: STDLIB-000054
+        description: 'TestTemporalArithmeticErrorKeepsCoreIdentity (cmd/compiler/temporal_arithmetic_error_test.go) fails on the current temporal calendar source (found 2026-11-17): undefined CalendarError at sec/stdlib/temporal/calendar/partial.sec:127 and partial_hebrew.sec:88/105, plus a missing return in calendar._hebrewPartialWithinCore. The calendar sources must declare or import CalendarError consistently.'
+      - id: STDLIB-000055
+        description: extend the variant set only through revision of the temporal rulebooks as temporal arithmetic is implemented (the success paths are still NotImplemented)
+    partial: []
   - id: stdlib.temporal
     area: standard-library
-    status: planned
-    integrated: "2026-11-21"
+    lifecycle:
+      integrated: "2026-11-21"
     summary: >-
-      Temporal library semantics above the compiler-known date, time, datetime
-      and duration identities and their phase-1 core representation and UTC
-      wall-clock properties: calendars, time zones, arithmetic, literals,
-      formatting, parsing and serialization. Owned by the standard library
-      (sec/stdlib/temporal, being written by the owner), not by the compiler;
-      moved here from frontend.temporal-builtin-types on 2026-11-21. The
-      compiler keeps clock capabilities, the _now Semantic IR operation and
-      the Instant identity.
+      Temporal library semantics above the compiler-known date, time, datetime and duration identities and their phase-1 core representation and UTC wall-clock properties: calendars, time zones, arithmetic, literals, formatting, parsing and serialization. Owned by the standard library (sec/stdlib/temporal, being written by the owner), not by the compiler; moved here from frontend.temporal-builtin-types on 2026-11-21. The compiler keeps clock capabilities, the _now Semantic IR operation and the Instant identity.
     rules:
       - sec/stdlib/temporal/std-temporal.md
       - rules/types/temporal.md
     code:
       - sec/stdlib/temporal/
     remaining:
-      - define calendar semantics (sec/stdlib/temporal/calendar) beyond the phase-1 representation
-      - define time-zone semantics (sec/stdlib/temporal/timezone)
-      - define temporal arithmetic semantics (sec/stdlib/temporal/arithmetic; error type in stdlib.temporal-arithmetic-error)
-      - define temporal literal forms
-      - define temporal formatting (sec/stdlib/temporal/format)
-      - define temporal parsing (sec/stdlib/temporal/parse)
-      - define temporal serialization
-
+      - id: STDLIB-000056
+        description: define calendar semantics (sec/stdlib/temporal/calendar) beyond the phase-1 representation
+      - id: STDLIB-000057
+        description: define time-zone semantics (sec/stdlib/temporal/timezone)
+      - id: STDLIB-000058
+        description: define temporal arithmetic semantics (sec/stdlib/temporal/arithmetic; error type in stdlib.temporal-arithmetic-error)
+      - id: STDLIB-000059
+        description: define temporal literal forms
+      - id: STDLIB-000060
+        description: define temporal formatting (sec/stdlib/temporal/format)
+      - id: STDLIB-000061
+        description: define temporal parsing (sec/stdlib/temporal/parse)
+      - id: STDLIB-000062
+        description: define temporal serialization
+    implemented: []
+    partial: []
   - id: stdlib.char-codepage-text
     area: standard-library
-    status: planned
-    integrated: "2026-12-20"
+    lifecycle:
+      integrated: "2026-12-20"
     summary: >-
-      Explicit code-page text conversion. String concatenation reads a char as
-      the code point U+0000 + c (operators.md § 29.1(3), owner 2026-12-20); on
-      the same day the owner asked for a function where the code page can be
-      specified; the answer on the same day made it a char.ToString overload
-      that takes the code page, while ToString() without one is U+0000 + c.
-      core/char.sec already has the CodePages enum and IsLetterCP(codePage),
-      so the overload is core library API written by the owner, not compiler
-      work.
+      Explicit code-page text conversion. String concatenation reads a char as the code point U+0000 + c (operators.md § 29.1(3), owner 2026-12-20); on the same day the owner asked for a function where the code page can be specified; the answer on the same day made it a char.ToString overload that takes the code page, while ToString() without one is U+0000 + c. core/char.sec already has the CodePages enum and IsLetterCP(codePage), so the overload is core library API written by the owner, not compiler work.
     rules:
       - rules/foundations/operators.md
       - rules/compiler/compiler_known_members.md
@@ -279,18 +321,16 @@ integrations:
     code:
       - sec/core/char.sec
     remaining:
-      - "Write the core overload char.ToString(codePage: CodePages) Result[string, StringError] (owner 2026-12-20; compiler_known_members.md § 57(7)) and the matching decoding of char sequences, including the result for bytes a code page leaves unmapped; the no-argument ToString stays U+0000 + c. Spelling of the parameter and the failure variant are the owner's"
-
+      - id: STDLIB-000063
+        description: 'Write the core overload char.ToString(codePage: CodePages) Result[string, StringError] (owner 2026-12-20; compiler_known_members.md § 57(7)) and the matching decoding of char sequences, including the result for bytes a code page leaves unmapped; the no-argument ToString stays U+0000 + c. Spelling of the parameter and the failure variant are the owner''s'
+    implemented: []
+    partial: []
   - id: stdlib.fmt
     area: native-formatting-library-dependency
-    status: planned
-    revised: "2026-10-28"
+    lifecycle:
+      revised: "2026-10-28"
     summary: >-
-      Originating library dependency for heterogeneous native formatting
-      arguments. MD-117 settles the general type-pack language mechanism; MD-118
-      separately owns the public fmt API, grammar, materialization, allocation
-      and output/error contracts. This entry owns library work, not duplicate
-      parser, Sema, ownership or lowering implementations.
+      Originating library dependency for heterogeneous native formatting arguments. MD-117 settles the general type-pack language mechanism; MD-118 separately owns the public fmt API, grammar, materialization, allocation and output/error contracts. This entry owns library work, not duplicate parser, Sema, ownership or lowering implementations.
     rules:
       - rules/library/stdlib.md
       - rules/library/core-library.md
@@ -299,13 +339,19 @@ integrations:
       - sec/stdlib/fmt/fmt.sec
     implemented: []
     remaining:
-      - "cmd/lsp TestAnalyzeLoadsFmtPackageAndTransitiveImports and TestAnalyzeGroupedPackageImportsAndShortNames fail since fmt.Println returns Result[uint, fmt.WriteFormatError] (found 2026-11-17): their sample source calls fmt.Println as a statement without handling the result. Either the samples handle it (try/discard) or the fmt API decision is revisited; the owner decides which."
-      - "MD-120 handoff (§ 9): sec/core/format.sec and sec/stdlib/fmt/print.linux.amd64.sec still declare interface FormatSink[E] and use bare FormatSink; they must become [E: error] with complete uses, and the fmt error contract must keep formatter, materialization, output-count and destination failures separate (MD-118; owner draft, not touched by compiler work)"
-      - Specify and implement the public fmt surface after MD-118 settles format grammar/validation, builtin and user participation, text materialization versus output, allocation and StringError/IO errors; the existing Println(string) stub does not define Printf or the unresolved API.
-      - Integrate the implemented MD-117 native type-pack facility for mixed concrete arguments without fmt-specific compiler rules, implicit any/boxing or C-vararg adaptation; language owners are frontend.generics-v2, frontend.functions-v2 and frontend.spread, with ownership/control-flow, Semantic IR, specialization and P25 ABI work in their existing owners. Pack-carried references use ordinary reference access syntax (references.md § 3.4(10), MD-119 applied 2026-10-30).
-    required_tests:
-      - Mixed string/int/bool and empty calls from ordinary user modules use the same native language semantics as library calls.
-      - Format validation, materialization/output errors, exact evaluation/cleanup and no hidden type erasure follow the eventual MD-118 API.
-    verification:
+      - id: STDLIB-000064
+        description: 'cmd/lsp TestAnalyzeLoadsFmtPackageAndTransitiveImports and TestAnalyzeGroupedPackageImportsAndShortNames fail since fmt.Println returns Result[uint, fmt.WriteFormatError] (found 2026-11-17): their sample source calls fmt.Println as a statement without handling the result. Either the samples handle it (try/discard) or the fmt API decision is revisited; the owner decides which.'
+      - id: STDLIB-000065
+        description: 'MD-120 handoff (§ 9): sec/core/format.sec and sec/stdlib/fmt/print.linux.amd64.sec still declare interface FormatSink[E] and use bare FormatSink; they must become [E: error] with complete uses, and the fmt error contract must keep formatter, materialization, output-count and destination failures separate (MD-118; owner draft, not touched by compiler work)'
+      - id: STDLIB-000066
+        description: Specify and implement the public fmt surface after MD-118 settles format grammar/validation, builtin and user participation, text materialization versus output, allocation and StringError/IO errors; the existing Println(string) stub does not define Printf or the unresolved API.
+      - id: STDLIB-000067
+        description: Integrate the implemented MD-117 native type-pack facility for mixed concrete arguments without fmt-specific compiler rules, implicit any/boxing or C-vararg adaptation; language owners are frontend.generics-v2, frontend.functions-v2 and frontend.spread, with ownership/control-flow, Semantic IR, specialization and P25 ABI work in their existing owners. Pack-carried references use ordinary reference access syntax (references.md § 3.4(10), MD-119 applied 2026-10-30).
+    specification:
+      required_tests:
+        - description: Mixed string/int/bool and empty calls from ordinary user modules use the same native language semantics as library calls.
+        - description: Format validation, materialization/output errors, exact evaluation/cleanup and no hidden type erasure follow the eventual MD-118 API.
+    verifications:
       - command: go run ./cmd/compiler sema testdata/generics/heterogeneous_pack_pending.sec
         result: baseline reproduced on 2026-10-28 with a standalone Trace[...Types] fixture; parser rejects the generic parameter name at the ellipsis. No MD-117 implementation or public fmt API acceptance is claimed.
+    partial: []

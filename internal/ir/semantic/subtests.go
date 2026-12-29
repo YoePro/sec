@@ -43,39 +43,10 @@ func (fb *functionBuilder) buildTestingRun(call *ast.CallExpression, operation s
 		}
 	}
 	lambda := operation.Body
-	records, _ := fb.owner.analyzer.ResolvedLambdaCapturesOf(lambda)
-	if len(records) != len(lambda.Captures) {
-		return builtValue{}, fb.unsupported("subtest body with unresolved captures", lambda.Token)
-	}
 	loc := location(token)
-	var captures []subtestParameter
-	for index, capture := range lambda.Captures {
-		record := records[index]
-		move := record.Transfer == sema.CaptureTransferMove
-		if capture.Name == nil || !move && record.Transfer != sema.CaptureTransferCopy && record.Transfer != sema.CaptureTransferBorrow {
-			return builtValue{}, fb.unsupported("subtest capture without a resolved transfer", capture.Token)
-		}
-		fact, ok := fb.owner.analyzer.ResolvedBindingOf(capture.Name)
-		if !ok {
-			return builtValue{}, fb.unsupported("subtest capture without a resolved binding", capture.Name.Token)
-		}
-		bind, ok := fb.bindings[fact.ID]
-		if !ok || bind.capture != 0 || bind.referent != 0 {
-			return builtValue{}, fb.unsupported("subtest capture of a captured or reference binding", capture.Name.Token)
-		}
-		if record.Transfer == sema.CaptureTransferBorrow {
-			parameter, err := fb.subtestBorrowCapture(capture.Name, fact.ID, bind)
-			if err != nil {
-				return builtValue{}, err
-			}
-			captures = append(captures, parameter)
-			continue
-		}
-		value, action, err := fb.subtestCaptureValue(capture.Name, fact.ID, bind, move, record)
-		if err != nil {
-			return builtValue{}, err
-		}
-		captures = append(captures, subtestParameter{binding: fact.ID, name: capture.Name.Value, value: value, action: action, typ: record.CapturedType, token: capture.Name.Token})
+	captures, err := fb.captureValues(lambda)
+	if err != nil {
+		return builtValue{}, err
 	}
 	if err := fb.endFullExpression(); err != nil {
 		return builtValue{}, err
@@ -105,7 +76,11 @@ func (fb *functionBuilder) buildTestingRun(call *ast.CallExpression, operation s
 		arguments = append(arguments, reference.id)
 		actions = append(actions, ArgumentMutableReference)
 	}
-	outcome := fb.result(Operation{Kind: OpDirectCall, Callee: child.ID, Operands: arguments, ArgumentActions: actions, Location: loc}, fb.test.outcomeType)
+	invocation := Operation{Kind: OpDirectCall, Callee: child.ID, Operands: arguments, ArgumentActions: actions, Location: loc}
+	if child.RequiresAllocationContext {
+		fb.passAllocationContext(&invocation)
+	}
+	outcome := fb.result(invocation, fb.test.outcomeType)
 	if state != 0 {
 		outcome = fb.completedOutcome(state, outcome, fb.test.boolType, loc)
 	}
@@ -127,7 +102,7 @@ func (fb *functionBuilder) buildTestingRun(call *ast.CallExpression, operation s
 	return result, nil
 }
 
-type subtestParameter struct {
+type capturedParameter struct {
 	binding sema.BindingID
 	name    string
 	value   builtValue
@@ -137,24 +112,28 @@ type subtestParameter struct {
 	// reference is the callee-side facts of a borrow capture, which the
 	// subtest receives as a reference parameter.
 	reference *ReferenceMetadata
+	// mode is the source capture mode.
+	mode string
+	// state is a capture the closure owns and its calls change.
+	state bool
 }
 
-// subtestBorrowCapture borrows the parent binding's Place at a ref or ref mut
-// capture with Sema's reference plan and passes the reference to the subtest
-// function, which receives it as a caller-owned reference parameter.
+// borrowCapture borrows the parent binding's Place at a ref or ref mut
+// capture with Sema's reference plan. The body receives the reference as a
+// caller-owned reference parameter.
 // Rules: rules/declarations/lambda-functions.md — §§ 19–20, 23;
 // rules/tooling/testing.md — § 22.4; rules/mlir/packages/sec-mlir-dialect_package15.md — §§ 59–60.
-func (fb *functionBuilder) subtestBorrowCapture(name *ast.Identifier, id sema.BindingID, bind binding) (subtestParameter, error) {
+func (fb *functionBuilder) borrowCapture(name *ast.Identifier, id sema.BindingID, bind binding) (capturedParameter, error) {
 	if fb.owner.maxPackage < referenceLoweringPackage {
-		return subtestParameter{}, fb.unsupported("subtest borrow capture (reference package)", name.Token)
+		return capturedParameter{}, fb.unsupported("borrow capture (reference package)", name.Token)
 	}
 	plan, ok := fb.owner.analyzer.ResolvedReferencePlanOf(name)
 	callee, calleeOK := fb.owner.analyzer.ResolvedSubtestBorrowCaptureFactsOf(name)
 	if !ok || !calleeOK || !plan.Facts.Checkable() || !callee.Checkable() {
-		return subtestParameter{}, fb.unsupported("subtest borrow capture without checkable reference facts", name.Token)
+		return capturedParameter{}, fb.unsupported("borrow capture without checkable reference facts", name.Token)
 	}
 	if plan.Reborrow || bind.capture != 0 || bind.referent != 0 {
-		return subtestParameter{}, fb.unsupported("subtest borrow capture of a reference holder", name.Token)
+		return capturedParameter{}, fb.unsupported("borrow capture of a reference holder", name.Token)
 	}
 	mutable := plan.Facts.MutableAuthority
 	loc := location(name.Token)
@@ -167,7 +146,7 @@ func (fb *functionBuilder) subtestBorrowCapture(name *ast.Identifier, id sema.Bi
 		place = fb.placeResult(Operation{Kind: OpPlaceStorageRoot, Storage: bind.storage, Place: placeMetadataOf(plan.Place), Location: loc}, placeType)
 	} else {
 		if mutable {
-			return subtestParameter{}, fb.unsupported("mutable borrow capture of an immutable binding", name.Token)
+			return capturedParameter{}, fb.unsupported("mutable borrow capture of an immutable binding", name.Token)
 		}
 		placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: bind.typ})
 		place = fb.placeResult(Operation{Kind: OpPlaceValueRoot, Operands: []ValueID{bind.value}, Place: placeMetadataOf(plan.Place), Location: loc}, placeType)
@@ -182,20 +161,20 @@ func (fb *functionBuilder) subtestBorrowCapture(name *ast.Identifier, id sema.Bi
 	metadata := referenceMetadataOf(plan.Facts)
 	fb.emit(Operation{Kind: kind, Operands: []ValueID{place.id}, Results: []Value{value}, Reference: metadata, Location: loc})
 	fb.recordReference(value.ID, metadata)
-	return subtestParameter{binding: id, name: name.Value, value: builtValue{id: value.ID, typ: referenceType}, action: action, token: name.Token, reference: referenceMetadataOf(callee)}, nil
+	return capturedParameter{binding: id, name: name.Value, value: builtValue{id: value.ID, typ: referenceType}, action: action, token: name.Token, reference: referenceMetadataOf(callee)}, nil
 }
 
-// subtestCaptureValue reads a copy capture or performs a move capture of the
+// ownedCapture reads a copy capture or performs a move capture of the
 // parent binding: a copy reads the trivially destructible value; a move
 // transfers the whole owned local into the subtest's environment, cancelling
 // the parent's registration, so only the subtest destroys it.
 // Rules: rules/declarations/lambda-functions.md — §§ 16–17, 23;
 // rules/tooling/testing.md — § 22.4; rules/memory/destruction.md — § 9.2.
-func (fb *functionBuilder) subtestCaptureValue(name *ast.Identifier, id sema.BindingID, bind binding, move bool, record sema.CaptureRecord) (builtValue, ArgumentAction, error) {
+func (fb *functionBuilder) ownedCapture(name *ast.Identifier, id sema.BindingID, bind binding, move bool, record sema.CaptureRecord) (builtValue, ArgumentAction, error) {
 	trivial := fb.owner.triviallyDestructible(record.CapturedType)
 	if owned, isOwned := fb.ownedStorages[id]; isOwned {
 		if !move {
-			return builtValue{}, "", fb.unsupported("subtest copy capture of a value with cleanup", name.Token)
+			return builtValue{}, "", fb.unsupported("copy capture of a value with cleanup", name.Token)
 		}
 		value, err := fb.readOwnedStorage(name, id, owned)
 		return value, ArgumentMove, err
@@ -206,7 +185,7 @@ func (fb *functionBuilder) subtestCaptureValue(name *ast.Identifier, id sema.Bin
 	}
 	if !move || trivial && fb.trackedActions[id] == 0 {
 		if !trivial {
-			return builtValue{}, "", fb.unsupported("subtest copy capture of a value with cleanup", name.Token)
+			return builtValue{}, "", fb.unsupported("copy capture of a value with cleanup", name.Token)
 		}
 		return value, ArgumentCopyTrivial, nil
 	}
@@ -215,7 +194,7 @@ func (fb *functionBuilder) subtestCaptureValue(name *ast.Identifier, id sema.Bin
 		return builtValue{}, "", err
 	}
 	if !handled {
-		return builtValue{}, "", fb.unsupported("subtest move capture without a resolved transfer", name.Token)
+		return builtValue{}, "", fb.unsupported("move capture without a resolved transfer", name.Token)
 	}
 	return moved, ArgumentMove, nil
 }
@@ -274,20 +253,27 @@ func (fb *functionBuilder) testResultValue(outcome builtValue, loc Location) (bu
 // Sema cleanup plan of the subtest invocation: its terminations, bare
 // returns and propagated errors end the subtest after its own cleanup.
 // Rules: rules/tooling/testing.md — §§ 9.3–9.5, 21, 22.4–22.5, 22.11.
-func (b *builder) buildSubtestFunction(parent *functionBuilder, lambda *ast.LambdaExpression, site uint32, captures []subtestParameter) (*Function, error) {
+func (b *builder) buildSubtestFunction(parent *functionBuilder, lambda *ast.LambdaExpression, site uint32, captures []capturedParameter) (*Function, error) {
 	root := parent.test.entry
 	loc := location(lambda.Token)
 	name := fmt.Sprintf("test#%d.subtest#%d", root.ID, site)
 	fn := &Function{ID: FunctionID(b.module.Identity + "::" + name + "()"), Name: name, ReturnType: parent.test.outcomeType, Location: loc}
 	b.module.Functions = append(b.module.Functions, fn)
 	outcomeSema := sema.Type{Name: "uint8", Kind: sema.UintType}
+	requester := b.building
+	b.building = fn.ID
+	defer func() { b.building = requester }()
 	resolved := sema.Function{Name: name, Module: b.module.Identity, ReturnType: outcomeSema}
-	fb := &functionBuilder{owner: b, fn: fn, bindings: map[sema.BindingID]binding{}, nextStorage: 1, nextMatch: 1, nextLoop: 1, resolved: &resolved}
+	fb := &functionBuilder{owner: b, fn: fn, bindings: map[sema.BindingID]binding{}, nextStorage: 1, nextMatch: 1, nextLoop: 1, resolved: &resolved, body: lambda.Body}
 	plan, ok := b.analyzer.ResolvedSubtestCleanupPlanOf(lambda)
 	if !ok {
 		return nil, fb.unsupported("subtest body without a cleanup plan", lambda.Token)
 	}
 	fb.invocationPlan = &plan
+	if parent.allocationContext != nil && b.analyzer.RequiresAllocationContextAt(lambda.Token) {
+		// The subtest allocates where its test does.
+		fb.receiveAllocationContext(loc)
+	}
 	var pending []pendingCapture
 	for _, capture := range captures {
 		ownership := OwnershipImmediate
@@ -329,7 +315,7 @@ func (b *builder) buildSubtestFunction(parent *functionBuilder, lambda *ast.Lamb
 			continue
 		}
 		if !b.triviallyDestructible(capture.sourceType) {
-			return nil, fb.unsupported("subtest capture of a value with cleanup without an owned registration", capture.token)
+			return nil, fb.unsupported("capture of a value with cleanup without an owned registration", capture.token)
 		}
 		id := fb.nextStorage
 		fb.nextStorage++

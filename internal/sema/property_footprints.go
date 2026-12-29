@@ -212,6 +212,9 @@ func touchedFields(property Property) *receiverFootprint {
 // properties, of one receiver touch no field in common.
 // Rules: rules/memory/borrowing.md — §§ 13.1(1), 13.3(2).
 func membersAreDisjoint(left, right PlaceProjection) bool {
+	if left.Overlapping || right.Overlapping {
+		return false
+	}
 	fields := func(projection PlaceProjection) (map[string]bool, bool) {
 		switch projection.Kind {
 		case PlaceField:

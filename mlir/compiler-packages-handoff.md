@@ -45,6 +45,68 @@ table or operation spelling is proposed here as normative.
 
 ## Active work
 
+### Claude release — syntax and formatting of MLIR bodies (2026-12-29)
+
+`mlir { ... }` and `mlir import "..."` parse, format and pass Sema; Semantic IR
+stops at the named boundary "MLIR body of function". What others meet:
+- The lexer has two new tokens, `MLIR` (only the marker of a body) and
+  `MLIR_BODY` (its whole text). A lexer snapshot also holds the signature state.
+- `FunctionDeclaration.Body` is nil when `MLIRBody` is set; `HasBody()` asks for
+  either. New statement `ast.MLIRImportStatement`.
+- Diagnostics `L1022` and `P2046`. Next free: `L1023`, `P2047`.
+- MD052-000202, 000203 and the later MLIR stages are free.
+
+### Claude release — allocating `free`, interface contracts, held returns (2026-12-29)
+
+Uncommitted; rebuild `sec-mlir-opt`. What others meet:
+- A `free` that allocates takes the allocation context first (dialect v25 § 12).
+  `produceTargetAllocationContext` also takes a location.
+- `assert false` lowers to the panic alone (`ResolvedAssertion.AlwaysFails`).
+- `InterfaceSlotFacts.Guarantees` is the requirement's declared contract; the
+  verifier checks each table entry against it (`semantic_ir.md` § 63(9)).
+- `ReturnOriginDeref`, printed `.deref`, is a new return-origin step: schema 25
+  (dialect v25 § 13). `traceReturnedReference` takes the path as its tail.
+- A mutable slice moves out of a field of an aggregate value: a holder read plus
+  `slice.move-mut` (`semantic_ir.md` § 45(12c), dialect v25 § 14).
+- `storedReferenceType` (Sema) gives a reference read from a parameter's part the
+  caller's origin.
+- `CheckFloatLiteral` judges `c::long_double` literals by the target's format.
+
+### Claude release — C data in `frontend.ffi-v2` (2026-12-29)
+
+Uncommitted. Nothing is claimed any more. Shared changes to know about:
+- Rebuild `sec-mlir-opt`. Dialect schema 25 gained `sec.raw_ptr.view` and the
+  enum representation `open-integer` (v25 §§ 9–10), `placement = "overlap"` and
+  `sec.foreign_union.construct` (§ 11), and the layout fact `c_data` with the
+  module attribute `sec.incomplete_types` (§ 15).
+- Diagnostics S1321–S1324 are taken; S1325 is the next free one.
+- `StructField.BitWidth` and `StructField.ForeignFlexible` mark C bitfields and
+  `c::flex` members. A flexible member has the type `T[0]`; show
+  `TypeText()` instead of the type.
+- `CABIModel.EnumRule` selects the integer of an `extern "C"` enum per target.
+- `.Ptr` of a fixed array works when the array is a field or an element.
+- `withoutCAliases` (Sema) follows `@cAlias` names inside a type reference; use
+  it when a pass walks `ast.TypeReference` for dependencies.
+- `internal/abi` places Arm by-value aggregates by member alignment.
+- `IsPositive` and `IsNegative` exist on the floats (owner decision 2026-12-29).
+
+### Claude release — native function values and other lowering points (2026-12-29)
+
+Uncommitted. Nothing is claimed any more. Shared changes to know about:
+- Function names, lambdas and closures are native values: dialect schema 25,
+  lowering v26, `layout.md` § 23A. `sec.interface_callee` is now
+  `sec.dispatched_callee`. Closures that leave their frame with more than one
+  word, or that own a value with cleanup, stop at a named boundary.
+- `RetainReachable` keeps everything a test names: adapters, callbacks, callable
+  declarations and the interface tables in use. A subtest function takes the
+  hidden allocation context of its test as its first parameter when it needs it.
+- `sec-lower-clock` covers every hosted target.
+- `a.TemporaryElementRootOf` names a fresh value read below an array element.
+- `semantic_ir.md`: the block-expression and Owner amendments are §§ 129 and 130.
+- governance core, lowering, declarations, analysis, allocation and control_flow
+  were brought to the canonical `yamlstatus fmt` form.
+Codex: rebuild `sec-mlir-opt` before native tests.
+
 ### Claude release — owner decisions, MD-107 and MD-108 rules (2026-12-28)
 
 The owner answered thirteen small questions and decided MD-107 and MD-108; all
@@ -64,30 +126,23 @@ are in the rulebooks. What changes for other work:
   views is dialect schema 24 (`sec_mlir_dialect_v24.md`); every other module
   stays at 21. Lowering is v25. Codex: rebuild `sec-mlir-opt` before native tests.
 
-### Codex release — V2-09 index and fragment envelopes (2026-12-28)
+### Codex release — owner accepted migration; cleanup paused for push
 
-Closed one intact requirement: V2-09 remaining6->5, implemented1->2;
-governance.yaml remaining22->21, implemented96->97. Released working set:
-migration_envelopes*.go/tests, MIGRATION_ENVELOPES.md, point-doc/README links,
-governance.yaml and trimpath bin/yamlstatus.
+Owner explicitly accepted the installed schema-v2 final report; GOV-000113
+closed with actual acceptance evidence. governance.yaml Remaining3 →2.
+Owner then requested wrap-up within3 minutes for a GitHub push. One-use converter
+removal was therefore paused: every converter source/test/fixture and affected
+CLI/default-helper file was restored byte-for-byte from the post-cutover backup;
+no partial retirement or dangling source references remain. No ledger conversion
+was undone. Production remains valid schema2, default target0.1.1, with the
+previously tested converter retained intact. GOV-000116 cleanup and GOV-000118
+post-cleanup checks remain open. Installed report marks explicit acceptance.
 
-PlanMigrationEnvelopes preserves ownership, scope explicitness and provenance;
-uses locked prefixes, actual point counters and default0.1.1; plans every
-fragment as explicit schema2 with exact area/purpose. RenderFragment requires
-closed converted bodies and exact point conservation. Assemble requires all
-registrations plus index and runs shared global integrity; no mixed/partial
-candidate is returned. Full metadata/evidence conversion and semantic audit
-remain separate gates; there is no new live migration command.
-
-Normal engine3.089s/CLI1.670s, race16.531s/17.148s, vet and Windows engine
-compile-only pass. Read-only envelope rehearsal: all46 origins,7155 tentative
-points, counters/scopes/headers independently checked, deterministic rerun,
-original bytes unchanged. No real body conversion/assembly/publication.
-V1 listfiles JSON unchanged before bookkeeping; ledger0problems/47fragments,
-canonical owner, paths19/missing0, privacy/diff checks pass. No production
-conversion, Sec/manual/compiler/native work, MD/bug lifecycle writes, web-root
-write or commit. Observed HEAD 7111032587b9388a1886d52132f26d0ba380bf3a;
-Claude releases preserved.
+Backups remain Git-ignored under bak/: original pre-cutover436-file snapshot
+and the separate pre-cleanup accepted-v2 snapshot. No Sec/manual source changes,
+main Git index edits, commits or pushes. Next work is conditional V2-11 cleanup;
+do not reconvert or change persistent IDs. Retained converter/current model
+validation, transaction, recovery and v1 read compatibility are unchanged.
 
 ### Claude release — volatile, Arena, large values and static shutdown (2026-12-27)
 
@@ -961,3 +1016,32 @@ permission). `CompilerKnownMember` has a new field
 `DeclarationSource`; a new core-declared member is added to
 `coreDeclaredMembers`, and the audit test compares that table with `sec/core`.
 `len` and `IsEmpty` of fixed arrays run natively. No dialect change.
+
+### Claude release — MD-052, MD-078/170, MD-166/169 correction sync (2026-12-29)
+
+Rulebook text and governance only, no compiler code. MLIR function bodies:
+unsafe.md § 56 (primary) plus grammar/lexical/modules/pipeline/SIR/mlir
+books/tooling; FFI baseline: ffi.md § 58; named handles and literal conversion
+arguments: types.md §§ 17.4, 22.1, 25. Ten new planned embedded-MLIR
+integrations; MD-052/078/166/169/170 removed, MD-173..175 added; corrections in
+rules/corrections/applied/ (-20261229); 0.2 roadmap gained 0.1.61.
+`yamlstatus fmt -write` was run on sema, generics, ffi and lifetime.
+Note for Codex: `yamlstatus md` and `check -decisions` reject the register's
+`version` field.
+
+### Claude release — ffi.yaml (2026-12-29)
+
+- MD-154, MD-158, MD-164: corrections integrated and moved to `applied/`.
+- MD-045: `internal/platform/analysiscontracts`, `StackEvidence.Trust`, stack
+  summary schema 2; `planSelectionDiagnostics(root, text)`. New MD-176 decides
+  the manifest keys of native libraries; next free Sema diagnostic is S1325.
+- MD-023: `foreignTypeLegality` is a method of `Analyzer`.
+- MD-021: `cbindingplan.Select` chooses among project and shipped packages
+  (`sec/platform/c-bindings/ID/VERSION`, none written yet). The binding
+  fingerprint covers module declarations and joins
+  `layout.PlanFingerprints` (`WithBindings`); `CBindingSurface.Fingerprint`.
+- Dialect v25 §§ 16-17: `.Ptr` of sequences; `f80`/`f128` with `wide_bits`,
+  `FloatConstant.High`, and the last pass `sec-keep-wide-float-constants`.
+  `sec-mlir-opt` must be rebuilt.
+  In your `invalid-asm-scalar-floats.mlir` one module now declares schema 25,
+  since `f128` needs it; its expected asm error is unchanged.

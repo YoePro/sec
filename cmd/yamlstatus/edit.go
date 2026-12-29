@@ -19,25 +19,28 @@ import (
 // subcommands lists explicit tool commands; everything else keeps the original
 // statistics/selection behavior of runCLI.
 var subcommands = map[string]func(args []string, out, errOut io.Writer) error{
-	"books":  runBooks,
-	"check":  runCheck,
-	"fmt":    runFmt,
-	"set":    runSet,
-	"add":    runAdd,
-	"remove": runRemove,
-	"move":   runMove,
-	"verify": runVerify,
-	"repath": runRepath,
-	"new":    runNew,
-	"lock":   runLock,
-	"md":     runMD,
-	"claims": runClaims,
-	"ready":  runReady,
-	"select": runWorkSelection,
-	"point":  runPointChange,
+	"books":            runBooks,
+	"check":            runCheck,
+	"fmt":              runFmt,
+	"set":              runSet,
+	"add":              runAdd,
+	"remove":           runRemove,
+	"move":             runMove,
+	"verify":           runVerify,
+	"repath":           runRepath,
+	"new":              runNew,
+	"lock":             runLock,
+	"md":               runMD,
+	"claims":           runClaims,
+	"ready":            runReady,
+	"select":           runWorkSelection,
+	"point":            runPointChange,
+	"migration-report": runMigrationReport,
 }
 
 const editUsage = `Editing commands (flags precede positional arguments; nothing is written without -write):
+  yamlstatus --update [-dir governance] [-repo-ref REF] [-json] [--write [--keep-bak]]
+  yamlstatus migration-report [-dir governance] [-repo-ref REF] [-json] (read-only)
   yamlstatus point move|reschedule|default (point -help for planning)
   yamlstatus point show|new|edit|comment|note|remove (point -help for flags)
   yamlstatus point verify|mark-done|mark-partial|reopen (point -help for evidence)

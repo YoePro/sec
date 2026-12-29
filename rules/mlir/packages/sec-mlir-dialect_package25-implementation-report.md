@@ -121,9 +121,6 @@ have no object output yet, so those targets are checked as LLVM IR.
 
 ## Limits
 
-- C structs, unions, enums, bitfields and flexible arrays have no source form
-  yet (`frontend.ffi-v2`; layout modifiers in them are MD-019). The classifier
-  covers their shapes.
 - Binding packages for `c::` names are MD-021 work.
 - Foreign stack and reentry contracts are MD-045 work. Until then every foreign
   call is unknown to those analyses.

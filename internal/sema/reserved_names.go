@@ -75,7 +75,9 @@ func (a *Analyzer) validateReservedDeclarationNames(program *ast.Program) {
 				case *ast.InterfaceEvent:
 					checkIdentifier(node.Name, "event")
 				case *ast.StructField:
-					checkIdentifier(node.Name, "field")
+					if node.Bitfield == nil || node.Name == nil || node.Name.Value != "_" {
+						checkIdentifier(node.Name, "field")
+					}
 				case *ast.RegisterField:
 					if node.Name != nil && node.Name.Value != "_" {
 						checkIdentifier(node.Name, "register field")

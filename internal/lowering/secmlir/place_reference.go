@@ -143,6 +143,8 @@ func returnOriginsText(origins []semantic.ReturnOrigin) string {
 				}
 			case step.Kind == semantic.ReturnOriginField:
 				fmt.Fprintf(&text, ".field#%d", step.Field)
+			case step.Kind == semantic.ReturnOriginDeref:
+				text.WriteString(".deref")
 			case step.Index != nil:
 				fmt.Fprintf(&text, "[%s]", step.Index.String())
 			default:

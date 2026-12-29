@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-14
-- **Last updated:** 2026-10-31 (§ 2.2 root-module and anonymous-root identities)
+- **Last updated:** 2026-12-29 (§ 28 MLIR dialect dependencies); 2026-10-31 (§ 2.2 root-module and anonymous-root identities)
 - **Document revision:** 1.1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/projects/modules.md`
@@ -1045,3 +1045,38 @@ fingerprint validation under `rules/compiler/compile_time_evaluation.md`.
 Integrated 2026-11-20 from `rules/corrections/applied/MD-021-c-binding-environment-complete-proposal-20261120-20261121.md` (owner accepted 2026-11-20). The correction holds the full normative text; this section is its owning summary.
 
 **§ 27(1)** Module paths in `.sec/platform/c-bindings.toml` name Sec source module directories relative to `bindings.source_root` under the binding package root. `..`, absolute paths, symlink escapes and colliding module identities are rejected; module lists and filesystem order confer no precedence.
+
+---
+
+## 28. MLIR dialect dependencies
+
+**§ 28(1)** A source module may declare a dialect dependency:
+
+```sec
+module compute
+
+import "math"
+
+mlir import "vendor/accelerator"
+```
+
+`mlir import` declares a dialect dependency. It is not an ordinary module import,
+alias or exposure of Sec members.
+
+**§ 28(2)** A dialect supported by the compilation environment, built in or explicitly
+registered, may be used; there is no allowlist, Core-only restriction or
+per-project, per-module or per-file dialect visibility, and a supported dialect
+needs no import. Registration resolves before dependent bodies are parsed and
+verified. An unavailable or incompatible dialect or operation is diagnosed, never
+treated as an unknown instruction.
+
+**§ 28(3)** The dialect identity and selected version belong to the CompilationPlan and
+cache identities. External dialects take part in the ordinary MLIR verification
+and lowering framework; an unavailable required lowering is a named capability
+failure, not a second backend path.
+
+**§ 28(4)** Source registration is provisional and may later move to project
+configuration. No project configuration form is required now, and no file needs a
+duplicate declaration. External artifact resolution, plugin discovery, loading,
+trust, distribution and version selection are not specified, and source selection
+never downloads or runs host plugins.

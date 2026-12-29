@@ -163,7 +163,30 @@ const (
 // 2026-09-06 10:01 UTC: Validate identifier NFC before keyword classification;
 // include underscore-prefixed combining-mark candidates in diagnostic recovery.
 // 2026-09-12: Emit L1020 for otherwise unrecognized source characters.
+// 2026-12-29: Frame the text of an MLIR function body as one MLIR_BODY token
+// and classify its contextual marker as MLIR (lexical_structure.md § 17).
 func (l *Lexer) NextToken() Token {
+	if l.header.open.Type == LBRACE {
+		open := l.header.open
+		l.header.open = Token{}
+		if text, ok := l.readMLIRBody(open); ok {
+			return text
+		}
+	}
+	token := l.scanToken()
+	if token.Type == IDENT && token.Lexeme == contextualMLIR && l.header.admitsBody(token.Line) && l.braceFollows() {
+		token.Type = MLIR
+		l.header = callableHeader{marked: true, previous: MLIR}
+		return token
+	}
+	l.header.follow(token)
+	return token
+}
+
+// scanToken scans one token of Sec source.
+//
+// Rules: rules/foundations/lexical_structure.md — § 18 "Token boundaries"
+func (l *Lexer) scanToken() Token {
 	l.skipWhitespaceAndComments()
 
 	line := l.line

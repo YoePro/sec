@@ -47,7 +47,8 @@ func TestAllocationSelectionBoundary(t *testing.T) {
 						t.Fatal(baseline)
 					}
 				case "growth":
-					if baseline[0].ContextKnown || baseline[0].SelectedDomain != "" {
+					// Growth takes the ambient context and selects no domain.
+					if !baseline[0].ContextKnown || baseline[0].Context.Profile != "hosted" || baseline[0].SelectedDomain != "" {
 						t.Fatal(baseline)
 					}
 				}

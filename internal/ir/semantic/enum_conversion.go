@@ -53,6 +53,42 @@ func (fb *functionBuilder) buildEnumConversion(call *ast.CallExpression, convers
 	if conversion.Kind == sema.ResolvedEnumToInteger {
 		kind = OpEnumToInteger
 		proof = conversionProofOf(conversion.Proof)
+	} else if operand, err = fb.openEnumCarrierValue(operand, conversion, location(call.Token)); err != nil {
+		return builtValue{}, err
 	}
 	return fb.result(Operation{Kind: kind, Operands: []ValueID{operand.id}, ConversionProof: proof, Location: location(call.Token)}, resultType), nil
+}
+
+// openEnumCarrierValue brings an integer that Sema proved to fit an open enum
+// to the integer the enum is stored in. A constant and a value that already has
+// that type stay as they are.
+//
+// Rules:
+//   - rules/platform/ffi.md — § 19
+//   - rules/declarations/enums.md — § 12.2
+func (fb *functionBuilder) openEnumCarrierValue(value builtValue, conversion sema.ResolvedEnumConversion, loc Location) (builtValue, error) {
+	module := fb.owner.module
+	enumType, err := fb.owner.internType(conversion.EnumType)
+	if err != nil {
+		return builtValue{}, err
+	}
+	definition, known := enumDefinition(module, enumType)
+	if !known || !definition.Open() {
+		return value, nil
+	}
+	carrier := enumCarrierType(module, definition)
+	if value.typ == carrier {
+		return value, nil
+	}
+	if operations := fb.current.Operations; len(operations) != 0 {
+		last := operations[len(operations)-1]
+		if last.Kind == OpConstInt && len(last.Results) == 1 && last.Results[0].ID == value.id {
+			return value, nil
+		}
+	}
+	proof := &ConversionProof{Basis: string(sema.IntegerConversionSourceDomain)}
+	if source, ok := module.Types.Lookup(value.typ); ok && source.TargetSize {
+		proof.PlanPointerWidthBits = module.PointerWidthBits
+	}
+	return fb.result(Operation{Kind: OpNumericConvertExact, Operands: []ValueID{value.id}, ConversionProof: proof, Location: loc}, carrier), nil
 }

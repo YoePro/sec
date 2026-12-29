@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-27
-- **Last updated:** 2026-11-21 (metadata header; last substantive update 2026-11-07)
+- **Last updated:** 2026-12-29 (§ 17 MLIR body payload); 2026-11-21 (metadata header; last substantive update 2026-11-07)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/foundations/lexical_structure.md`
@@ -2178,3 +2178,24 @@ only in infix expression context.
 
 Block comments do not nest, literals retain exact source information, semicolons do not
 terminate statements, and the lexer always prefers the longest valid token.
+
+---
+
+## 17. MLIR body payload
+
+After the contextual word `mlir` introduces a function body
+(`rules/foundations/grammar.md` § 32), the lexer frames the payload up to the
+matching closing brace using MLIR lexical rules: braces inside string literals and
+comments do not count. The payload is retained byte for byte with its source
+ranges and is not tokenized as Sec. `mlir` is contextual and remains usable as an
+identifier elsewhere.
+
+The word is the marker only when a callable signature is complete before it and
+`{` follows, with only whitespace and comments between. A signature that still
+needs its result type takes `mlir` as a type name: `fn F() mlir { ... }` has a Sec
+body. For a function without a name, the marker stands on the line where the
+signature ends.
+
+An unterminated payload emits `L1022` (`lexer.unterminated-mlir-body`) on its opening
+brace. The payload then ends before the first following line that starts a Sec
+declaration, or at the end of the file when no such line exists.

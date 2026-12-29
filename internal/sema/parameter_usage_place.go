@@ -29,7 +29,7 @@ func (b *parameterUsageBuilder) parameterPlace(expression ast.Expression) (*Para
 					if use.RegisterField != nil {
 						name = use.RegisterField.Field.Name
 					}
-					place = appendPlaceProjection(place, PlaceProjection{Kind: PlaceField, Name: name, Token: expression.Token})
+					place = appendPlaceProjection(place, PlaceProjection{Kind: PlaceField, Name: name, Overlapping: dereferenceType(parameter.DeclaredType).ForeignUnion, Token: expression.Token})
 				}
 				return parameter, place, true
 			}
@@ -55,7 +55,7 @@ func (b *parameterUsageBuilder) parameterPlace(expression ast.Expression) (*Para
 		if !ok || expression.Property == nil {
 			return nil, Place{}, false
 		}
-		place = appendPlaceProjection(place, PlaceProjection{Kind: PlaceField, Name: expression.Property.Value, Token: expression.Property.Token})
+		place = appendPlaceProjection(place, PlaceProjection{Kind: PlaceField, Name: expression.Property.Value, Overlapping: b.analyzer.overlappingReceiver(expression.Object), Token: expression.Property.Token})
 		return parameter, place, true
 	case *ast.IndexExpression:
 		parameter, place, ok := b.parameterPlace(expression.Left)

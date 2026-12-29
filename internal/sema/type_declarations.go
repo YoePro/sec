@@ -361,7 +361,13 @@ func (a *Analyzer) typeFromEnumDeclaration(name string, enum *ast.EnumDeclaratio
 		return typ
 	}
 	underlying := a.types["int"]
-	if enum.BitUnderlying {
+	if enum.ForeignABI != "" {
+		carrier, ok := a.foreignEnumCarrier(enum)
+		if !ok {
+			return Type{Name: name, Kind: InvalidType, Named: true, Declared: true}
+		}
+		underlying = carrier
+	} else if enum.BitUnderlying {
 		width := enum.UnderlyingBitWidth
 		if width <= 0 || width > 256 {
 			a.addErrorAtToken(enum.Name.Token, "enum %s bit width must be between 1 and 256, got %d", name, width)
@@ -403,6 +409,7 @@ func (a *Analyzer) typeFromEnumDeclaration(name string, enum *ast.EnumDeclaratio
 		ErrorAssignable:       enum.ErrorType,
 		Underlying:            underlying.Name,
 		EnumCarrier:           &underlying,
+		ForeignABI:            enum.ForeignABI,
 		GenericParameters:     genericParameterNameValues(enum.GenericParameters),
 		GenericConstraints:    a.resolvedGenericParameterConstraints(enum.GenericParameters),
 		EnumConsts:            map[string]EnumValue{},
@@ -429,6 +436,7 @@ func (a *Analyzer) typeFromEnumDeclaration(name string, enum *ast.EnumDeclaratio
 	seen := map[string]lexer.Token{}
 	var repeatedInitializer ast.Expression
 	var explicitDefaultToken lexer.Token
+	var previousValue *big.Int
 	semanticIndex := 0
 	for _, value := range enum.Values {
 		if value == nil || value.Invalid || value.Name == nil {
@@ -487,6 +495,11 @@ func (a *Analyzer) typeFromEnumDeclaration(name string, enum *ast.EnumDeclaratio
 			continue
 		}
 
+		if enum.ForeignABI != "" && value.Initializer == nil {
+			previousValue = a.checkForeignEnumOmission(value.Token, name, value.Name.Value, next, previousValue)
+		} else {
+			previousValue = next
+		}
 		a.checkIntegerValueRange(underlying, next, value.Token)
 		typ.EnumValues = append(typ.EnumValues, value.Name.Value)
 		typ.EnumConsts[value.Name.Value] = EnumValue{
@@ -496,7 +509,8 @@ func (a *Analyzer) typeFromEnumDeclaration(name string, enum *ast.EnumDeclaratio
 		}
 		a.recordDefinition(value.Name.Token)
 	}
-	if typ.EnumDefault == "" && len(typ.EnumValues) > 0 {
+	// C gives an enum no initial value (ffi.md §§ 16, 19).
+	if typ.EnumDefault == "" && len(typ.EnumValues) > 0 && enum.ForeignABI == "" {
 		typ.EnumDefault = typ.EnumValues[0]
 	}
 

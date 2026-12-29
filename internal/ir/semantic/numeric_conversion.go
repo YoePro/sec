@@ -53,8 +53,18 @@ func (fb *functionBuilder) buildNumericConversion(call *ast.CallExpression, plan
 	if value.typ == targetType {
 		return value, nil
 	}
+	if booleanIdentity(fb.owner.module.Types, value.typ, targetType) {
+		return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: loc}, targetType), nil
+	}
 	proof := &ConversionProof{Basis: plan.Proof.Basis, PlanPointerWidthBits: plan.PlanWidthBits}
 	return fb.result(Operation{Kind: OpNumericConvertExact, Operands: []ValueID{value.id}, ConversionProof: proof, Location: loc}, targetType), nil
+}
+
+// booleanIdentity reports a conversion between bool and c::bool, which have the
+// same two values and differ only in type identity.
+// Rules: rules/platform/ffi.md — § 7; rules/compiler/semantic_ir.md — § 7(4).
+func booleanIdentity(types *TypeTable, source, target TypeID) bool {
+	return source != target && typeHasKind(types, source, TypeBool) && typeHasKind(types, target, TypeBool)
 }
 
 // buildConversionOperand builds the operand of a scalar conversion and reads

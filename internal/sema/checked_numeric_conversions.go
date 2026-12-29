@@ -115,6 +115,10 @@ func floatFormat(bits int) (precision, exponent uint, ok bool) {
 		return 24, 128, true
 	case 64:
 		return 53, 1024, true
+	case 80:
+		return 64, 16384, true
+	case 128:
+		return 113, 16384, true
 	}
 	return 0, 0, false
 }
@@ -237,6 +241,8 @@ func ratExactInFloat(value *big.Rat, bits int) bool {
 	case 64:
 		nearest, exact := value.Float64()
 		return exact && !isInfinite(nearest)
+	case 80, 128:
+		return constant.WideFloatExact(value, uint16(bits))
 	}
 	return false
 }

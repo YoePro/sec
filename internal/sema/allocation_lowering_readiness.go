@@ -116,7 +116,9 @@ func (a *Analyzer) ValidateAllocationLoweringReadinessOf(program *ast.Program, m
 		default:
 			continue
 		}
-		if fact.ContextKnown && preserved != nil && preserved(fact) {
+		// Semantic IR holds a closure environment in the function value or stops
+		// it at a named boundary, so the escape itself selects no context.
+		if (fact.ContextKnown || fact.Kind == ArenaEffectClosureEnvironment) && preserved != nil && preserved(fact) {
 			continue
 		}
 		// Semantic IR stops string.FromByteArray / FromRuneArray and every

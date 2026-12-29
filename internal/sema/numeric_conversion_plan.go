@@ -64,8 +64,8 @@ type ResolvedNumericConversionPlan struct {
 
 // numericConversionPlanType admits only the primitive types covered by P20;
 // declared wrappers must retain their independent obligations. A c:: integer
-// and a c:: binary32 or binary64 convert like the Sec scalar of the same
-// format; other C floating formats have no plan yet.
+// and a c:: floating scalar convert by its format, which for c::long_double
+// may be one no Sec float has.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §§42–43;
 // rules/platform/ffi.md — § 7.
 func numericConversionPlanType(typ Type) bool {
@@ -73,7 +73,7 @@ func numericConversionPlanType(typ Type) bool {
 		return false
 	}
 	if isForeignCScalar(typ) {
-		return typ.Kind == IntType || typ.Kind == UintType || typ.Kind == BoolType || typ.Kind == FloatType && (typ.FloatBits == 32 || typ.FloatBits == 64)
+		return typ.Kind == IntType || typ.Kind == UintType || typ.Kind == BoolType || typ.Kind == FloatType
 	}
 	switch typ.Name {
 	case "float", "float32", "float64":

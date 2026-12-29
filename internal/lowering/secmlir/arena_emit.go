@@ -21,6 +21,7 @@ var arenaMnemonics = map[semantic.OpKind]string{
 	semantic.OpArenaHasResetHeadroom:          "sec.arena.has_reset_headroom",
 	semantic.OpAllocationContextFromArena:     "sec.alloc_context.from_arena",
 	semantic.OpAllocationContextTarget:        "sec.alloc_context.target",
+	semantic.OpAllocationContextAbsent:        "sec.alloc_context.absent",
 	semantic.OpAllocationContextCompilerLocal: "sec.alloc_context.compiler_local",
 }
 
@@ -41,7 +42,7 @@ func (e *emitter) emitArena(function *semantic.Function, op semantic.Operation, 
 		operands = append(operands, valueName(operand))
 	}
 	var properties []string
-	if facts := op.AllocationContext; facts != nil && (op.Kind == semantic.OpAllocationContextFromArena || op.Kind == semantic.OpAllocationContextTarget || op.Kind == semantic.OpAllocationContextCompilerLocal) {
+	if facts := op.AllocationContext; facts != nil && (op.Kind == semantic.OpAllocationContextFromArena || op.Kind == semantic.OpAllocationContextTarget || op.Kind == semantic.OpAllocationContextCompilerLocal || op.Kind == semantic.OpAllocationContextAbsent) {
 		properties = append(properties, "origin_plan = "+mlirString(facts.OriginPlan))
 		if op.Kind == semantic.OpAllocationContextFromArena {
 			properties = append(properties, fmt.Sprintf("arena_domain = %d : i32", facts.Domain))

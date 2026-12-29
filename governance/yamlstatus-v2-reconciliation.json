@@ -1,0 +1,2638 @@
+{
+  "applied_preparation": {
+    "approval": {
+      "owner_reply": "ok - godkänd",
+      "scope": "Exactly31 v1 metadata preparation corrections, including duration literal-only wording; no production v2 cutover authorization.",
+      "source": "Conversation reply to the31-correction reconciliation request",
+      "state": "approved-by-owner"
+    },
+    "approved_plan_sha256": "c348a15e360655c573a976894d94e92db451156e0c1647cc16440e0ce66bf15e",
+    "before_counts": {
+      "implemented": 5769,
+      "integrations": 360,
+      "partial": 62,
+      "points": 7193,
+      "remaining": 1362,
+      "verifications": 3544
+    },
+    "changed_fragments": [
+      "analysis.yaml",
+      "collections.yaml",
+      "compiler.yaml",
+      "control_flow.yaml",
+      "declarations.yaml",
+      "governance.yaml",
+      "lifetime.yaml",
+      "lowering.yaml",
+      "memory.yaml",
+      "platform.yaml",
+      "sema.yaml",
+      "types.yaml"
+    ],
+    "corrections_applied": 31,
+    "date": "2026-12-29",
+    "final_preview_after_v203_bookkeeping": {
+      "artifact_sha256": "16c18136d421904474212b73d3f30da14802502db00018ee28bcde735e8e8c6c",
+      "coverage": {
+        "candidate_integrity_valid": true,
+        "candidate_schema_valid": true,
+        "field_record_accounting": true,
+        "input_set_complete": true,
+        "installed_check": false,
+        "physical_inventory_checked": true,
+        "point_identity_mapped": true,
+        "source_syntax_checked": true,
+        "source_totals_available": true
+      },
+      "diagnostics": [],
+      "index_sha256": "29201e982726517e8a9a1a299a2f8b1ebfb55bdcb69a71e69f70e9bbb603c934",
+      "production_migration_performed": false,
+      "scope_totals": {
+        "all": {
+          "after": {
+            "implemented": 5771,
+            "integrations": 360,
+            "partial": 62,
+            "points": 7194,
+            "remaining": 1361,
+            "verifications": 3545
+          },
+          "before": {
+            "implemented": 5771,
+            "integrations": 360,
+            "partial": 62,
+            "points": 7194,
+            "remaining": 1361,
+            "verifications": 3545
+          }
+        },
+        "compiler": {
+          "after": {
+            "implemented": 5741,
+            "integrations": 351,
+            "partial": 62,
+            "points": 7127,
+            "remaining": 1324,
+            "verifications": 3530
+          },
+          "before": {
+            "implemented": 5741,
+            "integrations": 351,
+            "partial": 62,
+            "points": 7127,
+            "remaining": 1324,
+            "verifications": 3530
+          }
+        },
+        "library": {
+          "after": {
+            "implemented": 30,
+            "integrations": 9,
+            "partial": 0,
+            "points": 67,
+            "remaining": 37,
+            "verifications": 15
+          },
+          "before": {
+            "implemented": 30,
+            "integrations": 9,
+            "partial": 0,
+            "points": 67,
+            "remaining": 37,
+            "verifications": 15
+          }
+        }
+      },
+      "source_hashes": [
+        {
+          "file": "allocation.yaml",
+          "sha256": "c67745a22967c016b008c52184fa723761dd30a1ba218c0c2298d9924be0401a"
+        },
+        {
+          "file": "analysis.yaml",
+          "sha256": "27aee0b37ddb30ec5704e5f546112cad0194d31d8f53bf6ba7b3b417278ecf8a"
+        },
+        {
+          "file": "ast.yaml",
+          "sha256": "0b344f9cf6ac73d047a1a17c13cde088e9681b8495cda847c03715e699c61f00"
+        },
+        {
+          "file": "attributes.yaml",
+          "sha256": "a45358cc7791c5ca7af3ce98c38fc934a2e16af0c4beb737c41feb596dbdd5a6"
+        },
+        {
+          "file": "collections.yaml",
+          "sha256": "a3c5ec35dc40376225efbb09a0845b5c07b2225ec17a1af6115fbd21c2b84695"
+        },
+        {
+          "file": "compiler.yaml",
+          "sha256": "653d64dd22b242d6714bbf578e19eaa41189f75f937491e0f097d816f93e6662"
+        },
+        {
+          "file": "concurrency_atomics.yaml",
+          "sha256": "b12ccd639bba78d06de5e2721e49aa5c9404d44db59dc5f4f930525ab2da78da"
+        },
+        {
+          "file": "concurrency_await.yaml",
+          "sha256": "9dc23b0d3c9f73c3be88d0665b07eb1eebc1056889fec1a1d37a20ed2a52fac5"
+        },
+        {
+          "file": "concurrency_blocking.yaml",
+          "sha256": "663f560a473fd45a31deff3202b469cb68b70457be4edd7780113f9b60a1f3d0"
+        },
+        {
+          "file": "concurrency_channels.yaml",
+          "sha256": "3a1a2d9dcac423b66fa51c9fca6575213d48da072c7f0f851e3fce58521c5972"
+        },
+        {
+          "file": "concurrency_cancellation.yaml",
+          "sha256": "d92c48913a1a56a2c38562070c38be9298f5422ed6a63884d1b76c78d1205114"
+        },
+        {
+          "file": "concurrency_events.yaml",
+          "sha256": "b49d17252bf9613fe396487d3ad4b853a0cdfde0d45f1a5d84d67d0a511228ea"
+        },
+        {
+          "file": "concurrency_ipc.yaml",
+          "sha256": "60e515c47e162e00a667d86c2cb95b207683fe90903b28aaac988cffc2a9a20b"
+        },
+        {
+          "file": "concurrency_memory_model.yaml",
+          "sha256": "4031a7825099ada99d35bea0e7ae674ddd83b1d3147a7c9349c65f5655455099"
+        },
+        {
+          "file": "concurrency_model.yaml",
+          "sha256": "79a52404d9331a6acf3b1327c6167a3a9e6a3b1bf239090bfcda9aa823632d9d"
+        },
+        {
+          "file": "concurrency_mutex.yaml",
+          "sha256": "b1c036a835b24da6c80d9507ccfd3b813ba1d9625d7590e944571bbafc1c4fa1"
+        },
+        {
+          "file": "concurrency_process.yaml",
+          "sha256": "a5ba8d612da0abedbcfaf8462fee5c716ff3dcf972d799705b889d0cbc2f39df"
+        },
+        {
+          "file": "concurrency_scheduling.yaml",
+          "sha256": "4b00661f5dbe7fb67d0cd3ed102790b61debc4582c176179c3252a1f0dc82939"
+        },
+        {
+          "file": "concurrency_select.yaml",
+          "sha256": "fa3fb501d62f1ee6d0b12f11ebdb59e426e4210108c1d933b29a8075aafadd98"
+        },
+        {
+          "file": "concurrency_spawn.yaml",
+          "sha256": "b12c60d574f28794e8cd7b3b2dca7bddd56bd493ae7a264d9f178bf96c6f0b35"
+        },
+        {
+          "file": "concurrency_structured.yaml",
+          "sha256": "c56e4c53450788f74baa0bb057282b76db51b3b08620c05206ddd0bbf23c7ce9"
+        },
+        {
+          "file": "concurrency_task.yaml",
+          "sha256": "b6b0b03dc4842fc04e7fd029460677e73fe7e21eeb0f26a781efa2b02e82819e"
+        },
+        {
+          "file": "concurrency_thread.yaml",
+          "sha256": "9ce0e3e65e4d2ce27bfb2112e8c2a9f142801f399faa5b8443e809bb994892c7"
+        },
+        {
+          "file": "concurrency_thread_local.yaml",
+          "sha256": "7d9fe2b50c5b671a3b3ae7fd46b42aa39c036e6e7bf52574682b2440fc8b8368"
+        },
+        {
+          "file": "control_flow.yaml",
+          "sha256": "3bcfad0e2c7fb52da910098de8c238a7f549f58c92e53197434a9072e33ae7a4"
+        },
+        {
+          "file": "core.yaml",
+          "sha256": "ff9dea4068e0940206c2b149d593c070a179bec0c98d8b8f1ce1ded052ecb787"
+        },
+        {
+          "file": "declarations.yaml",
+          "sha256": "efbf12343cba678facfa2a72467d6dbfa572ba95831b3e9db3958412e5c5afeb"
+        },
+        {
+          "file": "errors.yaml",
+          "sha256": "596775b5529466cc3f352fe0dfdfa4b2a8971209c8d7a7957b7565133f429b7c"
+        },
+        {
+          "file": "errors_diagnostics.yaml",
+          "sha256": "b992d2724cea4999cf872d0158da3fe57dac106aead94b089ac43004b8a519a9"
+        },
+        {
+          "file": "ffi.yaml",
+          "sha256": "c8d1e20c3352142d31119a47169cf4428be20dfdf33c866fd84a4adda9d6ac8a"
+        },
+        {
+          "file": "formatting.yaml",
+          "sha256": "e18a19c521f3d3eb0d7a2ff4c778872f3a77cd3113a681cc562df200650a6e8d"
+        },
+        {
+          "file": "generics.yaml",
+          "sha256": "38dd692ba68c09da4f18ad0b6109b8b27f58cf5267cb73bba23049d641c00af2"
+        },
+        {
+          "file": "governance.yaml",
+          "sha256": "c1b89185970f5c60e29311ba9ab87c0850a8ad9f6e54f2665795f3b5ac7a2b3d"
+        },
+        {
+          "file": "lexer.yaml",
+          "sha256": "1fc0fca1c2ee497e4990bb23653b508dacd7597818f466e1dbd481c9e85a1b86"
+        },
+        {
+          "file": "lifetime.yaml",
+          "sha256": "71f0a870852f29e45b25301ef824a3abcf1411bc6465839c69d3c91bda67f5e5"
+        },
+        {
+          "file": "lowering.yaml",
+          "sha256": "2962201d83c0101b255ced41b96f2050d1b773ae32931d686cfc1ac8ffae4eda"
+        },
+        {
+          "file": "memory.yaml",
+          "sha256": "766e499b38047121c9d9158f10049b7088bb5b5840203517920cc902826b1b35"
+        },
+        {
+          "file": "parser.yaml",
+          "sha256": "74c9564613b15a79e1fd191c66b1e89b11362c4349c9dae7577444a612a5fb80"
+        },
+        {
+          "file": "platform.yaml",
+          "sha256": "8849552a8c91d74b8c80434ec49f18b66700f970ff000a8fe095b234005a73e9"
+        },
+        {
+          "file": "sema.yaml",
+          "sha256": "01b140295b2490867d431aad20691b1b8ee1cd150f640f1ecb33b98d4f0c7a0d"
+        },
+        {
+          "file": "stdlib.yaml",
+          "sha256": "155057ad0e28f491762dcebfeb68839ebd84d737dbd40d74b618b5cb68aca323"
+        },
+        {
+          "file": "testing.yaml",
+          "sha256": "d84ceb761e58616a6d8414082885e8e762a0e290e6a266c5cf786b002843452e"
+        },
+        {
+          "file": "tooling.yaml",
+          "sha256": "fd18ba923923cfdb06934ba09f636d75b74fa65f6fd04274339d86170e3fc22b"
+        },
+        {
+          "file": "tooling_lsp.yaml",
+          "sha256": "b6120b52df326569a81c2650df1c600c1342fc51f96f3c85df72d37665a1d47e"
+        },
+        {
+          "file": "tooling_projects.yaml",
+          "sha256": "7641eebd37e4b8d66edddf6a7bdc551b948e56aa3bf6d3b73a9d41cb033bc9ab"
+        },
+        {
+          "file": "types.yaml",
+          "sha256": "662f85a703d60fffdb6ed058d6fbfc73dbb76413977307b0b4eac298e4a183bc"
+        }
+      ],
+      "status": "ready-for-review"
+    },
+    "fresh_preview": {
+      "artifact_sha256": "4355a2e28b8cf37b4f5ce7395cc6f271862582605344aaab35231f849496ab5a",
+      "coverage": {
+        "candidate_integrity_valid": true,
+        "candidate_schema_valid": true,
+        "field_record_accounting": true,
+        "input_set_complete": true,
+        "installed_check": false,
+        "physical_inventory_checked": true,
+        "point_identity_mapped": true,
+        "source_syntax_checked": true,
+        "source_totals_available": true
+      },
+      "diagnostics": [],
+      "independent_record_comparison": {
+        "exact_historical_verifications": 3544,
+        "exact_legacy_identities": 125,
+        "exact_state_text_identity_order_points": 7194,
+        "integrations": 360,
+        "no_invented_point_history": true,
+        "origin_counters": 46
+      },
+      "scope_totals": {
+        "all": {
+          "after": {
+            "implemented": 5770,
+            "integrations": 360,
+            "partial": 62,
+            "points": 7194,
+            "remaining": 1362,
+            "verifications": 3544
+          },
+          "before": {
+            "implemented": 5770,
+            "integrations": 360,
+            "partial": 62,
+            "points": 7194,
+            "remaining": 1362,
+            "verifications": 3544
+          }
+        },
+        "compiler": {
+          "after": {
+            "implemented": 5740,
+            "integrations": 351,
+            "partial": 62,
+            "points": 7127,
+            "remaining": 1325,
+            "verifications": 3529
+          },
+          "before": {
+            "implemented": 5740,
+            "integrations": 351,
+            "partial": 62,
+            "points": 7127,
+            "remaining": 1325,
+            "verifications": 3529
+          }
+        },
+        "library": {
+          "after": {
+            "implemented": 30,
+            "integrations": 9,
+            "partial": 0,
+            "points": 67,
+            "remaining": 37,
+            "verifications": 15
+          },
+          "before": {
+            "implemented": 30,
+            "integrations": 9,
+            "partial": 0,
+            "points": 67,
+            "remaining": 37,
+            "verifications": 15
+          }
+        }
+      },
+      "snapshot_note": "Fresh preview may include separately advancing Claude work; initial31-correction preservation was independently checked at the preparation boundary.",
+      "status": "ready-for-review"
+    },
+    "preparation_editor_operations": 62,
+    "production_migration_performed": false,
+    "reviewed_fields_rebased": [
+      {
+        "applied_source_sha256": "d483b7f3ff165d0cfce1233043618380db801740cd388a300233be34cd6eee5d",
+        "file": "declarations.yaml",
+        "integration": "frontend.enums",
+        "reason": "Raw file changed since proposal; approved field values and status meaning independently rechecked unchanged.",
+        "reviewed_source_sha256": "27ddaf16805096e18c6890dea246c47af6c4f78e7575c83f7f0f386d41d6ae5f"
+      },
+      {
+        "applied_source_sha256": "d483b7f3ff165d0cfce1233043618380db801740cd388a300233be34cd6eee5d",
+        "file": "declarations.yaml",
+        "integration": "frontend.impl-core-privilege",
+        "reason": "Raw file changed since proposal; approved field values and status meaning independently rechecked unchanged.",
+        "reviewed_source_sha256": "27ddaf16805096e18c6890dea246c47af6c4f78e7575c83f7f0f386d41d6ae5f"
+      },
+      {
+        "applied_source_sha256": "d483b7f3ff165d0cfce1233043618380db801740cd388a300233be34cd6eee5d",
+        "file": "declarations.yaml",
+        "integration": "frontend.impl-lifecycle-construction",
+        "reason": "Raw file changed since proposal; approved field values and status meaning independently rechecked unchanged.",
+        "reviewed_source_sha256": "27ddaf16805096e18c6890dea246c47af6c4f78e7575c83f7f0f386d41d6ae5f"
+      },
+      {
+        "applied_source_sha256": "d483b7f3ff165d0cfce1233043618380db801740cd388a300233be34cd6eee5d",
+        "file": "declarations.yaml",
+        "integration": "frontend.properties",
+        "reason": "Raw file changed since proposal; approved field values and status meaning independently rechecked unchanged.",
+        "reviewed_source_sha256": "27ddaf16805096e18c6890dea246c47af6c4f78e7575c83f7f0f386d41d6ae5f"
+      },
+      {
+        "applied_source_sha256": "d483b7f3ff165d0cfce1233043618380db801740cd388a300233be34cd6eee5d",
+        "file": "declarations.yaml",
+        "integration": "frontend.unions",
+        "reason": "Raw file changed since proposal; approved field values and status meaning independently rechecked unchanged.",
+        "reviewed_source_sha256": "27ddaf16805096e18c6890dea246c47af6c4f78e7575c83f7f0f386d41d6ae5f"
+      },
+      {
+        "applied_source_sha256": "e8eb73cf303d60237961534746162e628216b10fc31ee0b33b6da5740bb88967",
+        "file": "governance.yaml",
+        "integration": "governance.arena-root-status-synchronization",
+        "reason": "Raw file changed since proposal; approved field values and status meaning independently rechecked unchanged.",
+        "reviewed_source_sha256": "033035c18a461744bc4fbab0d4f4c12fa698727f488c10b0220bc87404878d1d"
+      },
+      {
+        "applied_source_sha256": "e8eb73cf303d60237961534746162e628216b10fc31ee0b33b6da5740bb88967",
+        "file": "governance.yaml",
+        "integration": "governance.lexical-shaped-parser-status",
+        "reason": "Raw file changed since proposal; approved field values and status meaning independently rechecked unchanged.",
+        "reviewed_source_sha256": "033035c18a461744bc4fbab0d4f4c12fa698727f488c10b0220bc87404878d1d"
+      },
+      {
+        "applied_source_sha256": "e8eb73cf303d60237961534746162e628216b10fc31ee0b33b6da5740bb88967",
+        "file": "governance.yaml",
+        "integration": "rulebook.arena-backing-kind-summary",
+        "reason": "Raw file changed since proposal; approved field values and status meaning independently rechecked unchanged.",
+        "reviewed_source_sha256": "033035c18a461744bc4fbab0d4f4c12fa698727f488c10b0220bc87404878d1d"
+      }
+    ],
+    "snapshot_boundary": "Immediately after the approved31 preparations, before closing/bookkeeping V2-03.",
+    "source_files": [
+      {
+        "after_sha256": "c67745a22967c016b008c52184fa723761dd30a1ba218c0c2298d9924be0401a",
+        "before_sha256": "c67745a22967c016b008c52184fa723761dd30a1ba218c0c2298d9924be0401a",
+        "changed": false,
+        "file": "allocation.yaml"
+      },
+      {
+        "after_sha256": "27aee0b37ddb30ec5704e5f546112cad0194d31d8f53bf6ba7b3b417278ecf8a",
+        "before_sha256": "d5fbeb10465966fcd6f498ba7aab0341cbb31a283bdc62a7ef6b114c5b2e6c4b",
+        "changed": true,
+        "file": "analysis.yaml"
+      },
+      {
+        "after_sha256": "0b344f9cf6ac73d047a1a17c13cde088e9681b8495cda847c03715e699c61f00",
+        "before_sha256": "0b344f9cf6ac73d047a1a17c13cde088e9681b8495cda847c03715e699c61f00",
+        "changed": false,
+        "file": "ast.yaml"
+      },
+      {
+        "after_sha256": "a45358cc7791c5ca7af3ce98c38fc934a2e16af0c4beb737c41feb596dbdd5a6",
+        "before_sha256": "a45358cc7791c5ca7af3ce98c38fc934a2e16af0c4beb737c41feb596dbdd5a6",
+        "changed": false,
+        "file": "attributes.yaml"
+      },
+      {
+        "after_sha256": "a3c5ec35dc40376225efbb09a0845b5c07b2225ec17a1af6115fbd21c2b84695",
+        "before_sha256": "d84c66af3127fa927b4a07bfd484cf56b7f2f542b824b2e1ea36cd4a7153747f",
+        "changed": true,
+        "file": "collections.yaml"
+      },
+      {
+        "after_sha256": "653d64dd22b242d6714bbf578e19eaa41189f75f937491e0f097d816f93e6662",
+        "before_sha256": "4feef5fa603cce7deadb40d40721b9cb105d23acef825f421e1e1ebc5e85fa69",
+        "changed": true,
+        "file": "compiler.yaml"
+      },
+      {
+        "after_sha256": "b12ccd639bba78d06de5e2721e49aa5c9404d44db59dc5f4f930525ab2da78da",
+        "before_sha256": "b12ccd639bba78d06de5e2721e49aa5c9404d44db59dc5f4f930525ab2da78da",
+        "changed": false,
+        "file": "concurrency_atomics.yaml"
+      },
+      {
+        "after_sha256": "9dc23b0d3c9f73c3be88d0665b07eb1eebc1056889fec1a1d37a20ed2a52fac5",
+        "before_sha256": "9dc23b0d3c9f73c3be88d0665b07eb1eebc1056889fec1a1d37a20ed2a52fac5",
+        "changed": false,
+        "file": "concurrency_await.yaml"
+      },
+      {
+        "after_sha256": "663f560a473fd45a31deff3202b469cb68b70457be4edd7780113f9b60a1f3d0",
+        "before_sha256": "663f560a473fd45a31deff3202b469cb68b70457be4edd7780113f9b60a1f3d0",
+        "changed": false,
+        "file": "concurrency_blocking.yaml"
+      },
+      {
+        "after_sha256": "d92c48913a1a56a2c38562070c38be9298f5422ed6a63884d1b76c78d1205114",
+        "before_sha256": "d92c48913a1a56a2c38562070c38be9298f5422ed6a63884d1b76c78d1205114",
+        "changed": false,
+        "file": "concurrency_cancellation.yaml"
+      },
+      {
+        "after_sha256": "3a1a2d9dcac423b66fa51c9fca6575213d48da072c7f0f851e3fce58521c5972",
+        "before_sha256": "3a1a2d9dcac423b66fa51c9fca6575213d48da072c7f0f851e3fce58521c5972",
+        "changed": false,
+        "file": "concurrency_channels.yaml"
+      },
+      {
+        "after_sha256": "b49d17252bf9613fe396487d3ad4b853a0cdfde0d45f1a5d84d67d0a511228ea",
+        "before_sha256": "b49d17252bf9613fe396487d3ad4b853a0cdfde0d45f1a5d84d67d0a511228ea",
+        "changed": false,
+        "file": "concurrency_events.yaml"
+      },
+      {
+        "after_sha256": "60e515c47e162e00a667d86c2cb95b207683fe90903b28aaac988cffc2a9a20b",
+        "before_sha256": "60e515c47e162e00a667d86c2cb95b207683fe90903b28aaac988cffc2a9a20b",
+        "changed": false,
+        "file": "concurrency_ipc.yaml"
+      },
+      {
+        "after_sha256": "4031a7825099ada99d35bea0e7ae674ddd83b1d3147a7c9349c65f5655455099",
+        "before_sha256": "4031a7825099ada99d35bea0e7ae674ddd83b1d3147a7c9349c65f5655455099",
+        "changed": false,
+        "file": "concurrency_memory_model.yaml"
+      },
+      {
+        "after_sha256": "79a52404d9331a6acf3b1327c6167a3a9e6a3b1bf239090bfcda9aa823632d9d",
+        "before_sha256": "79a52404d9331a6acf3b1327c6167a3a9e6a3b1bf239090bfcda9aa823632d9d",
+        "changed": false,
+        "file": "concurrency_model.yaml"
+      },
+      {
+        "after_sha256": "b1c036a835b24da6c80d9507ccfd3b813ba1d9625d7590e944571bbafc1c4fa1",
+        "before_sha256": "b1c036a835b24da6c80d9507ccfd3b813ba1d9625d7590e944571bbafc1c4fa1",
+        "changed": false,
+        "file": "concurrency_mutex.yaml"
+      },
+      {
+        "after_sha256": "a5ba8d612da0abedbcfaf8462fee5c716ff3dcf972d799705b889d0cbc2f39df",
+        "before_sha256": "a5ba8d612da0abedbcfaf8462fee5c716ff3dcf972d799705b889d0cbc2f39df",
+        "changed": false,
+        "file": "concurrency_process.yaml"
+      },
+      {
+        "after_sha256": "4b00661f5dbe7fb67d0cd3ed102790b61debc4582c176179c3252a1f0dc82939",
+        "before_sha256": "4b00661f5dbe7fb67d0cd3ed102790b61debc4582c176179c3252a1f0dc82939",
+        "changed": false,
+        "file": "concurrency_scheduling.yaml"
+      },
+      {
+        "after_sha256": "fa3fb501d62f1ee6d0b12f11ebdb59e426e4210108c1d933b29a8075aafadd98",
+        "before_sha256": "fa3fb501d62f1ee6d0b12f11ebdb59e426e4210108c1d933b29a8075aafadd98",
+        "changed": false,
+        "file": "concurrency_select.yaml"
+      },
+      {
+        "after_sha256": "b12c60d574f28794e8cd7b3b2dca7bddd56bd493ae7a264d9f178bf96c6f0b35",
+        "before_sha256": "b12c60d574f28794e8cd7b3b2dca7bddd56bd493ae7a264d9f178bf96c6f0b35",
+        "changed": false,
+        "file": "concurrency_spawn.yaml"
+      },
+      {
+        "after_sha256": "c56e4c53450788f74baa0bb057282b76db51b3b08620c05206ddd0bbf23c7ce9",
+        "before_sha256": "c56e4c53450788f74baa0bb057282b76db51b3b08620c05206ddd0bbf23c7ce9",
+        "changed": false,
+        "file": "concurrency_structured.yaml"
+      },
+      {
+        "after_sha256": "b6b0b03dc4842fc04e7fd029460677e73fe7e21eeb0f26a781efa2b02e82819e",
+        "before_sha256": "b6b0b03dc4842fc04e7fd029460677e73fe7e21eeb0f26a781efa2b02e82819e",
+        "changed": false,
+        "file": "concurrency_task.yaml"
+      },
+      {
+        "after_sha256": "9ce0e3e65e4d2ce27bfb2112e8c2a9f142801f399faa5b8443e809bb994892c7",
+        "before_sha256": "9ce0e3e65e4d2ce27bfb2112e8c2a9f142801f399faa5b8443e809bb994892c7",
+        "changed": false,
+        "file": "concurrency_thread.yaml"
+      },
+      {
+        "after_sha256": "7d9fe2b50c5b671a3b3ae7fd46b42aa39c036e6e7bf52574682b2440fc8b8368",
+        "before_sha256": "7d9fe2b50c5b671a3b3ae7fd46b42aa39c036e6e7bf52574682b2440fc8b8368",
+        "changed": false,
+        "file": "concurrency_thread_local.yaml"
+      },
+      {
+        "after_sha256": "3bcfad0e2c7fb52da910098de8c238a7f549f58c92e53197434a9072e33ae7a4",
+        "before_sha256": "84fa38459d019e281761d7ad080b89519ccd46c45541306f62c1b9b1ef404ac4",
+        "changed": true,
+        "file": "control_flow.yaml"
+      },
+      {
+        "after_sha256": "ff9dea4068e0940206c2b149d593c070a179bec0c98d8b8f1ce1ded052ecb787",
+        "before_sha256": "ff9dea4068e0940206c2b149d593c070a179bec0c98d8b8f1ce1ded052ecb787",
+        "changed": false,
+        "file": "core.yaml"
+      },
+      {
+        "after_sha256": "f5db656bdb1c9c6b42fb7818d81a97c02c7a27d9c0b94b05afb326b02000b42d",
+        "before_sha256": "d483b7f3ff165d0cfce1233043618380db801740cd388a300233be34cd6eee5d",
+        "changed": true,
+        "file": "declarations.yaml"
+      },
+      {
+        "after_sha256": "596775b5529466cc3f352fe0dfdfa4b2a8971209c8d7a7957b7565133f429b7c",
+        "before_sha256": "596775b5529466cc3f352fe0dfdfa4b2a8971209c8d7a7957b7565133f429b7c",
+        "changed": false,
+        "file": "errors.yaml"
+      },
+      {
+        "after_sha256": "b992d2724cea4999cf872d0158da3fe57dac106aead94b089ac43004b8a519a9",
+        "before_sha256": "b992d2724cea4999cf872d0158da3fe57dac106aead94b089ac43004b8a519a9",
+        "changed": false,
+        "file": "errors_diagnostics.yaml"
+      },
+      {
+        "after_sha256": "c8d1e20c3352142d31119a47169cf4428be20dfdf33c866fd84a4adda9d6ac8a",
+        "before_sha256": "c8d1e20c3352142d31119a47169cf4428be20dfdf33c866fd84a4adda9d6ac8a",
+        "changed": false,
+        "file": "ffi.yaml"
+      },
+      {
+        "after_sha256": "e18a19c521f3d3eb0d7a2ff4c778872f3a77cd3113a681cc562df200650a6e8d",
+        "before_sha256": "e18a19c521f3d3eb0d7a2ff4c778872f3a77cd3113a681cc562df200650a6e8d",
+        "changed": false,
+        "file": "formatting.yaml"
+      },
+      {
+        "after_sha256": "38dd692ba68c09da4f18ad0b6109b8b27f58cf5267cb73bba23049d641c00af2",
+        "before_sha256": "38dd692ba68c09da4f18ad0b6109b8b27f58cf5267cb73bba23049d641c00af2",
+        "changed": false,
+        "file": "generics.yaml"
+      },
+      {
+        "after_sha256": "cfbe3d90132b9f0d46e2d8d63a5b70e7ec2fd0a51a1d299eb1096afb41d96eb8",
+        "before_sha256": "e8eb73cf303d60237961534746162e628216b10fc31ee0b33b6da5740bb88967",
+        "changed": true,
+        "file": "governance.yaml"
+      },
+      {
+        "after_sha256": "29201e982726517e8a9a1a299a2f8b1ebfb55bdcb69a71e69f70e9bbb603c934",
+        "before_sha256": "29201e982726517e8a9a1a299a2f8b1ebfb55bdcb69a71e69f70e9bbb603c934",
+        "changed": false,
+        "file": "index.yaml"
+      },
+      {
+        "after_sha256": "1fc0fca1c2ee497e4990bb23653b508dacd7597818f466e1dbd481c9e85a1b86",
+        "before_sha256": "1fc0fca1c2ee497e4990bb23653b508dacd7597818f466e1dbd481c9e85a1b86",
+        "changed": false,
+        "file": "lexer.yaml"
+      },
+      {
+        "after_sha256": "71f0a870852f29e45b25301ef824a3abcf1411bc6465839c69d3c91bda67f5e5",
+        "before_sha256": "c0ac449070bb89abda706fac5bc570d0e9e4cb7abfe154409e1531122fa758ab",
+        "changed": true,
+        "file": "lifetime.yaml"
+      },
+      {
+        "after_sha256": "2962201d83c0101b255ced41b96f2050d1b773ae32931d686cfc1ac8ffae4eda",
+        "before_sha256": "8c727f4434fea143f7229da40833f5c76820811cbf0ab2eb4316958b6275fc6d",
+        "changed": true,
+        "file": "lowering.yaml"
+      },
+      {
+        "after_sha256": "766e499b38047121c9d9158f10049b7088bb5b5840203517920cc902826b1b35",
+        "before_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+        "changed": true,
+        "file": "memory.yaml"
+      },
+      {
+        "after_sha256": "74c9564613b15a79e1fd191c66b1e89b11362c4349c9dae7577444a612a5fb80",
+        "before_sha256": "74c9564613b15a79e1fd191c66b1e89b11362c4349c9dae7577444a612a5fb80",
+        "changed": false,
+        "file": "parser.yaml"
+      },
+      {
+        "after_sha256": "8849552a8c91d74b8c80434ec49f18b66700f970ff000a8fe095b234005a73e9",
+        "before_sha256": "6e8c53ffce103248ba0318daf11dd0065d15b1d79a55cc84ea600c8c4a598e4c",
+        "changed": true,
+        "file": "platform.yaml"
+      },
+      {
+        "after_sha256": "01b140295b2490867d431aad20691b1b8ee1cd150f640f1ecb33b98d4f0c7a0d",
+        "before_sha256": "d00d6fe2d9cc1b6dea0f4d0b4c49f2b6b9c0d9bb4fed62b7f7effa79e8ca4b0e",
+        "changed": true,
+        "file": "sema.yaml"
+      },
+      {
+        "after_sha256": "155057ad0e28f491762dcebfeb68839ebd84d737dbd40d74b618b5cb68aca323",
+        "before_sha256": "155057ad0e28f491762dcebfeb68839ebd84d737dbd40d74b618b5cb68aca323",
+        "changed": false,
+        "file": "stdlib.yaml"
+      },
+      {
+        "after_sha256": "d84ceb761e58616a6d8414082885e8e762a0e290e6a266c5cf786b002843452e",
+        "before_sha256": "d84ceb761e58616a6d8414082885e8e762a0e290e6a266c5cf786b002843452e",
+        "changed": false,
+        "file": "testing.yaml"
+      },
+      {
+        "after_sha256": "fd18ba923923cfdb06934ba09f636d75b74fa65f6fd04274339d86170e3fc22b",
+        "before_sha256": "fd18ba923923cfdb06934ba09f636d75b74fa65f6fd04274339d86170e3fc22b",
+        "changed": false,
+        "file": "tooling.yaml"
+      },
+      {
+        "after_sha256": "b6120b52df326569a81c2650df1c600c1342fc51f96f3c85df72d37665a1d47e",
+        "before_sha256": "b6120b52df326569a81c2650df1c600c1342fc51f96f3c85df72d37665a1d47e",
+        "changed": false,
+        "file": "tooling_lsp.yaml"
+      },
+      {
+        "after_sha256": "7641eebd37e4b8d66edddf6a7bdc551b948e56aa3bf6d3b73a9d41cb033bc9ab",
+        "before_sha256": "7641eebd37e4b8d66edddf6a7bdc551b948e56aa3bf6d3b73a9d41cb033bc9ab",
+        "changed": false,
+        "file": "tooling_projects.yaml"
+      },
+      {
+        "after_sha256": "662f85a703d60fffdb6ed058d6fbfc73dbb76413977307b0b4eac298e4a183bc",
+        "before_sha256": "1e8728a6d7cb29538856000e55920ebbc9e0a289a7aed42b3fc5508cc68f2b34",
+        "changed": true,
+        "file": "types.yaml"
+      }
+    ],
+    "source_report_sha256": "41366c7cbc50b252b1367150df3713c39812cda2870d17753f55cb2d35173cd4",
+    "source_schema_version": 1,
+    "validation": {
+      "all_historical_verifications_preserved": true,
+      "all_original_point_lists_and_metadata_outside_proposals_preserved": true,
+      "bug_authority_byte_identical": true,
+      "exact_approved_raw_yaml_delta_verified": true,
+      "index_byte_identical": true
+    }
+  },
+  "approval": {
+    "approved_corrections": [
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "analysis.yaml",
+        "integration": "analysis.interprocedural-coordination",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "analysis.yaml",
+        "integration": "analysis.memory-model",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "analysis.yaml",
+        "integration": "analysis.reference-model",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "analysis.yaml",
+        "integration": "analysis.storage",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "compiler.yaml",
+        "integration": "compiler.platform-resolution",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "collections.yaml",
+        "integration": "frontend.collection-member-migration",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "lifetime.yaml",
+        "integration": "frontend.copy-move",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "types.yaml",
+        "integration": "frontend.default-values",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "sema.yaml",
+        "integration": "frontend.dynamic-array-membership",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "declarations.yaml",
+        "integration": "frontend.enums",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "declarations.yaml",
+        "integration": "frontend.impl-core-privilege",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "declarations.yaml",
+        "integration": "frontend.impl-lifecycle-construction",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "declarations.yaml",
+        "integration": "frontend.properties",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "memory.yaml",
+        "integration": "frontend.raw-pointers",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "types.yaml",
+        "integration": "frontend.temporal-builtin-types",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "declarations.yaml",
+        "integration": "frontend.unions",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "governance.yaml",
+        "integration": "governance.arena-root-status-synchronization",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "governance.yaml",
+        "integration": "governance.lexical-shaped-parser-status",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "platform.yaml",
+        "integration": "platform.hardware-register-access",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "memory.yaml",
+        "integration": "platform.references",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "memory.yaml",
+        "integration": "platform.storage",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "memory.yaml",
+        "integration": "platform.unsafe",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "governance.yaml",
+        "integration": "rulebook.arena-backing-kind-summary",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "memory.yaml",
+        "integration": "semantic-ir.raw-pointers",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "memory.yaml",
+        "integration": "semantic-ir.unsafe",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "memory.yaml",
+        "integration": "tooling.memory-model",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "status",
+          "status_note"
+        ],
+        "file": "memory.yaml",
+        "integration": "tooling.reference-model",
+        "kind": "status-metadata"
+      },
+      {
+        "fields": [
+          "governance_reconciliation"
+        ],
+        "file": "control_flow.yaml",
+        "integration": "frontend.match-termination-consistency",
+        "kind": "quote-prose"
+      },
+      {
+        "fields": [
+          "excluded"
+        ],
+        "file": "lowering.yaml",
+        "integration": "lowering.sec-mlir-match-cfg",
+        "kind": "quote-prose"
+      },
+      {
+        "fields": [
+          "normative"
+        ],
+        "file": "types.yaml",
+        "integration": "frontend.temporal-duration",
+        "kind": "clarify-duration-prose"
+      },
+      {
+        "fields": [
+          "repository_baseline"
+        ],
+        "file": "lowering.yaml",
+        "integration": "lowering.interface-views",
+        "kind": "quote-repository-reference"
+      }
+    ],
+    "date": "2026-12-29",
+    "owner_reply": "ok - godkänd",
+    "production_cutover_authorized": false,
+    "source": "Explicit owner reply to the31-correction reconciliation request",
+    "state": "approved-and-applied"
+  },
+  "bug_authority_sha256": "11575438678d623903886b7d628354d8f50ed67cdfe16b1ddb3cd0197d493d95",
+  "historical_reference": "e78af899d84b3bd95bde4e305f029421f5007bef",
+  "isolated_rehearsal": {
+    "before_after_counts_preserved": true,
+    "bug_authority_unchanged": true,
+    "candidate_index_and_fragments": 47,
+    "disposable_copy_only": true,
+    "independent_installed_comparison": {
+      "all_origin_counters_checked": 46,
+      "exact_historical_verifications_checked": 3542,
+      "exact_legacy_identities_checked": 125,
+      "integrations": 360,
+      "no_invented_point_history": true,
+      "point_state_text_identity_order_checked": 7192,
+      "registry_scope_omissions_preserved": true
+    },
+    "installed_check_in_copy": true,
+    "point_identities_mapped": 7192,
+    "preview_artifact_sha256": "766a8916074ef7b1df26fea760691ae6ef80f6d4ac0b4b4ffad02fb48131afe9",
+    "preview_diagnostics": [],
+    "preview_status": "ready-for-review",
+    "production_migration_performed": false,
+    "retained_backups_in_copy": true,
+    "reviewed_field_delta_independently_verified": true,
+    "scope_totals": {
+      "all": {
+        "after": {
+          "implemented": 5768,
+          "integrations": 360,
+          "partial": 62,
+          "points": 7192,
+          "remaining": 1362,
+          "verifications": 3542
+        },
+        "before": {
+          "implemented": 5768,
+          "integrations": 360,
+          "partial": 62,
+          "points": 7192,
+          "remaining": 1362,
+          "verifications": 3542
+        }
+      },
+      "compiler": {
+        "after": {
+          "implemented": 5738,
+          "integrations": 351,
+          "partial": 62,
+          "points": 7125,
+          "remaining": 1325,
+          "verifications": 3527
+        },
+        "before": {
+          "implemented": 5738,
+          "integrations": 351,
+          "partial": 62,
+          "points": 7125,
+          "remaining": 1325,
+          "verifications": 3527
+        }
+      },
+      "library": {
+        "after": {
+          "implemented": 30,
+          "integrations": 9,
+          "partial": 0,
+          "points": 67,
+          "remaining": 37,
+          "verifications": 15
+        },
+        "before": {
+          "implemented": 30,
+          "integrations": 9,
+          "partial": 0,
+          "points": 67,
+          "remaining": 37,
+          "verifications": 15
+        }
+      }
+    },
+    "second_update_in_copy_unchanged": true,
+    "source_corrections_applied": 0,
+    "source_index_and_all_registered_bytes_unchanged": true,
+    "strict_full_candidate_integrity_valid": true,
+    "tentative_origin_ranges": [
+      {
+        "file": "allocation.yaml",
+        "first_id": "ALLOC-000001",
+        "last_id": "ALLOC-000114",
+        "next_point_id": "115",
+        "prefix": "ALLOC"
+      },
+      {
+        "file": "analysis.yaml",
+        "first_id": "ANALYSIS-000001",
+        "last_id": "ANALYSIS-000774",
+        "next_point_id": "775",
+        "prefix": "ANALYSIS"
+      },
+      {
+        "file": "ast.yaml",
+        "first_id": null,
+        "last_id": null,
+        "next_point_id": "1",
+        "prefix": "AST"
+      },
+      {
+        "file": "attributes.yaml",
+        "first_id": "ATTR-000001",
+        "last_id": "ATTR-000034",
+        "next_point_id": "35",
+        "prefix": "ATTR"
+      },
+      {
+        "file": "collections.yaml",
+        "first_id": "COLL-000001",
+        "last_id": "COLL-000170",
+        "next_point_id": "171",
+        "prefix": "COLL"
+      },
+      {
+        "file": "compiler.yaml",
+        "first_id": "COMP-000001",
+        "last_id": "COMP-000273",
+        "next_point_id": "274",
+        "prefix": "COMP"
+      },
+      {
+        "file": "concurrency_atomics.yaml",
+        "first_id": "ATOM-000001",
+        "last_id": "ATOM-000042",
+        "next_point_id": "43",
+        "prefix": "ATOM"
+      },
+      {
+        "file": "concurrency_await.yaml",
+        "first_id": "AWAIT-000001",
+        "last_id": "AWAIT-000021",
+        "next_point_id": "22",
+        "prefix": "AWAIT"
+      },
+      {
+        "file": "concurrency_blocking.yaml",
+        "first_id": "BLOCK-000001",
+        "last_id": "BLOCK-000013",
+        "next_point_id": "14",
+        "prefix": "BLOCK"
+      },
+      {
+        "file": "concurrency_channels.yaml",
+        "first_id": "CHAN-000001",
+        "last_id": "CHAN-000035",
+        "next_point_id": "36",
+        "prefix": "CHAN"
+      },
+      {
+        "file": "concurrency_cancellation.yaml",
+        "first_id": "CANCEL-000001",
+        "last_id": "CANCEL-000038",
+        "next_point_id": "39",
+        "prefix": "CANCEL"
+      },
+      {
+        "file": "concurrency_events.yaml",
+        "first_id": "EVENT-000001",
+        "last_id": "EVENT-000025",
+        "next_point_id": "26",
+        "prefix": "EVENT"
+      },
+      {
+        "file": "concurrency_ipc.yaml",
+        "first_id": "IPC-000001",
+        "last_id": "IPC-000088",
+        "next_point_id": "89",
+        "prefix": "IPC"
+      },
+      {
+        "file": "concurrency_memory_model.yaml",
+        "first_id": "CMEM-000001",
+        "last_id": "CMEM-000007",
+        "next_point_id": "8",
+        "prefix": "CMEM"
+      },
+      {
+        "file": "concurrency_model.yaml",
+        "first_id": "CONC-000001",
+        "last_id": "CONC-000028",
+        "next_point_id": "29",
+        "prefix": "CONC"
+      },
+      {
+        "file": "concurrency_mutex.yaml",
+        "first_id": "MUTEX-000001",
+        "last_id": "MUTEX-000020",
+        "next_point_id": "21",
+        "prefix": "MUTEX"
+      },
+      {
+        "file": "concurrency_process.yaml",
+        "first_id": "PROC-000001",
+        "last_id": "PROC-000062",
+        "next_point_id": "63",
+        "prefix": "PROC"
+      },
+      {
+        "file": "concurrency_scheduling.yaml",
+        "first_id": "SCHED-000001",
+        "last_id": "SCHED-000026",
+        "next_point_id": "27",
+        "prefix": "SCHED"
+      },
+      {
+        "file": "concurrency_select.yaml",
+        "first_id": "SELECT-000001",
+        "last_id": "SELECT-000022",
+        "next_point_id": "23",
+        "prefix": "SELECT"
+      },
+      {
+        "file": "concurrency_spawn.yaml",
+        "first_id": "SPAWN-000001",
+        "last_id": "SPAWN-000024",
+        "next_point_id": "25",
+        "prefix": "SPAWN"
+      },
+      {
+        "file": "concurrency_structured.yaml",
+        "first_id": null,
+        "last_id": null,
+        "next_point_id": "1",
+        "prefix": "STRUCTCONC"
+      },
+      {
+        "file": "concurrency_task.yaml",
+        "first_id": "TASK-000001",
+        "last_id": "TASK-000037",
+        "next_point_id": "38",
+        "prefix": "TASK"
+      },
+      {
+        "file": "concurrency_thread.yaml",
+        "first_id": "THREAD-000001",
+        "last_id": "THREAD-000038",
+        "next_point_id": "39",
+        "prefix": "THREAD"
+      },
+      {
+        "file": "concurrency_thread_local.yaml",
+        "first_id": "TLS-000001",
+        "last_id": "TLS-000033",
+        "next_point_id": "34",
+        "prefix": "TLS"
+      },
+      {
+        "file": "control_flow.yaml",
+        "first_id": "CF-000001",
+        "last_id": "CF-000421",
+        "next_point_id": "422",
+        "prefix": "CF"
+      },
+      {
+        "file": "core.yaml",
+        "first_id": "CORE-000001",
+        "last_id": "CORE-000087",
+        "next_point_id": "88",
+        "prefix": "CORE"
+      },
+      {
+        "file": "declarations.yaml",
+        "first_id": "DECL-000001",
+        "last_id": "DECL-000668",
+        "next_point_id": "669",
+        "prefix": "DECL"
+      },
+      {
+        "file": "errors.yaml",
+        "first_id": "ERR-000001",
+        "last_id": "ERR-000218",
+        "next_point_id": "219",
+        "prefix": "ERR"
+      },
+      {
+        "file": "errors_diagnostics.yaml",
+        "first_id": "DIAG-000001",
+        "last_id": "DIAG-000099",
+        "next_point_id": "100",
+        "prefix": "DIAG"
+      },
+      {
+        "file": "ffi.yaml",
+        "first_id": "FFI-000001",
+        "last_id": "FFI-000065",
+        "next_point_id": "66",
+        "prefix": "FFI"
+      },
+      {
+        "file": "formatting.yaml",
+        "first_id": "FMT-000001",
+        "last_id": "FMT-000214",
+        "next_point_id": "215",
+        "prefix": "FMT"
+      },
+      {
+        "file": "generics.yaml",
+        "first_id": "GEN-000001",
+        "last_id": "GEN-000168",
+        "next_point_id": "169",
+        "prefix": "GEN"
+      },
+      {
+        "file": "governance.yaml",
+        "first_id": "GOV-000001",
+        "last_id": "GOV-000118",
+        "next_point_id": "119",
+        "prefix": "GOV"
+      },
+      {
+        "file": "lexer.yaml",
+        "first_id": "LEX-000001",
+        "last_id": "LEX-000128",
+        "next_point_id": "129",
+        "prefix": "LEX"
+      },
+      {
+        "file": "lifetime.yaml",
+        "first_id": "LIFE-000001",
+        "last_id": "LIFE-000265",
+        "next_point_id": "266",
+        "prefix": "LIFE"
+      },
+      {
+        "file": "lowering.yaml",
+        "first_id": "LOWER-000001",
+        "last_id": "LOWER-000867",
+        "next_point_id": "868",
+        "prefix": "LOWER"
+      },
+      {
+        "file": "memory.yaml",
+        "first_id": "MEM-000001",
+        "last_id": "MEM-000468",
+        "next_point_id": "469",
+        "prefix": "MEM"
+      },
+      {
+        "file": "parser.yaml",
+        "first_id": "PARSE-000001",
+        "last_id": "PARSE-000138",
+        "next_point_id": "139",
+        "prefix": "PARSE"
+      },
+      {
+        "file": "platform.yaml",
+        "first_id": "PLAT-000001",
+        "last_id": "PLAT-000302",
+        "next_point_id": "303",
+        "prefix": "PLAT"
+      },
+      {
+        "file": "sema.yaml",
+        "first_id": "SEMA-000001",
+        "last_id": "SEMA-000089",
+        "next_point_id": "90",
+        "prefix": "SEMA"
+      },
+      {
+        "file": "stdlib.yaml",
+        "first_id": "STDLIB-000001",
+        "last_id": "STDLIB-000067",
+        "next_point_id": "68",
+        "prefix": "STDLIB"
+      },
+      {
+        "file": "testing.yaml",
+        "first_id": "TEST-000001",
+        "last_id": "TEST-000091",
+        "next_point_id": "92",
+        "prefix": "TEST"
+      },
+      {
+        "file": "tooling.yaml",
+        "first_id": "TOOL-000001",
+        "last_id": "TOOL-000100",
+        "next_point_id": "101",
+        "prefix": "TOOL"
+      },
+      {
+        "file": "tooling_lsp.yaml",
+        "first_id": "LSP-000001",
+        "last_id": "LSP-000181",
+        "next_point_id": "182",
+        "prefix": "LSP"
+      },
+      {
+        "file": "tooling_projects.yaml",
+        "first_id": "PROJ-000001",
+        "last_id": "PROJ-000083",
+        "next_point_id": "84",
+        "prefix": "PROJ"
+      },
+      {
+        "file": "types.yaml",
+        "first_id": "TYPE-000001",
+        "last_id": "TYPE-000431",
+        "next_point_id": "432",
+        "prefix": "TYPE"
+      }
+    ],
+    "transaction_committed_in_copy": true,
+    "v1_normalized_check_passed": true,
+    "v2_check_in_copy_passed": true,
+    "write_result_artifact_sha256": "99a8e538d26d54d166f1f00d1901b0983a23a532a6dc7c5c9afd1ea008d52737"
+  },
+  "kind": "governance-v1-final-reconciliation-review",
+  "proposed_corrections": [
+    {
+      "after": {
+        "status": "planned",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive planned under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "analysis.yaml",
+      "integration": "analysis.interprocedural-coordination",
+      "kind": "status-metadata",
+      "point_lists_sha256": "8c2cd2f11528e8be0828bfe492bed7205b0520063f1c68a4e866efb354adb60c",
+      "source_sha256": "d5fbeb10465966fcd6f498ba7aab0341cbb31a283bdc62a7ef6b114c5b2e6c4b"
+    },
+    {
+      "after": {
+        "status": "planned",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive planned under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "analysis.yaml",
+      "integration": "analysis.memory-model",
+      "kind": "status-metadata",
+      "point_lists_sha256": "f35bef2ab44cd60e172ab604bed620eb359baeae27f32342236a5a4a07b93254",
+      "source_sha256": "d5fbeb10465966fcd6f498ba7aab0341cbb31a283bdc62a7ef6b114c5b2e6c4b"
+    },
+    {
+      "after": {
+        "status": "planned",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive planned under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "analysis.yaml",
+      "integration": "analysis.reference-model",
+      "kind": "status-metadata",
+      "point_lists_sha256": "7cdb29d912cfd3e32ecbf30b42ff8ef72a0dae78dc179e96a7347ad9e9d3d1dc",
+      "source_sha256": "d5fbeb10465966fcd6f498ba7aab0341cbb31a283bdc62a7ef6b114c5b2e6c4b"
+    },
+    {
+      "after": {
+        "status": "planned",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive planned under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "analysis.yaml",
+      "integration": "analysis.storage",
+      "kind": "status-metadata",
+      "point_lists_sha256": "f4bf38b135b52ad91c8333703593eedb9b6f3d93e13c8d447702da9a3b791495",
+      "source_sha256": "d5fbeb10465966fcd6f498ba7aab0341cbb31a283bdc62a7ef6b114c5b2e6c4b"
+    },
+    {
+      "after": {
+        "status": "partial",
+        "status_note": "Pre-v2 manual integration status was planned. The recorded work-point lists derive partial under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "planned",
+        "status_note": null
+      },
+      "file": "compiler.yaml",
+      "integration": "compiler.platform-resolution",
+      "kind": "status-metadata",
+      "point_lists_sha256": "7421e5a0f99d89e93ccf1d1c9e08794065868b6bcb8c4bf7682a383346bca0a4",
+      "source_sha256": "4feef5fa603cce7deadb40d40721b9cb105d23acef825f421e1e1ebc5e85fa69"
+    },
+    {
+      "after": {
+        "status": "implemented",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "collections.yaml",
+      "integration": "frontend.collection-member-migration",
+      "kind": "status-metadata",
+      "point_lists_sha256": "8062a96d8bddd1a52b23ea2722b64d79e8252814b0f1d1ccff2358c5277dc6da",
+      "source_sha256": "d84c66af3127fa927b4a07bfd484cf56b7f2f542b824b2e1ea36cd4a7153747f"
+    },
+    {
+      "after": {
+        "status": "implemented",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "lifetime.yaml",
+      "integration": "frontend.copy-move",
+      "kind": "status-metadata",
+      "point_lists_sha256": "1f67793da9add6d2ecebe3fcf1a61052b0f4c3f85077dc3c639ee949e670e81e",
+      "source_sha256": "c0ac449070bb89abda706fac5bc570d0e9e4cb7abfe154409e1531122fa758ab"
+    },
+    {
+      "after": {
+        "status": "implemented",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "types.yaml",
+      "integration": "frontend.default-values",
+      "kind": "status-metadata",
+      "point_lists_sha256": "2a7e6432303845b46308ac7dc0e1601016db8c1b0c561e183550b9e8f55bb860",
+      "source_sha256": "1e8728a6d7cb29538856000e55920ebbc9e0a289a7aed42b3fc5508cc68f2b34"
+    },
+    {
+      "after": {
+        "status": "implemented",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "sema.yaml",
+      "integration": "frontend.dynamic-array-membership",
+      "kind": "status-metadata",
+      "point_lists_sha256": "d2f3a3128197d51bc9cdd9253105fce4fd20c5dfb01b71e9afdcd64ceefddc9b",
+      "source_sha256": "d00d6fe2d9cc1b6dea0f4d0b4c49f2b6b9c0d9bb4fed62b7f7effa79e8ca4b0e"
+    },
+    {
+      "after": {
+        "status": "implemented",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "declarations.yaml",
+      "integration": "frontend.enums",
+      "kind": "status-metadata",
+      "point_lists_sha256": "7bc0bf8988570d2cfccc8d734f63414e7cb58fd7314712833448d339638dfca4",
+      "source_sha256": "27ddaf16805096e18c6890dea246c47af6c4f78e7575c83f7f0f386d41d6ae5f"
+    },
+    {
+      "after": {
+        "status": "partial",
+        "status_note": "Pre-v2 manual integration status was implemented. The recorded work-point lists derive partial under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "implemented",
+        "status_note": null
+      },
+      "file": "declarations.yaml",
+      "integration": "frontend.impl-core-privilege",
+      "kind": "status-metadata",
+      "point_lists_sha256": "fb4bea37bc3f7bdbdb2659fc94a25d632f70d6e2a3ebbebbf8d28d6192d157df",
+      "source_sha256": "27ddaf16805096e18c6890dea246c47af6c4f78e7575c83f7f0f386d41d6ae5f"
+    },
+    {
+      "after": {
+        "status": "implemented",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "declarations.yaml",
+      "integration": "frontend.impl-lifecycle-construction",
+      "kind": "status-metadata",
+      "point_lists_sha256": "65215db8b73cbdea009acbc15c565a2fcc597086a300344607438682e13a3cb2",
+      "source_sha256": "27ddaf16805096e18c6890dea246c47af6c4f78e7575c83f7f0f386d41d6ae5f"
+    },
+    {
+      "after": {
+        "status": "implemented",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "declarations.yaml",
+      "integration": "frontend.properties",
+      "kind": "status-metadata",
+      "point_lists_sha256": "59447e23be1980c7bd066d3d5ec1b37f13a1e51ca982a66904b7cf70747236a8",
+      "source_sha256": "27ddaf16805096e18c6890dea246c47af6c4f78e7575c83f7f0f386d41d6ae5f"
+    },
+    {
+      "after": {
+        "status": "implemented",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "memory.yaml",
+      "integration": "frontend.raw-pointers",
+      "kind": "status-metadata",
+      "point_lists_sha256": "cc823cfda4d99aaaa1c58c28a85d81504fa5025eefb8d46232b163959298f669",
+      "source_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7"
+    },
+    {
+      "after": {
+        "status": "implemented",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "types.yaml",
+      "integration": "frontend.temporal-builtin-types",
+      "kind": "status-metadata",
+      "point_lists_sha256": "aff04eef551bfce67da323d215a9daefc231e7ac7ef51eac9f071336fc6cdc7d",
+      "source_sha256": "1e8728a6d7cb29538856000e55920ebbc9e0a289a7aed42b3fc5508cc68f2b34"
+    },
+    {
+      "after": {
+        "status": "implemented",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "declarations.yaml",
+      "integration": "frontend.unions",
+      "kind": "status-metadata",
+      "point_lists_sha256": "d0316fdcd98fa9fef4f7c08ca5eb572f54fe13b9e0d92f1e67b86d1ab5eb8081",
+      "source_sha256": "27ddaf16805096e18c6890dea246c47af6c4f78e7575c83f7f0f386d41d6ae5f"
+    },
+    {
+      "after": {
+        "status": "planned",
+        "status_note": "Normalized from audit supplement status correction-needed; canonical governance uses planned.\n\nPre-v2 manual integration status was implemented. The recorded work-point lists derive planned under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "implemented",
+        "status_note": "Normalized from audit supplement status correction-needed; canonical governance uses planned."
+      },
+      "file": "governance.yaml",
+      "integration": "governance.arena-root-status-synchronization",
+      "kind": "status-metadata",
+      "point_lists_sha256": "b4f34044a87903549a26b0ae69a2c906fef78294c02e4a3ad81a7b3a69b34277",
+      "source_sha256": "033035c18a461744bc4fbab0d4f4c12fa698727f488c10b0220bc87404878d1d"
+    },
+    {
+      "after": {
+        "status": "planned",
+        "status_note": "Normalized from audit supplement status correction-needed; canonical governance uses planned.\n\nPre-v2 manual integration status was implemented. The recorded work-point lists derive planned under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "implemented",
+        "status_note": "Normalized from audit supplement status correction-needed; canonical governance uses planned."
+      },
+      "file": "governance.yaml",
+      "integration": "governance.lexical-shaped-parser-status",
+      "kind": "status-metadata",
+      "point_lists_sha256": "b4f34044a87903549a26b0ae69a2c906fef78294c02e4a3ad81a7b3a69b34277",
+      "source_sha256": "033035c18a461744bc4fbab0d4f4c12fa698727f488c10b0220bc87404878d1d"
+    },
+    {
+      "after": {
+        "status": "partial",
+        "status_note": "Pre-v2 manual integration status was planned. The recorded work-point lists derive partial under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "planned",
+        "status_note": null
+      },
+      "file": "platform.yaml",
+      "integration": "platform.hardware-register-access",
+      "kind": "status-metadata",
+      "point_lists_sha256": "2c80e83466c23f00f2704f0d16fdf729df8910fef9821eda08afd5c863aece9a",
+      "source_sha256": "6e8c53ffce103248ba0318daf11dd0065d15b1d79a55cc84ea600c8c4a598e4c"
+    },
+    {
+      "after": {
+        "status": "partial",
+        "status_note": "Pre-v2 manual integration status was planned. The recorded work-point lists derive partial under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "planned",
+        "status_note": null
+      },
+      "file": "memory.yaml",
+      "integration": "platform.references",
+      "kind": "status-metadata",
+      "point_lists_sha256": "32f844d76c9c413468b3db6e069489e688f0e85f96e12468e6d717297cf7b291",
+      "source_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7"
+    },
+    {
+      "after": {
+        "status": "planned",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive planned under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "memory.yaml",
+      "integration": "platform.storage",
+      "kind": "status-metadata",
+      "point_lists_sha256": "3eba7659b2804fb3926d9a0ed5019aa8c03ba6a2067bdf10cbb8e4a6af07b9e6",
+      "source_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7"
+    },
+    {
+      "after": {
+        "status": "planned",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive planned under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "memory.yaml",
+      "integration": "platform.unsafe",
+      "kind": "status-metadata",
+      "point_lists_sha256": "c01590765567232486d20e1407950da940cb5fc86c7a9c83aa19cf4098891edd",
+      "source_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7"
+    },
+    {
+      "after": {
+        "status": "planned",
+        "status_note": "Normalized from audit supplement status correction-needed; canonical governance uses planned.\n\nPre-v2 manual integration status was implemented. The recorded work-point lists derive planned under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "implemented",
+        "status_note": "Normalized from audit supplement status correction-needed; canonical governance uses planned."
+      },
+      "file": "governance.yaml",
+      "integration": "rulebook.arena-backing-kind-summary",
+      "kind": "status-metadata",
+      "point_lists_sha256": "b4f34044a87903549a26b0ae69a2c906fef78294c02e4a3ad81a7b3a69b34277",
+      "source_sha256": "033035c18a461744bc4fbab0d4f4c12fa698727f488c10b0220bc87404878d1d"
+    },
+    {
+      "after": {
+        "status": "implemented",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "memory.yaml",
+      "integration": "semantic-ir.raw-pointers",
+      "kind": "status-metadata",
+      "point_lists_sha256": "2281c621095e52c9b4082d5d2ee6e0f7856b3c658be75a33c2300733df88492e",
+      "source_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7"
+    },
+    {
+      "after": {
+        "status": "implemented",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "memory.yaml",
+      "integration": "semantic-ir.unsafe",
+      "kind": "status-metadata",
+      "point_lists_sha256": "98fef97c95b2f6ac0577f1f5f9e931cc211a6fda3a80258b39ceecef1fc1c81a",
+      "source_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7"
+    },
+    {
+      "after": {
+        "status": "implemented",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "memory.yaml",
+      "integration": "tooling.memory-model",
+      "kind": "status-metadata",
+      "point_lists_sha256": "c745f5d325b7f303ab6ef35d9ed8d6f1e4c78bc220781df9417aaee3801e4b4a",
+      "source_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7"
+    },
+    {
+      "after": {
+        "status": "implemented",
+        "status_note": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "status": "partial",
+        "status_note": null
+      },
+      "file": "memory.yaml",
+      "integration": "tooling.reference-model",
+      "kind": "status-metadata",
+      "point_lists_sha256": "41bc9908744b9f6fcec735b43243364088ed789798f2367ac87e60a300a9c0bf",
+      "source_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7"
+    },
+    {
+      "after": {
+        "kind": "!!str",
+        "text": "The earlier partial reconciliation is superseded on 2026-12-10: canonical statement/arm flow and verified CFG now agree across return, reachability, cleanup, Semantic IR and lowering consumers. General match feature and ownership/physical-cleanup extensions retain their existing owners."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "fields": [
+          {
+            "key": "The earlier partial reconciliation is superseded on 2026-12-10",
+            "key_kind": "!!str",
+            "value": {
+              "kind": "!!str",
+              "text": "canonical statement/arm flow and verified CFG now agree across return, reachability, cleanup, Semantic IR and lowering consumers. General match feature and ownership/physical-cleanup extensions retain their existing owners."
+            }
+          }
+        ],
+        "kind": "!!map"
+      },
+      "field": "governance_reconciliation",
+      "file": "control_flow.yaml",
+      "integration": "frontend.match-termination-consistency",
+      "kind": "quote-prose",
+      "point_lists_sha256": "a2122fab21af8ee312bf612ed665378b3a8b1f73aa0721e2c886dbe586ae2071",
+      "position_zero_based": 4,
+      "review_note": "Preserve both exact textual sides of the accidental one-pair map.",
+      "source_sha256": "84fa38459d019e281761d7ad080b89519ccd46c45541306f62c1b9b1ef404ac4"
+    },
+    {
+      "after": {
+        "kind": "!!str",
+        "text": "general literal and range patterns are not match lowering: canonical match revision 2.0 assigns them to switch (confirmed 2026-11-16)"
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "fields": [
+          {
+            "key": "general literal and range patterns are not match lowering",
+            "key_kind": "!!str",
+            "value": {
+              "kind": "!!str",
+              "text": "canonical match revision 2.0 assigns them to switch (confirmed 2026-11-16)"
+            }
+          }
+        ],
+        "kind": "!!map"
+      },
+      "field": "excluded",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-match-cfg",
+      "kind": "quote-prose",
+      "point_lists_sha256": "3bb63badfd5b2737fe4760aa8b878506d6cf7bc18bc991c2a63f33fae946cc69",
+      "position_zero_based": 0,
+      "review_note": "Preserve both exact textual sides of the accidental one-pair map.",
+      "source_sha256": "8c727f4434fea143f7229da40833f5c76820811cbf0ab2eb4316958b6275fc6d"
+    },
+    {
+      "after": {
+        "kind": "!!str",
+        "text": "Time quantities convert to duration through temporal.md section 5: use an explicit duration(q) or duration(q, RoundingMode) conversion; contextual materialization is limited to optionally signed quantity literals at a declared duration initialization, assignment or duration parameter argument, when exact and in the signed 64-bit nanosecond range. Already-typed quantities require a written conversion."
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "fields": [
+          {
+            "key": "Time quantities convert to duration only through temporal.md § 5 (MD-015)",
+            "key_kind": "!!str",
+            "value": {
+              "kind": "!!str",
+              "text": "explicitly with duration(q) or duration(q, RoundingMode), or contextually at a duration declaration or argument when proved exact and in the signed 64-bit nanosecond range."
+            }
+          }
+        ],
+        "kind": "!!map"
+      },
+      "field": "normative",
+      "file": "types.yaml",
+      "integration": "frontend.temporal-duration",
+      "kind": "clarify-duration-prose",
+      "point_lists_sha256": "f4d8d263262c8c9fa2f0b4bfc6de5002433f7efacfc2f7bd8c6b000fa6db387d",
+      "position_zero_based": 2,
+      "review_note": "For duration this deliberately clarifies source prose to temporal.md section5.5(1)-(2); it is not merely quoting the old broad shorthand.",
+      "source_sha256": "1e8728a6d7cb29538856000e55920ebbc9e0a289a7aed42b3fc5508cc68f2b34"
+    },
+    {
+      "after": {
+        "kind": "!!str",
+        "text": "7111032"
+      },
+      "application": "applied-2026-12-29",
+      "approval": "approved-by-owner",
+      "before": {
+        "kind": "!!int",
+        "text": "7111032"
+      },
+      "field": "repository_baseline",
+      "file": "lowering.yaml",
+      "git_commit_resolution": "7111032587b9388a1886d52132f26d0ba380bf3a",
+      "integration": "lowering.interface-views",
+      "kind": "quote-repository-reference",
+      "point_lists_sha256": "dda6b0178f8143bb57c1e89e6036aa6e6bd44e54341f1e42b83a3a90255c0bf6",
+      "source_sha256": "8c727f4434fea143f7229da40833f5c76820811cbf0ab2eb4316958b6275fc6d"
+    }
+  ],
+  "registered_sources": [
+    {
+      "file": "allocation.yaml",
+      "owns": "allocation semantics and allocation lowering",
+      "scope": "compiler",
+      "sha256": "c67745a22967c016b008c52184fa723761dd30a1ba218c0c2298d9924be0401a"
+    },
+    {
+      "file": "analysis.yaml",
+      "owns": "standalone and interprocedural program analyses",
+      "scope": "compiler",
+      "sha256": "d5fbeb10465966fcd6f498ba7aab0341cbb31a283bdc62a7ef6b114c5b2e6c4b"
+    },
+    {
+      "file": "ast.yaml",
+      "owns": "abstract syntax tree structure and presentation",
+      "scope": "compiler",
+      "sha256": "0b344f9cf6ac73d047a1a17c13cde088e9681b8495cda847c03715e699c61f00"
+    },
+    {
+      "file": "attributes.yaml",
+      "owns": "attributes, target selection, and compiler-visible metadata",
+      "scope": "compiler",
+      "sha256": "a45358cc7791c5ca7af3ce98c38fc934a2e16af0c4beb737c41feb596dbdd5a6"
+    },
+    {
+      "file": "collections.yaml",
+      "owns": "collection APIs, shaped values, and iteration semantics",
+      "scope": "compiler",
+      "sha256": "d84c66af3127fa927b4a07bfd484cf56b7f2f542b824b2e1ea36cd4a7153747f"
+    },
+    {
+      "file": "compiler.yaml",
+      "owns": "compiler pipeline, linking, initialization, and artifacts",
+      "scope": "compiler",
+      "sha256": "4feef5fa603cce7deadb40d40721b9cb105d23acef825f421e1e1ebc5e85fa69"
+    },
+    {
+      "file": "concurrency_atomics.yaml",
+      "owns": "atomic operations and concurrency memory ordering",
+      "scope": "compiler",
+      "sha256": "b12ccd639bba78d06de5e2721e49aa5c9404d44db59dc5f4f930525ab2da78da"
+    },
+    {
+      "file": "concurrency_await.yaml",
+      "owns": "await expressions and task outcome observation",
+      "scope": "compiler",
+      "sha256": "9dc23b0d3c9f73c3be88d0665b07eb1eebc1056889fec1a1d37a20ed2a52fac5"
+    },
+    {
+      "file": "concurrency_blocking.yaml",
+      "owns": "blocking operations and blocking-context policy",
+      "scope": "compiler",
+      "sha256": "663f560a473fd45a31deff3202b469cb68b70457be4edd7780113f9b60a1f3d0"
+    },
+    {
+      "file": "concurrency_channels.yaml",
+      "owns": "channels, sends, receives, and channel lifecycle",
+      "scope": "compiler",
+      "sha256": "3a1a2d9dcac423b66fa51c9fca6575213d48da072c7f0f851e3fce58521c5972"
+    },
+    {
+      "file": "concurrency_cancellation.yaml",
+      "owns": "cancellation model, requests, and propagation",
+      "scope": "compiler",
+      "sha256": "d92c48913a1a56a2c38562070c38be9298f5422ed6a63884d1b76c78d1205114"
+    },
+    {
+      "file": "concurrency_events.yaml",
+      "owns": "event members, subscription lifecycle, synchronous dispatch and event lowering",
+      "scope": "compiler",
+      "sha256": "b49d17252bf9613fe396487d3ad4b853a0cdfde0d45f1a5d84d67d0a511228ea"
+    },
+    {
+      "file": "concurrency_ipc.yaml",
+      "owns": "inter-process communication, process-shared storage/synchronization, and capability-transfer semantics",
+      "scope": "compiler",
+      "sha256": "60e515c47e162e00a667d86c2cb95b207683fe90903b28aaac988cffc2a9a20b"
+    },
+    {
+      "file": "concurrency_memory_model.yaml",
+      "owns": "shared-memory visibility and concurrency memory-model rules",
+      "scope": "compiler",
+      "sha256": "4031a7825099ada99d35bea0e7ae674ddd83b1d3147a7c9349c65f5655455099"
+    },
+    {
+      "file": "concurrency_model.yaml",
+      "owns": "umbrella concurrency and runtime-model semantics",
+      "scope": "compiler",
+      "sha256": "79a52404d9331a6acf3b1327c6167a3a9e6a3b1bf239090bfcda9aa823632d9d"
+    },
+    {
+      "file": "concurrency_mutex.yaml",
+      "owns": "mutexes, locking, and mutual-exclusion semantics",
+      "scope": "compiler",
+      "sha256": "b1c036a835b24da6c80d9507ccfd3b813ba1d9625d7590e944571bbafc1c4fa1"
+    },
+    {
+      "file": "concurrency_process.yaml",
+      "owns": "process creation, lifecycle, and process boundaries",
+      "scope": "compiler",
+      "sha256": "a5ba8d612da0abedbcfaf8462fee5c716ff3dcf972d799705b889d0cbc2f39df"
+    },
+    {
+      "file": "concurrency_scheduling.yaml",
+      "owns": "scheduling policy, execution contexts, and scheduling guarantees",
+      "scope": "compiler",
+      "sha256": "4b00661f5dbe7fb67d0cd3ed102790b61debc4582c176179c3252a1f0dc82939"
+    },
+    {
+      "file": "concurrency_select.yaml",
+      "owns": "select expressions, cases, and selection semantics",
+      "scope": "compiler",
+      "sha256": "fa3fb501d62f1ee6d0b12f11ebdb59e426e4210108c1d933b29a8075aafadd98"
+    },
+    {
+      "file": "concurrency_spawn.yaml",
+      "owns": "cross-kind spawn syntax, dispatch, and creation-failure boundary",
+      "scope": "compiler",
+      "sha256": "b12c60d574f28794e8cd7b3b2dca7bddd56bd493ae7a264d9f178bf96c6f0b35"
+    },
+    {
+      "file": "concurrency_structured.yaml",
+      "owns": "structured-concurrency scopes and child-lifetime rules",
+      "scope": "compiler",
+      "sha256": "c56e4c53450788f74baa0bb057282b76db51b3b08620c05206ddd0bbf23c7ce9"
+    },
+    {
+      "file": "concurrency_task.yaml",
+      "owns": "tasks, task handles, and task outcomes",
+      "scope": "compiler",
+      "sha256": "b6b0b03dc4842fc04e7fd029460677e73fe7e21eeb0f26a781efa2b02e82819e"
+    },
+    {
+      "file": "concurrency_thread.yaml",
+      "owns": "threads and thread-creation boundaries",
+      "scope": "compiler",
+      "sha256": "9ce0e3e65e4d2ce27bfb2112e8c2a9f142801f399faa5b8443e809bb994892c7"
+    },
+    {
+      "file": "concurrency_thread_local.yaml",
+      "owns": "thread-local declarations, access, and lifetime",
+      "scope": "compiler",
+      "sha256": "7d9fe2b50c5b671a3b3ae7fd46b42aa39c036e6e7bf52574682b2440fc8b8368"
+    },
+    {
+      "file": "control_flow.yaml",
+      "owns": "statements, loops, matching, try, defer, and flow facts",
+      "scope": "compiler",
+      "sha256": "84fa38459d019e281761d7ad080b89519ccd46c45541306f62c1b9b1ef404ac4"
+    },
+    {
+      "file": "core.yaml",
+      "owns": "compiler-known fundamentals and trusted core surfaces",
+      "scope": "compiler",
+      "sha256": "ff9dea4068e0940206c2b149d593c070a179bec0c98d8b8f1ce1ded052ecb787"
+    },
+    {
+      "file": "declarations.yaml",
+      "owns": "declarations, members, modules, names, scopes, and visibility",
+      "scope": "compiler",
+      "sha256": "27ddaf16805096e18c6890dea246c47af6c4f78e7575c83f7f0f386d41d6ae5f"
+    },
+    {
+      "file": "errors.yaml",
+      "owns": "Result/error handling, panic, assertions, and unreachable behavior",
+      "scope": "compiler",
+      "sha256": "596775b5529466cc3f352fe0dfdfa4b2a8971209c8d7a7957b7565133f429b7c"
+    },
+    {
+      "file": "errors_diagnostics.yaml",
+      "owns": "compiler, lexer, parser, and semantic diagnostic definitions and output",
+      "scope": "compiler",
+      "sha256": "b992d2724cea4999cf872d0158da3fe57dac106aead94b089ac43004b8a519a9"
+    },
+    {
+      "file": "ffi.yaml",
+      "owns": "foreign-function interface contracts and boundary behavior",
+      "scope": "compiler",
+      "sha256": "c8d1e20c3352142d31119a47169cf4428be20dfdf33c866fd84a4adda9d6ac8a"
+    },
+    {
+      "file": "formatting.yaml",
+      "owns": "source formatting, formatting fixes, and formatter behavior",
+      "scope": "compiler",
+      "sha256": "e18a19c521f3d3eb0d7a2ff4c778872f3a77cd3113a681cc562df200650a6e8d"
+    },
+    {
+      "file": "generics.yaml",
+      "owns": "generic declarations, specialization, and monomorphization",
+      "scope": "compiler",
+      "sha256": "38dd692ba68c09da4f18ad0b6109b8b27f58cf5267cb73bba23049d641c00af2"
+    },
+    {
+      "file": "governance.yaml",
+      "owns": "governance, rulebook consistency, and implementation traceability",
+      "scope": "compiler",
+      "sha256": "033035c18a461744bc4fbab0d4f4c12fa698727f488c10b0220bc87404878d1d"
+    },
+    {
+      "file": "lexer.yaml",
+      "owns": "lexical structure, tokens, literals, and source spelling",
+      "scope": "compiler",
+      "sha256": "1fc0fca1c2ee497e4990bb23653b508dacd7597818f466e1dbd481c9e85a1b86"
+    },
+    {
+      "file": "lifetime.yaml",
+      "owns": "lifetime, reference validity, borrowing, copy/move, and destruction",
+      "scope": "compiler",
+      "sha256": "c0ac449070bb89abda706fac5bc570d0e9e4cb7abfe154409e1531122fa758ab"
+    },
+    {
+      "file": "lowering.yaml",
+      "owns": "Semantic IR, Sec MLIR, ABI, and target-lowering-only work",
+      "scope": "compiler",
+      "sha256": "8c727f4434fea143f7229da40833f5c76820811cbf0ab2eb4316958b6275fc6d"
+    },
+    {
+      "file": "memory.yaml",
+      "owns": "storage, layout, allocation domains, arenas, raw pointers, and unsafe",
+      "scope": "compiler",
+      "sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7"
+    },
+    {
+      "file": "parser.yaml",
+      "owns": "grammar consumption, parser recovery, and parse diagnostics",
+      "scope": "compiler",
+      "sha256": "74c9564613b15a79e1fd191c66b1e89b11362c4349c9dae7577444a612a5fb80"
+    },
+    {
+      "file": "platform.yaml",
+      "owns": "target profiles, hardware access, interrupts, and inline assembly",
+      "scope": "compiler",
+      "sha256": "6e8c53ffce103248ba0318daf11dd0065d15b1d79a55cc84ea600c8c4a598e4c"
+    },
+    {
+      "file": "sema.yaml",
+      "owns": "frontend semantic analysis and semantic diagnostics",
+      "scope": "compiler",
+      "sha256": "d00d6fe2d9cc1b6dea0f4d0b4c49f2b6b9c0d9bb4fed62b7f7effa79e8ca4b0e"
+    },
+    {
+      "file": "stdlib.yaml",
+      "owns": "standard-library implementation and catalog status",
+      "scope": "library",
+      "sha256": "155057ad0e28f491762dcebfeb68839ebd84d737dbd40d74b618b5cb68aca323"
+    },
+    {
+      "file": "testing.yaml",
+      "owns": "language and compiler testing infrastructure, conformance evidence, and test-tooling status",
+      "scope": "compiler",
+      "sha256": "d84ceb761e58616a6d8414082885e8e762a0e290e6a266c5cf786b002843452e"
+    },
+    {
+      "file": "tooling.yaml",
+      "owns": "shared tooling infrastructure and cross-tooling coordination",
+      "scope": "compiler",
+      "sha256": "fd18ba923923cfdb06934ba09f636d75b74fa65f6fd04274339d86170e3fc22b"
+    },
+    {
+      "file": "tooling_lsp.yaml",
+      "owns": "language-server behavior, protocol integration, and editor actions",
+      "scope": "compiler",
+      "sha256": "b6120b52df326569a81c2650df1c600c1342fc51f96f3c85df72d37665a1d47e"
+    },
+    {
+      "file": "tooling_projects.yaml",
+      "owns": "user-project discovery, configuration, and project-file tooling",
+      "scope": "compiler",
+      "sha256": "7641eebd37e4b8d66edddf6a7bdc551b948e56aa3bf6d3b73a9d41cb033bc9ab"
+    },
+    {
+      "file": "types.yaml",
+      "owns": "type system, type contracts, units, and built-in type semantics",
+      "scope": "compiler",
+      "sha256": "1e8728a6d7cb29538856000e55920ebbc9e0a289a7aed42b3fc5508cc68f2b34"
+    }
+  ],
+  "repository_reference": "666435d7a80d2d578c3e1816d67bc035960e072f",
+  "review_state": "approved-and-applied-v1-preparation",
+  "reviewed": "2026-12-29",
+  "schema_version": 1,
+  "snapshot_boundary": "Original proposal snapshot retained above. applied_preparation identifies the fresh pre/post correction sources and independent post-preparation preview. Governance completion bookkeeping follows and is separately recorded; live schema remains1.",
+  "source_delta": {
+    "added_fields": [],
+    "added_fragments": [],
+    "added_integrations": [
+      {
+        "file": "analysis.yaml",
+        "integration": "analysis.embedded-mlir-effects"
+      },
+      {
+        "file": "compiler.yaml",
+        "integration": "compiler.embedded-mlir-plan"
+      },
+      {
+        "file": "generics.yaml",
+        "integration": "compiler.embedded-mlir-specialization"
+      },
+      {
+        "file": "core.yaml",
+        "integration": "core.string-concat"
+      },
+      {
+        "file": "errors_diagnostics.yaml",
+        "integration": "diagnostics.embedded-mlir"
+      },
+      {
+        "file": "sema.yaml",
+        "integration": "frontend.embedded-mlir-boundary"
+      },
+      {
+        "file": "parser.yaml",
+        "integration": "frontend.embedded-mlir-syntax"
+      },
+      {
+        "file": "governance.yaml",
+        "integration": "governance.yamlstatus-v2-01-schema"
+      },
+      {
+        "file": "governance.yaml",
+        "integration": "governance.yamlstatus-v2-02-transactions"
+      },
+      {
+        "file": "governance.yaml",
+        "integration": "governance.yamlstatus-v2-03-inventory"
+      },
+      {
+        "file": "governance.yaml",
+        "integration": "governance.yamlstatus-v2-04-identity"
+      },
+      {
+        "file": "governance.yaml",
+        "integration": "governance.yamlstatus-v2-05-queries"
+      },
+      {
+        "file": "governance.yaml",
+        "integration": "governance.yamlstatus-v2-06-mutations"
+      },
+      {
+        "file": "governance.yaml",
+        "integration": "governance.yamlstatus-v2-07-decisions"
+      },
+      {
+        "file": "governance.yaml",
+        "integration": "governance.yamlstatus-v2-08-selection"
+      },
+      {
+        "file": "governance.yaml",
+        "integration": "governance.yamlstatus-v2-09-conversion"
+      },
+      {
+        "file": "governance.yaml",
+        "integration": "governance.yamlstatus-v2-10-cutover"
+      },
+      {
+        "file": "governance.yaml",
+        "integration": "governance.yamlstatus-v2-11-cleanup"
+      },
+      {
+        "file": "lowering.yaml",
+        "integration": "lowering.embedded-mlir-bodies"
+      },
+      {
+        "file": "lowering.yaml",
+        "integration": "lowering.interface-views"
+      },
+      {
+        "file": "platform.yaml",
+        "integration": "platform.llvm-ir-in-asm-specification"
+      },
+      {
+        "file": "formatting.yaml",
+        "integration": "tooling.formatter-embedded-mlir"
+      },
+      {
+        "file": "tooling_lsp.yaml",
+        "integration": "tooling.lsp-embedded-mlir"
+      }
+    ],
+    "current_counts": {
+      "all": {
+        "after": null,
+        "before": {
+          "implemented": 5768,
+          "integrations": 360,
+          "partial": 62,
+          "points": 7192,
+          "remaining": 1362,
+          "verifications": 3542
+        }
+      },
+      "compiler": {
+        "after": null,
+        "before": {
+          "implemented": 5738,
+          "integrations": 351,
+          "partial": 62,
+          "points": 7125,
+          "remaining": 1325,
+          "verifications": 3527
+        }
+      },
+      "library": {
+        "after": null,
+        "before": {
+          "implemented": 30,
+          "integrations": 9,
+          "partial": 0,
+          "points": 67,
+          "remaining": 37,
+          "verifications": 15
+        }
+      }
+    },
+    "historical_counts": {
+      "distinct_integration_fields": 95,
+      "empty_marked_implemented": 3,
+      "implemented": 5286,
+      "integrations": 337,
+      "legacy_ids_matching_new_grammar": 0,
+      "missing_implemented_lists": 29,
+      "missing_partial_lists": 267,
+      "missing_remaining_lists": 52,
+      "missing_state_lists": 348,
+      "partial": 131,
+      "points": 7038,
+      "registered_fragments": 46,
+      "remaining": 1621,
+      "status_disagreements": 19,
+      "string_points": 6913,
+      "structured_points": 125,
+      "structured_points_with_legacy_id": 125,
+      "verifications": 3487
+    },
+    "moved_integrations": [],
+    "new_prefix_approvals_required": false,
+    "registry_order_ownership_scope_changes": false,
+    "removed_fields": [],
+    "removed_fragments": [],
+    "removed_integrations": []
+  },
+  "source_deviations": [
+    {
+      "field": "integrations[9].status",
+      "file": "analysis.yaml",
+      "line": 1386,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[10].status",
+      "file": "analysis.yaml",
+      "line": 1395,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[12].status",
+      "file": "analysis.yaml",
+      "line": 1505,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[18].status",
+      "file": "analysis.yaml",
+      "line": 1741,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[6].status",
+      "file": "collections.yaml",
+      "line": 430,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[3].status",
+      "file": "compiler.yaml",
+      "line": 69,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[14].governance_reconciliation",
+      "file": "control_flow.yaml",
+      "line": 2105,
+      "message": "must be text"
+    },
+    {
+      "field": "integrations[1].status",
+      "file": "declarations.yaml",
+      "line": 7,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[3].status",
+      "file": "declarations.yaml",
+      "line": 321,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[4].status",
+      "file": "declarations.yaml",
+      "line": 452,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[11].status",
+      "file": "declarations.yaml",
+      "line": 1428,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[14].status",
+      "file": "declarations.yaml",
+      "line": 1860,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[2].status",
+      "file": "governance.yaml",
+      "line": 66,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[5].status",
+      "file": "governance.yaml",
+      "line": 239,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[6].status",
+      "file": "governance.yaml",
+      "line": 249,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[3].status",
+      "file": "lifetime.yaml",
+      "line": 427,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[14].excluded",
+      "file": "lowering.yaml",
+      "line": 2262,
+      "message": "must be text"
+    },
+    {
+      "field": "integrations[29].repository_baseline",
+      "file": "lowering.yaml",
+      "line": 4223,
+      "message": "must be text"
+    },
+    {
+      "field": "integrations[26].status",
+      "file": "memory.yaml",
+      "line": 849,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[29].status",
+      "file": "memory.yaml",
+      "line": 896,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[31].status",
+      "file": "memory.yaml",
+      "line": 916,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[34].status",
+      "file": "memory.yaml",
+      "line": 984,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[38].status",
+      "file": "memory.yaml",
+      "line": 1107,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[43].status",
+      "file": "memory.yaml",
+      "line": 1305,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[47].status",
+      "file": "memory.yaml",
+      "line": 1388,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[49].status",
+      "file": "memory.yaml",
+      "line": 1551,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[1].status",
+      "file": "platform.yaml",
+      "line": 7,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[1].status",
+      "file": "sema.yaml",
+      "line": 7,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[2].status",
+      "file": "types.yaml",
+      "line": 352,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[5].status",
+      "file": "types.yaml",
+      "line": 1003,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[6].normative",
+      "file": "types.yaml",
+      "line": 1158,
+      "message": "must be text"
+    }
+  ],
+  "source_index_sha256": "29201e982726517e8a9a1a299a2f8b1ebfb55bdcb69a71e69f70e9bbb603c934",
+  "source_report_sha256": "2d63f07d494f977c4777397a838fa00b5170d1eb1bd9d92cae7fbb058c1708e5",
+  "v203_completion": {
+    "bookkeeping_delta": "One actually completed audit point moved remaining to implemented and one actual integration verification appended; separate from31 metadata corrections.",
+    "date": "2026-12-29",
+    "governance_fragment_remaining_after": 11,
+    "governance_fragment_remaining_before": 12,
+    "implemented_after": 6,
+    "implemented_before": 5,
+    "remaining_after": 0,
+    "remaining_before": 1,
+    "status": "implemented"
+  }
+}

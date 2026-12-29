@@ -42,7 +42,7 @@ func declaredMemberHover(analyzer *sema.Analyzer, definition lexer.Token, progra
 	for _, overloads := range analyzer.Functions() {
 		for _, function := range overloads {
 			if function.ImplTarget != "" && len(function.GenericSubstitution) == 0 && sameSourceToken(function.Token, definition) {
-				return functionHoverContents([]sema.Function{function}, program, definition.File), true
+				return functionHoverContents([]sema.Function{function}, program, definition.File) + implementationGuaranteesSection(analyzer, definition), true
 			}
 		}
 	}
@@ -66,7 +66,7 @@ func memberHoverContentsForDefinition(analyzer *sema.Analyzer, definition lexer.
 		return genericParameterHover(fact), true
 	}
 	if metadata, ok := analyzer.ResolvedStructFieldAt(definition); ok {
-		return structFieldHover(metadata.Field), true
+		return structFieldHover(metadata.Field) + foreignUnionMemberSuffix(metadata.ForeignUnion), true
 	}
 	types := analyzer.Types()
 	for _, typ := range types {

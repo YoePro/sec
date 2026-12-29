@@ -89,6 +89,36 @@ func (b *builder) buildStaticTeardown(instances []sema.StaticInstance) error {
 	}
 	fb.emit(Operation{Kind: OpReturn, Location: entry.Location})
 	b.module.Functions = append(b.module.Functions, fb.fn)
+	b.staticTeardown = fb
+	return nil
+}
+
+// provideTeardownContext gives the teardown function its own target-provided
+// allocation context when a static ends through a `free` that allocates: it runs
+// after the command entry, whose context is gone by then.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 56, 60;
+// rules/compiler/initialization.md — §§ 29, 31-34.
+func (b *builder) provideTeardownContext() error {
+	fb := b.staticTeardown
+	if fb == nil {
+		return nil
+	}
+	taking := destructionPlansTakingContext(b.module)
+	block := fb.fn.Blocks[0]
+	for _, op := range block.Operations {
+		if op.Kind != OpOwnDestroyPlace || !taking[op.Ownership.DestructionPlan] {
+			continue
+		}
+		capabilities := b.analyzer.AllocationCapabilities()
+		if !capabilities.HasActiveArenaContext() {
+			return &UnsupportedFeatureError{Feature: "static whose free requires an allocation context without a target-provided context (profile " + capabilities.Profile + ")", Package: b.maxPackage, Location: op.Location}
+		}
+		body := block.Operations
+		block.Operations = nil
+		fb.produceTargetAllocationContext(capabilities.Profile, fb.fn.Location)
+		block.Operations = append(block.Operations, body...)
+		return nil
+	}
 	return nil
 }
 
@@ -102,7 +132,7 @@ func verifyStaticTeardown(fn *Function, definitions map[ValueID]Operation) error
 	ended := map[StaticID]bool{}
 	for _, op := range fn.Blocks[0].Operations {
 		switch op.Kind {
-		case OpPlaceStaticRoot, OpReturn:
+		case OpPlaceStaticRoot, OpAllocationContextTarget, OpReturn:
 		case OpOwnDestroyPlace:
 			root := definitions[op.Operands[0]]
 			if root.Kind != OpPlaceStaticRoot || op.Ownership == nil || op.Ownership.Cause != "static-teardown" || op.Ownership.IfOwned || len(op.Ownership.Skipped) != 0 {

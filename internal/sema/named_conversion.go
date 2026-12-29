@@ -78,13 +78,13 @@ func (a *Analyzer) recordLiteralConversion(call *ast.CallExpression, target, sou
 	return true
 }
 
-// namedAggregateConversion reports a conversion between a struct, union or fixed
-// array and a type that names it, or between two types naming the same one. The value is
+// namedAggregateConversion reports a conversion between a struct, union, fixed
+// array or function type and a type that names it, or between two types naming the same one. The value is
 // copied, so both must be copied and destroyed trivially.
 // Rules: rules/types/types.md — §§ 22.1, 25; rules/memory/layout.md — § 18.
 func namedAggregateConversion(target, source Type) bool {
 	_, fixed := FixedArrayLength(target)
-	if target.Kind != source.Kind || target.Kind != StructType && target.Kind != UnionType && !fixed || sameConcreteType(target, source) || len(target.Contracts) != 0 {
+	if target.Kind != source.Kind || target.Kind != StructType && target.Kind != UnionType && target.Kind != FunctionType && !fixed || sameConcreteType(target, source) || len(target.Contracts) != 0 {
 		return false
 	}
 	carrier := func(typ Type) Type {

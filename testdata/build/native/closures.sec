@@ -1,0 +1,192 @@
+// Lambdas with captures, native. The captured values lie in the function value
+// itself, so it may be copied, returned and stored. Each failing check returns
+// its own exit status.
+// Rules: rules/declarations/lambda-functions.md §§ 13-27, 38;
+// rules/analysis/closure_analysis.md § 15; rules/memory/layout.md § 23A.
+module main
+
+type Res struct {
+	N: int,
+}
+
+let mut Log := 0
+
+impl Res {
+	free { Log += self.N }
+}
+
+type Point struct {
+	X: int32,
+	Y: int16,
+}
+
+type Item struct {
+	Count: int,
+	Name: string,
+}
+
+type Button struct {
+	Id: int,
+	Press: fn() int,
+}
+
+fn Apply(f: fn(int) int, v: int) int { return f(v) }
+
+// A returned closure keeps its own copy of the captured value.
+fn Scaler(factor: int) fn(int) int {
+	return capture(factor) fn(v: int) int { return v * factor }
+}
+
+fn Press(id: int) Button {
+	return Button{ Id: id, Press: capture(id) fn() int { return id * 2 } }
+}
+
+fn Find(on: bool, n: int) Option[fn() int] {
+	if on { return Some(capture(n) fn() int { return n }) }
+	return None
+}
+
+// A closure that makes a closure.
+fn Deep(n: int) fn(int) fn(int) int {
+	return capture(n) fn(a: int) fn(int) int {
+		let s := n + a
+		return capture(s) fn(b: int) int { return s + b }
+	}
+}
+
+// Each round makes a value of its own.
+fn Rounds() Result[int, CollectionError] {
+	let mut all: list[fn() int]
+	for i in 1..4 { try all.Append(capture(i) fn() int { return i * i }) }
+	let mut t := 0
+	for f in all { t += f() }
+	return Ok(t)
+}
+
+// The capture is taken when the closure is made, not when it is called.
+fn Taken() int {
+	let mut a := 1
+	let f := capture(a) fn() int { return a }
+	a = 50
+	return f() + a
+}
+
+fn Moved() int {
+	let n := 4
+	let f := capture(<-n) fn(v: int) int { return n + v }
+	return f(1)
+}
+
+// Several small values share the environment.
+fn Mixed() int {
+	let a: byte := 7
+	let b := true
+	let c: int16 := -300
+	let f := capture(a, b, c) fn() int {
+		if b { return int(a) + int(c) }
+		return 0
+	}
+	let p := Point{ X: 5, Y: 6 }
+	let g := capture(p) fn() int { return int(p.X) + int(p.Y) }
+	return f() + g()
+}
+
+// A shared borrow, also of a value that is destroyed later.
+fn Shared() int {
+	let r := Res{ N: 5 }
+	let f := capture(ref r) fn() int { return (*r).N + 1 }
+	return f()
+}
+
+fn Each(f: mut fn(int) void) void {
+	let mut g :<- f
+	for i in 1..4 { g(i) }
+}
+
+fn Fold[T](xs: ref T[], f: mut fn(ref T) void) void {
+	let mut g :<- f
+	for ref x in xs { g(x) }
+}
+
+// A mutable borrow changes the captured place.
+fn Changed() int {
+	let mut sum := 0
+	if true {
+		let mut add := capture(ref mut sum) fn(v: int) void { *sum += v }
+		add(5)
+		add(6)
+	}
+	Each(capture(ref mut sum) fn(v: int) void { *sum += v })
+	let items := [Item{ Count: 1, Name: "a" }, Item{ Count: 2, Name: "b" }]
+	Fold(ref items[..], capture(ref mut sum) fn(p: ref Item) void { *sum += p.Count })
+	return sum
+}
+
+fn Fields() bool {
+	let mut last := Item{ Count: 0, Name: "none" }
+	if true {
+		let mut set := capture(ref mut last) fn(n: int) void {
+			last.Count = n
+			last.Name = "set"
+		}
+		set(8)
+	}
+	return last.Count == 8 && last.Name == "set"
+}
+
+fn Wrap[T](-> v: T) int {
+	let n := 6
+	let f := capture(n) fn(-> w: T) int {
+		discard w
+		return n
+	}
+	return f(<-v)
+}
+
+fn Failing(v: int) Result[int, ArithmeticError] {
+	let e := 1
+	let f := capture(e) fn(v: int) Result[int, ArithmeticError] { return Ok(try v / (e - 1)) }
+	return f(v)
+}
+
+// A closure made in the body of a defer.
+fn Late() void {
+	let k := 2
+	defer {
+		let g := capture(k) fn() int { return k }
+		Log += g()
+	}
+}
+
+fn main() int {
+	let k := 3
+	let f := capture(k) fn(v: int) int { return v + k }
+	let g := f
+	if Apply(f, 1) != 4 || g(2) != 5 { return 1 }
+	let s := Scaler(4)
+	if s(5) + Apply(s, 1) != 24 { return 2 }
+	let b := Press(3)
+	if b.Press() != 6 { return 3 }
+	match Find(true, 9) {
+		Some(found) => { if found() != 9 { return 4 } }
+		None => { return 5 }
+	}
+	if Deep(1)(2)(3) != 6 { return 6 }
+	match Rounds() {
+		Ok(v) => { if v != 30 { return 7 } }
+		Err(_) => { return 8 }
+	}
+	if Taken() != 51 || Moved() != 5 { return 9 }
+	if Mixed() != -282 { return 10 }
+	if Shared() != 6 || Log != 5 { return 11 }
+	if Changed() != 24 { return 12 }
+	if !Fields() { return 13 }
+	if Wrap("x") + Wrap(true) != 12 { return 14 }
+	match Failing(1) {
+		Ok(_) => { return 15 }
+		Err(_) => {}
+	}
+	Late()
+	if Log != 7 { return 16 }
+	return 0
+}

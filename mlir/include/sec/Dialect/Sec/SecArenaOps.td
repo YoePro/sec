@@ -128,6 +128,14 @@ def Sec_AllocContextTargetOp : Sec_Op<"alloc_context.target", [DeclareOpInterfac
   let results = (outs AnyType:$context);
   let hasVerifier = 1;
 }
+// Dialect v25 § 7: a call through a function value whose every target Sema
+// proved to allocate nothing, in a function that has no context.
+def Sec_AllocContextAbsentOp : Sec_Op<"alloc_context.absent", [Pure]> {
+  let summary = "State that a call through a function value has no context";
+  let arguments = (ins StrAttr:$origin_plan);
+  let results = (outs AnyType:$context);
+  let hasVerifier = 1;
+}
 def Sec_AllocContextCompilerLocalOp : Sec_Op<"alloc_context.compiler_local", [DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
   let summary = "Produce a proven compiler-managed local allocation context";
   let arguments = (ins StrAttr:$origin_plan);

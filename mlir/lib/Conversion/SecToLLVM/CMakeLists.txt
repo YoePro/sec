@@ -5,6 +5,7 @@ add_mlir_conversion_library(SecMLIRSecToLLVM
   Decimals.cpp
   DecimalStatics.cpp
   FloatRemainder.cpp
+  WideFloatConstants.cpp
   TaggedValues.cpp
   Clocks.cpp
   Strings.cpp

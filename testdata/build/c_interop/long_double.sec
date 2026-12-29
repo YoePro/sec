@@ -1,0 +1,160 @@
+module main
+
+// Every type here has its C declaration in long_double.c. The C compiler and
+// Sec must agree on the format, the transport and each exact value of
+// `long double` (ffi.md § 5).
+
+extern "C" type One struct {
+    value: c::long_double,
+}
+extern "C" type Pair struct {
+    real: c::long_double,
+    imag: c::long_double,
+}
+extern "C" type Tagged struct {
+    kind:  c::int,
+    value: c::long_double,
+    tail:  c::uchar,
+}
+extern "C" type Either union {
+    value: c::long_double,
+    whole: c::ulong_long,
+}
+extern "C" type Same union {
+    first:  c::long_double,
+    second: c::long_double,
+}
+
+extern "C" fn Tenth() c::long_double
+extern "C" fn Tiny() c::long_double
+extern "C" fn Huge() c::long_double
+extern "C" fn NotANumber() c::long_double
+extern "C" fn Halve(value: c::long_double) c::long_double
+extern "C" fn Many(a: c::int, b: c::long_double, c: c::double, d: c::long_double, e: c::long, f: c::long_double) c::long_double
+extern "C" fn OneNext(value: One) One
+extern "C" fn PairSwap(value: Pair) Pair
+extern "C" fn TaggedNext(value: Tagged) Tagged
+extern "C" fn EitherNext(value: Either) Either
+extern "C" fn SameNext(value: Same) Same
+extern "C" fn Store(value: ref mut c::long_double) void
+extern "C" fn StoreTagged(value: ref mut Tagged) void
+extern "C" fn Remainder(left: c::long_double, right: c::long_double) c::long_double
+extern "C" fn Sizes(one: uint, pair: uint, tagged: uint) c::int
+
+static let Tenths: c::long_double := 0.1
+
+static let mut Kept: c::long_double := 0.1
+static let Table: c::long_double[3] := [1.5, -0.1, 0.0]
+
+fn literals() int {
+    let tenth: c::long_double := 0.1
+    if tenth != Tenth() { return 1 }
+    if Tenths != tenth || Kept != tenth || Table[1] != -tenth || Table[0] != 1.5 { return 2 }
+    let tiny: c::long_double := 3.6451995318824746025e-4951
+    if tiny != Tiny() { return 3 }
+    let huge: c::long_double := 1.0e4932
+    if huge != Huge() { return 4 }
+    return 0
+}
+
+fn arithmetic(two: c::long_double) int {
+    let third := 1.0 / (two + 1.0)
+    if third * 3.0 != 1.0 { return 10 }
+    if Halve(third) + Halve(third) != third { return 11 }
+    if -third >= 0.0 || !(third < two) || third - third != 0.0 { return 12 }
+    let nan := NotANumber()
+    if nan == nan || !(nan != nan) || nan < two { return 13 }
+    let large: c::long_double := 1.0e4000
+    if large % 7.0 != Remainder(large, 7.0) { return 14 }
+    if -large % third != Remainder(-large, third) { return 15 }
+    let least := Tiny()
+    if two % (least * 3.0) != Remainder(two, least * 3.0) { return 16 }
+    return 0
+}
+
+fn whole(value: c::long_double) Result[int, ConversionError] {
+    return Ok(try int(value))
+}
+
+fn small(value: c::long_double) Result[uint8, ConversionError] {
+    return Ok(try uint8(value))
+}
+
+fn narrow(value: c::long_double) Result[float64, ConversionError] {
+    return Ok(try float64(value))
+}
+
+fn conversions(count: int, half: float64) Result[int, ConversionError] {
+    if c::long_double(count) != 3.0 || c::long_double(half) != 0.5 { return Ok(20) }
+    let big := c::long_double(9223372036854775807)
+    if try int(big) != 9223372036854775807 { return Ok(21) }
+    let seven: c::long_double := 7.0
+    if try int(seven) != 7 || try uint8(seven) != 7 || try float64(seven) != 7.0 { return Ok(22) }
+    if try float32(seven) != 7.0 { return Ok(23) }
+    let part := seven + Tenth()
+    match whole(part) {
+        Err(ConversionError.PrecisionLoss) => {}
+        Ok(_) => { return Ok(24) }
+        Err(_) => { return Ok(24) }
+    }
+    match small(seven * 100.0) {
+        Err(ConversionError.OutOfRange) => {}
+        Ok(_) => { return Ok(25) }
+        Err(_) => { return Ok(25) }
+    }
+    match whole(NotANumber()) {
+        Err(ConversionError.NonFinite) => {}
+        Ok(_) => { return Ok(26) }
+        Err(_) => { return Ok(26) }
+    }
+    match narrow(Tenth()) {
+        Err(ConversionError.PrecisionLoss) => {}
+        Ok(_) => { return Ok(27) }
+        Err(_) => { return Ok(27) }
+    }
+    match narrow(Huge()) {
+        Err(ConversionError.OutOfRange) => {}
+        Ok(_) => { return Ok(28) }
+        Err(_) => { return Ok(28) }
+    }
+    return Ok(0)
+}
+
+fn converted(count: int) int {
+    match conversions(count, 0.5) {
+        Ok(code) => { return code }
+        Err(_) => { return 60 }
+    }
+}
+
+fn transport(half: c::long_double) int {
+    if Many(1, half, 2.0, half + 1.0, 4, half + 2.0) != 11.5 { return 40 }
+    if OneNext(One { value: half }).value != 1.5 { return 41 }
+    let pair := PairSwap(Pair { real: half, imag: 2.0 })
+    if pair.real != 2.0 || pair.imag != half { return 42 }
+    let mut tagged := TaggedNext(Tagged { kind: 7, value: half, tail: 9 })
+    if tagged.kind != 8 || tagged.value != 1.5 || tagged.tail != 10 { return 43 }
+    StoreTagged(ref mut tagged)
+    if tagged.value != Tenth() || tagged.tail != 10 { return 44 }
+    let either := EitherNext(Either { value: half })
+    if either.value != 1.5 { return 45 }
+    let same := SameNext(Same { first: half })
+    if same.second != 1.5 { return 46 }
+    let mut place: c::long_double := 1.0
+    Store(ref mut place)
+    if place != Tenth() { return 47 }
+    let mut row: c::long_double[2] := [half, half]
+    row[1] = place
+    if row[0] != half || row[1] != place { return 48 }
+    if Sizes(One.SizeOf, Pair.SizeOf, Tagged.SizeOf) != 1 { return 49 }
+    return 0
+}
+
+fn main() int {
+    let half: c::long_double := 0.5
+    let results := [literals(), arithmetic(half * 4.0), converted(3), transport(half)]
+    for code in results {
+        if code != 0 { return code }
+    }
+    return 0
+}

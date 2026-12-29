@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-04
-- **Last updated:** 2026-12-08 (§§ 12(6), 65(5), 66(5) named callable-type effects and trusted provenance); 2026-11-28 (§ 23(6A) Arena reset headroom proof, MD-153); 2026-11-25 (§§ 23(6), 26(4) Arena epoch exhaustion, MD-140); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-29 (§ 113 MLIR body effects); 2026-12-08 (§§ 12(6), 65(5), 66(5) named callable-type effects and trusted provenance); 2026-11-28 (§ 23(6A) Arena reset headroom proof, MD-153); 2026-11-25 (§§ 23(6), 26(4) Arena epoch exhaustion, MD-140); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/analysis/effect_analysis.md`
@@ -3034,3 +3034,15 @@ rulebook remains authoritative for effect meaning and compatibility.
 concretely executed path is permitted; it does not create a competing effect
 taxonomy. A forbidden effect in an unexecuted branch does not by itself
 invalidate path-sensitive evaluation.
+
+---
+
+## § 113 Effects of MLIR function bodies
+
+**§ 113(1)** Analyzable operations, calls, memory effects and declared or verified contracts
+of an MLIR body are collected and propagated transitively through the ordinary
+call graph. Unavailable facts are unknown effects and targets with their existing
+consequences for guarantees, profiles, analysis and optimization.
+
+**§ 113(2)** No purity, non-allocation, non-panic, non-reentry, non-aliasing or safe mutation
+is inferred from the absence of information.

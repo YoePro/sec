@@ -12,6 +12,8 @@ const (
 	OpAllocationContextFromArena     OpKind         = "alloc-context.from-arena"
 	OpAllocationContextTarget        OpKind         = "alloc-context.target"
 	OpAllocationContextCompilerLocal OpKind         = "alloc-context.compiler-local"
+	OpAllocationContextAbsent        OpKind         = "alloc-context.absent"
+	ContextAbsent                                   = "absent"
 	ContextExplicitArena                            = "explicit-arena"
 	ContextPropagated                               = "propagated-ambient"
 	ContextTarget                                   = "target-provided"
@@ -36,7 +38,7 @@ type AllocationContextFacts struct {
 // isAllocationContextProducer identifies capability-producing operations.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §86, §§118–120.
 func isAllocationContextProducer(kind OpKind) bool {
-	return kind == OpAllocationContextFromArena || kind == OpAllocationContextTarget || kind == OpAllocationContextCompilerLocal
+	return kind == OpAllocationContextFromArena || kind == OpAllocationContextTarget || kind == OpAllocationContextCompilerLocal || kind == OpAllocationContextAbsent
 }
 
 // verifyAllocationContextSignature keeps one marked hidden input first in
@@ -107,8 +109,18 @@ func verifyAllocationContexts(module *Module, fn *Function, functions map[Functi
 			}
 		}
 	}
+	taking := destructionPlansTakingContext(module)
+	ambient := false
+	for _, facts := range origins {
+		ambient = ambient || facts.Origin == ContextPropagated || facts.Origin == ContextTarget
+	}
 	for _, block := range fn.Blocks {
 		for _, op := range block.Operations {
+			// A tracked owner that always moves away never ends here, so its
+			// registration needs no context.
+			if !ambient && op.Ownership != nil && taking[op.Ownership.DestructionPlan] {
+				return fmt.Errorf("%s ends a value whose free allocates, in a function without an allocation context", op.Kind)
+			}
 			producer := isAllocationContextProducer(op.Kind)
 			callNeedsContext := false
 			if op.Kind == OpDirectCall || op.Kind == OpForeignCall {
@@ -134,6 +146,9 @@ func verifyAllocationContexts(module *Module, fn *Function, functions map[Functi
 				origin, ok := origins[selection.Value]
 				if !ok || selection != origin {
 					return fmt.Errorf("%s context selection disagrees with its capability origin", op.Kind)
+				}
+				if callee := functions[op.Callee]; origin.Origin == ContextAbsent && (callee == nil || callee.CallableSlot == 0) {
+					return fmt.Errorf("%s needs a context, and an absent one is only passed through a function value", op.Kind)
 				}
 			}
 			for index, operand := range op.Operands {
@@ -164,6 +179,45 @@ func verifyAllocationContexts(module *Module, fn *Function, functions map[Functi
 	return verifyArrayArenaDependencies(module, fn)
 }
 
+// destructionPlansTakingContext names the plans that reach a custom `free` with a
+// hidden allocation context. The function that ends a value under such a plan
+// passes its own ambient context, as for any synchronous call.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 56–58;
+// rules/memory/destruction.md — § 15.
+func destructionPlansTakingContext(module *Module) map[string]bool {
+	taking := map[string]bool{}
+	frees := map[FunctionID]bool{}
+	for _, fn := range module.Functions {
+		if fn.RequiresAllocationContext {
+			frees[fn.ID] = true
+		}
+	}
+	for _, plan := range module.DestructionPlans {
+		if plan.CustomFree && frees[plan.FreeFunction] {
+			taking[plan.ID] = true
+		}
+	}
+	for changed := len(taking) != 0; changed; {
+		changed = false
+		for _, plan := range module.DestructionPlans {
+			if taking[plan.ID] {
+				continue
+			}
+			reaches := taking[plan.Element]
+			for _, field := range plan.Fields {
+				reaches = reaches || taking[field.Plan]
+			}
+			for _, variant := range plan.Variants {
+				reaches = reaches || taking[variant.Plan]
+			}
+			if reaches {
+				taking[plan.ID], changed = true, true
+			}
+		}
+	}
+	return taking
+}
+
 // verifyAllocationContextProducer checks explicit origin/plan and authority
 // shapes. The resolved origin plan retains all required provider/profile or
 // compiler-local proofs; no allocator or escape promotion is invented.
@@ -176,6 +230,9 @@ func verifyAllocationContextProducer(module *Module, op Operation, values map[Va
 	want := ContextTarget
 	if op.Kind == OpAllocationContextCompilerLocal {
 		want = ContextCompilerLocal
+	}
+	if op.Kind == OpAllocationContextAbsent {
+		want = ContextAbsent
 	}
 	if op.Kind == OpAllocationContextFromArena {
 		want = ContextExplicitArena

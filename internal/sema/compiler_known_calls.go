@@ -440,7 +440,7 @@ func toStringMaterializes(id string, receiver Type) bool {
 		return false
 	case "CKM-TOSTRING-VALUE":
 		value := dereferenceType(receiver)
-		return value.Kind == GenericType || value.Kind == InterfaceType || value.Kind == EnumType && value.BitWidth > 0
+		return value.Kind == GenericType || value.Kind == InterfaceType || enumIsOpen(value)
 	}
 	return strings.HasPrefix(id, "CKM-TOSTRING")
 }

@@ -1,12 +1,12 @@
-schema_version: 1
+schema_version: 2
 area: sema
 purpose: Frontend semantic analysis and semantic diagnostics.
 integrations:
   - id: frontend.dynamic-array-membership
     area: frontend-and-lowering
-    status: partial
-    integrated: "2026-09-09"
-    revised: "2026-11-27"
+    lifecycle:
+      integrated: "2026-09-09"
+      revised: "2026-11-27"
     summary: Accepts in and not in over owning dynamic T[] arrays through canonical element compatibility. Scalar equality on bound owners, stored fields and reference-reached owners with known provenance now reaches verified Semantic IR and schema-14 Sec MLIR without owner copying or allocation. Temporary/opaque-reference owners, broader element equality and native execution remain explicit implementation boundaries.
     rules:
       - rules/foundations/operators.md
@@ -37,16 +37,24 @@ integrations:
       - testdata/semantic_ir/dynamic_references/observe.sec
       - testdata/semantic_ir/dynamic_references/opaque.sec
     implemented:
-      - owning dynamic arrays expose their element type to membership validation
-      - membership returns bool, uses equality-compatible elements, and contextually types numeric and rune literals
-      - repeated searches preserve array availability and nominal type boundaries
-      - incompatible values and non-comparable element types retain operator membership diagnostic metadata and help
-      - HTTP Status.IsRegistered uses the user-provided table typed as Status[] to match the named receiver
-      - "dynamic array representation, construction, ownership and destruction in the compilation track (2026-12-23: owning arrays have a layout, construction, moves and destruction on the native track (P24-48), and a search observes a bound owner, a field, a referent or a fresh owner such as `x in Make()`, which lives to the end of its full expression and is destroyed once; internal/sema/dynamic_array_plans.go recordTemporaryArrayOwner, internal/ir/semantic/dynamic_array_ops.go temporaryPathPlace, TestDynamicArrayMembershipOfTemporary)"
-      - "backend execution tests for empty arrays, first match, no match, operand effects and non-consuming search (2026-12-23: native fixtures membership_owned_values, membership_slices and dynamic_array_temporaries run empty arrays, first match, no match, operands that call and propagate, and reuse of the owner after the search)"
-      - "Dynamic-array membership evaluates the needle and then the owner exactly once, exits at the first match, and neither copies, moves nor allocates; bound owners, stored fields, owners reached through references or call results, fresh temporaries, and string, decimal, named, struct and enum elements all run natively (2026-12-25, scalar_membership.sec, dynamic_fields_through_references.sec)."
+      - id: SEMA-000001
+        description: owning dynamic arrays expose their element type to membership validation
+      - id: SEMA-000002
+        description: membership returns bool, uses equality-compatible elements, and contextually types numeric and rune literals
+      - id: SEMA-000003
+        description: repeated searches preserve array availability and nominal type boundaries
+      - id: SEMA-000004
+        description: incompatible values and non-comparable element types retain operator membership diagnostic metadata and help
+      - id: SEMA-000005
+        description: HTTP Status.IsRegistered uses the user-provided table typed as Status[] to match the named receiver
+      - id: SEMA-000006
+        description: 'dynamic array representation, construction, ownership and destruction in the compilation track (2026-12-23: owning arrays have a layout, construction, moves and destruction on the native track (P24-48), and a search observes a bound owner, a field, a referent or a fresh owner such as `x in Make()`, which lives to the end of its full expression and is destroyed once; internal/sema/dynamic_array_plans.go recordTemporaryArrayOwner, internal/ir/semantic/dynamic_array_ops.go temporaryPathPlace, TestDynamicArrayMembershipOfTemporary)'
+      - id: SEMA-000007
+        description: 'backend execution tests for empty arrays, first match, no match, operand effects and non-consuming search (2026-12-23: native fixtures membership_owned_values, membership_slices and dynamic_array_temporaries run empty arrays, first match, no match, operands that call and propagate, and reuse of the owner after the search)'
+      - id: SEMA-000008
+        description: Dynamic-array membership evaluates the needle and then the owner exactly once, exits at the first match, and neither copies, moves nor allocates; bound owners, stored fields, owners reached through references or call results, fresh temporaries, and string, decimal, named, struct and enum elements all run natively (2026-12-25, scalar_membership.sec, dynamic_fields_through_references.sec).
     partial: []
-    verification:
+    verifications:
       - command: go test -race -p 4 ./internal/ir/semantic ./internal/lowering/secmlir -run 'DynamicArray|Membership' -count=1 -timeout=90s
         result: "Passed 2026-11-27 (2.031s/1.401s); vet passed both implementation packages. Governance check: 0 problems in 47 fragments; 23 owner path references present. Existing single partial point advanced without count changes: sema Remaining 15, Partial 19; compiler Remaining 1942."
       - command: go test -short -p 4 ./internal/ir/semantic ./internal/lowering/secmlir ./internal/traceability -count=1 -timeout=150s
@@ -63,16 +71,16 @@ integrations:
         result: valid cases accepted; incompatible elements rejected
       - command: emit-ir testdata/sema/dynamic_membership_lowering_deferred.sec
         result: explicit unsupported array type uint[] error; no executable support claimed
-
+    notes:
+      - kind: status
+        text: Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.
+    remaining: []
   - id: frontend.negated-membership
     area: frontend-and-lowering
-    status: implemented
-    integrated: "2026-09-11"
+    lifecycle:
+      integrated: "2026-09-11"
     summary: >-
-      Accepts contextual not in as the boolean complement of membership without
-      reserving not as a keyword. Parser, Sema and LSP share the canonical AST
-      operator; lowering in the single compilation track is pending (the removed
-      legacy range backends negated one membership search; MD-101).
+      Accepts contextual not in as the boolean complement of membership without reserving not as a keyword. Parser, Sema and LSP share the canonical AST operator; lowering in the single compilation track is pending (the removed legacy range backends negated one membership search; MD-101).
     rules:
       - rules/foundations/lexical_structure.md
       - rules/foundations/grammar.md
@@ -93,20 +101,33 @@ integrations:
       - testdata/lsp/contextual_membership_semantic_tokens.sec
       - testdata/sema/resolved_contextual_operator_facts.sec
     implemented:
-      - "fixed-array integer membership in Semantic IR (2026-10-29; internal/ir/semantic/array_membership.go): `value in array` and `value not in array` over a fixed array of built-in integers with at most 64 elements lower with value-then-array exactly-once evaluation, constant proven-safe array.extract operations in index order, int.compare eq with early exit into a bool merge, const false for an empty array and bool.not for not in; the module verifies and emits verified Sec MLIR. Tests: TestFixedArrayIntegerMembershipLowering; the package-14 boundary test now uses a decimal element array; later scalar and slice coverage is tracked under frontend.operators-v2."
-      - lexer continues to emit not as IDENT and in as the existing hard keyword
-      - parser recognizes the adjacent contextual token pair only in infix membership position
-      - canonical AST operator spelling is not in at the same precedence as in
-      - standalone identifiers named not remain legal outside the compound operator
-      - Sema applies the same collection, element compatibility, ownership and diagnostic rules as in
-      - LSP analysis accepts valid not-in expressions through the shared parser and Sema
-      - LSP semantic tokens classify parser-confirmed in and both not-in token segments as operators while iteration in and identifier not retain their ordinary roles
-      - compiler-owned ResolvedOperator facts preserve membership, negated-membership, and matrix-multiplication operand and result types without tooling re-analysis
-      - hover on either token segment of not in presents one full compound-operator range, resolved operand/result types, and canonical complement behavior
-      - fixed-array Semantic IR deferral recognizes in and not in consistently
-      - "maintained Semantic IR membership lowering for remaining dynamic-array owner/equality forms and for fixed arrays/slices with string, decimal, named-wrapper or aggregate element equality; represented scalar slices and fixed arrays longer than 64 elements are covered under frontend.operators-v2, while physical array/slice lowering remains open; bound dynamic-array owners with scalar elements now reach Semantic IR and schema 14 under frontend.dynamic-array-membership (2026-11-27) (2026-12-23: `in` and `not in` over fixed arrays, slices and owning arrays compare text, decimal, named and derived aggregate elements with the element equality Sema resolves (ResolvedMembershipEqualityOf, the plan of derived aggregate equality); internal/ir/semantic/sequence_membership.go branchOnMembership, TestMembershipOfCompoundElements)"
-      - "executable backend coverage for array and slice membership once the Sec MLIR to LLVM track lowers sec.array.extract (plain fixed-array indexing has the same backend boundary today) (2026-12-23: native fixtures membership_fixed_values, membership_owned_values and membership_slices build and run)"
-    verification:
+      - id: SEMA-000009
+        description: 'fixed-array integer membership in Semantic IR (2026-10-29; internal/ir/semantic/array_membership.go): `value in array` and `value not in array` over a fixed array of built-in integers with at most 64 elements lower with value-then-array exactly-once evaluation, constant proven-safe array.extract operations in index order, int.compare eq with early exit into a bool merge, const false for an empty array and bool.not for not in; the module verifies and emits verified Sec MLIR. Tests: TestFixedArrayIntegerMembershipLowering; the package-14 boundary test now uses a decimal element array; later scalar and slice coverage is tracked under frontend.operators-v2.'
+      - id: SEMA-000010
+        description: lexer continues to emit not as IDENT and in as the existing hard keyword
+      - id: SEMA-000011
+        description: parser recognizes the adjacent contextual token pair only in infix membership position
+      - id: SEMA-000012
+        description: canonical AST operator spelling is not in at the same precedence as in
+      - id: SEMA-000013
+        description: standalone identifiers named not remain legal outside the compound operator
+      - id: SEMA-000014
+        description: Sema applies the same collection, element compatibility, ownership and diagnostic rules as in
+      - id: SEMA-000015
+        description: LSP analysis accepts valid not-in expressions through the shared parser and Sema
+      - id: SEMA-000016
+        description: LSP semantic tokens classify parser-confirmed in and both not-in token segments as operators while iteration in and identifier not retain their ordinary roles
+      - id: SEMA-000017
+        description: compiler-owned ResolvedOperator facts preserve membership, negated-membership, and matrix-multiplication operand and result types without tooling re-analysis
+      - id: SEMA-000018
+        description: hover on either token segment of not in presents one full compound-operator range, resolved operand/result types, and canonical complement behavior
+      - id: SEMA-000019
+        description: fixed-array Semantic IR deferral recognizes in and not in consistently
+      - id: SEMA-000020
+        description: 'maintained Semantic IR membership lowering for remaining dynamic-array owner/equality forms and for fixed arrays/slices with string, decimal, named-wrapper or aggregate element equality; represented scalar slices and fixed arrays longer than 64 elements are covered under frontend.operators-v2, while physical array/slice lowering remains open; bound dynamic-array owners with scalar elements now reach Semantic IR and schema 14 under frontend.dynamic-array-membership (2026-11-27) (2026-12-23: `in` and `not in` over fixed arrays, slices and owning arrays compare text, decimal, named and derived aggregate elements with the element equality Sema resolves (ResolvedMembershipEqualityOf, the plan of derived aggregate equality); internal/ir/semantic/sequence_membership.go branchOnMembership, TestMembershipOfCompoundElements)'
+      - id: SEMA-000021
+        description: 'executable backend coverage for array and slice membership once the Sec MLIR to LLVM track lowers sec.array.extract (plain fixed-array indexing has the same backend boundary today) (2026-12-23: native fixtures membership_fixed_values, membership_owned_values and membership_slices build and run)'
+    verifications:
       - command: go test ./internal/parser ./internal/sema ./cmd/lsp ./internal/codegen/llvm ./internal/codegen/mlir
         result: passed
       - command: go run ./cmd/compiler parse testdata/sema/in_not_in.sec
@@ -117,14 +138,21 @@ integrations:
         result: passed; membership tokens are operators and equal spellings in iteration or identifier roles remain positionally distinct
       - command: go test ./internal/sema ./cmd/lsp -run 'Test(SemanticFactsRetainResolvedContextualOperators|HoverUsesResolvedContextualOperatorFacts)' -count=1
         result: passed; contextual operators expose compiler-owned facts and position-specific hover without affecting iteration or identifiers
-
+    partial: []
+    remaining: []
   - id: frontend.operators-v2
     area: frontend-semantic-ir-lowering-and-tooling
-    status: partial
-    audited: "2026-08-19"
-    revised: "2026-12-28"
-    document_revision: inferred 2.x
-    repository_baseline: c515862
+    audit:
+      date: "2026-08-19"
+    lifecycle:
+      revised: "2026-12-28"
+    documents:
+      primary:
+        revision: inferred 2.x
+        revision_note: rules/foundations/operators.md has no explicit document-revision metadata. Repository history shows substantial updates during the revision-2 period, including 2026-08-13, 2026-08-14, and 2026-08-18. Later specialized rulebooks and newer governance entries take precedence on conflicts.
+    repository:
+      baseline:
+        reference: c515862
     summary: Tracks the canonical Sec operator model across lexer, Pratt parsing, Sema, resolved operator facts, Semantic IR, Sec MLIR, legacy/direct LLVM, formatter, diagnostics, and LSP. The frontend implements a substantial operator surface and the P7-P9 checked-integer path is implemented through Semantic IR and Sec MLIR. Every operator family has resolved facts, effects, tooling and native execution on the Sec MLIR track. Matrix multiplication lowering is owned by governance/collections.yaml and string.Concat by governance/core.yaml; one owner decision about derived equality remains.
     rules:
       - rules/foundations/operators.md
@@ -211,94 +239,158 @@ integrations:
       - testdata/sema/compound_widening/invalid.sec
       - testdata/sema/compound_widening/places.sec
     implemented:
-      - "Mixed-width operands widen to the wider type (2026-11-28, owner decision recorded as operators.md § 17(7)-(11); TestMixedWidthOperandsWidenToTheWiderType): for + - * / % two plain fixed-width operands of one family (signed int8-int256, unsigned uint8-uint256, float32/float64, decimal/decimal128) yield the wider type and comparisons compare in it; Sema types the operator over the common operand type and publishes ResolvedOperator.OperandType; Semantic IR widens the narrower operand exactly (numeric.convert-exact with the compiler-widening proof, or decimal.widen) and the real dialect verifies it. Signed/unsigned and cross-family mixes, compound-assignment narrowing, bitwise operators and shifts stay errors; two Sema fixtures moved to still-invalid target-sized pairs."
-      - "First-iteration domain across branches and inner loops (2026-11-11): constantBranches snapshots and joins the first-iteration domain for if/else, switch and match, so a write inside such a branch keeps a value every continuing branch agrees on (the implicit path of an if without else or a non-exhaustive switch included); writes in any other nested scope still end it, and an inner loop now also removes the values it may change from the enclosing loop domain, fixing a stale certain-overflow warning after an inner loop. constant_scopes.go finishFirstIteration/firstIterationWriteExact; TestFirstIterationDomainJoinsAcrossBranches"
-      - "Constant joins through try handlers and fallthrough (2026-11-10): a try handler that returns or terminates no longer invalidates constants after the try (a value-producing handler still keeps only unchanged values); a switch clause entered by fallthrough starts from the intersection of the pre-switch constants and the previous body exit constants, and fallthrough no longer disables the post-switch constant merge (variant-proof merge stays disabled). analyzer_try_handlers.go, analyzer_switch.go, constant_scopes.go intersectConstInts; TestConstantJoinThroughTryHandlersAndFallthrough"
-      - "MD-039 (2026-11-01): supersedes the mandatory try of runtime + in the two entries below and the rejection of a fallible += operand; details under frontend.allocation."
-      - "fallible text operands (decision 2026-10-03): string `+` accepts an operand of exactly Result[string, StringError] (isConcatOperand), recorded as a StringConcatFallibleText segment of the maximal StringConcatPlan, so `try \"A\" + value.ToString() + \"B\"` is one runtime plan with one StringError channel; constant text still folds without try, a missing try is S1097, other Result or non-text operands keep S1022, and compound += rejects a fallible operand with focused S1022 help while its failure policy is undecided (MD-039) (TestConcatenationAcceptsFallibleTextOperands)"
-      - "MD-004 (rules/corrections/applied/missing-decisions-md001-md009-correction-20261003.md § 5, 2026-10-03): every maximal StringConcatPlan is classified as compile-time folded (constant text only, try-free) or runtime; a runtime plan records the resolved active allocation context (hosted and embedded-arena profiles provide the Arena context, noalloc and unassigned profiles none, MD-034) and its failure type StringError (amended 2026-10-03: allocation failure is StringError.Allocation), publishes an allocation effect, is a try failure point of kind allocation, and is rejected with S1097 without try or S1098 without an allocation context"
-      - lexer recognition and longest-match tokenization for the established operator inventory
-      - Pratt expression parsing with canonical logical, bitwise, equality, comparison/membership, shift, additive, multiplicative, prefix, call/index, and member precedence
-      - contextual matrix-multiply spelling x at multiplicative precedence
-      - boolean validation and short-circuit semantics for && and ||
-      - numeric arithmetic operand validation in Sema
-      - integer-only bitwise and shift validation
-      - compile-time invalid shift-count and signed-left-shift-overflow diagnostics
-      - rejection of chained comparisons
-      - ordered-comparison validation for compatible numeric operands and matching char, rune, and string operands
-      - recursive equality-comparability analysis for implemented fixed-array, struct, union, enum, reference, and scalar cases
-      - rejection of ordinary equality for unsupported slice, interface, function, and opaque compiler-known categories
-      - range membership frontend semantics
-      - fixed-array and slice membership Sema validation
-      - direct string-concatenation operand matrix for built-in string, char, and rune with S1022 rejection of hidden non-text conversion
-      - direct string += frontend operand validation
-      - resolved checked-integer operator facts, blocking constant division/remainder-by-zero diagnostics, and non-blocking S1023 potential-overflow warnings with checked runtime semantics retained
-      - "compound constant overflow (2026-11-07; operators.md \"Compile-time overflow\", \"Compound arithmetic failure\"): a compound assignment whose known operands overflow the target representation is the non-blocking S1023 warning, like its underlying operator, instead of an ID-less blocking \"value N overflows T\" error; contract violations of compound results stay errors. Known integer values hold only on every path: leaving a branch, select, unsafe, for, switch, try-handler or match-arm scope invalidates an outer constant the scope changed (restoreConstInts), and a loop body does not see the pre-loop value of a binding it assigns (forgetLoopAssignedConstants). Fixes the false rejection of `while remaining > 0 { remaining -= 1 }` in sec/core int parsing. Test: TestCompoundAssignmentConstantOverflow."
-      - P7 checked-integer Semantic IR and Sec MLIR foundation
-      - "compound assignment (2026-10-05): an integer `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=`, or `>>=` (and `++`/`--`) publishes its underlying operator through ResolvedCompoundAssignmentOf, classified by the same resolvedIntegerInfixOperator as the binary expression, and records the same arithmetic panic effect, so @noPanic now rejects `i += 1` as it rejects `i = i + 1` (previously unsound) (TestCompoundAssignmentPublishesItsCheckedOperator)"
-      - "boolean operators in Semantic IR (2026-10-05): `&&` and `||` lower from ResolvedLogicalFlow to left-first short-circuit CFG whose short-circuit edge passes the left value to a bool merge parameter and whose right operand is built only on the other edge (proven constant forms build no unused operand); `!` on bool publishes ResolvedBoolNot and lowers to bool.not (TestLogicalOperatorsBuildShortCircuitFlow)"
-      - "range membership (2026-10-05): `value in lower..upper`, `..<`, and `not in` publish ResolvedRangeMembership (negation, present bounds, exclusivity, value type), fitting untyped literal bounds take the value's type, and built-in integer membership lowers to Semantic IR with the value evaluated first and bounds left to right once each, an inclusive lower bound, an inclusive or exclusive upper bound, and negation after the test (TestRangeMembershipAndBoolNotPublishResolvedFacts, TestRangeMembershipBuildsBoundComparisons)"
-      - "compound assignment Semantic IR (2026-10-05): `local op= value` on an integer mutable local reads the destination once, evaluates the source once, applies the resolved checked operation, and stores once on the success path only (TestCompoundAssignmentBuildsCheckedReadModifyWrite)"
-      - P8 signedness-correct integer Arith lowering including signed/unsigned comparison, division, remainder, and shifts
-      - P9 typed arithmetic-failure reasons and Result integration
-      - stable structured diagnostics S1016, S1017, S1018, S1019, S1021, and S1022
-      - direct LLVM CFG short-circuit lowering for && and ||
-      - "canonical precedence catalog (2026-10-05): internal/operators owns the complete weak-to-strong precedence, associativity, hard-token, and contextual-spelling matrix; the Pratt parser and formatter multiline infix layout consume that catalog instead of maintaining unrelated tables, including contextual x, in, not in, is, and is not metadata; adjacent parser levels and left associativity are covered directly (TestCanonicalPrecedenceDefinitions, TestTokenAndContextualSpellingsShareCanonicalPrecedence, TestCanonicalAdjacentBinaryPrecedence, TestCanonicalBinaryAssociativity, TestFormatMultilineContextualInfixUsesCanonicalPrecedence)"
-      - "compile-time string concatenation materialization (2026-10-05): a fully constant maximal StringConcatPlan retains its exact lexer-decoded FoldedText; Semantic IR consumes the plan as exactly one const.string with no child evaluation, intermediate string, allocation context, failure edge, or try requirement, and the existing Sec-MLIR path emits one sec.const.string (TestCompileTimeStringConcatBuildsOneFoldedConstant; testdata/ir/test_folded_string_concat.sec)"
-      - reserved question marks in statement and expression positions produce focused P2012 diagnostics with the canonical Sec 0.1 message, structured unexpected-token metadata, and retained invalid syntax for recovery and tooling
-      - "legacy floating operator chain (2026-10-14): float32 and float64 use oeq/une/olt/ole/ogt/oge, preserve signed zero with fneg, and lower % and %= to truncation-based llvm.frem without fast-math; native build materializes libm for Linux/FreeBSD, validates imported struct layouts on consumption, and executable source matrices verify NaN on either side, infinities, divisor signs, signed zero and exact-once left-to-right operands"
-      - "P20 floating operators complete for 0.1 lowering (verified 2026-11-20): Semantic IR carries FloatSemantics with the unordered != predicate and truncation remainder (P20-17), --sec-verify-float-semantics checks them on every emit/native route (P20-22), and Arith lowering runs natively (native float fixtures and range_membership_scalars.sec). The only open part, schema-16 gating, is owned by lowering.sec-mlir-package20 (P20-20) and is not tracked twice."
-      - "MD-156 common-type compound assignment (2026-11-30; operators.md §§ 17(7)-(11), 84-87; correction § 3(5)): signed/unsigned integer, binary-float and decimal arithmetic resolves in the plan-selected common type and stores only when it preserves destination identity. Sema retains source/common/result types and decimal failure/scale facts; Semantic IR emits exact numeric or decimal widening before the operation. Locals, statics, referents, existing property and slice/dynamic-array paths share conversion and checked commit construction. All five arithmetic operators, 32/64-bit plans, exact-once effectful RHS, storage-after-check ordering, detached queries and narrowing/family/identity/bitwise rejection are tested through real schema-16 verification and CLI/LSP. Other non-local, contract and try-selected compound-assignment remainders are unchanged."
-      - "untyped integer literals are shaped before widening (closed 2026-12-22; operators.md § 17(2)-(4), (7)): in `v + 1` the literal takes the type of the typed operand when it fits, so int32 stays int32; before, the literal counted as int and widened the result. internal/sema/numeric_literal_context.go. Test: TestIntegerLiteralOperandKeepsTypedOperand over every integer type on 32-, 64-bit and unresolved plans."
-      - "complete decimal arithmetic/remainder/comparison lowering under the owning decimal rules (planned as SEC-MLIR-P21, `lowering.sec-mlir-package21`; operator scale, core ArithmeticError mapping and decimal128 members are normatively decided by MD-066/067/068 on 2026-10-28; actual implementation and predecessor gates remain, following correction §13(3) numbered steps) (2026-12-23: done by SEC-MLIR-P21: native fixtures decimal_arithmetic, decimal_division, decimal_compare and decimal_operator_matrix run add, subtract, multiply, divide, remainder and comparison with the ArithmeticError mapping for decimal and decimal128)"
-      - "implement exact string-content equality and Unicode-scalar lexicographic ordering through Semantic IR and every maintained backend (2026-12-23: equality compares content and `<`, `<=`, `>`, `>=` order by Unicode scalar value through sec.string.equals and sec.string.compare; native fixtures string_values and string_ordering, the latter with U+FFFF before U+10000 and named strings)"
-      - "implement transactional fallible string += and only apply in-place reuse after proof (2026-12-23: `s += x` and `try s += x` materialize the whole new text before the store, so a failure leaves the target unchanged; no in-place reuse is applied, which the rule permits only after proof; native fixtures string_append_places and string_try_append)"
-      - "complete compound-assignment exact-once and failure-before-commit semantics for non-local places, try-selected compound arithmetic, and contract-typed destinations (2026-12-23: locals, fields, elements, slices, referents, receiver and setter places read the destination once and store after every check; constrained named integers and floats check the result (ResolvedConstrainedUpdateOf, internal/ir/semantic/compound_assignment.go buildConstrainedUpdate), panic without try and leave through ContractError with it; a shift count keeps its own integer type in compound form too; `try x += y` on an unconstrained number is S1096 by errorhandling.md § 23. Native fixtures compound_places, constrained_updates, shift_count_types, fallible_property_compound)"
-      - "Floating comparison and remainder run natively with P20 semantics (2026-12-25): the remainder keeps the sign of the dividend, and every ordered comparison with NaN is false while != is true (scalar_membership.sec, float_operator_matrix.sec)."
-      - "Decimal remainder runs natively as an operator and as compound assignment (2026-12-25, scalar_membership.sec, decimal_operator_matrix.sec)."
-      - "Range membership covers decimal values and named or constrained decimal and floating values, compared on their carrier (2026-12-25, scalar_membership.sec)."
-      - "Element membership over string, decimal, named, struct and enum elements runs natively for fixed arrays, slices and dynamic arrays (2026-12-25, scalar_membership.sec)."
-      - "Fixed-array and slice membership evaluates the needle and then the source exactly once, exits at the first match, allocates nothing and releases direct temporary borrows; large arrays use a bounded-size loop (2026-11-01, physical lowering 2026-12-25)."
-      - "constant tracking precision (2026-11-08, TestFirstIterationOverflowAndBranchConstantJoin): a first-iteration domain keeps the pre-loop values of loop-assigned bindings for S1023 only, so an overflow certain on the first iteration warns with that qualifier; it is used only when the loop condition can hold with those values (a condition false on entry, or unknown over a loop-assigned binding, disables it) and follows top-level writes exactly; if/else joins keep a constant both continuing branches end with"
-      - "match arms and switch clauses join constants and variant proofs like if/else (2026-11-08, TestMatchAndSwitchJoinConstantsAndVariants): a value every continuing arm or clause ends with survives; a non-exhaustive match or switch keeps the pre-join value on its no-match path; any fallthrough disables the switch merge"
-      - "sibling branches start from the pre-join constants (2026-11-08, TestSiblingBranchesStartFromPreJoinConstants, constantBranches): else branches, later match arms and later switch clauses no longer lose a value an earlier sibling changed; a clause entered by fallthrough keeps the changed state"
-      - "Range membership over char, rune, binary floats and named integers (2026-11-20, operators.md §§ 63, 65; MD-105; P20 §§ 24-26): Semantic IR compares char, rune and named/constrained integers through int.compare on their carrier (char and rune unsigned) and binary floats through ordered float.compare with full P20 float semantics, so a NaN value or bound is never contained; not in negates. The native fixture range_membership_scalars.sec covers inclusive and exclusive ends, open ranges, astral runes, NaN, -0.0, infinity and Meters bounds (exit 42)."
-      - "MD-156 target-sized widening (2026-11-30; operators.md § 17(7)-(11), types.md §§ 10.3(6), 11(4), 41(5)): int, uint and float join same-family widening with the plan-resolved width; different identities use the explicit-width type at the greater width, symmetrically and at equal width (int + int64 is int64 on 64-bit), identical types keep their identity; without a plan only a plan-independent choice is made, otherwise the operand type error stays. Comparisons, static initializers and Semantic IR/Sec MLIR exact conversions use the same choice. Tests: TestTargetSizedOperandsWidenPerPlan (W01-W12, W15 on 32/64-bit), TestTargetSizedWideningBoundaries (W16, W22, W26-W28, W30, bitwise), TestTargetSizedOperandsWidenInLowering (W19, W32, sec-mlir-opt verified on both plans), TestOperatorOperandDiagnostics (fixture updated: int16 * int is now valid)"
-      - "MD-004 string concatenation lowering (closed 2026-12-26; operators.md § 29, allocation.md § 8): + and += carry their StringConcatPlan through Semantic IR to native code with the ambient allocation context, the StringError channel of try, the panic without it, one maximal allocation and exact evaluation order. No syntax selects a local Arena for +, so no result can outlive its allocator. Without an allocation context a runtime concatenation is rejected and a folded one accepted (TestRuntimeStringMaterializationWithoutAllocationContext; native string_concat, string_concat_order.sec, string_try_append.sec)."
-      - "Interpolation uses the formatting contract of each segment's ToString in the same concat plan, and requires try when it can fail (closed 2026-12-26; operators.md § 29; native string_tostring, type_tostring.sec). string.Concat was split out to governance/core.yaml core.string-concat, since its overload set is undefined."
-      - "Every accepted operator has resolved facts (closed 2026-12-26): DescribeOperator names its operation, operand and result types, failure, contracts and effects; an accepted checked operator without a plan still has its panic effect. Arithmetic on quantities computes on the carrier and publishes the resulting unit, which was accepted without checked facts before (TestEveryAcceptedOperatorIsDescribed, TestQuantityArithmeticMayPanic, TestQuantityArithmeticComputesOnItsCarrier, native unit_integer_arithmetic.sec)."
-      - "Formatter, hover and quick fixes cover the operator families (closed 2026-12-26): canonical spacing for every operator and state test (operator_spacing_test.go); hover shows operand types, precedence, result, units, failure and contracts (operator_hover_test.go); quick fixes split comparison chains, replace foreign operator spellings, add try with ToString and widen losslessly, and each is offered only when the changed source analyses cleanly (operator_actions_test.go)."
-      - "Malformed operator expressions keep their operands and give one diagnostic (closed 2026-12-26; operators.md § 107, parser_recovery.md §§ 19-20; internal/parser/operator_recovery.go and its tests)."
-      - "Canonical operator matrices (closed 2026-12-26): accepted and rejected operand types for every operator (TestOperatorOperandMatrix), and native execution for all ten integer types with values, compound assignment and failures (integer_operator_matrix.sec), beside float_operator_matrix.sec, decimal_operator_matrix.sec, scalar_membership.sec, string_ordering.sec and aggregate_equality.sec. The one maintained backend is the Sec MLIR track."
-      - "Contextual x has diagnostics, formatting and hover (closed 2026-12-26). Its runtime shapes, Semantic IR and lowering were already owned by governance/collections.yaml (frontend.shaped-types, frontend.shaped-contextual-x) and are no longer listed twice."
-      - "derived equality is complete (closed 2026-12-28; operators.md §§ 51-52): structs, unions, enums, fixed arrays and named types nested in each other compare natively, a type with a custom free or a part that has one derives none by owner decision and names the comparison method to declare, and compiler-known resources and collections derive none. Code equalityComparable in internal/sema/types.go; TestCustomFreeDerivesNoEquality, aggregate_equality.sec, named_aggregate_equality.sec, owned_array_equality.sec"
-      - "a named type over bool is a condition and a logical operand (2026-12-28 by owner decision; operators.md §§ 15.3, 75(2), flowcontrol_if.md § 4, flowcontrol_while.md § 3): the operators return plain bool and no other conversion becomes implicit; the type is stored as one byte natively. TestNamedBoolIsACondition, named_bool_conditions.sec, named-storage.mlir"
+      - id: SEMA-000022
+        description: 'Mixed-width operands widen to the wider type (2026-11-28, owner decision recorded as operators.md § 17(7)-(11); TestMixedWidthOperandsWidenToTheWiderType): for + - * / % two plain fixed-width operands of one family (signed int8-int256, unsigned uint8-uint256, float32/float64, decimal/decimal128) yield the wider type and comparisons compare in it; Sema types the operator over the common operand type and publishes ResolvedOperator.OperandType; Semantic IR widens the narrower operand exactly (numeric.convert-exact with the compiler-widening proof, or decimal.widen) and the real dialect verifies it. Signed/unsigned and cross-family mixes, compound-assignment narrowing, bitwise operators and shifts stay errors; two Sema fixtures moved to still-invalid target-sized pairs.'
+      - id: SEMA-000023
+        description: 'First-iteration domain across branches and inner loops (2026-11-11): constantBranches snapshots and joins the first-iteration domain for if/else, switch and match, so a write inside such a branch keeps a value every continuing branch agrees on (the implicit path of an if without else or a non-exhaustive switch included); writes in any other nested scope still end it, and an inner loop now also removes the values it may change from the enclosing loop domain, fixing a stale certain-overflow warning after an inner loop. constant_scopes.go finishFirstIteration/firstIterationWriteExact; TestFirstIterationDomainJoinsAcrossBranches'
+      - id: SEMA-000024
+        description: 'Constant joins through try handlers and fallthrough (2026-11-10): a try handler that returns or terminates no longer invalidates constants after the try (a value-producing handler still keeps only unchanged values); a switch clause entered by fallthrough starts from the intersection of the pre-switch constants and the previous body exit constants, and fallthrough no longer disables the post-switch constant merge (variant-proof merge stays disabled). analyzer_try_handlers.go, analyzer_switch.go, constant_scopes.go intersectConstInts; TestConstantJoinThroughTryHandlersAndFallthrough'
+      - id: SEMA-000025
+        description: 'MD-039 (2026-11-01): supersedes the mandatory try of runtime + in the two entries below and the rejection of a fallible += operand; details under frontend.allocation.'
+      - id: SEMA-000026
+        description: 'fallible text operands (decision 2026-10-03): string `+` accepts an operand of exactly Result[string, StringError] (isConcatOperand), recorded as a StringConcatFallibleText segment of the maximal StringConcatPlan, so `try "A" + value.ToString() + "B"` is one runtime plan with one StringError channel; constant text still folds without try, a missing try is S1097, other Result or non-text operands keep S1022, and compound += rejects a fallible operand with focused S1022 help while its failure policy is undecided (MD-039) (TestConcatenationAcceptsFallibleTextOperands)'
+      - id: SEMA-000027
+        description: 'MD-004 (rules/corrections/applied/missing-decisions-md001-md009-correction-20261003.md § 5, 2026-10-03): every maximal StringConcatPlan is classified as compile-time folded (constant text only, try-free) or runtime; a runtime plan records the resolved active allocation context (hosted and embedded-arena profiles provide the Arena context, noalloc and unassigned profiles none, MD-034) and its failure type StringError (amended 2026-10-03: allocation failure is StringError.Allocation), publishes an allocation effect, is a try failure point of kind allocation, and is rejected with S1097 without try or S1098 without an allocation context'
+      - id: SEMA-000028
+        description: lexer recognition and longest-match tokenization for the established operator inventory
+      - id: SEMA-000029
+        description: Pratt expression parsing with canonical logical, bitwise, equality, comparison/membership, shift, additive, multiplicative, prefix, call/index, and member precedence
+      - id: SEMA-000030
+        description: contextual matrix-multiply spelling x at multiplicative precedence
+      - id: SEMA-000031
+        description: boolean validation and short-circuit semantics for && and ||
+      - id: SEMA-000032
+        description: numeric arithmetic operand validation in Sema
+      - id: SEMA-000033
+        description: integer-only bitwise and shift validation
+      - id: SEMA-000034
+        description: compile-time invalid shift-count and signed-left-shift-overflow diagnostics
+      - id: SEMA-000035
+        description: rejection of chained comparisons
+      - id: SEMA-000036
+        description: ordered-comparison validation for compatible numeric operands and matching char, rune, and string operands
+      - id: SEMA-000037
+        description: recursive equality-comparability analysis for implemented fixed-array, struct, union, enum, reference, and scalar cases
+      - id: SEMA-000038
+        description: rejection of ordinary equality for unsupported slice, interface, function, and opaque compiler-known categories
+      - id: SEMA-000039
+        description: range membership frontend semantics
+      - id: SEMA-000040
+        description: fixed-array and slice membership Sema validation
+      - id: SEMA-000041
+        description: direct string-concatenation operand matrix for built-in string, char, and rune with S1022 rejection of hidden non-text conversion
+      - id: SEMA-000042
+        description: direct string += frontend operand validation
+      - id: SEMA-000043
+        description: resolved checked-integer operator facts, blocking constant division/remainder-by-zero diagnostics, and non-blocking S1023 potential-overflow warnings with checked runtime semantics retained
+      - id: SEMA-000044
+        description: 'compound constant overflow (2026-11-07; operators.md "Compile-time overflow", "Compound arithmetic failure"): a compound assignment whose known operands overflow the target representation is the non-blocking S1023 warning, like its underlying operator, instead of an ID-less blocking "value N overflows T" error; contract violations of compound results stay errors. Known integer values hold only on every path: leaving a branch, select, unsafe, for, switch, try-handler or match-arm scope invalidates an outer constant the scope changed (restoreConstInts), and a loop body does not see the pre-loop value of a binding it assigns (forgetLoopAssignedConstants). Fixes the false rejection of `while remaining > 0 { remaining -= 1 }` in sec/core int parsing. Test: TestCompoundAssignmentConstantOverflow.'
+      - id: SEMA-000045
+        description: P7 checked-integer Semantic IR and Sec MLIR foundation
+      - id: SEMA-000046
+        description: 'compound assignment (2026-10-05): an integer `+=`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=`, or `>>=` (and `++`/`--`) publishes its underlying operator through ResolvedCompoundAssignmentOf, classified by the same resolvedIntegerInfixOperator as the binary expression, and records the same arithmetic panic effect, so @noPanic now rejects `i += 1` as it rejects `i = i + 1` (previously unsound) (TestCompoundAssignmentPublishesItsCheckedOperator)'
+      - id: SEMA-000047
+        description: 'boolean operators in Semantic IR (2026-10-05): `&&` and `||` lower from ResolvedLogicalFlow to left-first short-circuit CFG whose short-circuit edge passes the left value to a bool merge parameter and whose right operand is built only on the other edge (proven constant forms build no unused operand); `!` on bool publishes ResolvedBoolNot and lowers to bool.not (TestLogicalOperatorsBuildShortCircuitFlow)'
+      - id: SEMA-000048
+        description: 'range membership (2026-10-05): `value in lower..upper`, `..<`, and `not in` publish ResolvedRangeMembership (negation, present bounds, exclusivity, value type), fitting untyped literal bounds take the value''s type, and built-in integer membership lowers to Semantic IR with the value evaluated first and bounds left to right once each, an inclusive lower bound, an inclusive or exclusive upper bound, and negation after the test (TestRangeMembershipAndBoolNotPublishResolvedFacts, TestRangeMembershipBuildsBoundComparisons)'
+      - id: SEMA-000049
+        description: 'compound assignment Semantic IR (2026-10-05): `local op= value` on an integer mutable local reads the destination once, evaluates the source once, applies the resolved checked operation, and stores once on the success path only (TestCompoundAssignmentBuildsCheckedReadModifyWrite)'
+      - id: SEMA-000050
+        description: P8 signedness-correct integer Arith lowering including signed/unsigned comparison, division, remainder, and shifts
+      - id: SEMA-000051
+        description: P9 typed arithmetic-failure reasons and Result integration
+      - id: SEMA-000052
+        description: stable structured diagnostics S1016, S1017, S1018, S1019, S1021, and S1022
+      - id: SEMA-000053
+        description: direct LLVM CFG short-circuit lowering for && and ||
+      - id: SEMA-000054
+        description: 'canonical precedence catalog (2026-10-05): internal/operators owns the complete weak-to-strong precedence, associativity, hard-token, and contextual-spelling matrix; the Pratt parser and formatter multiline infix layout consume that catalog instead of maintaining unrelated tables, including contextual x, in, not in, is, and is not metadata; adjacent parser levels and left associativity are covered directly (TestCanonicalPrecedenceDefinitions, TestTokenAndContextualSpellingsShareCanonicalPrecedence, TestCanonicalAdjacentBinaryPrecedence, TestCanonicalBinaryAssociativity, TestFormatMultilineContextualInfixUsesCanonicalPrecedence)'
+      - id: SEMA-000055
+        description: 'compile-time string concatenation materialization (2026-10-05): a fully constant maximal StringConcatPlan retains its exact lexer-decoded FoldedText; Semantic IR consumes the plan as exactly one const.string with no child evaluation, intermediate string, allocation context, failure edge, or try requirement, and the existing Sec-MLIR path emits one sec.const.string (TestCompileTimeStringConcatBuildsOneFoldedConstant; testdata/ir/test_folded_string_concat.sec)'
+      - id: SEMA-000056
+        description: reserved question marks in statement and expression positions produce focused P2012 diagnostics with the canonical Sec 0.1 message, structured unexpected-token metadata, and retained invalid syntax for recovery and tooling
+      - id: SEMA-000057
+        description: 'legacy floating operator chain (2026-10-14): float32 and float64 use oeq/une/olt/ole/ogt/oge, preserve signed zero with fneg, and lower % and %= to truncation-based llvm.frem without fast-math; native build materializes libm for Linux/FreeBSD, validates imported struct layouts on consumption, and executable source matrices verify NaN on either side, infinities, divisor signs, signed zero and exact-once left-to-right operands'
+      - id: SEMA-000058
+        description: 'P20 floating operators complete for 0.1 lowering (verified 2026-11-20): Semantic IR carries FloatSemantics with the unordered != predicate and truncation remainder (P20-17), --sec-verify-float-semantics checks them on every emit/native route (P20-22), and Arith lowering runs natively (native float fixtures and range_membership_scalars.sec). The only open part, schema-16 gating, is owned by lowering.sec-mlir-package20 (P20-20) and is not tracked twice.'
+      - id: SEMA-000059
+        description: 'MD-156 common-type compound assignment (2026-11-30; operators.md §§ 17(7)-(11), 84-87; correction § 3(5)): signed/unsigned integer, binary-float and decimal arithmetic resolves in the plan-selected common type and stores only when it preserves destination identity. Sema retains source/common/result types and decimal failure/scale facts; Semantic IR emits exact numeric or decimal widening before the operation. Locals, statics, referents, existing property and slice/dynamic-array paths share conversion and checked commit construction. All five arithmetic operators, 32/64-bit plans, exact-once effectful RHS, storage-after-check ordering, detached queries and narrowing/family/identity/bitwise rejection are tested through real schema-16 verification and CLI/LSP. Other non-local, contract and try-selected compound-assignment remainders are unchanged.'
+      - id: SEMA-000060
+        description: 'untyped integer literals are shaped before widening (closed 2026-12-22; operators.md § 17(2)-(4), (7)): in `v + 1` the literal takes the type of the typed operand when it fits, so int32 stays int32; before, the literal counted as int and widened the result. internal/sema/numeric_literal_context.go. Test: TestIntegerLiteralOperandKeepsTypedOperand over every integer type on 32-, 64-bit and unresolved plans.'
+      - id: SEMA-000061
+        description: 'complete decimal arithmetic/remainder/comparison lowering under the owning decimal rules (planned as SEC-MLIR-P21, `lowering.sec-mlir-package21`; operator scale, core ArithmeticError mapping and decimal128 members are normatively decided by MD-066/067/068 on 2026-10-28; actual implementation and predecessor gates remain, following correction §13(3) numbered steps) (2026-12-23: done by SEC-MLIR-P21: native fixtures decimal_arithmetic, decimal_division, decimal_compare and decimal_operator_matrix run add, subtract, multiply, divide, remainder and comparison with the ArithmeticError mapping for decimal and decimal128)'
+      - id: SEMA-000062
+        description: 'implement exact string-content equality and Unicode-scalar lexicographic ordering through Semantic IR and every maintained backend (2026-12-23: equality compares content and `<`, `<=`, `>`, `>=` order by Unicode scalar value through sec.string.equals and sec.string.compare; native fixtures string_values and string_ordering, the latter with U+FFFF before U+10000 and named strings)'
+      - id: SEMA-000063
+        description: 'implement transactional fallible string += and only apply in-place reuse after proof (2026-12-23: `s += x` and `try s += x` materialize the whole new text before the store, so a failure leaves the target unchanged; no in-place reuse is applied, which the rule permits only after proof; native fixtures string_append_places and string_try_append)'
+      - id: SEMA-000064
+        description: 'complete compound-assignment exact-once and failure-before-commit semantics for non-local places, try-selected compound arithmetic, and contract-typed destinations (2026-12-23: locals, fields, elements, slices, referents, receiver and setter places read the destination once and store after every check; constrained named integers and floats check the result (ResolvedConstrainedUpdateOf, internal/ir/semantic/compound_assignment.go buildConstrainedUpdate), panic without try and leave through ContractError with it; a shift count keeps its own integer type in compound form too; `try x += y` on an unconstrained number is S1096 by errorhandling.md § 23. Native fixtures compound_places, constrained_updates, shift_count_types, fallible_property_compound)'
+      - id: SEMA-000065
+        description: 'Floating comparison and remainder run natively with P20 semantics (2026-12-25): the remainder keeps the sign of the dividend, and every ordered comparison with NaN is false while != is true (scalar_membership.sec, float_operator_matrix.sec).'
+      - id: SEMA-000066
+        description: Decimal remainder runs natively as an operator and as compound assignment (2026-12-25, scalar_membership.sec, decimal_operator_matrix.sec).
+      - id: SEMA-000067
+        description: Range membership covers decimal values and named or constrained decimal and floating values, compared on their carrier (2026-12-25, scalar_membership.sec).
+      - id: SEMA-000068
+        description: Element membership over string, decimal, named, struct and enum elements runs natively for fixed arrays, slices and dynamic arrays (2026-12-25, scalar_membership.sec).
+      - id: SEMA-000069
+        description: Fixed-array and slice membership evaluates the needle and then the source exactly once, exits at the first match, allocates nothing and releases direct temporary borrows; large arrays use a bounded-size loop (2026-11-01, physical lowering 2026-12-25).
+      - id: SEMA-000070
+        description: 'constant tracking precision (2026-11-08, TestFirstIterationOverflowAndBranchConstantJoin): a first-iteration domain keeps the pre-loop values of loop-assigned bindings for S1023 only, so an overflow certain on the first iteration warns with that qualifier; it is used only when the loop condition can hold with those values (a condition false on entry, or unknown over a loop-assigned binding, disables it) and follows top-level writes exactly; if/else joins keep a constant both continuing branches end with'
+      - id: SEMA-000071
+        description: 'match arms and switch clauses join constants and variant proofs like if/else (2026-11-08, TestMatchAndSwitchJoinConstantsAndVariants): a value every continuing arm or clause ends with survives; a non-exhaustive match or switch keeps the pre-join value on its no-match path; any fallthrough disables the switch merge'
+      - id: SEMA-000072
+        description: 'sibling branches start from the pre-join constants (2026-11-08, TestSiblingBranchesStartFromPreJoinConstants, constantBranches): else branches, later match arms and later switch clauses no longer lose a value an earlier sibling changed; a clause entered by fallthrough keeps the changed state'
+      - id: SEMA-000073
+        description: 'Range membership over char, rune, binary floats and named integers (2026-11-20, operators.md §§ 63, 65; MD-105; P20 §§ 24-26): Semantic IR compares char, rune and named/constrained integers through int.compare on their carrier (char and rune unsigned) and binary floats through ordered float.compare with full P20 float semantics, so a NaN value or bound is never contained; not in negates. The native fixture range_membership_scalars.sec covers inclusive and exclusive ends, open ranges, astral runes, NaN, -0.0, infinity and Meters bounds (exit 42).'
+      - id: SEMA-000074
+        description: 'MD-156 target-sized widening (2026-11-30; operators.md § 17(7)-(11), types.md §§ 10.3(6), 11(4), 41(5)): int, uint and float join same-family widening with the plan-resolved width; different identities use the explicit-width type at the greater width, symmetrically and at equal width (int + int64 is int64 on 64-bit), identical types keep their identity; without a plan only a plan-independent choice is made, otherwise the operand type error stays. Comparisons, static initializers and Semantic IR/Sec MLIR exact conversions use the same choice. Tests: TestTargetSizedOperandsWidenPerPlan (W01-W12, W15 on 32/64-bit), TestTargetSizedWideningBoundaries (W16, W22, W26-W28, W30, bitwise), TestTargetSizedOperandsWidenInLowering (W19, W32, sec-mlir-opt verified on both plans), TestOperatorOperandDiagnostics (fixture updated: int16 * int is now valid)'
+      - id: SEMA-000075
+        description: 'MD-004 string concatenation lowering (closed 2026-12-26; operators.md § 29, allocation.md § 8): + and += carry their StringConcatPlan through Semantic IR to native code with the ambient allocation context, the StringError channel of try, the panic without it, one maximal allocation and exact evaluation order. No syntax selects a local Arena for +, so no result can outlive its allocator. Without an allocation context a runtime concatenation is rejected and a folded one accepted (TestRuntimeStringMaterializationWithoutAllocationContext; native string_concat, string_concat_order.sec, string_try_append.sec).'
+      - id: SEMA-000076
+        description: Interpolation uses the formatting contract of each segment's ToString in the same concat plan, and requires try when it can fail (closed 2026-12-26; operators.md § 29; native string_tostring, type_tostring.sec). string.Concat was split out to governance/core.yaml core.string-concat, since its overload set is undefined.
+      - id: SEMA-000077
+        description: 'Every accepted operator has resolved facts (closed 2026-12-26): DescribeOperator names its operation, operand and result types, failure, contracts and effects; an accepted checked operator without a plan still has its panic effect. Arithmetic on quantities computes on the carrier and publishes the resulting unit, which was accepted without checked facts before (TestEveryAcceptedOperatorIsDescribed, TestQuantityArithmeticMayPanic, TestQuantityArithmeticComputesOnItsCarrier, native unit_integer_arithmetic.sec).'
+      - id: SEMA-000078
+        description: 'Formatter, hover and quick fixes cover the operator families (closed 2026-12-26): canonical spacing for every operator and state test (operator_spacing_test.go); hover shows operand types, precedence, result, units, failure and contracts (operator_hover_test.go); quick fixes split comparison chains, replace foreign operator spellings, add try with ToString and widen losslessly, and each is offered only when the changed source analyses cleanly (operator_actions_test.go).'
+      - id: SEMA-000079
+        description: Malformed operator expressions keep their operands and give one diagnostic (closed 2026-12-26; operators.md § 107, parser_recovery.md §§ 19-20; internal/parser/operator_recovery.go and its tests).
+      - id: SEMA-000080
+        description: 'Canonical operator matrices (closed 2026-12-26): accepted and rejected operand types for every operator (TestOperatorOperandMatrix), and native execution for all ten integer types with values, compound assignment and failures (integer_operator_matrix.sec), beside float_operator_matrix.sec, decimal_operator_matrix.sec, scalar_membership.sec, string_ordering.sec and aggregate_equality.sec. The one maintained backend is the Sec MLIR track.'
+      - id: SEMA-000081
+        description: Contextual x has diagnostics, formatting and hover (closed 2026-12-26). Its runtime shapes, Semantic IR and lowering were already owned by governance/collections.yaml (frontend.shaped-types, frontend.shaped-contextual-x) and are no longer listed twice.
+      - id: SEMA-000082
+        description: 'derived equality is complete (closed 2026-12-28; operators.md §§ 51-52): structs, unions, enums, fixed arrays and named types nested in each other compare natively, a type with a custom free or a part that has one derives none by owner decision and names the comparison method to declare, and compiler-known resources and collections derive none. Code equalityComparable in internal/sema/types.go; TestCustomFreeDerivesNoEquality, aggregate_equality.sec, named_aggregate_equality.sec, owned_array_equality.sec'
+      - id: SEMA-000083
+        description: 'a named type over bool is a condition and a logical operand (2026-12-28 by owner decision; operators.md §§ 15.3, 75(2), flowcontrol_if.md § 4, flowcontrol_while.md § 3): the operators return plain bool and no other conversion becomes implicit; the type is stored as one byte natively. TestNamedBoolIsACondition, named_bool_conditions.sec, named-storage.mlir'
     remaining:
-      - "user-defined operators before Sec 0.2 (owner decision 2026-12-28; operators.md § 6.1(6)); MD-172 decides the declaration form, the permitted operators and the resolution"
-    required_tests:
-      - comparison chaining rejection
-      - short-circuit exact-once side effects
-      - signed and unsigned integer division
-      - signed and unsigned ordered comparison
-      - signed and unsigned range membership
-      - dynamic invalid shift-count failure
-      - signed-left-shift dynamic overflow failure
-      - float NaN equality and ordering matrix
-      - char and rune equality and ordering
-      - exact string equality
-      - string prefix ordering
-      - Unicode-scalar string ordering
-      - fixed-array membership first-match short-circuit
-      - slice membership first-match short-circuit
-      - all nine direct string-concatenation operand pairs
-      - non-text concat rejection with S1022
-      - runtime concat evaluation order and one maximal allocation plan
-      - transactional failed string += leaves destination unchanged
-      - struct and fixed-array equality short-circuit
-      - unsupported equality and ordering categories rejected
-      - reserved ? receives focused Sec 0.1 diagnostic
-      - backend parity or explicit unsupported-lowering diagnostics
-    verification:
+      - id: SEMA-000084
+        description: user-defined operators before Sec 0.2 (owner decision 2026-12-28; operators.md § 6.1(6)); MD-172 decides the declaration form, the permitted operators and the resolution
+    specification:
+      required_tests:
+        - description: comparison chaining rejection
+        - description: short-circuit exact-once side effects
+        - description: signed and unsigned integer division
+        - description: signed and unsigned ordered comparison
+        - description: signed and unsigned range membership
+        - description: dynamic invalid shift-count failure
+        - description: signed-left-shift dynamic overflow failure
+        - description: float NaN equality and ordering matrix
+        - description: char and rune equality and ordering
+        - description: exact string equality
+        - description: string prefix ordering
+        - description: Unicode-scalar string ordering
+        - description: fixed-array membership first-match short-circuit
+        - description: slice membership first-match short-circuit
+        - description: all nine direct string-concatenation operand pairs
+        - description: non-text concat rejection with S1022
+        - description: runtime concat evaluation order and one maximal allocation plan
+        - description: transactional failed string += leaves destination unchanged
+        - description: struct and fixed-array equality short-circuit
+        - description: unsupported equality and ordering categories rejected
+        - description: reserved ? receives focused Sec 0.1 diagnostic
+        - description: backend parity or explicit unsupported-lowering diagnostics
+    verifications:
       - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema ./internal/lowering/secmlir ./cmd/lsp -run ^TestCompoundWidening -count=1 -timeout=120s
         result: "Passed 2026-11-30: Sema 1.109s, emitter 1.237s, LSP 16.355s. All five arithmetic operators over signed/unsigned integer, binary float and decimal families; fixed/target-sized operands; 32/64-bit identity rules; exactly-once RHS and checked storage ordering; detached common/decimal facts. Focused CLI/LSP tests also pass (3.619s/3.321s); vet passes Sema, Semantic IR, emitter, CLI and LSP. One traceability exemption removed for inferCompoundAssignmentType; existing unrelated edits preserved."
       - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" GOTMPDIR="$HOME/.cache/sec-gotmp" go test -short -p 4 ./internal/lowering/secmlir -count=1 -timeout=180s
@@ -325,22 +417,22 @@ integrations:
         result: passed on 2026-09-28 with S1023 registered and emitted as a non-blocking warning while constant division and remainder by zero remain errors
       - command: go test ./internal/operators ./internal/parser ./internal/formatter -count=1
         result: passed on 2026-10-05 with the complete canonical precedence and associativity matrix, shared hard-token and contextual spellings, parser consumption, and contextual multiline formatter coverage
-    document_revision_note: rules/foundations/operators.md has no explicit document-revision metadata. Repository history shows substantial updates during the revision-2 period, including 2026-08-13, 2026-08-14, and 2026-08-18. Later specialized rulebooks and newer governance entries take precedence on conflicts.
-    governance_reconciliation:
-      - Do not migrate the operators.md statement that complete checked integer arithmetic/lowering is unimplemented as a current blanket status. Newer governance entries for the P7/P8/P9 pipeline supersede that stale embedded status for the implemented builtin-integer Sec MLIR path.
-      - Keep feature-specific ownership with frontend.collections, frontend.shaped-types, frontend.types-core, lowering.sec-mlir-checked-integers, lowering.sec-mlir-checked-integer-arith, and lowering.sec-mlir-typed-arithmetic-failure rather than duplicating their detailed implementation matrices here.
-      - Builtin bool equality and inequality facts and maintained lowering are complete and owned by frontend.boolean-equality-lowering; the remaining operator-fact and regression matrices concern the other unfinished families.
-      - Builtin unary ! through maintained Semantic IR and Sec MLIR is complete and owned by frontend.boolean-negation-lowering; short-circuit logical flow retains its existing package-13 capability boundary.
-
+    reconciliations:
+      - kind: governance
+        description: Do not migrate the operators.md statement that complete checked integer arithmetic/lowering is unimplemented as a current blanket status. Newer governance entries for the P7/P8/P9 pipeline supersede that stale embedded status for the implemented builtin-integer Sec MLIR path.
+      - kind: governance
+        description: Keep feature-specific ownership with frontend.collections, frontend.shaped-types, frontend.types-core, lowering.sec-mlir-checked-integers, lowering.sec-mlir-checked-integer-arith, and lowering.sec-mlir-typed-arithmetic-failure rather than duplicating their detailed implementation matrices here.
+      - kind: governance
+        description: Builtin bool equality and inequality facts and maintained lowering are complete and owned by frontend.boolean-equality-lowering; the remaining operator-fact and regression matrices concern the other unfinished families.
+      - kind: governance
+        description: Builtin unary ! through maintained Semantic IR and Sec MLIR is complete and owned by frontend.boolean-negation-lowering; short-circuit logical flow retains its existing package-13 capability boundary.
+    partial: []
   - id: frontend.boolean-equality-lowering
     area: frontend-semantic-ir-and-lowering
-    status: implemented
-    integrated: "2026-10-14"
+    lifecycle:
+      integrated: "2026-10-14"
     summary: >-
-      Builtin bool equality and inequality through Sema facts, typed Semantic IR
-      control flow, Sec MLIR and executable native verification. Named boolean
-      carriers and other operator families remain owned by
-      frontend.operators-v2.
+      Builtin bool equality and inequality through Sema facts, typed Semantic IR control flow, Sec MLIR and executable native verification. Named boolean carriers and other operator families remain owned by frontend.operators-v2.
     rules:
       - rules/foundations/operators.md
       - rules/compiler/semantic_ir.md
@@ -360,9 +452,10 @@ integrations:
       - testdata/semantic_ir/boolean_equality/native.c
       - internal/lowering/secmlir/boolean_pipeline_test.go
     implemented:
-      - implement builtin bool == and != through resolved operator facts, eager left-to-right exact-once Semantic IR, existing Sec MLIR operations, and executable truth-matrix coverage
+      - id: SEMA-000085
+        description: implement builtin bool == and != through resolved operator facts, eager left-to-right exact-once Semantic IR, existing Sec MLIR operations, and executable truth-matrix coverage
     remaining: []
-    verification:
+    verifications:
       - command: go test ./internal/lowering/secmlir -count=1
         result: passed on 2026-10-14 with configured Sec MLIR and LLVM/MLIR tools; shared boolean fixture/native pipeline extraction preserves equality verification and native truth-matrix execution
       - command: go vet ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir
@@ -371,16 +464,13 @@ integrations:
         result: passed on 2026-10-14 with SEC_MLIR_BIN and SEC_LEGACY_MLIR_BIN configured; all package regressions and native boolean equality coverage passed
       - command: go test ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir -run BooleanEquality -count=1
         result: passed on 2026-10-14 with SEC_MLIR_BIN and SEC_LEGACY_MLIR_BIN configured; verifies eager operand calls, constant-left RHS evaluation, rejected mixed operands without facts, 32/64-bit Sec MLIR verification, and the native equality/inequality truth matrix
-
+    partial: []
   - id: frontend.boolean-negation-lowering
     area: frontend-semantic-ir-and-lowering
-    status: implemented
-    integrated: "2026-10-14"
+    lifecycle:
+      integrated: "2026-10-14"
     summary: >-
-      Complete unary logical negation for builtin bool through resolved Sema
-      facts, Semantic IR, existing Sec MLIR constants/typed control flow,
-      lowering and native execution. Other logical operator families and nominal
-      carriers remain owned by frontend.operators-v2.
+      Complete unary logical negation for builtin bool through resolved Sema facts, Semantic IR, existing Sec MLIR constants/typed control flow, lowering and native execution. Other logical operator families and nominal carriers remain owned by frontend.operators-v2.
     rules:
       - rules/foundations/operators.md
       - rules/compiler/semantic_ir.md
@@ -401,10 +491,44 @@ integrations:
       - testdata/semantic_ir/boolean_negation/short_circuit.sec
       - testdata/semantic_ir/boolean_negation/native.c
     implemented:
-      - complete unary ! for builtin bool through the maintained Sema/Semantic IR/Sec MLIR pipeline with exact-once operand evaluation, unchanged bool type, no arithmetic failure or numeric truthiness, and executable regression coverage
+      - id: SEMA-000086
+        description: complete unary ! for builtin bool through the maintained Sema/Semantic IR/Sec MLIR pipeline with exact-once operand evaluation, unchanged bool type, no arithmetic failure or numeric truthiness, and executable regression coverage
     remaining: []
-    verification:
+    verifications:
       - command: go vet ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir
         result: passed on 2026-10-14
       - command: go test ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir -count=1
         result: passed on 2026-10-14 with SEC_MLIR_BIN and SEC_LEGACY_MLIR_BIN configured; verifies packages 7/12/14, exact-once call operands, numeric truthiness rejection, 32/64-bit Sec MLIR verification, native simple/double negation, equality, conditions and local storage, and the unchanged short-circuit capability boundary
+    partial: []
+  - id: frontend.embedded-mlir-boundary
+    area: embedded-mlir-semantics
+    lifecycle:
+      revised: "2026-12-29"
+    repository:
+      baseline:
+        reference: 666435d7a80d2d578c3e1816d67bc035960e072f
+    summary: >-
+      Sec callable boundary, scope/visibility, unsafe author obligations, lifetime and ownership facts; no compiler-known identity by implementation spelling.
+    rules:
+      - rules/memory/unsafe.md
+      - rules/foundations/names_scopes_visibility.md
+      - rules/compiler/compiler_known_members.md
+      - rules/compiler/semantic_ir.md
+      - rules/memory/ownership.md
+      - rules/memory/borrowing.md
+      - rules/memory/destruction.md
+      - rules/corrections/applied/MD-052-embedded-mlir-correction-20261229-20261229.md
+    implemented:
+      - id: SEMA-000087
+        description: 'MD052-000201 (2026-12-29): a function with an MLIR body is an ordinary callable: overloads, generics, parameter modes, require clause and unsafe calls follow its signature. MLIRBodyBindingsOf lists its entry values (%self first, then the parameters; a character outside ASCII is `$hex$`). Panic, allocation, blocking and every other effect of the body are unknown, so a guarantee on it or on a caller is refused. A returned reference may refer to any argument or the receiver (internal/sema/mlir_bodies.go; TestMLIRBodiesKeepTheSignatureContract, TestMLIRBodyBindings). Semantic IR stops at the named boundary "MLIR body of function" (TestMLIRBodyIsANamedBoundary).'
+    remaining:
+      - id: SEMA-000088
+        description: 'MD052-000202: Resolve MLIR semantic call references through ordinary scope, visibility, overload and callable resolution; enforce unsafe calls, no special Core or source-file-private authority; distinguish physical calls.'
+      - id: SEMA-000089
+        description: 'MD052-000203: Validate all statically established semantic ownership, mutation, borrowing and lifetime violations at supported boundaries, without treating unavailable physical facts as proofs.'
+    specification:
+      required_tests:
+        - description: "MD-052 T03: exact source-to-SSA parameter/receiver matching, return shape, mismatched type/arity and ordinary call boundary."
+        - description: "MD-052 T04: file-private/module visibility, overloads, explicit unsafe caller and no synthetic semantic authority for raw physical calls."
+        - description: "MD-052 T08: prove boundary-owned/consumed values and valid returned borrow origins; reject invalid shared/exclusive or escaped reference facts."
+    partial: []

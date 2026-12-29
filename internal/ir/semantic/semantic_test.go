@@ -13,6 +13,12 @@ import (
 
 func analyzedModule(t *testing.T, source string, maxPackage uint8) (*Module, error) {
 	t.Helper()
+	return analyzedModuleWithOptions(t, source, BuildOptions{MaxPackage: maxPackage})
+}
+
+// analyzedModuleWithOptions builds the source as the root module with further options.
+func analyzedModuleWithOptions(t *testing.T, source string, options BuildOptions) (*Module, error) {
+	t.Helper()
 	p := parser.New(lexer.NewWithFile(source, "sample.sec"))
 	parsed := p.Parse()
 	if parsed.HasErrors {
@@ -22,7 +28,8 @@ func analyzedModule(t *testing.T, source string, maxPackage uint8) (*Module, err
 	if errs := a.Analyze(parsed.Program); len(errs) != 0 {
 		t.Fatalf("sema errors: %v", errs)
 	}
-	return Build(parsed.Program, a, BuildOptions{RequestedModule: "main", SourceFiles: []string{"sample.sec"}, MaxPackage: maxPackage})
+	options.RequestedModule, options.SourceFiles = "main", []string{"sample.sec"}
+	return Build(parsed.Program, a, options)
 }
 
 func TestTypeTableInternsStructuralIdentity(t *testing.T) {

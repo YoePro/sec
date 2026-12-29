@@ -210,7 +210,7 @@ func TestClassificationCacheIsTransparent(t *testing.T) {
 	for _, name := range []string{"linux-amd64", "linux-arm64", "linux-armv7", "windows-amd64"} {
 		cold := fixtureNamed(t, name)
 		want := map[string]string{}
-		for _, test := range abiCases() {
+		for _, test := range abiCases(false) {
 			if planned, err := cold.plan(abi.ConventionSec, test.result, test.parameters...); err != nil {
 				t.Fatal(err)
 			} else {
@@ -223,7 +223,7 @@ func TestClassificationCacheIsTransparent(t *testing.T) {
 			group.Add(1)
 			go func() {
 				defer group.Done()
-				cases := abiCases()
+				cases := abiCases(false)
 				for index := range cases {
 					test := cases[(index*7+worker)%len(cases)]
 					planned, err := warm.plan(abi.ConventionSec, test.result, test.parameters...)

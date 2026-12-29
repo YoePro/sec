@@ -66,6 +66,10 @@ func (a *Analyzer) inferDereferenceExpression(expr *ast.PrefixExpression) (Type,
 	if holder, named := expr.Right.(*ast.Identifier); named && a.inDeferBlock {
 		a.recordDeferReferenceHolder(holder.Value, holder.Token)
 	}
+	if referent.ForeignIncomplete {
+		a.reportIncompleteForeignType(expr.Token, referent, "cannot be read as a value")
+		return Type{Kind: InvalidType}, invalid
+	}
 	if !a.isPlaceBase(expr) {
 		switch CopyClassificationOf(referent) {
 		case CopyTrivial:

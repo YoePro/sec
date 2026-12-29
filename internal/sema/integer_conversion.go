@@ -150,7 +150,7 @@ func (a *Analyzer) integerConversionProof(target, source Type, constant *big.Int
 	switch {
 	case constant != nil:
 		basis = IntegerConversionConstant
-	case source.Kind == EnumType && enumIsOpenBitDomain(source):
+	case enumIsOpen(source):
 		basis = IntegerConversionOpenEnumDomain
 	case source.Kind == EnumType:
 		basis = IntegerConversionClosedEnumDomain
@@ -225,7 +225,7 @@ func (a *Analyzer) conversionSourceDomain(source Type, constant *big.Int, width 
 	if source.Kind != EnumType {
 		return scalarIntegerDomain(portableDomainType(source, width))
 	}
-	if enumIsOpenBitDomain(source) {
+	if enumIsOpen(source) {
 		return openEnumIntegerDomain(source)
 	}
 	return closedEnumIntegerDomain(source)

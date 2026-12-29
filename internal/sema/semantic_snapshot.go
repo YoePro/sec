@@ -50,6 +50,8 @@ func semanticSnapshotTypeSeen(typ Type, seen map[string]bool) Type {
 		}
 	}
 	result.EnumDefault = typ.EnumDefault
+	result.ForeignABI, result.ForeignIncomplete, result.ForeignUnion = typ.ForeignABI, typ.ForeignIncomplete, typ.ForeignUnion
+	result.UnnamedBitfields = slices.Clone(typ.UnnamedBitfields)
 	result.UnionDefault = typ.UnionDefault
 	result.DeclarationToken = typ.DeclarationToken
 	// Bounded collection arguments are part of structural type identity, not

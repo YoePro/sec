@@ -1,17 +1,14 @@
-schema_version: 1
+schema_version: 2
 area: errors-diagnostics
-purpose: >-
-  Track implementation of the canonical diagnostic registry, structured
-  diagnostic occurrences, diagnostic policy, localization, CLI/LSP identity,
-  machine-readable output, mentor diagnostics, and migration from legacy raw
-  diagnostic text.
+purpose: Track implementation of the canonical diagnostic registry, structured diagnostic occurrences, diagnostic policy, localization, CLI/LSP identity, machine-readable output, mentor diagnostics, and migration from legacy raw diagnostic text.
 integrations:
   - id: diagnostics.unreachable-statement-s3001
     area: semantic-diagnostics
-    status: implemented
-    integrated: "2026-09-16"
-    audited: "2026-09-22"
-    revised: "2026-11-11"
+    lifecycle:
+      integrated: "2026-09-16"
+      revised: "2026-11-11"
+    audit:
+      date: "2026-09-22"
     summary: Sema emits the reserved mandatory S3001 diagnostic for the first statement after a terminating statement in a block and for the first statement in an if branch or while body excluded by a literal or currently supported folded integer/boolean condition, with a source range and actionable explanation shared by CLI and LSP.
     rules:
       - rules/tooling/diagnostics.md
@@ -34,19 +31,31 @@ integrations:
       - cmd/compiler/main_test.go
       - cmd/lsp/main_test.go
     implemented:
-      - "Path-fact unreachability extended (2026-11-11; diagnostics.md § 21): a switch clause whose every alternative (value, range, relational, subjectless bool) is proven false by dominating facts reports S3001 unless entered by fallthrough; relational proofs use version-tracked mutable bindings (only direct assignments, never mutably borrowed or captured) per binding instead of whole-function stability, and by-value stored-field reads whose facts end at field writes and call barriers; getters and reference roots stay excluded. Match arms decided by path facts remain MD-042 inactive-arm information (flowcontrol_match.md § 25A), not S3001. TestSwitchClausesDecidedByPathFactsAreUnreachable, TestRelationalReachabilityTracksBindingsAndStoredFields"
-      - S3001 control-flow.unreachable-statement is registered as a mandatory semantic error
-      - statements after terminating return, break, continue, and other established non-continuing paths retain the error and carry S3001, an exact source range, and actionable help
-      - non-empty branches excluded by literal false and literal true conditions report S3001 on their first statement while empty excluded branches remain valid
-      - non-empty while bodies excluded by literal false report S3001 on their first statement while the canonical empty form remains valid
-      - folded integer comparisons, boolean equality, negation, and short-circuit boolean operators prove excluded if and while paths through the same S3001 diagnostic and immutable ResolvedIfFlow facts
-      - statements following folded-true while loops without a reachable current-loop break receive S3001 from the shared non-continuation fact
-      - "relational path proof (2026-10-04): an if condition built from integer comparisons (&&/||) over stable bindings and constants that the dominating, unmutated condition facts of the path decide reports S3001 on the excluded branch, with help naming the earlier conditions; else branches and the code after an if whose only continuing branch fixes the condition receive the negated or held condition as a path fact, so contradictions, repeated tests after an exit, and else-if exhaustion are found; the statement-fallthrough query consumes ResolvedIfFlow. A stable binding is immutable, or a mutable working binding (such as an owned parameter) that its function never assigns, mutably borrows, or mentions inside a lambda or spawn; member reads never qualify. Loop bodies start a new mutation epoch so facts from before a loop never decide conditions inside it, and a while condition is a fact at each body entry; a condition that type ranges and contracts decide without any path fact is left to the Deep pitfall.range.meaningless-comparison information (TestDominatingRelationsProveBranchesUnreachable)"
-      - "known-variant state tests (2026-10-04): `binding is Variant` on an immutable binding whose active variant is proven by construction or a dominating test reports S3001 on the excluded branch, either direction (governed in declarations.yaml frontend.unions; TestKnownActiveVariantDecidesStateTests)"
-      - CLI prints the stable code and help; LSP publishes the same Sema code and help
-      - the canonical sec diagnostics S3001 detail command exposes S3001 identity, family, default severity, mandatory/configurable state, and active status from the central registry
-      - "Extended explanation and machine-readable output (2026-11-11; diagnostics.md §§ 13(4)-(6), 14): `sec diagnostics S3001` renders the registry-owned description, extended explanation of the proof basis, common causes, valid alternatives, example, related IDs (S1045, A2008) and language version from internal/diagnostics/explanations.go, and `sec diagnostics --json` carries the same optional explanation per definition. Emitted S3001 occurrences were already machine-readable through `--diagnostic-format json` (diagnostics.emitted-occurrence-json). TestDiagnosticCatalogDetailIncludesExtendedExplanation, TestExplanationsReferenceRegisteredDiagnostics"
-    verification:
+      - id: DIAG-000001
+        description: 'Path-fact unreachability extended (2026-11-11; diagnostics.md § 21): a switch clause whose every alternative (value, range, relational, subjectless bool) is proven false by dominating facts reports S3001 unless entered by fallthrough; relational proofs use version-tracked mutable bindings (only direct assignments, never mutably borrowed or captured) per binding instead of whole-function stability, and by-value stored-field reads whose facts end at field writes and call barriers; getters and reference roots stay excluded. Match arms decided by path facts remain MD-042 inactive-arm information (flowcontrol_match.md § 25A), not S3001. TestSwitchClausesDecidedByPathFactsAreUnreachable, TestRelationalReachabilityTracksBindingsAndStoredFields'
+      - id: DIAG-000002
+        description: S3001 control-flow.unreachable-statement is registered as a mandatory semantic error
+      - id: DIAG-000003
+        description: statements after terminating return, break, continue, and other established non-continuing paths retain the error and carry S3001, an exact source range, and actionable help
+      - id: DIAG-000004
+        description: non-empty branches excluded by literal false and literal true conditions report S3001 on their first statement while empty excluded branches remain valid
+      - id: DIAG-000005
+        description: non-empty while bodies excluded by literal false report S3001 on their first statement while the canonical empty form remains valid
+      - id: DIAG-000006
+        description: folded integer comparisons, boolean equality, negation, and short-circuit boolean operators prove excluded if and while paths through the same S3001 diagnostic and immutable ResolvedIfFlow facts
+      - id: DIAG-000007
+        description: statements following folded-true while loops without a reachable current-loop break receive S3001 from the shared non-continuation fact
+      - id: DIAG-000008
+        description: 'relational path proof (2026-10-04): an if condition built from integer comparisons (&&/||) over stable bindings and constants that the dominating, unmutated condition facts of the path decide reports S3001 on the excluded branch, with help naming the earlier conditions; else branches and the code after an if whose only continuing branch fixes the condition receive the negated or held condition as a path fact, so contradictions, repeated tests after an exit, and else-if exhaustion are found; the statement-fallthrough query consumes ResolvedIfFlow. A stable binding is immutable, or a mutable working binding (such as an owned parameter) that its function never assigns, mutably borrows, or mentions inside a lambda or spawn; member reads never qualify. Loop bodies start a new mutation epoch so facts from before a loop never decide conditions inside it, and a while condition is a fact at each body entry; a condition that type ranges and contracts decide without any path fact is left to the Deep pitfall.range.meaningless-comparison information (TestDominatingRelationsProveBranchesUnreachable)'
+      - id: DIAG-000009
+        description: 'known-variant state tests (2026-10-04): `binding is Variant` on an immutable binding whose active variant is proven by construction or a dominating test reports S3001 on the excluded branch, either direction (governed in declarations.yaml frontend.unions; TestKnownActiveVariantDecidesStateTests)'
+      - id: DIAG-000010
+        description: CLI prints the stable code and help; LSP publishes the same Sema code and help
+      - id: DIAG-000011
+        description: the canonical sec diagnostics S3001 detail command exposes S3001 identity, family, default severity, mandatory/configurable state, and active status from the central registry
+      - id: DIAG-000012
+        description: 'Extended explanation and machine-readable output (2026-11-11; diagnostics.md §§ 13(4)-(6), 14): `sec diagnostics S3001` renders the registry-owned description, extended explanation of the proof basis, common causes, valid alternatives, example, related IDs (S1045, A2008) and language version from internal/diagnostics/explanations.go, and `sec diagnostics --json` carries the same optional explanation per definition. Emitted S3001 occurrences were already machine-readable through `--diagnostic-format json` (diagnostics.emitted-occurrence-json). TestDiagnosticCatalogDetailIncludesExtendedExplanation, TestExplanationsReferenceRegisteredDiagnostics'
+    verifications:
       - command: GOTMPDIR=$HOME/.cache/gotmp go test -p 4 ./internal/sema/... ./internal/ir/... ./internal/diagnostics/... ./internal/traceability/... ./internal/lsp/... ./internal/parser ./internal/formatter ./internal/lexer ./internal/cst; SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test -p 4 ./internal/lowering/...; cmd/compiler and cmd/lsp — every test in a file with Sec `let` sources plus the fixture users (valid fixtures, fmt check, core time units, UTF-8 positions, named strings); compiler `check` sweep over all 1250 non-invalid testdata/examples .sec files
         result: "Passed 2026-12-09 for S3101/S3102: no S3101/S3102 remains in any test or fixture. Remaining failures are not from this change: at HEAD TestImplInvalidFixture, TestUnitMetadataDeclarationsAreUnique, typecompatibility Task[int], nominal Task/Thread audit, Package19 missing-freestanding, LSP TestReturnedReferenceSummaryHover, fmt-package imports, semantic-token contexts, dead-callable hover, TestValidFixturesPassCheck fixtures (basic_types/numeric_unit/syntax_nodes/arena_terminal/raw_nonnull); stdlib S1091 in two compiler io tests; Codex in-flight work (concurrency_select claim): TestAttributeCompletion, TestParameterUsageCompleteOperations, TestInterfaceRequirementToolingFacts. errors_diagnostics.yaml Remaining 14 -> 13, Implemented 79 -> 80."
       - command: go test ./internal/sema ./internal/diagnostics ./cmd/compiler -run 'Test(UnreachableStatementsInsideWhileBody|SwitchCaseReportsUnreachableAfterReturn|InfiniteForWithContinueMakesFollowingReturnUnreachable|CancelOutsideCancellableContext|AssertFalseRejectsFollowingCodeButUnprovenAssertFallsThrough|PrintSemaErrorIncludesStableIDAndDescription|RegistryIsValid|KnownDiagnosticSeverities)' -count=1
@@ -67,127 +76,161 @@ integrations:
         result: printed S3001 with source position and help; exited with the expected fixture error plus four unrelated try errors in sec/core/string.sec
       - command: go test ./...
         result: all packages passed except cmd/compiler on 2026-09-27, which fails on thirteen unrelated missing StringError.InvalidUtf8 payload errors in sec/core/utf8.sec
-    governance_reconciliation:
-      - structured localization of S3001 (message/help keys, locale catalogs, English fallback) is the general errors.diagnostics unimplemented item diagnostics.localized-catalogs, not S3001-specific work
-      - extended explanations for the other registered diagnostics are tracked as errors.diagnostics unimplemented item diagnostics.extended-explanations
-    corrections_applied:
-      - rules/corrections/applied/compiler-testing-cross-rulebook-correction-20260926.md
-
+    reconciliations:
+      - kind: governance
+        description: structured localization of S3001 (message/help keys, locale catalogs, English fallback) is the general errors.diagnostics unimplemented item diagnostics.localized-catalogs, not S3001-specific work
+      - kind: governance
+        description: extended explanations for the other registered diagnostics are tracked as errors.diagnostics unimplemented item diagnostics.extended-explanations
+    corrections:
+      applied:
+        - rules/corrections/applied/compiler-testing-cross-rulebook-correction-20260926.md
+    partial: []
+    remaining: []
   - id: errors.diagnostics
     area: errors-diagnostics
-    status: partial
-    integrated: true
-    audited: true
-    revised: "2026-12-09"
-    document_revision: "2.3"
-    repository_baseline: main-reviewed-2026-09-30
+    lifecycle:
+      integration_confirmed: true
+      revised: "2026-12-09"
+    audit:
+      performed: true
+      findings: []
+    documents:
+      primary:
+        revision: "2.3"
+      replaces:
+        - rules/tooling/diagnostics.txt
+      canonical:
+        - rules/tooling/diagnostics.md
+    repository:
+      baseline:
+        reference: main-reviewed-2026-09-30
     summary: >-
-      Revision 2.0 separates stable ID namespace from topic-family metadata,
-      preserves every published and retired ID, adopts the published L lexer
-      namespace, removes obsolete numeric subject-subrange guidance, makes `sec
-      diagnostics <ID>` the canonical detailed lookup, defines the logical
-      definition/occurrence/fix schemas, synchronizes explicit discard, and
-      keeps mutable implementation status in governance.
-    rules:
-      - id: diagnostics.identity
-        paragraphs:
-          - § 5
-          - § 6
-          - § 12
-          - § 31
-        requirement: >-
-          Every emitted primary diagnostic has one registered stable ID and
-          symbolic name; active and retired IDs are never reused.
-      - id: diagnostics.namespaces
-        paragraphs:
-          - § 5
-          - § 31
-        requirement: >-
-          L, P, S, A, B, and F are ID namespaces. Numeric allocation is opaque
-          and does not encode semantic subject.
-      - id: diagnostics.definition-schema
-        paragraphs:
-          - § 7
-          - § 12
-        requirement: >-
-          Registry definitions converge on the canonical logical definition and
-          argument schemas.
-      - id: diagnostics.occurrence-schema
-        paragraphs:
-          - § 8
-          - § 9
-          - § 10
-          - § 11
-          - § 14
-        requirement: >-
-          Emitted diagnostics converge on the canonical structured occurrence,
-          source-location, note/help, and fix model.
-      - id: diagnostics.lookup
-        paragraphs:
-          - § 13
-          - § 17
-        requirement: >-
-          Canonical commands are `sec diagnostics`, `sec diagnostics --json`,
-          and `sec diagnostics <ID>`.
-      - id: diagnostics.policy
-        paragraphs:
-          - § 4
-          - § 18
-          - § 19
-        requirement: >-
-          Mandatory diagnostics remain errors; configurable diagnostics resolve
-          through deterministic rule/category/preset policy. Sec 0.1 defines no
-          source-level suppression syntax.
-      - id: diagnostics.localization
-        paragraphs:
-          - § 16
-          - § 17
-        requirement: >-
-          Message rendering is localization-independent from diagnostic
-          identity, with English as canonical fallback.
-      - id: diagnostics.lsp
-        paragraphs:
-          - § 15
-        requirement: >-
-          LSP source is `sec` and LSP diagnostic code is the canonical stable
-          ID.
-      - id: diagnostics.dead-unused
-        paragraphs:
-          - § 21
-          - § 22
-          - § 23
-          - § 24
-        requirement: >-
-          Reserved dead/unreachable/unused/assignment IDs remain reserved;
-          emission requires the semantic proof required by the owning analysis.
-      - id: diagnostics.unreachable-statement-s3001
-        paragraphs:
-          - § 21(3)
-          - § 21(4)
-          - § 21(5)
-        requirement: >-
-          Proven statements after an unconditional transfer use mandatory S3001
-          / control-flow.unreachable-statement with explanatory help.
-      - id: diagnostics.discard
-        paragraphs:
-          - § 20
-          - § 25
-        requirement: >-
-          Diagnostic transport follows the canonical discard semantics owned by
-          rules/control-flow/discard.md without redefining discard.
-      - id: diagnostics.mentor
-        paragraphs:
-          - § 27
-        requirement: >-
-          Mentor diagnostics expose evidence and do not claim certainty beyond
-          completed analysis.
-      - id: diagnostics.testing
-        paragraphs:
-          - § 28
-          - § 30
-        requirement: >-
-          Diagnostic output is deterministic and conformance tests assert stable
-          structured identity rather than exact English prose.
+      Revision 2.0 separates stable ID namespace from topic-family metadata, preserves every published and retired ID, adopts the published L lexer namespace, removes obsolete numeric subject-subrange guidance, makes `sec diagnostics <ID>` the canonical detailed lookup, defines the logical definition/occurrence/fix schemas, synchronizes explicit discard, and keeps mutable implementation status in governance.
+    specification:
+      rule_requirements:
+        - id: diagnostics.identity
+          paragraphs:
+            - § 5
+            - § 6
+            - § 12
+            - § 31
+          requirement: >-
+            Every emitted primary diagnostic has one registered stable ID and symbolic name; active and retired IDs are never reused.
+        - id: diagnostics.namespaces
+          paragraphs:
+            - § 5
+            - § 31
+          requirement: >-
+            L, P, S, A, B, and F are ID namespaces. Numeric allocation is opaque and does not encode semantic subject.
+        - id: diagnostics.definition-schema
+          paragraphs:
+            - § 7
+            - § 12
+          requirement: >-
+            Registry definitions converge on the canonical logical definition and argument schemas.
+        - id: diagnostics.occurrence-schema
+          paragraphs:
+            - § 8
+            - § 9
+            - § 10
+            - § 11
+            - § 14
+          requirement: >-
+            Emitted diagnostics converge on the canonical structured occurrence, source-location, note/help, and fix model.
+        - id: diagnostics.lookup
+          paragraphs:
+            - § 13
+            - § 17
+          requirement: >-
+            Canonical commands are `sec diagnostics`, `sec diagnostics --json`, and `sec diagnostics <ID>`.
+        - id: diagnostics.policy
+          paragraphs:
+            - § 4
+            - § 18
+            - § 19
+          requirement: >-
+            Mandatory diagnostics remain errors; configurable diagnostics resolve through deterministic rule/category/preset policy. Sec 0.1 defines no source-level suppression syntax.
+        - id: diagnostics.localization
+          paragraphs:
+            - § 16
+            - § 17
+          requirement: >-
+            Message rendering is localization-independent from diagnostic identity, with English as canonical fallback.
+        - id: diagnostics.lsp
+          paragraphs:
+            - § 15
+          requirement: >-
+            LSP source is `sec` and LSP diagnostic code is the canonical stable ID.
+        - id: diagnostics.dead-unused
+          paragraphs:
+            - § 21
+            - § 22
+            - § 23
+            - § 24
+          requirement: >-
+            Reserved dead/unreachable/unused/assignment IDs remain reserved; emission requires the semantic proof required by the owning analysis.
+        - id: diagnostics.unreachable-statement-s3001
+          paragraphs:
+            - § 21(3)
+            - § 21(4)
+            - § 21(5)
+          requirement: >-
+            Proven statements after an unconditional transfer use mandatory S3001 / control-flow.unreachable-statement with explanatory help.
+        - id: diagnostics.discard
+          paragraphs:
+            - § 20
+            - § 25
+          requirement: >-
+            Diagnostic transport follows the canonical discard semantics owned by rules/control-flow/discard.md without redefining discard.
+        - id: diagnostics.mentor
+          paragraphs:
+            - § 27
+          requirement: >-
+            Mentor diagnostics expose evidence and do not claim certainty beyond completed analysis.
+        - id: diagnostics.testing
+          paragraphs:
+            - § 28
+            - § 30
+          requirement: >-
+            Diagnostic output is deterministic and conformance tests assert stable structured identity rather than exact English prose.
+      required_tests:
+        - description: Registry rejects duplicate active IDs.
+        - description: Registry preserves and rejects reuse of retired IDs.
+        - description: Symbolic names are unique and stable.
+        - description: Mandatory definitions have Error default severity.
+        - description: S1014 remains configurable Warning with unchanged identity.
+        - description: A2001 remains configurable Information with unchanged identity.
+        - description: L lexer IDs remain stable and listed in catalog order.
+        - description: "`sec diagnostics` ordering is stable ID order."
+        - description: "`sec diagnostics --json` contains every registered definition."
+        - description: "`sec diagnostics <ID>` succeeds for active and retired known IDs."
+        - description: "`sec diagnostics <ID>` reports an unknown-ID tool error for unknown IDs."
+        - description: CLI and LSP expose the same diagnostic ID for the same occurrence.
+        - description: S1052 identifies invalid union-payload extraction storage and provides actionable owning-local and ref/ref-mut alternatives.
+        - description: S1055 identifies recursive by-value struct layout, includes the concrete field cycle, and does not reject reference or dynamic-storage recursion.
+        - description: S1071 identifies recursive by-value union layout with the variant path, and a direct union self-recursion keeps a single diagnostic.
+        - description: S1072, S1073, and S1074 identify unsized, default-less, and destruction-requiring Arena allocation types separately for New and Alloc.
+        - description: S1075 identifies the structural operation or replacement, the iterated collection, and the active loop.
+        - description: S1056 identifies switch payload-binding and wildcard patterns with match or default help and suppresses undefined-name cascades.
+        - description: S1057 identifies the shadowing local and the hidden declaration.
+        - description: S1058 identifies a regex contract that cannot be validated until the regex syntax is decided.
+        - description: S3001 identifies the unreachable statement and explains the terminator.
+        - description: S3201 identifies `=` in every bool-condition context once, without suggesting `==`, and parsing recovers.
+        - description: S4001 identifies reads and borrows after discard, keeps the discard source location, and remains mandatory Error.
+        - description: Parser recovery does not generate unrelated cascades.
+        - description: Machine-readable occurrence output matches the canonical logical schema once implemented.
+        - description: Localization changes rendered text without changing ID, severity or semantic arguments.
+        - description: Attempts to disable or demote mandatory diagnostics are rejected.
+        - description: No Sec 0.1 source syntax suppresses advisory or mandatory diagnostics.
+      version_exclusions:
+        - id: diagnostics.source-suppression
+          description: >-
+            Revision 2.0 defines no source-level diagnostic suppression syntax. Implementations must not invent one from the old rulebook.
+          release_series: "0.1"
+        - id: diagnostics.sec-explain
+          description: >-
+            `sec explain` is obsolete; detailed lookup belongs to `sec diagnostics <ID>`.
+          release_series: "0.1"
     code:
       - internal/sema/error_channel_diagnostics.go
       - internal/sema/type_references.go
@@ -268,718 +311,250 @@ integrations:
       - internal/diagnostics/callable_contracts_test.go
       - cmd/compiler/callable_contract_diagnostics_test.go
     implemented:
-      - "C diagnostics for MD-044 stack configuration (2026-12-03; diagnostics.md §§ 5(14)-5(15), 9(6A); configuration-diagnostics-C-namespace-integration §§ 4, 5(1) items 6, 7, 10): the registry had no B or other identity for manifest stack rules (and none for general unknown/duplicate manifest keys, which the TOML parser reports without an ID), so four new mandatory C identities were allocated in internal/diagnostics/configuration.go (registered by init with a reuse guard): C1001 configuration.stack.unknown-key, C1002 configuration.stack.invalid-byte-count, C1003 configuration.stack.invalid-measurement, C1004 configuration.stack.invalid-table. No platform-limit identity is needed because MD-044 combines a looser project ceiling with the platform capacity by minimum (SB-A(7)); the selected-Variant unsupported-domain identity is allocated with the stack-analysis activation that detects it. S1121-S1123 are unchanged. ManifestError carries the ID and prints it. Tests: TestStackBudgetConfigurationDiagnostics (registered mandatory C IDs with lines; invalid configuration publishes no manifest), TestDiagnosticCatalogConfigurationNamespace (sec diagnostics --json and the detail view keep namespace C and the symbolic names)."
-      - "C configuration namespace registry support (2026-12-03; diagnostics.md §§ 5(3), 5(14)-5(15), 9(6A); rules/corrections/applied/configuration-diagnostics-C-namespace-integration-2026-12-03-20261203.md §§ 3, 5(1) items 1-5): NamespaceConfiguration (\"C\") joins the closed namespace constants and the validation switch of internal/diagnostics/definition_model.go (unknown letters stay rejected, the ID/namespace agreement check and the ID[:1] inference are unchanged); the audit of closed inventories found only cmd/yamlstatus/diagnostic_audit.go, whose ID patterns now include C (no false C mentions in governance or rules); cmd/compiler catalog export, localization keys and structured output pass the namespace through without a closed list, and the occurrence source mapping in cmd/compiler/diagnostic_output.go leaves C on the default source like B and F. Duplicate IDs are compile errors of the registry map, retired IDs stay registered keys and duplicate names fail Validate. Tests: TestConfigurationNamespace (explicit and inferred C, both mismatch directions, malformed and unknown IDs rejected, a registered mandatory C diagnostic keeps its identity through Lookup/All and cannot be disabled or demoted by policy, existing namespaces unchanged), TestDiagnosticAuditConfigurationNamespace."
-      - "MD-039 diagnostics and tooling (2026-11-01; correction MD-004-MD-039 § 6(5–6)): S1097 only for an unhandled Result operand or interpolation, S1096 accepts try string +=, S1022 accepts the protected operand, S1098 kept. LSP hover on + and += states panic mode, try mode, the protected operand and the invalid unhandled operand from Sema's plan. Quick fixes for S1097 and S1022 and refactors from panic to try are verified by re-analysis of the edited source, so a callable that cannot carry StringError gets none. The formatter keeps the source-selected try (cmd/lsp/string_operator_tooling.go)."
-      - "2026-10-26: after active/retired ID checks, allocated S1174 types.conversion-unavailable as the general mandatory error for an unavailable explicit conversion relation, distinct from S1139 checked-conversion protection and S1093 error-channel compatibility. Both explicit conversion inference paths publish it; numeric-to-named-string rejection includes the explicit ToString/try repair (MD-093). CLI human/JSON and LSP conformance are tested by the types-core owner; source positions and mandatory error severity are retained."
-      - id: diagnostics.escape-ids
-        description: >-
-          Mandatory central S1128–S1133 escape category IDs preserve sink/origin
-          locations and actionable help through CLI human/JSON and LSP. Unknown
-          provenance remains distinct from proven local-storage escape. The
-          producer migration and tests are owned by sema.escape-analysis in
-          governance/analysis.yaml; future retention/transfer producers remain
-          governed by that integration.
-      - id: diagnostics.arena-operation-point-ids
-        description: >-
-          Mandatory S1126 arena.reset-live-dependency and S1127
-          arena.release-live-dependency retain Invalid proof state, exact
-          operation spans, live dependency related locations and distinct help
-          through CLI/JSON and LSP; implementation and verification are owned by
-          analysis.arena-reset-release-dependency-legality in
-          governance/analysis.yaml.
-      - id: diagnostics.pipeline-proof-transport
-        description: >-
-          Explicit semantic proof states survive CLI, JSON named arguments and
-          LSP rendering independently of error severity. Registered S1124/S1125
-          pipeline proof failures, wrapper/join transport and distinct
-          unsupported-lowering capability output are owned by
-          analysis.compiler-pipeline in governance/analysis.yaml.
-      - id: diagnostics.emitted-occurrence-json
-        description: >-
-          Every diagnostic-producing CLI command (lex, token, parse, ast, sema,
-          emit-ir, emit-llvm, emit-sec-mlir, emit-mlir, build) accepts
-          `--diagnostic-format <human|json>` anywhere in its arguments. JSON
-          mode writes exactly one `sec.diagnostic-occurrences` version-1
-          document to the diagnostic stream (stderr), so command products on
-          stdout stay unchanged. Each occurrence carries id, registered name,
-          effective severity, structured arguments, a primary span with
-          one-based start and exclusive end, ordered related locations (for
-          example the earlier declaration of S1004), notes, help with display
-          text, fixes, a message key with display text, and the producing stage
-          derived from the ID namespace. Lexer and parser occurrences come from
-          the structured lexer and parser diagnostics rather than message
-          strings; single-file commands fill span files. Occurrences are ordered
-          by file, line, column, and stable ID; successful commands emit an
-          empty list; human output is byte-for-byte unchanged and logically
-          equivalent to the JSON occurrences. The catalog exports the matching
-          `emitted_occurrence_fields` schema.
-      - id: diagnostics.s1120-unicode-scalar-literal
-        description: >-
-          Numeric t/r literals outside U+0000..U+10FFFF or within surrogate code
-          points U+D800..U+DFFF emit mandatory S1120
-          literal.invalid-unicode-scalar with the literal source span, explicit
-          valid-domain explanation and integer-codepoint help. Trusted core
-          provenance does not bypass scalar validation. Source regressions cover
-          decimal and hexadecimal surrogates, out-of-range literals, range
-          endpoint rejection, valid boundary scalars and noncharacters, and
-          integer-domain surrogate checks from uint or rune.
-      - id: diagnostics.s1138-char-literal-out-of-range
-        description: >-
-          MD-043 (2026-10-08): a t-suffixed literal outside 0..255 or a
-          single-quoted literal shaped by char context whose scalar exceeds 255
-          emits mandatory S1138 literal.char-out-of-range with the literal span
-          and repair help (use the r suffix or declare rune). It is separate
-          from S1120, which keeps the Unicode-scalar domain of r literals
-          (TestCharRuneLiteralSemantics).
-      - id: diagnostics.a2005-explicit-reborrow
-        description: >-
-          MD-061 (2026-10-15): a legal explicit reborrow `ref r` / `ref mut r`
-          through a reference holder emits configurable Information A2005
-          ownership.explicit-reborrow explaining that the expression refers to
-          the referent, without suggesting to borrow the owner instead; an
-          illegal elevation is the mandatory S1165 borrow-authority error.
-          Status detail is owned by frontend.borrowing
-          (TestExplicitReborrowTypesAndInformation).
-      - id: diagnostics.rule-policy-project-level
-        description: >-
-          Project-level rule-specific policy (2026-10-15, diagnostics.md §§
-          18(4), 18(4a)): `[diagnostics.rules]` in sec.toml maps a stable ID or
-          symbolic name (ID first) to off/info/warning/error; Sema applies it
-          when an optional diagnostic is recorded, so the CLI and the LSP
-          disable or promote configurable diagnostics identically and a
-          promotion to error keeps the ID and fails the analysis; mandatory
-          diagnostics are unaffected
-          (TestRulePolicyResolvesConfigurableDiagnostics). Target,
-          target-variant, command-line, category and preset levels remain under
-          diagnostics.policy-engine.
-      - id: diagnostics.s1153-invalid-duration-conversion
-        description: >-
-          MD-015 (2026-10-13): a time-quantity-to-duration conversion that is
-          inexact without a RoundingMode, outside the signed 64-bit nanosecond
-          range, of a non-time/point/non-linear/scale-less unit, or an
-          unprovable contextual conversion at a duration declaration or argument
-          emits mandatory S1153 temporal.invalid-duration-conversion naming the
-          reason, with help listing whole nanoseconds, an explicit RoundingMode
-          and try duration(q); a dynamic explicit conversion keeps S1139
-          (requires try). Status detail is owned by frontend.temporal-duration
-          (TestInvalidDurationConversionsAreRejected).
-      - id: diagnostics.s1151-s1152-union-payload-required
-        description: >-
-          2026-10-13: a payload-carrying union variant used as a value without
-          its payload (bare, qualified or expected-type shaped) emits mandatory
-          S1151 union.variant-payload-required with help showing the canonical
-          construction (Variant(value) naming the payload type, or the
-          named-field form for struct-like payloads, unions.md §§ 5.2, 5.3); a
-          match pattern naming such a variant without a binding emits mandatory
-          S1152 union.pattern-payload-binding-required with help for the binding
-          forms and the is test (unions.md §§ 8.1, 9.2–9.4). Both previously had
-          no ID or help (TestUnionVariantMissingPayloadHasStableDiagnostics).
-      - id: diagnostics.stack-budget-identities
-        description: >-
-          The registry allocates mandatory Error identities S1121
-          stack.budget-exceeded, S1122 stack.budget-proof-unavailable and S1123
-          stack.budget-unbounded-demand, distinguishing proven finite excess,
-          failure to establish sufficiency and proven unbounded demand.
-          Diagnostic production and verification are owned by
-          sema.stack-analysis in governance/analysis.yaml; shared CLI/LSP
-          transports retain the registered identities and explanatory help.
-      - id: diagnostics.emitted-occurrence-migration-fallback
-        description: >-
-          Temporary fallback under rules/tooling/diagnostics.md § 32(2): an
-          unmigrated semantic or parser diagnostic without a registered ID, a
-          parser warning, an ILLEGAL token without a structured cause, and a
-          project/build/target/tool error (for example `semantic IR error`) are
-          emitted as occurrences with null id and name and `unregistered: true`
-          instead of an invented identity; tool errors without source evidence
-          carry no primary span (§ 9(6)), while typed unsupported-lowering
-          failures retain a source position when the producer supplies one.
-          Message and help keys are `<name>.message`/`<name>.help` (or
-          `unregistered.*`) until localization catalogs exist. Arguments retain
-          explicit proof_state and pipeline_stage for classified analysis
-          failures, and category for typed unsupported-lowering failures;
-          complete definition-owned argument schemas remain pending
-          (diagnostics.registry-definition-v2). Fixes are empty until the fix
-          schema exists (diagnostics.complete-fix-schema).
-      - id: diagnostics.registry-core
-        description: >-
-          A central registry exists in internal/diagnostics with stable ID,
-          symbolic name, topic family, default severity, mandatory flag, and
-          retired flag.
-      - id: diagnostics.lexer-ids
-        description: >-
-          Published lexical diagnostics L1001 through L1021 are registered and
-          establish the L namespace; L1021
-          lexer.unescaped-interpolation-closing-brace (MD-005) reports an
-          unmatched single closing brace in interpolated-string text.
-      - id: diagnostics.parser-ids
-        description: >-
-          Parser diagnostics P2001 through at least P2034 are registered
-          (P2030–P2033 are the assertion syntax diagnostics, P2034 the legacy
-          try match wrapper); P2001 remains the compatibility fallback for
-          unmigrated parser paths.
-      - id: diagnostics.semantic-migration
-        description: >-
-          A growing registered S namespace exists, including S1001 through S1119
-          definitions in the reviewed registry plus mandatory S3001 and S4001.
-          S1097 operators.string-materialization-requires-try and S1098
-          allocation.string-materialization-without-context implement MD-004;
-          S1099 names.confusable-identifier implements MD-001; S1100
-          members.tostring-signature enforces the uniform Result[string,
-          StringError] ToString result (MD-035); S1101
-          compile-time.execution-unavailable marks a contract or default
-          position whose semantic CTE needs a call or property getter the
-          executor cannot yet run (MD-011); S1102
-          panic.assert-condition-not-bool reports a non-bool assertion condition
-          with type-specific help; S1103 declarations.explicit-self-parameter
-          reports a legacy explicit receiver parameter in an impl method; S1104
-          names.parameter-shadows-declaration and S1105
-          names.generic-parameter-shadows-declaration report a parameter or
-          generic parameter hiding a visible generic parameter, function, or
-          module variable (types keep S1040 and S1039); S1106
-          interfaces.missing-member and S1107 interfaces.incompatible-member
-          report interface conformance at the implementation with the
-          requirement as labelled related location; S1108
-          allocation.no-alloc-violation reports a @noAlloc function with a
-          reachable allocation or unknown allocation behavior; S1109
-          initialization.missing-entry, S1110 initialization.invalid-entry, and
-          S1111 initialization.duplicate-entry enforce the command and firmware
-          entry contracts; S1112 attribute.duplicate, S1113
-          attribute.duplicate-argument, S1114 attribute.invalid-argument, and
-          S1115 attribute.not-allowed-on-target are reported uniformly by the
-          general attribute parser; S1116 blocking.no-block-violation verifies
-          @noBlock; S1117 attribute.conflict and S1118
-          attribute.argument-not-compile-time enforce conflicting single-valued
-          attributes and plan-time attribute arguments; S1119
-          collections.range-segment-invalid rejects invalid array literal and
-          Append range segments and ranges used as values.
-      - id: diagnostics.s1052-union-payload-move-storage
-        description: >-
-          Invalid move-only payload extraction from union storage that cannot
-          retain an independently tracked partial-move state uses mandatory
-          S1052/ownership.union-payload-move-storage, names the affected payload
-          Place, explains the missing ownership capability, and suggests either
-          matching a local owning union or borrowing the payload.
-      - id: diagnostics.s1053-duplicate-contract-membership-value
-        description: >-
-          Duplicate values in one ordered in-contract use mandatory
-          S1053/types.duplicate-in-contract-value, focus the repeated value,
-          relate it to the first source-ordered occurrence, provide removal or
-          replacement guidance, and retain the same identity through LSP.
-      - id: diagnostics.s1054-empty-contract-membership
-        description: >-
-          Empty ordered in-contracts are retained as AST recovery nodes and use
-          mandatory S1054/types.empty-in-contract from Sema, with a focused
-          range, value-addition guidance, and unchanged identity through LSP.
-      - id: diagnostics.s1055-recursive-struct-layout
-        description: >-
-          Direct, forward mutual, fixed-array-mediated, Option/Result-mediated,
-          and generic-instantiation by-value struct cycles use mandatory
-          S1055/struct.recursive-by-value-layout, focus the field closing the
-          cycle, show the complete resolved field path, and suggest a canonical
-          indirection or dynamic-storage boundary.
-      - id: diagnostics.s1056-switch-pattern-binding
-        description: >-
-          Variant payload binding and wildcard items in switch cases use
-          mandatory S1056/switch.pattern-binding, focus the attempted pattern,
-          and direct the programmer to match or default instead of cascading
-          into undefined-name diagnostics.
-      - id: diagnostics.s1057-local-shadows-declaration
-        description: >-
-          Local bindings that hide a visible generic parameter, same-module
-          type, or free function use mandatory
-          S1057/names.local-shadows-declaration with the hidden declaration as
-          related evidence.
-      - id: diagnostics.s1058-regex-contract-unavailable
-        description: >-
-          A regex contract on a string named type uses mandatory
-          S1058/types.regex-contract-unavailable with removal help, because the
-          regular-expression syntax and engine are not yet defined (MD-010); the
-          contract is never silently dropped.
-      - id: diagnostics.s1059-s1069-defaults-and-contracts
-        description: >-
-          Default and contract failures use mandatory registered identities:
-          S1059 types.default-violates-contract, S1060
-          types.default-not-representable, S1061
-          types.ambiguous-implicit-default, S1062 types.no-default-value, S1063
-          struct.invalid-defaulted-field, S1064 types.inapplicable-contract,
-          S1065 types.unsatisfiable-contract-set, S1066
-          types.invalid-contract-argument, S1067
-          types.incompatible-in-contract-value, S1068
-          types.value-violates-contract, and S1069
-          types.constrained-assignment-requires-try (retired 2026-11-11 by
-          MD-131; replaced by the A2011 Information advisory). Names S1059-S1063
-          come from rules/types/default_values.md "Diagnostics"; status detail
-          is owned by frontend.default-values and frontend.type-contracts-v2.
-      - id: diagnostics.s1070-authoritative-member-replacement
-        description: >-
-          A user impl member that would replace an authoritative compiler-known
-          property such as SizeOf uses mandatory
-          S1070/members.authoritative-compiler-property with help; status detail
-          is owned by compiler.compile-time-evaluation.
-      - id: diagnostics.s1071-recursive-union-layout
-        description: >-
-          By-value layout cycles through unions only (variant payloads and
-          payload fields, including Option/Result and generic instantiation
-          carriers) use mandatory S1071/union.recursive-by-value-layout with the
-          variant path and indirection help; status detail is owned by
-          analysis.layout and frontend.unions.
-      - id: diagnostics.s1072-s1074-arena-typed-allocation
-        description: >-
-          Safe Arena.New[T] and Arena.Alloc[T] type requirements use mandatory
-          S1072/arena.unsized-allocation-type,
-          S1073/arena.allocation-missing-default, and
-          S1074/arena.non-trivially-destructible-allocation with help, matching
-          the distinct arena.md § 120 error families; status detail is owned by
-          analysis.arena-allocation.
-      - id: diagnostics.s1075-structural-mutation-during-iteration
-        description: >-
-          Structural mutation or replacement of a collection while an enclosing
-          for loop iterates it uses mandatory
-          S1075/for.structural-mutation-during-iteration with both Places, help,
-          and the loop as related location; status detail is owned by
-          frontend.for-loops-v2.
-      - id: diagnostics.ffi-c-fundamental-types
-        description: >-
-          Foreign-qualified names use
-          P2021/parser.malformed-foreign-qualification and
-          P2022/parser.unsupported-foreign-form in the parser, and
-          S1076/ffi.unknown-c-fundamental-type,
-          S1077/ffi.c-abi-model-unavailable, and
-          S1078/ffi.unresolved-c-binding-type, S1079/ffi.illegal-foreign-type,
-          and the null-sentinel diagnostics S1080-S1083 in Sema, each with help;
-          status detail is owned by frontend.ffi-v2.
-      - id: diagnostics.custom-free
-        description: >-
-          Custom free uses S1084/destruction.invalid-custom-free for duplicate
-          or interface free declarations,
-          S1085/ownership.custom-free-partial-move with the free declaration as
-          related location (since MD-025, 2026-10-15, also for discard of an
-          owned field and for a provable double release of a self field inside
-          free), S1086/destruction.defer-inside-free, and
-          S1087/destruction.free-consumes-self, each with help; S1007 names a
-          custom free as the cause of MoveOnly copy rejections; status detail is
-          owned by frontend.destruction.
-      - id: diagnostics.ownership-availability
-        description: >-
-          Uses and borrows of unavailable Places use
-          S1088/ownership.use-after-move,
-          S1089/ownership.conditionally-unavailable-use, and
-          S1090/ownership.partially-unavailable-use with mentor help and the
-          earlier ownership operation as related location; discard keeps S4001.
-          Status detail is owned by frontend.ownership-v2.
-      - id: diagnostics.s4001-use-after-discard
-        description: >-
-          Reads and borrows after explicit discard use mandatory
-          S4001/ownership.use-after-discard with actionable help and the discard
-          source location as related evidence.
-      - id: diagnostics.retired-preservation
-        description: >-
-          Retired registry entries remain preserved; reviewed code includes
-          S1020/operator.string-runtime-concat and
-          S1026/associated-values.redundant-static as retired definitions.
-      - id: diagnostics.a2001
-        description: >-
-          A2001/performance.large-value-parameter is registered as configurable
-          Information.
-      - id: diagnostics.a2004-pitfall
-        description: >-
-          A2004/suspicious.pitfall is registered as configurable Information for
-          optional compiler pitfall findings; analysis rule identity remains
-          separate and mandatory invalidity retains its underlying owner. LSP
-          presentation and policy reload are owned by
-          tooling.lsp-pitfall-presentation.
-      - id: diagnostics.a2002-a2003
-        description: >-
-          A2002/operators.redundant-state-test-comparison and
-          A2003/operators.negated-state-test are configurable Warning
-          bad-practice diagnostics for `(test) == true` and `!(test)` (MD-006),
-          each recommending the canonical direct state test.
-      - id: diagnostics.s1014
-        description: >-
-          S1014/switch.incomplete-enum-coverage is registered as configurable
-          Warning, proving that S namespace does not itself imply mandatory
-          Error.
-      - id: diagnostics.catalog-list
-        description: >-
-          `sec diagnostics` lists registered definitions in stable ID order.
-      - id: diagnostics.catalog-json
-        description: >-
-          `sec diagnostics --json` exports registry/catalog data and compiler
-          field-schema descriptions.
-      - id: diagnostics.lookup-by-id
-        description: >-
-          `sec diagnostics <ID>` provides registry-backed detail for active and
-          retired known IDs and rejects unknown IDs as ordinary tool errors.
-      - id: diagnostics.catalog-schema-tests
-        description: >-
-          Reflection-backed catalog tests check that exported host structures
-          remain represented by the catalog schema, including lexer-token scalar
-          start/end positions and original UTF-8 byte ranges.
-      - id: diagnostics.parser-structured-transport
-        description: >-
-          Parser diagnostics expose structured ID, primary token, expected/
-          unexpected token, recovery context, and recovery episode data.
-      - id: diagnostics.parser-recovery-cap
-        description: >-
-          Parser diagnostic recovery has deterministic deduplication and a
-          bounded diagnostic cap with P2015 terminal reporting.
-      - id: diagnostics.sema-basic-transport
-        description: >-
-          Semantic diagnostic transport carries severity, optional stable ID,
-          help text and source coordinates.
-      - id: diagnostics.lsp-code
-        description: >-
-          LSP semantic and migrated parser diagnostics expose the stable
-          diagnostic ID as the diagnostic code.
-      - id: diagnostics.s3001
-        description: >-
-          Proven statement-after-terminator diagnostics use mandatory S3001 with
-          explanatory help in CLI and LSP.
-      - "MD-120 diagnostics completed (2026-11-02; correction §10(7), diagnostics.md §§2(6–10),14–15): mandatory S1191 errors.invalid-result-error-channel identifies Result error-channel ineligibility (including unconstrained E), S1192 errors.variant-requires-concrete-channel identifies unknown-channel variant selection across contextual/qualified match and try forms with or without payload patterns, and S1193 interfaces.generic-argument-count identifies omitted or wrong interface type-argument counts. Each is a distinct source rule with no suitable existing registered ID; existing constraint-failure, handler-shape and non-discardability diagnostics keep their identities. Generic and explicit-open error channels receive different repairs; no E variant, default error argument, generic variance or implicit discard is inferred. The qualified try form now reports the unavailable variant knowledge instead of undefined variable E. Thirteen invalid source cases retain registered identity, error severity, nonempty ranges and help through Sema, CLI JSON and LSP; legal generic/concrete/root views and whole-channel handlers remain accepted."
-      - "BUG-000040 fixed (2026-11-22; diagnostics.md sections 5-9,12,15): registered mandatory S1259 operator.incompatible-operand-types in the operators family for the existing cannot-apply-operator diagnostic, including uint minus int. A shared Sema reporter supplies the unchanged primary message, exact operator-token span and guidance for compatible types and explicit fallible conversions across all four identical reporting sites. Arithmetic acceptance and literal/conversion rules are unchanged; numeric-carrier-specific and other differently worded diagnostics are outside this fix. The existing plain-arithmetic inference function was extracted from analyzer_inference.go into arithmetic_inference.go with rulebook traceability. Source-backed three-depth 32/64-bit tests, CLI JSON/detailed registry lookup and LSP span/help checks pass."
-      - "BUG-000073 fixed (2026-12-05; diagnostics.md § 12, flowcontrol_match.md § 20(1)-(3), § 39(2)): registered mandatory S1283 control-flow.match-expression-without-value for \"match expression must produce a value\", with help to give every continuing arm a value of one common type or end it with return, break or continue. It is now reported only when no arm or exhaustiveness diagnostic already explains the match, so the cascade after invalid arms (seen in sec/stdlib/os/env/env.sec) is gone. Tests: TestMatchExpressionWithoutValueHasRegisteredID, TestMatchExpressionWithoutValueIsNotACascade."
-      - "BUG-000076 fixed (2026-12-05; diagnostics.md § 12, ownership.md § 8): registered mandatory S1284 variables.immutable-place-assignment (both Sema sites, including the decimal Scale setter) and S1285 variables.immutable-variable-assignment, each with one shared reporter that keeps the message and span and adds help (`let mut` on the named root, or a `ref mut` parameter or borrow; `let mut` or a new binding). `cannot assign to immutable static storage` stays unregistered under diagnostics.id-migration. Test: TestImmutableAssignmentDiagnosticsHaveRegisteredIDs."
-      - "diagnostics.assignment-condition implemented (2026-12-06; diagnostics.md § 23, parser_recovery.md § 7.3): registered mandatory S3201 control-flow.assignment-in-condition in the control-flow family and replaced P2013 for `=` written where a bool condition is required. One shared parser reporter covers if, else if, while, assert (statement and function-like form, with or without message), match `where` guards and parenthesized condition operands such as `if (ready = true)` and `if Check(ready) && (ready = true)`; it reports once on the `=` token, keeps a bool placeholder condition and skips the rest of the assignment to the block, comma or arrow, so no cascade follows. The help explains that assignment is a statement and does not suggest `==` (§ 23(4)). CLI `sec diagnostics S3201` and LSP codes carry the same ID. Test: TestAssignmentInConditionContexts; existing if/while conformance and LSP tests now expect S3201."
-      - MD-049 A2012 types.inferred-decimal-scale completed 2026-11-27 (correction sections 7, 15(1), 15(6); diagnostics.md section 31A). The configurable types-family information diagnostic is emitted once where a named decimal scale is inferred, never for explicit or inherited scales. Detached structured arguments retain named type, carrier width, preferred/selected scale, capacity reduction and limiting bound; the limiting range is related when available. CLI occurrence/message arguments and LSP data preserve the same producer facts. The LSP quick fix uses current-snapshot diagnostics, inserts scale S before the first range, reanalyzes the exact edit under the same target/overlays and compares the fixed grid, scale-bearing range conjunction and synthesized default. Existing numeric spellings, comments and Unicode text are untouched. Additional contracts without an equivalence proof, malformed/error snapshots, stale/forged reports and inapplicable declarations are conservatively withheld. Source-backed fidelity tests cover open/multiple ranges, negative/capacity-reduced scales, derived carriers, explicit/inherited suppression, JSON transport and immutable warning facts; no checklist subdivision.
-      - id: diagnostics.registry-definition-v2
-        description: >-
-          Current Definition contains ID, Name, Family, DefaultSeverity,
-          Mandatory and Retired. Revision 2.0 also requires explicit namespace,
-          optional policy category, argument schema, message keys and related-ID
-          metadata in the canonical logical definition model.
-      - id: diagnostics.extended-explanations-types-values
-        description: >-
-          Split 2026-12-06 from diagnostics.extended-explanations (owner
-          decision). The § 13(6) explanation registry and its CLI/JSON rendering
-          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
-          Done when every registered ID of these families has an explanation
-          (description, details, causes, alternatives, example, related IDs,
-          since) and a registry test asserts complete coverage of the families:
-          types, units, literal, operators, bounds, compile-time, temporal,
-          collections.
-      - id: diagnostics.extended-explanations-control-flow-errors
-        description: >-
-          Split 2026-12-06 from diagnostics.extended-explanations (owner
-          decision). The § 13(6) explanation registry and its CLI/JSON rendering
-          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
-          Done when every registered ID of these families has an explanation
-          (description, details, causes, alternatives, example, related IDs,
-          since) and a registry test asserts complete coverage of the families:
-          control-flow, flow-control, for, errors, error-handling, panic,
-          suspicious, performance (S3001 already done).
-      - id: diagnostics.extended-explanations-platform-toolchain
-        description: >-
-          Split 2026-12-06 from diagnostics.extended-explanations (owner
-          decision). The § 13(6) explanation registry and its CLI/JSON rendering
-          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
-          Done when every registered ID of these families has an explanation
-          (description, details, causes, alternatives, example, related IDs,
-          since) and a registry test asserts complete coverage of the families:
-          ffi, unsafe, asm, linking, backend, pipeline, compiler-capability,
-          compiler-resource, testing.
-      - id: diagnostics.extended-explanations-ownership-memory
-        description: >-
-          Split 2026-12-06 from diagnostics.extended-explanations (owner
-          decision). The § 13(6) explanation registry and its CLI/JSON rendering
-          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
-          Done when every registered ID of these families has an explanation
-          (description, details, causes, alternatives, example, related IDs,
-          since) and a registry test asserts complete coverage of the families:
-          ownership, borrowing, escape, destruction, cleanup, variables,
-          initialization, stack, arena, allocation.
-      - id: diagnostics.extended-explanations-declarations-names
-        description: >-
-          Split 2026-12-06 from diagnostics.extended-explanations (owner
-          decision). The § 13(6) explanation registry and its CLI/JSON rendering
-          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
-          Done when every registered ID of these families has an explanation
-          (description, details, causes, alternatives, example, related IDs,
-          since) and a registry test asserts complete coverage of the families:
-          names, modules, projects, declarations, struct, union, interfaces,
-          members, properties, functions, calls, generics, static, attribute.
-      - id: diagnostics.extended-explanations-lexer-parser
-        description: >-
-          Split 2026-12-06 from diagnostics.extended-explanations (owner
-          decision). The § 13(6) explanation registry and its CLI/JSON rendering
-          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
-          Done when every registered ID of these families has an explanation
-          (description, details, causes, alternatives, example, related IDs,
-          since) and a registry test asserts complete coverage of the families:
-          lexer, parser.
-      - id: diagnostics.extended-explanations-concurrency
-        description: >-
-          Split 2026-12-06 from diagnostics.extended-explanations (owner
-          decision). The § 13(6) explanation registry and its CLI/JSON rendering
-          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
-          Done when every registered ID of these families has an explanation
-          (description, details, causes, alternatives, example, related IDs,
-          since) and a registry test asserts complete coverage of the families:
-          concurrency, task, atomic, blocking, thread, thread-local (thread
-          families follow their rulebooks' phase).
-      - id: diagnostics.complete-fix-schema
-        description: >-
-          Canonical Automatic/ExplicitSafe/Suggestion fixes with ordered
-          TextEdit payloads are not implemented end-to-end.
-      - id: diagnostics.unreachable-arm
-        description: >-
-          S3003 control-flow.unreachable-arm (2026-12-09; diagnostics.md §§
-          21(6), 24(1); flowcontrol_match.md § 25A(3); flowcontrol_switch.md §
-          34): registered as a mandatory control-flow Error with a catalog
-          explanation; the enum match arm whose underlying value an earlier arm
-          covers, the repeated concrete Err(...) arm (previously raw,
-          unregistered errors) and every switch case or case item an earlier
-          case covers (previously S3001) now carry it with help and the earlier
-          covering case as related location in CLI JSON and LSP; proven-inactive
-          arms remain A2008 and constant-condition branches keep S3001 (their
-          S3001/S3002 boundary belongs to diagnostics.unreachable-branch).
-          TestUnreachableArmIsS3003,
-          TestCoveredSwitchItemsKeepCanonicalProofDiagnostics,
-          TestCoveredSwitchItemsCLI, TestCoveredSwitchItemsLSP.
-      - id: diagnostics.unused-local-binding
-        description: >-
-          S3101 declarations.unused-local-variable and S3102
-          declarations.unused-local-constant (2026-12-09; diagnostics.md §§
-          22(1)-(3), 22(5), 22(5a)): registered as mandatory declaration Errors
-          with catalog explanations; internal/sema/unused_locals.go reports a
-          local `let mut` (S3101) or `let` (S3102) in every body (functions,
-          methods, accessors, init/free, lambdas, defer, tests, nested blocks)
-          whose value no read, move, borrow, member write, capture or `discard`
-          reaches; a whole-binding write alone is not a use unless it writes
-          through a reference/slice/view; owners with observable destruction
-          (custom free, resource, prepared owner, unresolved plan) and closures
-          owning such a capture are exempt; core/stdlib/platform provenance is
-          not reported, and the proof is silent while any other error exists or
-          (LSP, both single-document and batch paths) the document has parser
-          diagnostics. Every repository test source and testdata fixture was
-          migrated to valid Sec (about 850 `discard` insertions via the real
-          analysis plus hand fixes, no filtering); Semantic IR statementToken
-          now keys DiscardStatement so Sema lifetime ends before a discard are
-          emitted. TestUnusedLocalBindingsAreMandatoryErrors,
-          TestUnusedLocalBindingsReachEveryBody,
-          TestUnusedLocalObservableDestructionIsExempt,
-          TestUnusedLocalSuppressedByOtherErrors,
-          TestUnusedLocalNotReportedForLibrarySources.
-      - id: diagnostics.unused-capture
-        description: >-
-          S3105 lambdas.unused-capture (2026-12-09; diagnostics.md §§
-          22(2)-(5a); lambda-functions.md § 15): registered as a mandatory Error
-          with a catalog explanation (lambdas family added to the
-          declarations-names explanation coverage group);
-          internal/sema/unused_captures.go reports a capture(...) entry whose
-          name no occurrence in the lambda body (including a nested lambda's
-          capture) resolves to, counting unresolved occurrences as uses; a move
-          capture of an owner with observable destruction is exempt (§ 22(3));
-          user sources only, under the shared reportUnusedDeclarations guard
-          (silent while any other error exists; LSP drops it for documents with
-          parser diagnostics). Fixtures migrated
-          (parameter_regression_matrix_valid.sec, closure fact tests).
-          TestUnusedCaptureIsMandatoryError.
-      - id: diagnostics.unused-generic-parameter
-        description: >-
-          S3106 generics.unused-parameter (2026-12-09; diagnostics.md §§ 22(2),
-          22(5a), 22(7)): registered as a mandatory Error with a catalog
-          explanation; internal/sema/unused_generics.go reports a generic
-          parameter of a top-level function or inherent-impl method with a body
-          that occurs in no other token of the declaration (parameter/result
-          types, constraints, body); nominal type parameters (phantoms carry
-          identity), methods of impls with an implements list, extern
-          declarations and a generic main are exempt; user sources only, under
-          the shared reportUnusedDeclarations guard. New walk.Tokens helper in
-          internal/ast/walk. Fixture sweep over testdata/examples generic
-          declarations and targeted cmd/compiler + cmd/lsp generic tests clean.
-          TestUnusedGenericParameterIsMandatoryError.
-      - id: diagnostics.unused-pattern-binding
-        description: >-
-          S3101 for pattern bindings (2026-12-09; diagnostics.md §§ 22(1)-(3),
-          22(5a)): for-loop, match payload and named-field, `is`, select-branch
-          and try-handler bindings are recorded at definition
-          (Analyzer.patternBindings); internal/sema/unused_patterns.go reports
-          one no occurrence resolves to as "pattern binding X is declared but
-          its value is never used" (S3101, mandatory Error), exempting owners
-          with observable destruction (§ 22(3)); user sources only, under the
-          shared reportUnusedDeclarations guard. Migration: 120 bindings
-          rewritten to `_` by a re-verifying tool (kept only when no new
-          diagnostic appeared), remaining ref-mode, field-shorthand, `is` and
-          IR-shape cases use `discard name`; parser tests untouched.
-          Valid-fixture sweep (1250 files) clean; sema, IR, internal/lsp,
-          lowering and targeted cmd/compiler + cmd/lsp tests green apart from
-          known pre-existing failures. TestUnusedPatternBindingIsMandatoryError.
-      - id: diagnostics.unused-import
-        description: >-
-          S3104 modules.unused-import (2026-12-09; diagnostics.md §§ 21(10),
-          22(2), 22(5a); modules.md §§ 10-12): registered as a mandatory Error
-          with a catalog explanation; internal/sema/unused_imports.go reports an
-          active import of a user source file whose qualifier (alias or final
-          path segment, or the module path the CLI/LSP loader rewrote it to,
-          recorded in the new ast.ImportStatement.ResolvedQualifier) no name,
-          type spelling or token of that same file names; declarations excluded
-          by target/variant selection still count, import bindings are
-          file-local; under the shared reportUnusedDeclarations guard and LSP
-          syntax-error suppression. Migrated
-          testdata/projects/source_layout/internal_import.sec and the
-          test-only-import case of
-          TestSecTestValidatesProductionGraphWithoutTestSource. Fixture sweep
-          (35 importing fixtures) clean; sema, IR, internal/lsp and 369
-          cmd/compiler + 395 cmd/lsp import-bearing tests run, remaining
-          failures pre-existing or unrelated. TestUnusedImportIsMandatoryError.
-      - id: diagnostics.unused-parameter
-        description: >-
-          S3103 declarations.unused-parameter (2026-12-09; diagnostics.md §§
-          22(2)-(3), 22(5a), 22(6)-(8)): registered as a mandatory Error with a
-          catalog explanation; internal/sema/unused_parameters.go reports a
-          parameter of a top-level function, inherent-impl method or directly
-          called untyped local lambda only when both proofs agree (the
-          parameter-usage summary records no use and no occurrence resolves to
-          it); exempt are methods of impls with an implements list,
-          extern/ABI/link-named definitions,
-          @isr/@interrupt/@link/@section/@export functions, main, callables
-          referenced as values (callback/function-type conversion), lambdas
-          passed as values, and owners with observable destruction (§ 22(3)); no
-          underscore suppression (§ 22(8)); under the shared
-          reportUnusedDeclarations guard. Migration: 536 parameters got `discard
-          name` by a re-verifying tool, template stubs got `defer { discard … }`
-          or conditional discards, IR sources plain discards; parameter-usage
-          tests now assert the S3103 error beside the unused demand
-          (TestParameterUsageDistinguishesUnusedAndFieldRead) or that a lambda's
-          read is not attributed to the enclosing parameter; TestAnalyseCLI
-          expects the discarded parameter's read demand. Known residue: the
-          pre-existing Task[int] row of TestParameterizedAndAggregateMatrix now
-          also reports the template's discard of an unresolved task.
-          Valid-fixture sweep clean; sema, IR, internal/lsp, lowering and
-          targeted cmd/compiler (33) + cmd/lsp (43) tests green apart from known
-          pre-existing failures. TestUnusedParameterIsMandatoryError.
-      - id: diagnostics.unused-private-symbol
-        description: >-
-          S3107 declarations.unused-private-symbol (2026-12-09; diagnostics.md
-          §§ 21(10), 22(2), 22(5a), 22(9); modules.md § 6): registered as a
-          mandatory Error with a catalog explanation;
-          internal/sema/unused_private.go reports a module-internal (`_name`) or
-          source-file-private (`__name`) module-scope function, type, constant
-          or static of a user source that no other top-level statement (active
-          or excluded by target/variant selection) spells and that no token of
-          an unloaded `.sec` file in the same module directory (test sources,
-          other-target files) names; public declarations, overloads,
-          extern/link-named and @isr/@interrupt/@link/@section/@export functions
-          are exempt; self-recursion alone is not a use; under the shared
-          reportUnusedDeclarations guard. Migrated
-          testdata/tooling/unsafe_function_asm_valid.sec,
-          testdata/codegen/unsafe_named_asm_output.sec,
-          testdata/lsp/workspace_symbols/declarations.sec, the nominal
-          capitalization fixture and an inline asm test;
-          TestLinuxPlatformErrorFile now analyzes the platform file with
-          platform provenance (owner-diagnosed, § 22(5a)). Valid-fixture sweep
-          clean; sema, IR, internal/lsp, lowering and targeted cmd/compiler +
-          cmd/lsp tests green apart from known pre-existing failures.
-          TestUnusedPrivateSymbolIsMandatoryError.
-      - id: diagnostics.unreachable-branch
-        description: >-
-          S3002 control-flow.unreachable-branch (2026-12-09; diagnostics.md §§
-          21(2a), 24(1); flowcontrol_if.md § 20; flowcontrol_while.md § 19):
-          registered as a mandatory control-flow Error with a catalog
-          explanation; an if/else-if branch or while body whose condition
-          constant evaluation, dominating path conditions (relational
-          reachability) or a known union/initialization state decides is now
-          reported as S3002 "unreachable branch" at the branch's first statement
-          (shared diagnoseUnreachableBlock); an empty branch has no unreachable
-          statement and stays valid (flowcontrol_if.md § 20); a switch case
-          those path facts exclude is S3003 "unreachable case" (explanation
-          extended); S3001 keeps statements after a terminating statement, after
-          an exhausted else-if chain and after a non-exiting loop, and its
-          explanation now names the S3001/S3002/S3003 boundary.
-          Target/variant-excluded source never reaches Sema analysis, so it is
-          never reported (§ 21(10)). Sema, CLI and LSP tests migrated (no
-          fixture filtering; valid fixtures were unaffected because the proofs
-          already rejected them under S3001).
-          TestConstantIfBranchesReportUnreachableBranch,
-          TestFoldedBooleanConditionsReportUnreachableBranch,
-          TestConstantFalseWhileReportsUnreachableBranch,
-          TestDominatingRelationsProveBranchesUnreachable,
-          TestKnownActiveVariantDecidesStateTests,
-          TestSwitchClausesDecidedByPathFactsAreUnreachable,
-          TestSharedConstantConditionCLI, TestSharedConstantConditionLSP.
-      - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) registry allocation: allocate stable S IDs for invalid callable-guarantee attributes, unsatisfied @stackBound obligations (excess / insufficient proof / unbounded), invalid conformance or conversion and failed @noReentry proofs, and C IDs for invalid analysis-contracts metadata/schema, malformed trust lists, unresolved or ambiguous authorized providers, after checking active and retired IDs; S1121-S1123 unchanged (diagnostics.md § 5(16); test T65)"
+      - id: DIAG-000013
+        description: 'C diagnostics for MD-044 stack configuration (2026-12-03; diagnostics.md §§ 5(14)-5(15), 9(6A); configuration-diagnostics-C-namespace-integration §§ 4, 5(1) items 6, 7, 10): the registry had no B or other identity for manifest stack rules (and none for general unknown/duplicate manifest keys, which the TOML parser reports without an ID), so four new mandatory C identities were allocated in internal/diagnostics/configuration.go (registered by init with a reuse guard): C1001 configuration.stack.unknown-key, C1002 configuration.stack.invalid-byte-count, C1003 configuration.stack.invalid-measurement, C1004 configuration.stack.invalid-table. No platform-limit identity is needed because MD-044 combines a looser project ceiling with the platform capacity by minimum (SB-A(7)); the selected-Variant unsupported-domain identity is allocated with the stack-analysis activation that detects it. S1121-S1123 are unchanged. ManifestError carries the ID and prints it. Tests: TestStackBudgetConfigurationDiagnostics (registered mandatory C IDs with lines; invalid configuration publishes no manifest), TestDiagnosticCatalogConfigurationNamespace (sec diagnostics --json and the detail view keep namespace C and the symbolic names).'
+      - id: DIAG-000014
+        description: 'C configuration namespace registry support (2026-12-03; diagnostics.md §§ 5(3), 5(14)-5(15), 9(6A); rules/corrections/applied/configuration-diagnostics-C-namespace-integration-2026-12-03-20261203.md §§ 3, 5(1) items 1-5): NamespaceConfiguration ("C") joins the closed namespace constants and the validation switch of internal/diagnostics/definition_model.go (unknown letters stay rejected, the ID/namespace agreement check and the ID[:1] inference are unchanged); the audit of closed inventories found only cmd/yamlstatus/diagnostic_audit.go, whose ID patterns now include C (no false C mentions in governance or rules); cmd/compiler catalog export, localization keys and structured output pass the namespace through without a closed list, and the occurrence source mapping in cmd/compiler/diagnostic_output.go leaves C on the default source like B and F. Duplicate IDs are compile errors of the registry map, retired IDs stay registered keys and duplicate names fail Validate. Tests: TestConfigurationNamespace (explicit and inferred C, both mismatch directions, malformed and unknown IDs rejected, a registered mandatory C diagnostic keeps its identity through Lookup/All and cannot be disabled or demoted by policy, existing namespaces unchanged), TestDiagnosticAuditConfigurationNamespace.'
+      - id: DIAG-000015
+        description: 'MD-039 diagnostics and tooling (2026-11-01; correction MD-004-MD-039 § 6(5–6)): S1097 only for an unhandled Result operand or interpolation, S1096 accepts try string +=, S1022 accepts the protected operand, S1098 kept. LSP hover on + and += states panic mode, try mode, the protected operand and the invalid unhandled operand from Sema''s plan. Quick fixes for S1097 and S1022 and refactors from panic to try are verified by re-analysis of the edited source, so a callable that cannot carry StringError gets none. The formatter keeps the source-selected try (cmd/lsp/string_operator_tooling.go).'
+      - id: DIAG-000016
+        description: '2026-10-26: after active/retired ID checks, allocated S1174 types.conversion-unavailable as the general mandatory error for an unavailable explicit conversion relation, distinct from S1139 checked-conversion protection and S1093 error-channel compatibility. Both explicit conversion inference paths publish it; numeric-to-named-string rejection includes the explicit ToString/try repair (MD-093). CLI human/JSON and LSP conformance are tested by the types-core owner; source positions and mandatory error severity are retained.'
+      - id: DIAG-000017
+        description: Mandatory central S1128–S1133 escape category IDs preserve sink/origin locations and actionable help through CLI human/JSON and LSP. Unknown provenance remains distinct from proven local-storage escape. The producer migration and tests are owned by sema.escape-analysis in governance/analysis.yaml; future retention/transfer producers remain governed by that integration.
+        legacy_id: diagnostics.escape-ids
+      - id: DIAG-000018
+        description: Mandatory S1126 arena.reset-live-dependency and S1127 arena.release-live-dependency retain Invalid proof state, exact operation spans, live dependency related locations and distinct help through CLI/JSON and LSP; implementation and verification are owned by analysis.arena-reset-release-dependency-legality in governance/analysis.yaml.
+        legacy_id: diagnostics.arena-operation-point-ids
+      - id: DIAG-000019
+        description: Explicit semantic proof states survive CLI, JSON named arguments and LSP rendering independently of error severity. Registered S1124/S1125 pipeline proof failures, wrapper/join transport and distinct unsupported-lowering capability output are owned by analysis.compiler-pipeline in governance/analysis.yaml.
+        legacy_id: diagnostics.pipeline-proof-transport
+      - id: DIAG-000020
+        description: Every diagnostic-producing CLI command (lex, token, parse, ast, sema, emit-ir, emit-llvm, emit-sec-mlir, emit-mlir, build) accepts `--diagnostic-format <human|json>` anywhere in its arguments. JSON mode writes exactly one `sec.diagnostic-occurrences` version-1 document to the diagnostic stream (stderr), so command products on stdout stay unchanged. Each occurrence carries id, registered name, effective severity, structured arguments, a primary span with one-based start and exclusive end, ordered related locations (for example the earlier declaration of S1004), notes, help with display text, fixes, a message key with display text, and the producing stage derived from the ID namespace. Lexer and parser occurrences come from the structured lexer and parser diagnostics rather than message strings; single-file commands fill span files. Occurrences are ordered by file, line, column, and stable ID; successful commands emit an empty list; human output is byte-for-byte unchanged and logically equivalent to the JSON occurrences. The catalog exports the matching `emitted_occurrence_fields` schema.
+        legacy_id: diagnostics.emitted-occurrence-json
+      - id: DIAG-000021
+        description: Numeric t/r literals outside U+0000..U+10FFFF or within surrogate code points U+D800..U+DFFF emit mandatory S1120 literal.invalid-unicode-scalar with the literal source span, explicit valid-domain explanation and integer-codepoint help. Trusted core provenance does not bypass scalar validation. Source regressions cover decimal and hexadecimal surrogates, out-of-range literals, range endpoint rejection, valid boundary scalars and noncharacters, and integer-domain surrogate checks from uint or rune.
+        legacy_id: diagnostics.s1120-unicode-scalar-literal
+      - id: DIAG-000022
+        description: 'MD-043 (2026-10-08): a t-suffixed literal outside 0..255 or a single-quoted literal shaped by char context whose scalar exceeds 255 emits mandatory S1138 literal.char-out-of-range with the literal span and repair help (use the r suffix or declare rune). It is separate from S1120, which keeps the Unicode-scalar domain of r literals (TestCharRuneLiteralSemantics).'
+        legacy_id: diagnostics.s1138-char-literal-out-of-range
+      - id: DIAG-000023
+        description: 'MD-061 (2026-10-15): a legal explicit reborrow `ref r` / `ref mut r` through a reference holder emits configurable Information A2005 ownership.explicit-reborrow explaining that the expression refers to the referent, without suggesting to borrow the owner instead; an illegal elevation is the mandatory S1165 borrow-authority error. Status detail is owned by frontend.borrowing (TestExplicitReborrowTypesAndInformation).'
+        legacy_id: diagnostics.a2005-explicit-reborrow
+      - id: DIAG-000024
+        description: 'Project-level rule-specific policy (2026-10-15, diagnostics.md §§ 18(4), 18(4a)): `[diagnostics.rules]` in sec.toml maps a stable ID or symbolic name (ID first) to off/info/warning/error; Sema applies it when an optional diagnostic is recorded, so the CLI and the LSP disable or promote configurable diagnostics identically and a promotion to error keeps the ID and fails the analysis; mandatory diagnostics are unaffected (TestRulePolicyResolvesConfigurableDiagnostics). Target, target-variant, command-line, category and preset levels remain under diagnostics.policy-engine.'
+        legacy_id: diagnostics.rule-policy-project-level
+      - id: DIAG-000025
+        description: 'MD-015 (2026-10-13): a time-quantity-to-duration conversion that is inexact without a RoundingMode, outside the signed 64-bit nanosecond range, of a non-time/point/non-linear/scale-less unit, or an unprovable contextual conversion at a duration declaration or argument emits mandatory S1153 temporal.invalid-duration-conversion naming the reason, with help listing whole nanoseconds, an explicit RoundingMode and try duration(q); a dynamic explicit conversion keeps S1139 (requires try). Status detail is owned by frontend.temporal-duration (TestInvalidDurationConversionsAreRejected).'
+        legacy_id: diagnostics.s1153-invalid-duration-conversion
+      - id: DIAG-000026
+        description: '2026-10-13: a payload-carrying union variant used as a value without its payload (bare, qualified or expected-type shaped) emits mandatory S1151 union.variant-payload-required with help showing the canonical construction (Variant(value) naming the payload type, or the named-field form for struct-like payloads, unions.md §§ 5.2, 5.3); a match pattern naming such a variant without a binding emits mandatory S1152 union.pattern-payload-binding-required with help for the binding forms and the is test (unions.md §§ 8.1, 9.2–9.4). Both previously had no ID or help (TestUnionVariantMissingPayloadHasStableDiagnostics).'
+        legacy_id: diagnostics.s1151-s1152-union-payload-required
+      - id: DIAG-000027
+        description: The registry allocates mandatory Error identities S1121 stack.budget-exceeded, S1122 stack.budget-proof-unavailable and S1123 stack.budget-unbounded-demand, distinguishing proven finite excess, failure to establish sufficiency and proven unbounded demand. Diagnostic production and verification are owned by sema.stack-analysis in governance/analysis.yaml; shared CLI/LSP transports retain the registered identities and explanatory help.
+        legacy_id: diagnostics.stack-budget-identities
+      - id: DIAG-000028
+        description: 'Temporary fallback under rules/tooling/diagnostics.md § 32(2): an unmigrated semantic or parser diagnostic without a registered ID, a parser warning, an ILLEGAL token without a structured cause, and a project/build/target/tool error (for example `semantic IR error`) are emitted as occurrences with null id and name and `unregistered: true` instead of an invented identity; tool errors without source evidence carry no primary span (§ 9(6)), while typed unsupported-lowering failures retain a source position when the producer supplies one. Message and help keys are `<name>.message`/`<name>.help` (or `unregistered.*`) until localization catalogs exist. Arguments retain explicit proof_state and pipeline_stage for classified analysis failures, and category for typed unsupported-lowering failures; complete definition-owned argument schemas remain pending (diagnostics.registry-definition-v2). Fixes are empty until the fix schema exists (diagnostics.complete-fix-schema).'
+        legacy_id: diagnostics.emitted-occurrence-migration-fallback
+      - id: DIAG-000029
+        description: A central registry exists in internal/diagnostics with stable ID, symbolic name, topic family, default severity, mandatory flag, and retired flag.
+        legacy_id: diagnostics.registry-core
+      - id: DIAG-000030
+        description: Published lexical diagnostics L1001 through L1021 are registered and establish the L namespace; L1021 lexer.unescaped-interpolation-closing-brace (MD-005) reports an unmatched single closing brace in interpolated-string text.
+        legacy_id: diagnostics.lexer-ids
+      - id: DIAG-000031
+        description: Parser diagnostics P2001 through at least P2034 are registered (P2030–P2033 are the assertion syntax diagnostics, P2034 the legacy try match wrapper); P2001 remains the compatibility fallback for unmigrated parser paths.
+        legacy_id: diagnostics.parser-ids
+      - id: DIAG-000032
+        description: A growing registered S namespace exists, including S1001 through S1119 definitions in the reviewed registry plus mandatory S3001 and S4001. S1097 operators.string-materialization-requires-try and S1098 allocation.string-materialization-without-context implement MD-004; S1099 names.confusable-identifier implements MD-001; S1100 members.tostring-signature enforces the uniform Result[string, StringError] ToString result (MD-035); S1101 compile-time.execution-unavailable marks a contract or default position whose semantic CTE needs a call or property getter the executor cannot yet run (MD-011); S1102 panic.assert-condition-not-bool reports a non-bool assertion condition with type-specific help; S1103 declarations.explicit-self-parameter reports a legacy explicit receiver parameter in an impl method; S1104 names.parameter-shadows-declaration and S1105 names.generic-parameter-shadows-declaration report a parameter or generic parameter hiding a visible generic parameter, function, or module variable (types keep S1040 and S1039); S1106 interfaces.missing-member and S1107 interfaces.incompatible-member report interface conformance at the implementation with the requirement as labelled related location; S1108 allocation.no-alloc-violation reports a @noAlloc function with a reachable allocation or unknown allocation behavior; S1109 initialization.missing-entry, S1110 initialization.invalid-entry, and S1111 initialization.duplicate-entry enforce the command and firmware entry contracts; S1112 attribute.duplicate, S1113 attribute.duplicate-argument, S1114 attribute.invalid-argument, and S1115 attribute.not-allowed-on-target are reported uniformly by the general attribute parser; S1116 blocking.no-block-violation verifies @noBlock; S1117 attribute.conflict and S1118 attribute.argument-not-compile-time enforce conflicting single-valued attributes and plan-time attribute arguments; S1119 collections.range-segment-invalid rejects invalid array literal and Append range segments and ranges used as values.
+        legacy_id: diagnostics.semantic-migration
+      - id: DIAG-000033
+        description: Invalid move-only payload extraction from union storage that cannot retain an independently tracked partial-move state uses mandatory S1052/ownership.union-payload-move-storage, names the affected payload Place, explains the missing ownership capability, and suggests either matching a local owning union or borrowing the payload.
+        legacy_id: diagnostics.s1052-union-payload-move-storage
+      - id: DIAG-000034
+        description: Duplicate values in one ordered in-contract use mandatory S1053/types.duplicate-in-contract-value, focus the repeated value, relate it to the first source-ordered occurrence, provide removal or replacement guidance, and retain the same identity through LSP.
+        legacy_id: diagnostics.s1053-duplicate-contract-membership-value
+      - id: DIAG-000035
+        description: Empty ordered in-contracts are retained as AST recovery nodes and use mandatory S1054/types.empty-in-contract from Sema, with a focused range, value-addition guidance, and unchanged identity through LSP.
+        legacy_id: diagnostics.s1054-empty-contract-membership
+      - id: DIAG-000036
+        description: Direct, forward mutual, fixed-array-mediated, Option/Result-mediated, and generic-instantiation by-value struct cycles use mandatory S1055/struct.recursive-by-value-layout, focus the field closing the cycle, show the complete resolved field path, and suggest a canonical indirection or dynamic-storage boundary.
+        legacy_id: diagnostics.s1055-recursive-struct-layout
+      - id: DIAG-000037
+        description: Variant payload binding and wildcard items in switch cases use mandatory S1056/switch.pattern-binding, focus the attempted pattern, and direct the programmer to match or default instead of cascading into undefined-name diagnostics.
+        legacy_id: diagnostics.s1056-switch-pattern-binding
+      - id: DIAG-000038
+        description: Local bindings that hide a visible generic parameter, same-module type, or free function use mandatory S1057/names.local-shadows-declaration with the hidden declaration as related evidence.
+        legacy_id: diagnostics.s1057-local-shadows-declaration
+      - id: DIAG-000039
+        description: A regex contract on a string named type uses mandatory S1058/types.regex-contract-unavailable with removal help, because the regular-expression syntax and engine are not yet defined (MD-010); the contract is never silently dropped.
+        legacy_id: diagnostics.s1058-regex-contract-unavailable
+      - id: DIAG-000040
+        description: 'Default and contract failures use mandatory registered identities: S1059 types.default-violates-contract, S1060 types.default-not-representable, S1061 types.ambiguous-implicit-default, S1062 types.no-default-value, S1063 struct.invalid-defaulted-field, S1064 types.inapplicable-contract, S1065 types.unsatisfiable-contract-set, S1066 types.invalid-contract-argument, S1067 types.incompatible-in-contract-value, S1068 types.value-violates-contract, and S1069 types.constrained-assignment-requires-try (retired 2026-11-11 by MD-131; replaced by the A2011 Information advisory). Names S1059-S1063 come from rules/types/default_values.md "Diagnostics"; status detail is owned by frontend.default-values and frontend.type-contracts-v2.'
+        legacy_id: diagnostics.s1059-s1069-defaults-and-contracts
+      - id: DIAG-000041
+        description: A user impl member that would replace an authoritative compiler-known property such as SizeOf uses mandatory S1070/members.authoritative-compiler-property with help; status detail is owned by compiler.compile-time-evaluation.
+        legacy_id: diagnostics.s1070-authoritative-member-replacement
+      - id: DIAG-000042
+        description: By-value layout cycles through unions only (variant payloads and payload fields, including Option/Result and generic instantiation carriers) use mandatory S1071/union.recursive-by-value-layout with the variant path and indirection help; status detail is owned by analysis.layout and frontend.unions.
+        legacy_id: diagnostics.s1071-recursive-union-layout
+      - id: DIAG-000043
+        description: Safe Arena.New[T] and Arena.Alloc[T] type requirements use mandatory S1072/arena.unsized-allocation-type, S1073/arena.allocation-missing-default, and S1074/arena.non-trivially-destructible-allocation with help, matching the distinct arena.md § 120 error families; status detail is owned by analysis.arena-allocation.
+        legacy_id: diagnostics.s1072-s1074-arena-typed-allocation
+      - id: DIAG-000044
+        description: Structural mutation or replacement of a collection while an enclosing for loop iterates it uses mandatory S1075/for.structural-mutation-during-iteration with both Places, help, and the loop as related location; status detail is owned by frontend.for-loops-v2.
+        legacy_id: diagnostics.s1075-structural-mutation-during-iteration
+      - id: DIAG-000045
+        description: Foreign-qualified names use P2021/parser.malformed-foreign-qualification and P2022/parser.unsupported-foreign-form in the parser, and S1076/ffi.unknown-c-fundamental-type, S1077/ffi.c-abi-model-unavailable, and S1078/ffi.unresolved-c-binding-type, S1079/ffi.illegal-foreign-type, and the null-sentinel diagnostics S1080-S1083 in Sema, each with help; status detail is owned by frontend.ffi-v2.
+        legacy_id: diagnostics.ffi-c-fundamental-types
+      - id: DIAG-000046
+        description: Custom free uses S1084/destruction.invalid-custom-free for duplicate or interface free declarations, S1085/ownership.custom-free-partial-move with the free declaration as related location (since MD-025, 2026-10-15, also for discard of an owned field and for a provable double release of a self field inside free), S1086/destruction.defer-inside-free, and S1087/destruction.free-consumes-self, each with help; S1007 names a custom free as the cause of MoveOnly copy rejections; status detail is owned by frontend.destruction.
+        legacy_id: diagnostics.custom-free
+      - id: DIAG-000047
+        description: Uses and borrows of unavailable Places use S1088/ownership.use-after-move, S1089/ownership.conditionally-unavailable-use, and S1090/ownership.partially-unavailable-use with mentor help and the earlier ownership operation as related location; discard keeps S4001. Status detail is owned by frontend.ownership-v2.
+        legacy_id: diagnostics.ownership-availability
+      - id: DIAG-000048
+        description: Reads and borrows after explicit discard use mandatory S4001/ownership.use-after-discard with actionable help and the discard source location as related evidence.
+        legacy_id: diagnostics.s4001-use-after-discard
+      - id: DIAG-000049
+        description: Retired registry entries remain preserved; reviewed code includes S1020/operator.string-runtime-concat and S1026/associated-values.redundant-static as retired definitions.
+        legacy_id: diagnostics.retired-preservation
+      - id: DIAG-000050
+        description: A2001/performance.large-value-parameter is registered as configurable Information.
+        legacy_id: diagnostics.a2001
+      - id: DIAG-000051
+        description: A2004/suspicious.pitfall is registered as configurable Information for optional compiler pitfall findings; analysis rule identity remains separate and mandatory invalidity retains its underlying owner. LSP presentation and policy reload are owned by tooling.lsp-pitfall-presentation.
+        legacy_id: diagnostics.a2004-pitfall
+      - id: DIAG-000052
+        description: A2002/operators.redundant-state-test-comparison and A2003/operators.negated-state-test are configurable Warning bad-practice diagnostics for `(test) == true` and `!(test)` (MD-006), each recommending the canonical direct state test.
+        legacy_id: diagnostics.a2002-a2003
+      - id: DIAG-000053
+        description: S1014/switch.incomplete-enum-coverage is registered as configurable Warning, proving that S namespace does not itself imply mandatory Error.
+        legacy_id: diagnostics.s1014
+      - id: DIAG-000054
+        description: '`sec diagnostics` lists registered definitions in stable ID order.'
+        legacy_id: diagnostics.catalog-list
+      - id: DIAG-000055
+        description: '`sec diagnostics --json` exports registry/catalog data and compiler field-schema descriptions.'
+        legacy_id: diagnostics.catalog-json
+      - id: DIAG-000056
+        description: '`sec diagnostics <ID>` provides registry-backed detail for active and retired known IDs and rejects unknown IDs as ordinary tool errors.'
+        legacy_id: diagnostics.lookup-by-id
+      - id: DIAG-000057
+        description: Reflection-backed catalog tests check that exported host structures remain represented by the catalog schema, including lexer-token scalar start/end positions and original UTF-8 byte ranges.
+        legacy_id: diagnostics.catalog-schema-tests
+      - id: DIAG-000058
+        description: Parser diagnostics expose structured ID, primary token, expected/ unexpected token, recovery context, and recovery episode data.
+        legacy_id: diagnostics.parser-structured-transport
+      - id: DIAG-000059
+        description: Parser diagnostic recovery has deterministic deduplication and a bounded diagnostic cap with P2015 terminal reporting.
+        legacy_id: diagnostics.parser-recovery-cap
+      - id: DIAG-000060
+        description: Semantic diagnostic transport carries severity, optional stable ID, help text and source coordinates.
+        legacy_id: diagnostics.sema-basic-transport
+      - id: DIAG-000061
+        description: LSP semantic and migrated parser diagnostics expose the stable diagnostic ID as the diagnostic code.
+        legacy_id: diagnostics.lsp-code
+      - id: DIAG-000062
+        description: Proven statement-after-terminator diagnostics use mandatory S3001 with explanatory help in CLI and LSP.
+        legacy_id: diagnostics.s3001
+      - id: DIAG-000063
+        description: 'MD-120 diagnostics completed (2026-11-02; correction §10(7), diagnostics.md §§2(6–10),14–15): mandatory S1191 errors.invalid-result-error-channel identifies Result error-channel ineligibility (including unconstrained E), S1192 errors.variant-requires-concrete-channel identifies unknown-channel variant selection across contextual/qualified match and try forms with or without payload patterns, and S1193 interfaces.generic-argument-count identifies omitted or wrong interface type-argument counts. Each is a distinct source rule with no suitable existing registered ID; existing constraint-failure, handler-shape and non-discardability diagnostics keep their identities. Generic and explicit-open error channels receive different repairs; no E variant, default error argument, generic variance or implicit discard is inferred. The qualified try form now reports the unavailable variant knowledge instead of undefined variable E. Thirteen invalid source cases retain registered identity, error severity, nonempty ranges and help through Sema, CLI JSON and LSP; legal generic/concrete/root views and whole-channel handlers remain accepted.'
+      - id: DIAG-000064
+        description: 'BUG-000040 fixed (2026-11-22; diagnostics.md sections 5-9,12,15): registered mandatory S1259 operator.incompatible-operand-types in the operators family for the existing cannot-apply-operator diagnostic, including uint minus int. A shared Sema reporter supplies the unchanged primary message, exact operator-token span and guidance for compatible types and explicit fallible conversions across all four identical reporting sites. Arithmetic acceptance and literal/conversion rules are unchanged; numeric-carrier-specific and other differently worded diagnostics are outside this fix. The existing plain-arithmetic inference function was extracted from analyzer_inference.go into arithmetic_inference.go with rulebook traceability. Source-backed three-depth 32/64-bit tests, CLI JSON/detailed registry lookup and LSP span/help checks pass.'
+      - id: DIAG-000065
+        description: 'BUG-000073 fixed (2026-12-05; diagnostics.md § 12, flowcontrol_match.md § 20(1)-(3), § 39(2)): registered mandatory S1283 control-flow.match-expression-without-value for "match expression must produce a value", with help to give every continuing arm a value of one common type or end it with return, break or continue. It is now reported only when no arm or exhaustiveness diagnostic already explains the match, so the cascade after invalid arms (seen in sec/stdlib/os/env/env.sec) is gone. Tests: TestMatchExpressionWithoutValueHasRegisteredID, TestMatchExpressionWithoutValueIsNotACascade.'
+      - id: DIAG-000066
+        description: 'BUG-000076 fixed (2026-12-05; diagnostics.md § 12, ownership.md § 8): registered mandatory S1284 variables.immutable-place-assignment (both Sema sites, including the decimal Scale setter) and S1285 variables.immutable-variable-assignment, each with one shared reporter that keeps the message and span and adds help (`let mut` on the named root, or a `ref mut` parameter or borrow; `let mut` or a new binding). `cannot assign to immutable static storage` stays unregistered under diagnostics.id-migration. Test: TestImmutableAssignmentDiagnosticsHaveRegisteredIDs.'
+      - id: DIAG-000067
+        description: 'diagnostics.assignment-condition implemented (2026-12-06; diagnostics.md § 23, parser_recovery.md § 7.3): registered mandatory S3201 control-flow.assignment-in-condition in the control-flow family and replaced P2013 for `=` written where a bool condition is required. One shared parser reporter covers if, else if, while, assert (statement and function-like form, with or without message), match `where` guards and parenthesized condition operands such as `if (ready = true)` and `if Check(ready) && (ready = true)`; it reports once on the `=` token, keeps a bool placeholder condition and skips the rest of the assignment to the block, comma or arrow, so no cascade follows. The help explains that assignment is a statement and does not suggest `==` (§ 23(4)). CLI `sec diagnostics S3201` and LSP codes carry the same ID. Test: TestAssignmentInConditionContexts; existing if/while conformance and LSP tests now expect S3201.'
+      - id: DIAG-000068
+        description: MD-049 A2012 types.inferred-decimal-scale completed 2026-11-27 (correction sections 7, 15(1), 15(6); diagnostics.md section 31A). The configurable types-family information diagnostic is emitted once where a named decimal scale is inferred, never for explicit or inherited scales. Detached structured arguments retain named type, carrier width, preferred/selected scale, capacity reduction and limiting bound; the limiting range is related when available. CLI occurrence/message arguments and LSP data preserve the same producer facts. The LSP quick fix uses current-snapshot diagnostics, inserts scale S before the first range, reanalyzes the exact edit under the same target/overlays and compares the fixed grid, scale-bearing range conjunction and synthesized default. Existing numeric spellings, comments and Unicode text are untouched. Additional contracts without an equivalence proof, malformed/error snapshots, stale/forged reports and inapplicable declarations are conservatively withheld. Source-backed fidelity tests cover open/multiple ranges, negative/capacity-reduced scales, derived carriers, explicit/inherited suppression, JSON transport and immutable warning facts; no checklist subdivision.
+      - id: DIAG-000069
+        description: Current Definition contains ID, Name, Family, DefaultSeverity, Mandatory and Retired. Revision 2.0 also requires explicit namespace, optional policy category, argument schema, message keys and related-ID metadata in the canonical logical definition model.
+        legacy_id: diagnostics.registry-definition-v2
+      - id: DIAG-000070
+        description: 'Split 2026-12-06 from diagnostics.extended-explanations (owner decision). The § 13(6) explanation registry and its CLI/JSON rendering exist (internal/diagnostics/explanations.go; only S3001 has an entry). Done when every registered ID of these families has an explanation (description, details, causes, alternatives, example, related IDs, since) and a registry test asserts complete coverage of the families: types, units, literal, operators, bounds, compile-time, temporal, collections.'
+        legacy_id: diagnostics.extended-explanations-types-values
+      - id: DIAG-000071
+        description: 'Split 2026-12-06 from diagnostics.extended-explanations (owner decision). The § 13(6) explanation registry and its CLI/JSON rendering exist (internal/diagnostics/explanations.go; only S3001 has an entry). Done when every registered ID of these families has an explanation (description, details, causes, alternatives, example, related IDs, since) and a registry test asserts complete coverage of the families: control-flow, flow-control, for, errors, error-handling, panic, suspicious, performance (S3001 already done).'
+        legacy_id: diagnostics.extended-explanations-control-flow-errors
+      - id: DIAG-000072
+        description: 'Split 2026-12-06 from diagnostics.extended-explanations (owner decision). The § 13(6) explanation registry and its CLI/JSON rendering exist (internal/diagnostics/explanations.go; only S3001 has an entry). Done when every registered ID of these families has an explanation (description, details, causes, alternatives, example, related IDs, since) and a registry test asserts complete coverage of the families: ffi, unsafe, asm, linking, backend, pipeline, compiler-capability, compiler-resource, testing.'
+        legacy_id: diagnostics.extended-explanations-platform-toolchain
+      - id: DIAG-000073
+        description: 'Split 2026-12-06 from diagnostics.extended-explanations (owner decision). The § 13(6) explanation registry and its CLI/JSON rendering exist (internal/diagnostics/explanations.go; only S3001 has an entry). Done when every registered ID of these families has an explanation (description, details, causes, alternatives, example, related IDs, since) and a registry test asserts complete coverage of the families: ownership, borrowing, escape, destruction, cleanup, variables, initialization, stack, arena, allocation.'
+        legacy_id: diagnostics.extended-explanations-ownership-memory
+      - id: DIAG-000074
+        description: 'Split 2026-12-06 from diagnostics.extended-explanations (owner decision). The § 13(6) explanation registry and its CLI/JSON rendering exist (internal/diagnostics/explanations.go; only S3001 has an entry). Done when every registered ID of these families has an explanation (description, details, causes, alternatives, example, related IDs, since) and a registry test asserts complete coverage of the families: names, modules, projects, declarations, struct, union, interfaces, members, properties, functions, calls, generics, static, attribute.'
+        legacy_id: diagnostics.extended-explanations-declarations-names
+      - id: DIAG-000075
+        description: 'Split 2026-12-06 from diagnostics.extended-explanations (owner decision). The § 13(6) explanation registry and its CLI/JSON rendering exist (internal/diagnostics/explanations.go; only S3001 has an entry). Done when every registered ID of these families has an explanation (description, details, causes, alternatives, example, related IDs, since) and a registry test asserts complete coverage of the families: lexer, parser.'
+        legacy_id: diagnostics.extended-explanations-lexer-parser
+      - id: DIAG-000076
+        description: 'Split 2026-12-06 from diagnostics.extended-explanations (owner decision). The § 13(6) explanation registry and its CLI/JSON rendering exist (internal/diagnostics/explanations.go; only S3001 has an entry). Done when every registered ID of these families has an explanation (description, details, causes, alternatives, example, related IDs, since) and a registry test asserts complete coverage of the families: concurrency, task, atomic, blocking, thread, thread-local (thread families follow their rulebooks'' phase).'
+        legacy_id: diagnostics.extended-explanations-concurrency
+      - id: DIAG-000077
+        description: Canonical Automatic/ExplicitSafe/Suggestion fixes with ordered TextEdit payloads are not implemented end-to-end.
+        legacy_id: diagnostics.complete-fix-schema
+      - id: DIAG-000078
+        description: 'S3003 control-flow.unreachable-arm (2026-12-09; diagnostics.md §§ 21(6), 24(1); flowcontrol_match.md § 25A(3); flowcontrol_switch.md § 34): registered as a mandatory control-flow Error with a catalog explanation; the enum match arm whose underlying value an earlier arm covers, the repeated concrete Err(...) arm (previously raw, unregistered errors) and every switch case or case item an earlier case covers (previously S3001) now carry it with help and the earlier covering case as related location in CLI JSON and LSP; proven-inactive arms remain A2008 and constant-condition branches keep S3001 (their S3001/S3002 boundary belongs to diagnostics.unreachable-branch). TestUnreachableArmIsS3003, TestCoveredSwitchItemsKeepCanonicalProofDiagnostics, TestCoveredSwitchItemsCLI, TestCoveredSwitchItemsLSP.'
+        legacy_id: diagnostics.unreachable-arm
+      - id: DIAG-000079
+        description: 'S3101 declarations.unused-local-variable and S3102 declarations.unused-local-constant (2026-12-09; diagnostics.md §§ 22(1)-(3), 22(5), 22(5a)): registered as mandatory declaration Errors with catalog explanations; internal/sema/unused_locals.go reports a local `let mut` (S3101) or `let` (S3102) in every body (functions, methods, accessors, init/free, lambdas, defer, tests, nested blocks) whose value no read, move, borrow, member write, capture or `discard` reaches; a whole-binding write alone is not a use unless it writes through a reference/slice/view; owners with observable destruction (custom free, resource, prepared owner, unresolved plan) and closures owning such a capture are exempt; core/stdlib/platform provenance is not reported, and the proof is silent while any other error exists or (LSP, both single-document and batch paths) the document has parser diagnostics. Every repository test source and testdata fixture was migrated to valid Sec (about 850 `discard` insertions via the real analysis plus hand fixes, no filtering); Semantic IR statementToken now keys DiscardStatement so Sema lifetime ends before a discard are emitted. TestUnusedLocalBindingsAreMandatoryErrors, TestUnusedLocalBindingsReachEveryBody, TestUnusedLocalObservableDestructionIsExempt, TestUnusedLocalSuppressedByOtherErrors, TestUnusedLocalNotReportedForLibrarySources.'
+        legacy_id: diagnostics.unused-local-binding
+      - id: DIAG-000080
+        description: 'S3105 lambdas.unused-capture (2026-12-09; diagnostics.md §§ 22(2)-(5a); lambda-functions.md § 15): registered as a mandatory Error with a catalog explanation (lambdas family added to the declarations-names explanation coverage group); internal/sema/unused_captures.go reports a capture(...) entry whose name no occurrence in the lambda body (including a nested lambda''s capture) resolves to, counting unresolved occurrences as uses; a move capture of an owner with observable destruction is exempt (§ 22(3)); user sources only, under the shared reportUnusedDeclarations guard (silent while any other error exists; LSP drops it for documents with parser diagnostics). Fixtures migrated (parameter_regression_matrix_valid.sec, closure fact tests). TestUnusedCaptureIsMandatoryError.'
+        legacy_id: diagnostics.unused-capture
+      - id: DIAG-000081
+        description: 'S3106 generics.unused-parameter (2026-12-09; diagnostics.md §§ 22(2), 22(5a), 22(7)): registered as a mandatory Error with a catalog explanation; internal/sema/unused_generics.go reports a generic parameter of a top-level function or inherent-impl method with a body that occurs in no other token of the declaration (parameter/result types, constraints, body); nominal type parameters (phantoms carry identity), methods of impls with an implements list, extern declarations and a generic main are exempt; user sources only, under the shared reportUnusedDeclarations guard. New walk.Tokens helper in internal/ast/walk. Fixture sweep over testdata/examples generic declarations and targeted cmd/compiler + cmd/lsp generic tests clean. TestUnusedGenericParameterIsMandatoryError.'
+        legacy_id: diagnostics.unused-generic-parameter
+      - id: DIAG-000082
+        description: 'S3101 for pattern bindings (2026-12-09; diagnostics.md §§ 22(1)-(3), 22(5a)): for-loop, match payload and named-field, `is`, select-branch and try-handler bindings are recorded at definition (Analyzer.patternBindings); internal/sema/unused_patterns.go reports one no occurrence resolves to as "pattern binding X is declared but its value is never used" (S3101, mandatory Error), exempting owners with observable destruction (§ 22(3)); user sources only, under the shared reportUnusedDeclarations guard. Migration: 120 bindings rewritten to `_` by a re-verifying tool (kept only when no new diagnostic appeared), remaining ref-mode, field-shorthand, `is` and IR-shape cases use `discard name`; parser tests untouched. Valid-fixture sweep (1250 files) clean; sema, IR, internal/lsp, lowering and targeted cmd/compiler + cmd/lsp tests green apart from known pre-existing failures. TestUnusedPatternBindingIsMandatoryError.'
+        legacy_id: diagnostics.unused-pattern-binding
+      - id: DIAG-000083
+        description: 'S3104 modules.unused-import (2026-12-09; diagnostics.md §§ 21(10), 22(2), 22(5a); modules.md §§ 10-12): registered as a mandatory Error with a catalog explanation; internal/sema/unused_imports.go reports an active import of a user source file whose qualifier (alias or final path segment, or the module path the CLI/LSP loader rewrote it to, recorded in the new ast.ImportStatement.ResolvedQualifier) no name, type spelling or token of that same file names; declarations excluded by target/variant selection still count, import bindings are file-local; under the shared reportUnusedDeclarations guard and LSP syntax-error suppression. Migrated testdata/projects/source_layout/internal_import.sec and the test-only-import case of TestSecTestValidatesProductionGraphWithoutTestSource. Fixture sweep (35 importing fixtures) clean; sema, IR, internal/lsp and 369 cmd/compiler + 395 cmd/lsp import-bearing tests run, remaining failures pre-existing or unrelated. TestUnusedImportIsMandatoryError.'
+        legacy_id: diagnostics.unused-import
+      - id: DIAG-000084
+        description: 'S3103 declarations.unused-parameter (2026-12-09; diagnostics.md §§ 22(2)-(3), 22(5a), 22(6)-(8)): registered as a mandatory Error with a catalog explanation; internal/sema/unused_parameters.go reports a parameter of a top-level function, inherent-impl method or directly called untyped local lambda only when both proofs agree (the parameter-usage summary records no use and no occurrence resolves to it); exempt are methods of impls with an implements list, extern/ABI/link-named definitions, @isr/@interrupt/@link/@section/@export functions, main, callables referenced as values (callback/function-type conversion), lambdas passed as values, and owners with observable destruction (§ 22(3)); no underscore suppression (§ 22(8)); under the shared reportUnusedDeclarations guard. Migration: 536 parameters got `discard name` by a re-verifying tool, template stubs got `defer { discard … }` or conditional discards, IR sources plain discards; parameter-usage tests now assert the S3103 error beside the unused demand (TestParameterUsageDistinguishesUnusedAndFieldRead) or that a lambda''s read is not attributed to the enclosing parameter; TestAnalyseCLI expects the discarded parameter''s read demand. Known residue: the pre-existing Task[int] row of TestParameterizedAndAggregateMatrix now also reports the template''s discard of an unresolved task. Valid-fixture sweep clean; sema, IR, internal/lsp, lowering and targeted cmd/compiler (33) + cmd/lsp (43) tests green apart from known pre-existing failures. TestUnusedParameterIsMandatoryError.'
+        legacy_id: diagnostics.unused-parameter
+      - id: DIAG-000085
+        description: 'S3107 declarations.unused-private-symbol (2026-12-09; diagnostics.md §§ 21(10), 22(2), 22(5a), 22(9); modules.md § 6): registered as a mandatory Error with a catalog explanation; internal/sema/unused_private.go reports a module-internal (`_name`) or source-file-private (`__name`) module-scope function, type, constant or static of a user source that no other top-level statement (active or excluded by target/variant selection) spells and that no token of an unloaded `.sec` file in the same module directory (test sources, other-target files) names; public declarations, overloads, extern/link-named and @isr/@interrupt/@link/@section/@export functions are exempt; self-recursion alone is not a use; under the shared reportUnusedDeclarations guard. Migrated testdata/tooling/unsafe_function_asm_valid.sec, testdata/codegen/unsafe_named_asm_output.sec, testdata/lsp/workspace_symbols/declarations.sec, the nominal capitalization fixture and an inline asm test; TestLinuxPlatformErrorFile now analyzes the platform file with platform provenance (owner-diagnosed, § 22(5a)). Valid-fixture sweep clean; sema, IR, internal/lsp, lowering and targeted cmd/compiler + cmd/lsp tests green apart from known pre-existing failures. TestUnusedPrivateSymbolIsMandatoryError.'
+        legacy_id: diagnostics.unused-private-symbol
+      - id: DIAG-000086
+        description: 'S3002 control-flow.unreachable-branch (2026-12-09; diagnostics.md §§ 21(2a), 24(1); flowcontrol_if.md § 20; flowcontrol_while.md § 19): registered as a mandatory control-flow Error with a catalog explanation; an if/else-if branch or while body whose condition constant evaluation, dominating path conditions (relational reachability) or a known union/initialization state decides is now reported as S3002 "unreachable branch" at the branch''s first statement (shared diagnoseUnreachableBlock); an empty branch has no unreachable statement and stays valid (flowcontrol_if.md § 20); a switch case those path facts exclude is S3003 "unreachable case" (explanation extended); S3001 keeps statements after a terminating statement, after an exhausted else-if chain and after a non-exiting loop, and its explanation now names the S3001/S3002/S3003 boundary. Target/variant-excluded source never reaches Sema analysis, so it is never reported (§ 21(10)). Sema, CLI and LSP tests migrated (no fixture filtering; valid fixtures were unaffected because the proofs already rejected them under S3001). TestConstantIfBranchesReportUnreachableBranch, TestFoldedBooleanConditionsReportUnreachableBranch, TestConstantFalseWhileReportsUnreachableBranch, TestDominatingRelationsProveBranchesUnreachable, TestKnownActiveVariantDecidesStateTests, TestSwitchClausesDecidedByPathFactsAreUnreachable, TestSharedConstantConditionCLI, TestSharedConstantConditionLSP.'
+        legacy_id: diagnostics.unreachable-branch
+      - id: DIAG-000087
+        description: 'MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) registry allocation: allocate stable S IDs for invalid callable-guarantee attributes, unsatisfied @stackBound obligations (excess / insufficient proof / unbounded), invalid conformance or conversion and failed @noReentry proofs, and C IDs for invalid analysis-contracts metadata/schema, malformed trust lists, unresolved or ambiguous authorized providers, after checking active and retired IDs; S1121-S1123 unchanged (diagnostics.md § 5(16); test T65)'
     partial:
-      - id: diagnostics.occurrence-unification
-        description: >-
-          Parser and semantic diagnostics still use different host structures.
-          They are migration adapters and do not yet expose one complete
-          canonical occurrence surface.
-      - id: diagnostics.id-migration
-        description: >-
-          Many diagnostics are registered, but raw/unmigrated parser, semantic,
-          compiler and build diagnostics remain.
-      - id: diagnostics.catalog-coverage
-        description: >-
-          Catalog output explicitly reports incomplete coverage while raw
-          diagnostics remain unmigrated.
-      - id: diagnostics.mentor-analysis
-        description: >-
-          A2001 exists, but richer evidence-driven mentor analysis remains
-          incomplete.
+      - id: DIAG-000088
+        description: Parser and semantic diagnostics still use different host structures. They are migration adapters and do not yet expose one complete canonical occurrence surface.
+        legacy_id: diagnostics.occurrence-unification
+      - id: DIAG-000089
+        description: Many diagnostics are registered, but raw/unmigrated parser, semantic, compiler and build diagnostics remain.
+        legacy_id: diagnostics.id-migration
+      - id: DIAG-000090
+        description: Catalog output explicitly reports incomplete coverage while raw diagnostics remain unmigrated.
+        legacy_id: diagnostics.catalog-coverage
+      - id: DIAG-000091
+        description: A2001 exists, but richer evidence-driven mentor analysis remains incomplete.
+        legacy_id: diagnostics.mentor-analysis
     remaining:
-      - id: diagnostics.extended-explanations-hardware
-        description: >-
-          Split 2026-12-06 from diagnostics.extended-explanations (owner
-          decision). The § 13(6) explanation registry and its CLI/JSON rendering
-          exist (internal/diagnostics/explanations.go; only S3001 has an entry).
-          Done when every registered ID of these families has an explanation
-          (description, details, causes, alternatives, example, related IDs,
-          since) and a registry test asserts complete coverage of the families:
-          hardware, interrupt. Sec 0.5 (hardware is 0.5); not part of the 0.1.1
-          scope.
-      - id: diagnostics.localized-catalogs
-        description: >-
-          Structured localization catalogs, template validation, locale
-          selection and English fallback rendering are not complete.
-      - id: diagnostics.policy-engine
-        description: >-
-          Complete rule/category/preset policy with target, target-variant and
-          CLI precedence is not implemented; project-level rule-specific policy
-          is (diagnostics.rule-policy-project-level, 2026-10-15).
-      - id: diagnostics.dead-store
-        description: >-
-          Split 2026-12-09 from diagnostics.complete-dead-analysis: S3004
-          data-flow.dead-store for a store whose removal provably changes no
-          evaluation effect, property behavior, ownership, borrowing,
-          destruction, volatile or target-visible effect; volatile writes never
-          (§§ 21(7)-(8), 21(2a)); fixtures migrated with it.
-      - id: diagnostics.unused-pure-result
-        description: >-
-          Split 2026-12-09 from diagnostics.complete-dead-analysis: S3005
-          expressions.unused-pure-result for a discarded result of an expression
-          or call that effect analysis proves pure; no call is assumed pure
-          without that proof (§§ 21(9), 21(2a)); fixtures migrated with it.
-    required_tests:
-      - Registry rejects duplicate active IDs.
-      - Registry preserves and rejects reuse of retired IDs.
-      - Symbolic names are unique and stable.
-      - Mandatory definitions have Error default severity.
-      - S1014 remains configurable Warning with unchanged identity.
-      - A2001 remains configurable Information with unchanged identity.
-      - L lexer IDs remain stable and listed in catalog order.
-      - "`sec diagnostics` ordering is stable ID order."
-      - "`sec diagnostics --json` contains every registered definition."
-      - "`sec diagnostics <ID>` succeeds for active and retired known IDs."
-      - "`sec diagnostics <ID>` reports an unknown-ID tool error for unknown IDs."
-      - CLI and LSP expose the same diagnostic ID for the same occurrence.
-      - S1052 identifies invalid union-payload extraction storage and provides actionable owning-local and ref/ref-mut alternatives.
-      - S1055 identifies recursive by-value struct layout, includes the concrete field cycle, and does not reject reference or dynamic-storage recursion.
-      - S1071 identifies recursive by-value union layout with the variant path, and a direct union self-recursion keeps a single diagnostic.
-      - S1072, S1073, and S1074 identify unsized, default-less, and destruction-requiring Arena allocation types separately for New and Alloc.
-      - S1075 identifies the structural operation or replacement, the iterated collection, and the active loop.
-      - S1056 identifies switch payload-binding and wildcard patterns with match or default help and suppresses undefined-name cascades.
-      - S1057 identifies the shadowing local and the hidden declaration.
-      - S1058 identifies a regex contract that cannot be validated until the regex syntax is decided.
-      - S3001 identifies the unreachable statement and explains the terminator.
-      - S3201 identifies `=` in every bool-condition context once, without suggesting `==`, and parsing recovers.
-      - S4001 identifies reads and borrows after discard, keeps the discard source location, and remains mandatory Error.
-      - Parser recovery does not generate unrelated cascades.
-      - Machine-readable occurrence output matches the canonical logical schema once implemented.
-      - Localization changes rendered text without changing ID, severity or semantic arguments.
-      - Attempts to disable or demote mandatory diagnostics are rejected.
-      - No Sec 0.1 source syntax suppresses advisory or mandatory diagnostics.
-    verification:
+      - id: DIAG-000092
+        description: 'Split 2026-12-06 from diagnostics.extended-explanations (owner decision). The § 13(6) explanation registry and its CLI/JSON rendering exist (internal/diagnostics/explanations.go; only S3001 has an entry). Done when every registered ID of these families has an explanation (description, details, causes, alternatives, example, related IDs, since) and a registry test asserts complete coverage of the families: hardware, interrupt. Sec 0.5 (hardware is 0.5); not part of the 0.1.1 scope.'
+        legacy_id: diagnostics.extended-explanations-hardware
+      - id: DIAG-000093
+        description: Structured localization catalogs, template validation, locale selection and English fallback rendering are not complete.
+        legacy_id: diagnostics.localized-catalogs
+      - id: DIAG-000094
+        description: Complete rule/category/preset policy with target, target-variant and CLI precedence is not implemented; project-level rule-specific policy is (diagnostics.rule-policy-project-level, 2026-10-15).
+        legacy_id: diagnostics.policy-engine
+      - id: DIAG-000095
+        description: 'Split 2026-12-09 from diagnostics.complete-dead-analysis: S3004 data-flow.dead-store for a store whose removal provably changes no evaluation effect, property behavior, ownership, borrowing, destruction, volatile or target-visible effect; volatile writes never (§§ 21(7)-(8), 21(2a)); fixtures migrated with it.'
+        legacy_id: diagnostics.dead-store
+      - id: DIAG-000096
+        description: 'Split 2026-12-09 from diagnostics.complete-dead-analysis: S3005 expressions.unused-pure-result for a discarded result of an expression or call that effect analysis proves pure; no call is assumed pure without that proof (§§ 21(9), 21(2a)); fixtures migrated with it.'
+        legacy_id: diagnostics.unused-pure-result
+    verifications:
       - command: go test ./internal/traceability -count=1; go run ./cmd/yamlstatus fmt -check governance/errors_diagnostics.yaml
         result: "2026-12-09: new registry init cites its rulebooks. Traceability still fails on nine previously reported external unused-analysis helpers (captureUsedInBody, capturedDestructionIsObservable, reportUnusedGenericsOf, addQualifierCandidate, collectQualifierCandidates, functionValueNames, lastQualifiedSegment, privateDeclarationNames, unloadedModuleIdentifiers). No baseline exceptions added. Governance is canonical after wrapping pre-existing folded descriptions; two pre-existing metadata hazards remain: integrated and audited are booleans rather than dates. Unknown historical dates were not invented. Full repository, Sema, LSP and native suites were not run for this registry-only point."
       - command: go test -race ./internal/diagnostics -count=1 -timeout=90s; go test ./cmd/compiler -run "Test.*(DiagnosticCatalog|CallableContractDiagnostic)" -count=1 -timeout=90s; go vet ./internal/diagnostics ./cmd/compiler
@@ -1074,30 +649,11 @@ integrations:
         result: passed on 2026-09-30 with registered mandatory S1052 identity, explanatory payload-Place message, actionable ownership/borrow help, and catalog exposure
       - command: go test ./internal/diagnostics ./internal/sema -run 'Test(RegistryIsValid|KnownDiagnosticSeverities|RecursiveStructLayoutDiagnosticIsRegistered|StructLayoutCyclesAreRejectedWithPath|StructLayoutIndirectionBreaksRecursion)' -count=1
         result: passed on 2026-09-30 with registered mandatory S1055 identity, concrete cycle-path messages, actionable indirection help, and valid recursion boundaries
-    replaces:
-      - rules/tooling/diagnostics.txt
-    canonical_rulebook:
-      - rules/tooling/diagnostics.md
-    not_planned_for_sec_0_1:
-      - id: diagnostics.source-suppression
-        description: >-
-          Revision 2.0 defines no source-level diagnostic suppression syntax.
-          Implementations must not invent one from the old rulebook.
-      - id: diagnostics.sec-explain
-        description: >-
-          `sec explain` is obsolete; detailed lookup belongs to `sec diagnostics
-          <ID>`.
-    identified_bugs: []
-
   - id: diagnostics.move-into-borrowed-parameter
-    status: implemented
-    revised: "2026-10-28"
+    lifecycle:
+      revised: "2026-10-28"
     summary: >-
-      Explicit moves into selected ref/ref mut parameters produce mandatory
-      S1176 with resolved value/parameter names, borrow type, marker/source
-      range, real declaration link and a marker-free call suggestion. Shared
-      call ownership validation and compiler-known string materializers reject
-      before committing transfers; CLI and LSP preserve the structured error.
+      Explicit moves into selected ref/ref mut parameters produce mandatory S1176 with resolved value/parameter names, borrow type, marker/source range, real declaration link and a marker-free call suggestion. Shared call ownership validation and compiler-known string materializers reject before committing transfers; CLI and LSP preserve the structured error.
     rules:
       - rules/declarations/functions.md
       - rules/memory/borrowing.md
@@ -1115,8 +671,35 @@ integrations:
       - testdata/sema/move_borrowed/calls_valid.sec
       - testdata/sema/move_borrowed/calls_invalid.sec
     implemented:
-      - S1176 ownership.move-into-borrowed-parameter rejects explicit <- at selected borrowed parameters with source/parameter names, resolved ref/ref mut type, source range, error severity, explanation and marker-free call advice. Real parameter declarations are linked, including trusted core string.FromByteArray/FromRuneArray when loaded; builtin-only analysis fabricates no source location. Suggestion uses a detached call AST and preserves other arguments/transfer markers; signature changes remain advice only. Tests cover ordinary, instance method, inferred generic, selected overload, compiler-known borrowed materializers and no partial commit after an earlier owning argument. Rejected calls retain source availability for following legal borrows/discards; valid borrowing and owning transfers remain accepted. Sema, CLI JSON and LSP fixtures verify IDs, help, source ranges, parameter links and recovery.
+      - id: DIAG-000097
+        description: S1176 ownership.move-into-borrowed-parameter rejects explicit <- at selected borrowed parameters with source/parameter names, resolved ref/ref mut type, source range, error severity, explanation and marker-free call advice. Real parameter declarations are linked, including trusted core string.FromByteArray/FromRuneArray when loaded; builtin-only analysis fabricates no source location. Suggestion uses a detached call AST and preserves other arguments/transfer markers; signature changes remain advice only. Tests cover ordinary, instance method, inferred generic, selected overload, compiler-known borrowed materializers and no partial commit after an earlier owning argument. Rejected calls retain source availability for following legal borrows/discards; valid borrowing and owning transfers remain accepted. Sema, CLI JSON and LSP fixtures verify IDs, help, source ranges, parameter links and recovery.
     remaining: []
-    verification:
+    verifications:
       - command: go test ./internal/sema ./internal/diagnostics ./internal/ir/semantic ./internal/lowering/secmlir -count=1; go test ./cmd/compiler ./cmd/lsp -run TestMoveIntoBorrowedParameter -count=1; go vet ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp
         result: passed 2026-10-28; whole diagnostic integration complete, remaining 1 to 0, errors_diagnostics.yaml 3 to 2. Eight invalid calls get only S1176 without secondary moved-state errors; legal borrowing and explicit owning transfers pass. CLI and LSP retain actual core string parameter links. Final trusted-core provenance guard verified by targeted rerun; no API rewrite or backend change.
+    partial: []
+  - id: diagnostics.embedded-mlir
+    area: embedded-mlir-diagnostics
+    lifecycle:
+      revised: "2026-12-29"
+    repository:
+      baseline:
+        reference: 666435d7a80d2d578c3e1816d67bc035960e072f
+    summary: >-
+      Canonical structured diagnostics for author errors, unsupported capabilities and compiler-introduced invalid IR.
+    rules:
+      - rules/tooling/diagnostics.md
+      - rules/compiler/parser_recovery.md
+      - rules/compiler/semantic_ir.md
+      - rules/memory/unsafe.md
+      - rules/corrections/applied/MD-052-embedded-mlir-correction-20261229-20261229.md
+    implemented: []
+    remaining:
+      - id: DIAG-000098
+        description: 'MD052-000701: Register stable diagnostic categories/IDs for source body syntax, unsafe requirement, scope/binding, invalid IR, compatibility, target and unresolved lowering; preserve MLIR detail and canonical Sec occurrences.'
+      - id: DIAG-000099
+        description: 'MD052-000702: Map diagnostics to exact authored .sec offsets with operation/dialect/target and related provenance; classify transformation-introduced invalid IR as internal compiler failure.'
+    specification:
+      required_tests:
+        - description: "MD-052 T11: malformed authored source versus generated invalid IR, source range/dialect/target, CLI/LSP parity and related provenance through transforms."
+    partial: []

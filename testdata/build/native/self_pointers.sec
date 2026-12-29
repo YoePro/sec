@@ -1,0 +1,110 @@
+module main
+
+// A struct or union that holds a raw pointer to its own type: alone, in turns,
+// generic, in a fixed array and as a stored field (raw_pointers.md §§ 3-4, 9,
+// 11-12, 17). Each failing case returns its own status.
+type Node struct {
+    value: int,
+    next:  RawPtr[Node],
+}
+type Parent struct {
+    id:    int,
+    child: RawPtr[Child],
+}
+type Child struct {
+    id:     int,
+    parent: RawPtr[Parent],
+}
+type Link[T] struct {
+    value: T,
+    next:  RawPtr[Link[T]],
+}
+type Tree struct {
+    value: int,
+    kids:  RawPtr[Tree][2],
+}
+type Pair struct {
+    tag:  int,
+    node: Node,
+}
+type Expr union {
+    Leaf(int),
+    Neg(RawPtr[Expr]),
+}
+
+fn Sum(head: RawPtr[Node]) int {
+    let mut total := 0
+    let mut at := head
+    unsafe {
+        while at is not null {
+            let node := at.Read()
+            total += node.value
+            at = node.next
+        }
+    }
+    return total
+}
+
+fn IsNegated(e: Expr) bool {
+    match e {
+        Expr.Leaf(v) => { return v < 0 }
+        Expr.Neg(p)  => {
+            unsafe { return p is not null }
+        }
+    }
+}
+
+fn main() int {
+    unsafe {
+        let mut third := Node { value: 30, next: null }
+        let mut second := Node { value: 10, next: third.Ptr }
+        let mut first := Node { value: 2, next: second.Ptr }
+        if Sum(first.Ptr) != 42 {
+            return 1
+        }
+
+        let mut parent := Parent { id: 5, child: null }
+        let mut child := Child { id: 7, parent: parent.Ptr }
+        parent.child = child.Ptr
+        if parent.child.AsRef.parent.AsRef.id != 5 {
+            return 2
+        }
+
+        let mut tail := Link[int] { value: 9, next: null }
+        let head := Link[int] { value: 4, next: tail.Ptr }
+        if head.next.Read().value != 9 {
+            return 3
+        }
+
+        let mut left := Tree { value: 3, kids: [null, null] }
+        let mut right := Tree { value: 4, kids: [null, null] }
+        let tree := Tree { value: 1, kids: [left.Ptr, right.Ptr] }
+        let mut sum := tree.value
+        for kid in tree.kids {
+            sum += kid.AsRef.value
+        }
+        tree.kids[1].Write(Tree { value: 20, kids: [null, null] })
+        if sum != 8 || right.value != 20 {
+            return 4
+        }
+
+        let mut nodes: Node[3] := [Node { value: 1, next: null }, Node { value: 2, next: null }, Node { value: 5, next: null }]
+        let start: RawPtr[Node] := nodes.Ptr
+        let last := start.Offset(2)
+        start.Write(Node { value: 11, next: last })
+        if last.Difference(start) != 2 || nodes[0].next != last {
+            return 5
+        }
+        let mut pair := Pair { tag: 1, node: Node { value: 6, next: start } }
+        let inner := pair.node.Ptr
+        if inner.AsRef.next.AsRef.next.AsRef.value != 5 {
+            return 6
+        }
+
+        let mut leaf := Expr.Leaf(8)
+        if IsNegated(leaf) || !IsNegated(Expr.Neg(leaf.Ptr)) {
+            return 7
+        }
+    }
+    return 0
+}

@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-24
-- **Last updated:** 2026-12-03 (§ 16 physical stack capacities, MD-044); 2026-11-25 (§ 13 Arena epoch exhaustion, MD-140); 2026-11-24 (§§ 19, 29–32 atomic context categories and capability proofs, MD-095); 2026-11-17 (§ 7 MD-034 freestanding allocation policy); 2026-09-24
+- **Last updated:** 2026-12-29 (§ 41C ownership bookkeeping policy, MD-154); 2026-12-29 (target facts in MLIR bodies); 2026-12-03 (§ 16 physical stack capacities, MD-044); 2026-11-25 (§ 13 Arena epoch exhaustion, MD-140); 2026-11-24 (§§ 19, 29–32 atomic context categories and capability proofs, MD-095); 2026-11-17 (§ 7 MD-034 freestanding allocation policy); 2026-09-24
 - **Document revision:** 1
 - **Sec language version:** 0.1
 - **Repository baseline reviewed:** `45e5cd4`
@@ -872,6 +872,18 @@ Integrated 2026-12-13 from `rules/corrections/applied/MD-152-strict-bounded-memo
 
 **§ 41B(7) Program errors.** A strict-proof failure is a program error against a valid frozen plan. It is distinct from a configuration error before freeze (§ 41(9)). Its diagnostics follow `rules/memory/arena.md` § 114A(6)–(8).
 
+## 41C. Ownership bookkeeping policy (MD-154)
+
+Owner decision 2026-12-29, `rules/corrections/applied/MD-154-MD-158-MD-164-policy-and-project-configuration-correction-20261229-20261229.md` § 2.
+
+**§ 41C(1)** The policy is `allowed` or `forbidden`: whether the compiler may introduce dynamic ownership state (`rules/memory/destruction.md` § 11.2). The project key is `ownership_bookkeeping` (`rules/projects/projects.md` § 22(6)), and it follows the build-option scopes of § 25 there.
+
+**§ 41C(2)** The default is `allowed` for every profile family. A target or platform may declare `forbidden` as a mandatory constraint (§ 26) that no project scope can weaken (§ 27). A scope that sets `allowed` against it is a configuration error.
+
+**§ 41C(3)** The policy is resolved before the CompilationPlan freezes, with its provenance (§ 21). It is part of the plan identity, the fingerprint inputs (§ 33) and incremental compatibility (§ 34). Every consumer reads the frozen value; none infers it from the target or the profile family.
+
+**§ 41C(4)** The policy is independent of `bounded_memory` (§ 41B). An availability flag is finite and allocates nothing, and forbidding such flags proves no allocation bound.
+
 ## 42. C binding requirement (MD-021)
 
 **§ 42(1)** Whether a plan needs a C binding environment follows from the selected target/profile and its actual C-binding/FFI requirements. A bare-metal or other target without C bindings is never forced to select a hosted C environment; a plan that needs bindings and has no resolvable environment fails closed (`rules/platform/platform_model.md` § 31).
@@ -888,3 +900,10 @@ A native physical format is a mechanism, not proof that all Sec `Full`
 capabilities exist. A statically known unsupported combination is rejected while
 validating the `CompilationPlan`; it is never silently downgraded. Canonical
 debug semantics are owned by `rules/compiler/debug_information.md`.
+
+---
+
+## 43. Target facts in MLIR function bodies
+
+MLIR bodies read target facts only from the selected CompilationPlan and select
+target-specific code before target verification (`rules/memory/unsafe.md` § 56.5).

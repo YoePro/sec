@@ -155,6 +155,16 @@ func (fb *functionBuilder) p15Reference(expr ast.Expression) (builtValue, error)
 	if reference, ok := expr.(*ast.RefExpression); ok {
 		return builtValue{}, fb.unsupported("reference creation without a resolved reference plan", reference.Token)
 	}
+	if resolved, ok := analyzer.ResolvedTypeOf(expr); ok && resolved.Kind == sema.StringViewType {
+		// A view stored in an aggregate is a shared borrow: the copy keeps the
+		// origins of the aggregate's part.
+		switch expr.(type) {
+		case *ast.MemberExpression, *ast.IndexExpression:
+			if value, contained, err := fb.sharedFieldReference(expr); contained || err != nil {
+				return value, err
+			}
+		}
+	}
 	if use, ok := fb.owner.referenceUseOf(expr); ok {
 		if !use.Facts.Checkable() {
 			return builtValue{}, fb.unsupported("uncheckable safe reference "+string(use.Kind), token)
@@ -537,7 +547,7 @@ func (fb *functionBuilder) emitBorrow(reference *ast.RefExpression, plan sema.Re
 	loc := location(reference.Token)
 	referenceType := fb.owner.module.Types.Intern(Type{Kind: TypeReference, Element: placeType.Element, Mutable: reference.Mutable})
 	value := fb.newValue(referenceType, ownership, loc)
-	metadata := referenceMetadataOf(plan.Facts)
+	metadata := partOfSlice(referenceMetadataOf(plan.Facts), fb.grantingSlice(place.id))
 	if index, _, pack := fb.packElementPath(reference.Value); pack {
 		metadata = fb.packElementReference(index, metadata)
 	}

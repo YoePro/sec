@@ -13,7 +13,8 @@ import (
 // converted to the enum's own carrier: a failure there is OutOfRange. A closed
 // enum then tests its declared values, which fails with UndeclaredValue; an
 // open bit[N] enum tests 0..2^N-1, which fails with OutOfRange. The enum value
-// exists only on the edge where every test passed.
+// exists only on the edge where every test passed. An extern "C" enum holds
+// every value of its carrier, so nothing is left to test after the first step.
 // Rules: rules/declarations/enums.md — §§ 12.3-12.4;
 // rules/mlir/packages/sec-mlir-dialect_package24.md — §§ 26, 42.
 func (fb *functionBuilder) buildCheckedIntegerToEnum(call *ast.CallExpression, conversion sema.ResolvedEnumConversion, resultType TypeID) (builtValue, error) {
@@ -39,16 +40,7 @@ func (fb *functionBuilder) buildCheckedIntegerToEnum(call *ast.CallExpression, c
 	if !known {
 		return builtValue{}, fb.unsupported("EnumValueError definition", call.Token)
 	}
-	carrier := definition.Underlying
-	if definition.RepresentationKind == EnumRepresentationBitBacked {
-		// An open enum is stored in the smallest standard unsigned integer of
-		// at least N bits (layout.md § 14(3a)).
-		width := uint16(8)
-		for width < definition.BitWidth {
-			width *= 2
-		}
-		carrier = module.Types.Intern(Type{Kind: TypeUint, Name: fmt.Sprintf("uint%d", width), BitWidth: width})
-	}
+	carrier := enumCarrierType(module, definition)
 	value, err := fb.buildExpr(call.Arguments[0], sourceType)
 	if err != nil {
 		return builtValue{}, err
@@ -85,6 +77,13 @@ func (fb *functionBuilder) buildCheckedIntegerToEnum(call *ast.CallExpression, c
 		fb.current = success
 		value = builtValue{id: candidate.ID, typ: carrier}
 	}
+	if definition.ForeignABI != "" {
+		// Every value of the C representation is a value of the enum.
+		converted := fb.result(Operation{Kind: OpEnumFromInteger, Operands: []ValueID{value.id}, Location: loc}, enumType)
+		finish(fb.current, fb.result(Operation{Kind: OpResultOk, Operands: []ValueID{converted.id}, Location: loc}, resultType))
+		fb.current = merge
+		return builtValue{id: merged.ID, typ: resultType}, nil
+	}
 	test := Operation{Kind: OpEnumIsDeclared, Operands: []ValueID{value.id}, EnumType: enumType, Location: loc}
 	reason := "UndeclaredValue"
 	if definition.RepresentationKind == EnumRepresentationBitBacked {
@@ -104,4 +103,18 @@ func (fb *functionBuilder) buildCheckedIntegerToEnum(call *ast.CallExpression, c
 	finish(success, fb.result(Operation{Kind: OpResultOk, Operands: []ValueID{converted.id}, Location: loc}, resultType))
 	fb.current = merge
 	return builtValue{id: merged.ID, typ: resultType}, nil
+}
+
+// enumCarrierType is the integer an enum is stored in: its underlying type, or
+// for a bit[N] enum the smallest standard unsigned integer of at least N bits.
+// Rules: rules/memory/layout.md — § 14(1), (3a).
+func enumCarrierType(module *Module, definition EnumDefinition) TypeID {
+	if definition.RepresentationKind != EnumRepresentationBitBacked {
+		return definition.Underlying
+	}
+	width := uint16(8)
+	for width < definition.BitWidth {
+		width *= 2
+	}
+	return module.Types.Intern(Type{Kind: TypeUint, Name: fmt.Sprintf("uint%d", width), BitWidth: width})
 }

@@ -26,12 +26,18 @@ def Sec_ConstBoolOp : Sec_Op<"const.bool", [Pure]> {
 
 // P20 §§ 18, 74: the frontend's canonical binary payload, rounded once from
 // the exact source value, travels as `bits`; lowering never reparses the
-// lexeme (P20 § 76).
+// lexeme (P20 § 76). An f80 or f128 constant has `wide_bits` instead, its
+// pattern in hexadecimal (sec_mlir_dialect_v25.md § 17).
 def Sec_ConstFloatOp : Sec_Op<"const.float", [Pure]> {
   let summary = "Exact source spelling of a Sec floating constant";
-  let arguments = (ins StrAttr:$lexeme, OptionalAttr<I64Attr>:$bits);
+  let arguments = (ins StrAttr:$lexeme, OptionalAttr<I64Attr>:$bits,
+                       OptionalAttr<StrAttr>:$wide_bits);
   let results = (outs AnyType:$result);
   let hasVerifier = 1;
+  let extraClassDeclaration = [{
+    /// The constant's canonical bits in its resolved format, if it has any.
+    std::optional<::llvm::APInt> canonicalBits(::mlir::FloatType format);
+  }];
 }
 
 def Sec_ConstDecimalOp : Sec_Op<"const.decimal", [Pure]> {
@@ -714,6 +720,15 @@ def Sec_StructConstructOp : Sec_Op<"struct.construct", [Pure]> {
   let hasVerifier = 1;
 }
 
+// A C union (dialect v25 § 11): the value holds `member` at byte 0 and zero in
+// every byte the member does not cover.
+def Sec_ForeignUnionConstructOp : Sec_Op<"foreign_union.construct", [Pure]> {
+  let summary = "Construct a C union value from one of its members";
+  let arguments = (ins I32Attr:$field, AnyType:$member);
+  let results = (outs AnyType:$result);
+  let hasVerifier = 1;
+}
+
 def Sec_StructSpreadFieldsOp : Sec_Op<"struct.spread_fields", [Pure]> {
   let summary = "Project every stored field from one evaluated struct source";
   let arguments = (ins ArrayAttr:$actions, AnyType:$source);
@@ -1047,6 +1062,7 @@ include "sec/Dialect/Sec/SecLayoutOps.td"
 include "sec/Dialect/Sec/SecCallABIOps.td"
 include "sec/Dialect/Sec/SecRawPointerOps.td"
 include "sec/Dialect/Sec/SecInterfaceOps.td"
+include "sec/Dialect/Sec/SecCallableOps.td"
 
 // MD-114 §6: pure detached values; no hardware or physical representation.
 def Sec_RegisterExtractOp : Sec_Op<"register.extract", [Pure]> {

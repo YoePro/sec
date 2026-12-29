@@ -1,22 +1,21 @@
-schema_version: 1
+schema_version: 2
 area: concurrency-spawn
-purpose: >-
-  Cross-execution-kind spawn syntax, semantic dispatch, input evaluation,
-  creation-failure boundary, and shared ownership/capability integration.
+purpose: Cross-execution-kind spawn syntax, semantic dispatch, input evaluation, creation-failure boundary, and shared ownership/capability integration.
 integrations:
   - id: concurrency.spawn-v1
     area: concurrency
     feature: cross-kind-spawn-boundary
-    status: partial
-    integrated: "2026-11-09"
-    document_revision: "2.0"
-    repository_baseline: dce854ecb317eb62923c638c23a1baaac354be02
+    lifecycle:
+      integrated: "2026-11-09"
+      revised: "2026-11-09"
+    documents:
+      primary:
+        revision: "2.0"
+    repository:
+      baseline:
+        reference: dce854ecb317eb62923c638c23a1baaac354be02
     summary: >-
-      Tracks the common spawn syntax and compiler boundary for task, thread, and
-      process execution; concrete lifecycle, configuration, transfer, runtime,
-      and completion behavior remain with their specialist owners. The source
-      rulebook is undergoing modernization while retaining every established
-      paragraph number.
+      Tracks the common spawn syntax and compiler boundary for task, thread, and process execution; concrete lifecycle, configuration, transfer, runtime, and completion behavior remain with their specialist owners. The source rulebook is undergoing modernization while retaining every established paragraph number.
     rules:
       - rules/concurrency/spawn.md
       - rules/foundations/grammar.md
@@ -56,95 +55,93 @@ integrations:
       - internal/sema/spawn_borrows_test.go
       - internal/sema/arena_spawn_retention_test.go
     implemented:
-      - "Spawn borrowed-argument tracking closed 2026-12-07 (spawn.md §§ 10(8), 12(1)-(3), 13(1)-(3), 13(5)): a spawned task or thread keeps its borrowed inputs (ref/ref mut arguments, reference arguments as copied borrows, borrowed values in aggregate arguments, a borrowing method receiver, capture(ref ...)) as ordinary borrow records on a synthetic spawn holder that `let h := [try] spawn ...` or a `match spawn ... { Ok(h) => ... }` arm hands to the handle; owner writes, moves and conflicting borrows are rejected until a definite await or join ends them, and the Err arm of a matched spawn releases them (MD-128 failed creation). A borrowing handle moved or returned out of its binding, or a borrowing spawn whose handle is neither let-bound nor matched (returned, passed on), is rejected (BorrowEscape) because the child could outlive the borrowed storage. Arena-backed inputs keep the P19 § 141 retention as well. Tests: TestSpawnBorrowedArgumentsLiveUntilCompletion (16 cases), TestArenaDependencyRetainedBySpawnedExecution."
-      - >-
-        The parser and AST represent spawn constructs and distinguish task,
-        thread, and process execution-kind modifiers.
-      - >-
-        Initial frontend task and thread handle identities and spawn syntax
-        exist; current task-spawn typing has legacy direct-Task[T] paths.
-      - >-
-        The frontend rejects process spawn where its process materialization,
-        startup transfer, and lifecycle requirements are not implemented; it
-        does not silently degrade it to task/thread spawn.
-      - >-
-        Initial task-handle must-use and unresolved-lifecycle checks exist, as
-        documented by concurrency_task.yaml.
-      - Grammar section 89 expression/block alternatives and default/task/thread/process contextual spellings are preserved through parser and formatter, including ordinary identifiers with those spellings; missing operands preserve surrounding syntax and produce one canonical parser diagnostic in CLI/LSP, while valid spawned blocks report their separate unimplemented semantic capability rather than deprecated syntax (2026-11-09)
-      - "2026-11-17 (governance sync, verified): current-execution facts propagate per execution root without inventing a task parent or TaskContext (cancellation.md §§ 14, 19-23; scheduling.md § 22): Task.Current/Task.Yield record a logical-task requirement and cancel a cancellable-execution requirement that propagate through synchronous and deferred calls; a spawned task satisfies both, a spawned thread is cancellable but not a logical task, ordinary program entry and test bodies are neither (no implicit root task), spawn edges start new roots and are not followed, and process spawn stays rejected; S1213 names the operation, the root kind and the introducing site (internal/sema/task_context_requirement.go; TestExecutionContextRequirements, TestExecutionContextRequirementsInTests, TestMainTaskContext)."
+      - id: SPAWN-000001
+        description: 'Spawn borrowed-argument tracking closed 2026-12-07 (spawn.md §§ 10(8), 12(1)-(3), 13(1)-(3), 13(5)): a spawned task or thread keeps its borrowed inputs (ref/ref mut arguments, reference arguments as copied borrows, borrowed values in aggregate arguments, a borrowing method receiver, capture(ref ...)) as ordinary borrow records on a synthetic spawn holder that `let h := [try] spawn ...` or a `match spawn ... { Ok(h) => ... }` arm hands to the handle; owner writes, moves and conflicting borrows are rejected until a definite await or join ends them, and the Err arm of a matched spawn releases them (MD-128 failed creation). A borrowing handle moved or returned out of its binding, or a borrowing spawn whose handle is neither let-bound nor matched (returned, passed on), is rejected (BorrowEscape) because the child could outlive the borrowed storage. Arena-backed inputs keep the P19 § 141 retention as well. Tests: TestSpawnBorrowedArgumentsLiveUntilCompletion (16 cases), TestArenaDependencyRetainedBySpawnedExecution.'
+      - id: SPAWN-000002
+        description: The parser and AST represent spawn constructs and distinguish task, thread, and process execution-kind modifiers.
+      - id: SPAWN-000003
+        description: Initial frontend task and thread handle identities and spawn syntax exist; current task-spawn typing has legacy direct-Task[T] paths.
+      - id: SPAWN-000004
+        description: The frontend rejects process spawn where its process materialization, startup transfer, and lifecycle requirements are not implemented; it does not silently degrade it to task/thread spawn.
+      - id: SPAWN-000005
+        description: Initial task-handle must-use and unresolved-lifecycle checks exist, as documented by concurrency_task.yaml.
+      - id: SPAWN-000006
+        description: Grammar section 89 expression/block alternatives and default/task/thread/process contextual spellings are preserved through parser and formatter, including ordinary identifiers with those spellings; missing operands preserve surrounding syntax and produce one canonical parser diagnostic in CLI/LSP, while valid spawned blocks report their separate unimplemented semantic capability rather than deprecated syntax (2026-11-09)
+      - id: SPAWN-000007
+        description: '2026-11-17 (governance sync, verified): current-execution facts propagate per execution root without inventing a task parent or TaskContext (cancellation.md §§ 14, 19-23; scheduling.md § 22): Task.Current/Task.Yield record a logical-task requirement and cancel a cancellable-execution requirement that propagate through synchronous and deferred calls; a spawned task satisfies both, a spawned thread is cancellable but not a logical task, ordinary program entry and test bodies are neither (no implicit root task), spawn edges start new roots and are not followed, and process spawn stays rejected; S1213 names the operation, the root kind and the introducing site (internal/sema/task_context_requirement.go; TestExecutionContextRequirements, TestExecutionContextRequirementsInTests, TestMainTaskContext).'
     remaining:
-      - "Moved from P19 (owner decision 2026-11-30; packages build only on earlier packages): P19-36 spawn boundary row (P19 § 63, § 154): the allocation-context spawn boundary is tested in Sema only; its Semantic IR lowering belongs to the concurrency spawn lowering."
-      - >-
-        Unify spawn typing with canonical fallible Result[Task[T],
-        TaskSpawnError], Result[Thread[T], ThreadSpawnError], and
-        Result[Process[T], ProcessSpawnError] without flattening callable T.
-      - >-
-        Preserve task, physical-thread, and isolated-process execution
-        identities and reject unsupported target capabilities at compile time.
-      - >-
-        Preserve eager task/process creation and default eager / explicit
-        deferred thread creation, including callable start boundaries.
-      - >-
-        Validate boundary-specific owned, borrowed, mutable, capture, callable,
-        and method-receiver transferability and lifetime proofs.
-      - "MD-128 Sema creation transaction (spawn.md §§ 6(7), 10(8), 10(10), 11(7), 13(5), 16(7), 25(4); ownership.md § 14.2 amendment): distinguish prepared, committed and independently completed transfers for task, thread and process spawns; commit at successful creation, cancel pending reusable-source transfers on creation Err so the source stays available; correct Place availability, owner identity, loans and lifecycle obligation on each creation-result path through match, try handlers, propagation and joins; no restoration of closure captures, receiver or configuration moves that completed independently (T01-T04, T07-T10, T12-T15, T17-T18, T21-T22, T24)"
-      - "MD-128 failure-path cleanup (spawn.md § 10(8), threads.md § 20(5)-(7)): creation-only temporaries and temporary caller-owned arguments destroyed exactly once on creation failure, uncommitted reusable sources never destroyed, transaction-owned loans released and unrelated loans kept, reusable ThreadConfig retained, argument-evaluation failure never relabelled as a creation error, deferred Start() failure never rolls back the creation commit (T11, T16, T19-T20, T23, T26)"
-      - "MD-128 Semantic IR and verifier (spawn.md § 26(5), semantic_ir.md § 77(4a)): keep kind, prepared input Places, transfer modes, creation commit boundary, success and failure paths, cleanup obligations and handle owner; reject a consumed source available on success, a lost uncommitted source on failure, duplicate destruction, user entry before commit and a creation error with an unresolved child lifecycle (T29-T30)"
-      - "MD-128 lowering and runtime (spawn.md §§ 10(8), 26(5); processes.md §§ 8.6-8.8): one creation transaction per supported kind with input publication before child entry, provisional native thread or bootstrap child cleaned up on failure, deterministic creation-failure injection for tests; unsupported kinds and illegal process borrows stay compile-time diagnostics (T05-T06, T25, T27-T28)"
-      - "MD-128 diagnostics and LSP (spawn.md § 25(4)): distinguish a move pending on a creation result from a committed move; never suggest that creation Err destroyed a directly prepared reusable source or restored an earlier consumed capture"
-      - >-
-        Ensure one-shot creation failure and lifecycle-owner facts survive
-        Semantic IR verification, target lowering, and LSP presentation.
-      - >-
-        Integrate resource-amplification and recursive-spawn diagnostics
-        according to the selected target/profile; do not make a universal
-        static-bound rule for valid hosted dynamic creation.
-      - "MD-129 Sema and analysis (cancellation.md §§ 55(5)-(9); spawn.md §§ 24(3), 26(6); tasks.md §§ 4(12), 8(7), 22(11)): record a structured parent-child cancellation link only for a real current logical task parent (none from ordinary entry or a native thread without a task), never treat a pending parent request as an invalid creation configuration, keep lifecycle diagnostics for detach (discard intent, escaping borrows) and unresolved handles (T17-T18, T24-T25, T27)"
-      - "MD-129 Semantic IR and verifier (spawn.md § 26(6); semantic_ir.md § 77(4b)): keep creation kind, structured cancellation relationship, the child's initial request-state initialization, link removal at detach, creation outcome and lifecycle owner, with unknown requests as runtime state; reject clearing a pending request at detach, implicit detach, worker identity substituted for task identity and an existing request encoded as a creation error (T28)"
-      - "MD-129 runtime creation, propagation and detach (cancellation.md §§ 55(6)-(8)): the linked child's own request is published before its first observation or cancellation point; link establishment, request delivery and link removal are coordinated so no committed or owed request is lost or revoked and no post-detach request travels the removed link; terminal outcomes stay immutable; data-race-free under the memory model; deterministic scheduler fixtures (T01-T11)"
-      - "MD-129 outcomes and cross-kind independence (cancellation.md § 55(9)): a requested child may cancel, complete, panic or fail normally and creation never fabricates Cancelled; MD-128 rollback on genuine creation failure with no published link; no task-request inheritance for spawn thread, no implicit process termination for spawn process, Context cancellation handled through its own contract; await caller-cancellation cleanup unchanged (T12-T16, T19-T23, T26)"
-      - "MD-129 tooling (spawn.md § 26(6)): diagnostics, hover and LSP distinguish a pending request, successful creation and terminal cancellation and never imply that detach resets a received request"
-    required_tests:
-      - default spawn and spawn task have canonical fallible task result
-      - spawn thread has canonical fallible physical-thread result
-      - spawn process has canonical fallible process result or rejects unsupported capability
-      - spawn block and callable-expression forms preserve the chosen execution kind
-      - nested Result callable return is preserved inside the created handle
-      - deferred physical-thread callable does not execute before Start commit
-      - successful task creation does not imply a physical-thread identity
-      - spawn outside a task context does not fabricate Task.Current
-      - spawned process receiver state is child-local, never an ordinary parent borrow
-      - borrowed task/thread payloads obey lifetime, affinity, and transferability proofs
-      - process spawn rejects ordinary cross-process ref and ref mut transfers
-      - move-only named inputs require explicit move markers
-      - failed creation never leaks or double-destroys prepared resources
-      - created handles cannot be silently discarded or implicitly detached
-      - dynamic recursive creation obeys target-profile resource constraints
-    governance_reconciliation:
-      - >-
-        concurrency_task.yaml retains Task[T], TaskOutcome[T], task creation,
-        task ownership and terminal outcome implementation ownership.
-      - >-
-        concurrency_thread.yaml retains ThreadConfig, eager/deferred start,
-        Thread[T] lifecycle and physical-thread implementation ownership.
-      - >-
-        concurrency_process.yaml retains process-entry materialization,
-        transactional process startup, Process[T], and process lifecycle.
-      - >-
-        concurrency_cancellation.yaml owns cancellation propagation, effects,
-        and Context; concurrency_scheduling.yaml owns executor scheduling.
-      - >-
-        Spawn-block result inference for task, thread and process was decided
-        by MD-133 on 2026-11-24 (spawn.md § 3A); its implementation items are
-        owned by concurrency.tasks-v2 for all three kinds.
-        Cancellation inheritance at creation and detach was decided by MD-129 on
-        2026-11-24 (rules/corrections/applied/MD-129-spawn-parent-cancellation-correction-2026-11-24-20261124.md; cancellation.md §§ 55(5)-(9)). The universal failure-commit rule
-        was decided by MD-128 on 2026-11-24 (rules/corrections/applied/MD-128-spawn-transactional-ownership-correction-2026-11-24-20261124.md; spawn.md § 10(8)).
-    verification_notes:
-      - >-
-        Drafted by source comparison on 2026-11-09; no compiler tests executed
-        and no repository modifications made.
-    verification:
+      - id: SPAWN-000008
+        description: 'Moved from P19 (owner decision 2026-11-30; packages build only on earlier packages): P19-36 spawn boundary row (P19 § 63, § 154): the allocation-context spawn boundary is tested in Sema only; its Semantic IR lowering belongs to the concurrency spawn lowering.'
+      - id: SPAWN-000009
+        description: Unify spawn typing with canonical fallible Result[Task[T], TaskSpawnError], Result[Thread[T], ThreadSpawnError], and Result[Process[T], ProcessSpawnError] without flattening callable T.
+      - id: SPAWN-000010
+        description: Preserve task, physical-thread, and isolated-process execution identities and reject unsupported target capabilities at compile time.
+      - id: SPAWN-000011
+        description: Preserve eager task/process creation and default eager / explicit deferred thread creation, including callable start boundaries.
+      - id: SPAWN-000012
+        description: Validate boundary-specific owned, borrowed, mutable, capture, callable, and method-receiver transferability and lifetime proofs.
+      - id: SPAWN-000013
+        description: 'MD-128 Sema creation transaction (spawn.md §§ 6(7), 10(8), 10(10), 11(7), 13(5), 16(7), 25(4); ownership.md § 14.2 amendment): distinguish prepared, committed and independently completed transfers for task, thread and process spawns; commit at successful creation, cancel pending reusable-source transfers on creation Err so the source stays available; correct Place availability, owner identity, loans and lifecycle obligation on each creation-result path through match, try handlers, propagation and joins; no restoration of closure captures, receiver or configuration moves that completed independently (T01-T04, T07-T10, T12-T15, T17-T18, T21-T22, T24)'
+      - id: SPAWN-000014
+        description: 'MD-128 failure-path cleanup (spawn.md § 10(8), threads.md § 20(5)-(7)): creation-only temporaries and temporary caller-owned arguments destroyed exactly once on creation failure, uncommitted reusable sources never destroyed, transaction-owned loans released and unrelated loans kept, reusable ThreadConfig retained, argument-evaluation failure never relabelled as a creation error, deferred Start() failure never rolls back the creation commit (T11, T16, T19-T20, T23, T26)'
+      - id: SPAWN-000015
+        description: 'MD-128 Semantic IR and verifier (spawn.md § 26(5), semantic_ir.md § 77(4a)): keep kind, prepared input Places, transfer modes, creation commit boundary, success and failure paths, cleanup obligations and handle owner; reject a consumed source available on success, a lost uncommitted source on failure, duplicate destruction, user entry before commit and a creation error with an unresolved child lifecycle (T29-T30)'
+      - id: SPAWN-000016
+        description: 'MD-128 lowering and runtime (spawn.md §§ 10(8), 26(5); processes.md §§ 8.6-8.8): one creation transaction per supported kind with input publication before child entry, provisional native thread or bootstrap child cleaned up on failure, deterministic creation-failure injection for tests; unsupported kinds and illegal process borrows stay compile-time diagnostics (T05-T06, T25, T27-T28)'
+      - id: SPAWN-000017
+        description: 'MD-128 diagnostics and LSP (spawn.md § 25(4)): distinguish a move pending on a creation result from a committed move; never suggest that creation Err destroyed a directly prepared reusable source or restored an earlier consumed capture'
+      - id: SPAWN-000018
+        description: Ensure one-shot creation failure and lifecycle-owner facts survive Semantic IR verification, target lowering, and LSP presentation.
+      - id: SPAWN-000019
+        description: Integrate resource-amplification and recursive-spawn diagnostics according to the selected target/profile; do not make a universal static-bound rule for valid hosted dynamic creation.
+      - id: SPAWN-000020
+        description: 'MD-129 Sema and analysis (cancellation.md §§ 55(5)-(9); spawn.md §§ 24(3), 26(6); tasks.md §§ 4(12), 8(7), 22(11)): record a structured parent-child cancellation link only for a real current logical task parent (none from ordinary entry or a native thread without a task), never treat a pending parent request as an invalid creation configuration, keep lifecycle diagnostics for detach (discard intent, escaping borrows) and unresolved handles (T17-T18, T24-T25, T27)'
+      - id: SPAWN-000021
+        description: 'MD-129 Semantic IR and verifier (spawn.md § 26(6); semantic_ir.md § 77(4b)): keep creation kind, structured cancellation relationship, the child''s initial request-state initialization, link removal at detach, creation outcome and lifecycle owner, with unknown requests as runtime state; reject clearing a pending request at detach, implicit detach, worker identity substituted for task identity and an existing request encoded as a creation error (T28)'
+      - id: SPAWN-000022
+        description: 'MD-129 runtime creation, propagation and detach (cancellation.md §§ 55(6)-(8)): the linked child''s own request is published before its first observation or cancellation point; link establishment, request delivery and link removal are coordinated so no committed or owed request is lost or revoked and no post-detach request travels the removed link; terminal outcomes stay immutable; data-race-free under the memory model; deterministic scheduler fixtures (T01-T11)'
+      - id: SPAWN-000023
+        description: 'MD-129 outcomes and cross-kind independence (cancellation.md § 55(9)): a requested child may cancel, complete, panic or fail normally and creation never fabricates Cancelled; MD-128 rollback on genuine creation failure with no published link; no task-request inheritance for spawn thread, no implicit process termination for spawn process, Context cancellation handled through its own contract; await caller-cancellation cleanup unchanged (T12-T16, T19-T23, T26)'
+      - id: SPAWN-000024
+        description: 'MD-129 tooling (spawn.md § 26(6)): diagnostics, hover and LSP distinguish a pending request, successful creation and terminal cancellation and never imply that detach resets a received request'
+    specification:
+      required_tests:
+        - description: default spawn and spawn task have canonical fallible task result
+        - description: spawn thread has canonical fallible physical-thread result
+        - description: spawn process has canonical fallible process result or rejects unsupported capability
+        - description: spawn block and callable-expression forms preserve the chosen execution kind
+        - description: nested Result callable return is preserved inside the created handle
+        - description: deferred physical-thread callable does not execute before Start commit
+        - description: successful task creation does not imply a physical-thread identity
+        - description: spawn outside a task context does not fabricate Task.Current
+        - description: spawned process receiver state is child-local, never an ordinary parent borrow
+        - description: borrowed task/thread payloads obey lifetime, affinity, and transferability proofs
+        - description: process spawn rejects ordinary cross-process ref and ref mut transfers
+        - description: move-only named inputs require explicit move markers
+        - description: failed creation never leaks or double-destroys prepared resources
+        - description: created handles cannot be silently discarded or implicitly detached
+        - description: dynamic recursive creation obeys target-profile resource constraints
+    reconciliations:
+      - kind: governance
+        description: >-
+          concurrency_task.yaml retains Task[T], TaskOutcome[T], task creation, task ownership and terminal outcome implementation ownership.
+      - kind: governance
+        description: >-
+          concurrency_thread.yaml retains ThreadConfig, eager/deferred start, Thread[T] lifecycle and physical-thread implementation ownership.
+      - kind: governance
+        description: >-
+          concurrency_process.yaml retains process-entry materialization, transactional process startup, Process[T], and process lifecycle.
+      - kind: governance
+        description: >-
+          concurrency_cancellation.yaml owns cancellation propagation, effects, and Context; concurrency_scheduling.yaml owns executor scheduling.
+      - kind: governance
+        description: >-
+          Spawn-block result inference for task, thread and process was decided by MD-133 on 2026-11-24 (spawn.md § 3A); its implementation items are owned by concurrency.tasks-v2 for all three kinds. Cancellation inheritance at creation and detach was decided by MD-129 on 2026-11-24 (rules/corrections/applied/MD-129-spawn-parent-cancellation-correction-2026-11-24-20261124.md; cancellation.md §§ 55(5)-(9)). The universal failure-commit rule was decided by MD-128 on 2026-11-24 (rules/corrections/applied/MD-128-spawn-transactional-ownership-correction-2026-11-24-20261124.md; spawn.md § 10(8)).
+    notes:
+      - kind: verification
+        text: >-
+          Drafted by source comparison on 2026-11-09; no compiler tests executed and no repository modifications made.
+    verifications:
       - command: go vet -p 4 ./internal/parser ./internal/formatter ./internal/sema ./cmd/compiler ./cmd/lsp
         result: passed on 2026-11-09
       - command: go test -p 4 ./internal/formatter ./internal/sema -count=1
@@ -155,4 +152,4 @@ integrations:
         result: passed on 2026-11-09; eight grammar forms, contextual identifiers, missing-operand recovery, formatting golden/idempotence, block capability boundaries and CLI/LSP diagnostic parity
       - command: go run ./cmd/yamlstatus check; go run ./cmd/yamlstatus -paths -file concurrency_spawn.yaml
         result: passed on 2026-11-09 after spawn.md revision 2.0 was applied from spawn-normative-fix-20261109; no compiler tests run
-    revised: "2026-11-09"
+    partial: []

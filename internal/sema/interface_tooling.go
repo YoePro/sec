@@ -3,6 +3,7 @@ package sema
 import (
 	"sec/internal/diagnostics"
 	"sec/internal/lexer"
+	"slices"
 )
 
 // InterfaceConformanceFact records one explicit conformance checked by Sema.
@@ -40,6 +41,39 @@ type InterfaceMemberImplementation struct {
 	RequirementMutable    bool
 	ImplementationMutable bool
 	Static                bool
+	// Guarantees is the effect contract a method requirement declares.
+	Guarantees []Guarantee
+
+	callable CallableID
+}
+
+// guaranteeNames drops the source positions of a declared guarantee set.
+// Rules: rules/declarations/interfaces.md — § 2 Amendment MD-053.
+func guaranteeNames(declared []DeclaredEffectGuarantee) []Guarantee {
+	var names []Guarantee
+	for _, guarantee := range declared {
+		names = append(names, guarantee.Guarantee)
+	}
+	return names
+}
+
+// ProvenEffectGuarantees is the set of effect guarantees the completed
+// analysis proves for an implementation, whether or not anything declares them.
+// It is a fact about this body only: a call through the interface has the
+// declared contract. A program with errors proves nothing.
+// Rules: rules/declarations/interfaces.md — §§ 6–7 Amendment MD-053;
+// rules/tooling/lsp.md — § 13(4).
+func (a *Analyzer) ProvenEffectGuarantees(member InterfaceMemberImplementation) []Guarantee {
+	if a == nil || member.callable == "" || len(a.errors) != 0 {
+		return nil
+	}
+	var proven []Guarantee
+	for _, guarantee := range interfaceEffectGuaranteeOrder {
+		if _, failed := a.callableEffectGuaranteeFailure(member.callable, guarantee); !failed {
+			proven = append(proven, guarantee)
+		}
+	}
+	return proven
 }
 
 // noteInterfaceRequirementOwner records the interface that declares a
@@ -117,6 +151,9 @@ func (a *Analyzer) InterfaceConformances() []InterfaceConformanceFact {
 	for index := range facts {
 		facts[index].Failures = append([]InterfaceConformanceFailure(nil), facts[index].Failures...)
 		facts[index].Members = append([]InterfaceMemberImplementation(nil), facts[index].Members...)
+		for member := range facts[index].Members {
+			facts[index].Members[member].Guarantees = slices.Clone(facts[index].Members[member].Guarantees)
+		}
 		for member := range facts[index].Failures {
 			facts[index].Failures[member].Diagnostic = cloneSemanticErrors([]Error{facts[index].Failures[member].Diagnostic})[0]
 		}

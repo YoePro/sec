@@ -69,11 +69,12 @@ func TestFmtMatchesLSPCorpus(t *testing.T) {
 }
 
 // fmtEquivalenceLineEndings selects LF, plus CRLF when the input has no raw
-// string literal: a multiline raw literal keeps its own line endings as data,
-// so its CRLF form has a different canonical result than the LF golden.
-// Rules: rules/tooling/formatter.md — § 3(10); rules/foundations/lexical_structure.md — § 2.
+// string literal and no MLIR body: a multiline raw literal keeps its own line
+// endings as data, and an MLIR body is kept byte for byte, so their CRLF form
+// has a different canonical result than the LF golden.
+// Rules: rules/tooling/formatter.md — §§ 3(10), 33; rules/foundations/lexical_structure.md — § 2.
 func fmtEquivalenceLineEndings(input string) []bool {
-	if strings.Contains(input, "`") {
+	if strings.Contains(input, "`") || strings.Contains(input, " mlir {") {
 		return []bool{false}
 	}
 	return []bool{false, true}

@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-06
-- Last updated: 2026-12-01 (§ 8(8) channel option fields and transient set literals, MD-137); 2026-10-27 (§ 15(5), MD-062 unit metadata reads)
+- Last updated: 2026-12-29 (§ 23 MLIR bodies are not evaluated); 2026-12-01 (§ 8(8) channel option fields and transient set literals, MD-137); 2026-10-27 (§ 15(5), MD-062 unit metadata reads)
 - Document revision: 1.1
 - Sec language version: 0.1
 - Canonical path: `rules/compiler/compile_time_evaluation.md`
@@ -583,6 +583,8 @@ system calls unless separately modeled as a canonical compiler-known pure semant
 § 23(3) A CTE-executed unsafe operation must have defined CTE semantics.
 
 § 23(4) `unsafe` must not authorize CTE to dereference arbitrary host memory, target physical memory, MMIO, or call arbitrary foreign code.
+
+§ 23(5) An MLIR function body (`rules/memory/unsafe.md` § 56) is not executed at compile time; it has no defined compile-time semantics and embedding it authorizes no host or target effect.
 
 ---
 

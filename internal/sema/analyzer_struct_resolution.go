@@ -66,7 +66,7 @@ func (a *Analyzer) analyzeLayoutTypeDependencies(program *ast.Program) map[*ast.
 				if field == nil {
 					continue
 				}
-				for _, dependency := range typeDeclarationDependencies(field.Type, declarations) {
+				for _, dependency := range typeDeclarationDependencies(a.withoutCAliases(field.Type), declarations) {
 					resolveDependency(dependency)
 				}
 			}
@@ -75,20 +75,20 @@ func (a *Analyzer) analyzeLayoutTypeDependencies(program *ast.Program) map[*ast.
 				if variant == nil {
 					continue
 				}
-				for _, dependency := range typeDeclarationDependencies(variant.Payload, declarations) {
+				for _, dependency := range typeDeclarationDependencies(a.withoutCAliases(variant.Payload), declarations) {
 					resolveDependency(dependency)
 				}
 				for _, field := range variant.PayloadFields {
 					if field == nil {
 						continue
 					}
-					for _, dependency := range typeDeclarationDependencies(field.Type, declarations) {
+					for _, dependency := range typeDeclarationDependencies(a.withoutCAliases(field.Type), declarations) {
 						resolveDependency(dependency)
 					}
 				}
 			}
 		} else {
-			for _, dependency := range typeDeclarationDependencies(layoutDeclarationUnderlying(candidate.declaration), declarations) {
+			for _, dependency := range typeDeclarationDependencies(a.withoutCAliases(layoutDeclarationUnderlying(candidate.declaration)), declarations) {
 				resolveDependency(dependency)
 			}
 		}
@@ -118,31 +118,32 @@ func (a *Analyzer) analyzeLayoutTypeDependencies(program *ast.Program) map[*ast.
 //   - rules/types/types.md — "Type identity", "Named types"
 //   - rules/memory/layout.md — §13(5)
 func typeDeclarationDependencies(reference *ast.TypeReference, declarations map[string]pendingTypeDeclaration) []string {
-	if reference == nil || reference.Invalid {
-		return nil
-	}
 	seen := map[string]bool{}
 	result := []string{}
-	var collect func(*ast.TypeReference)
-	collect = func(candidate *ast.TypeReference) {
-		if candidate == nil || candidate.Invalid {
-			return
+	visitTypeReferenceNames(reference, func(name string) {
+		if _, exists := declarations[name]; exists && !seen[name] {
+			seen[name] = true
+			result = append(result, name)
 		}
-		if _, exists := declarations[candidate.Name]; exists && !seen[candidate.Name] {
-			seen[candidate.Name] = true
-			result = append(result, candidate.Name)
-		}
-		collect(candidate.ElementType)
-		for _, argument := range candidate.TypeArgs {
-			collect(argument)
-		}
-		for _, parameter := range candidate.FunctionParameterTypes {
-			collect(parameter)
-		}
-		collect(candidate.FunctionReturnType)
-	}
-	collect(reference)
+	})
 	return result
+}
+
+// visitTypeReferenceNames visits every type name written in a reference.
+// Rules: rules/foundations/grammar.md — TypeReference.
+func visitTypeReferenceNames(reference *ast.TypeReference, visit func(name string)) {
+	if reference == nil || reference.Invalid {
+		return
+	}
+	visit(reference.Name)
+	visitTypeReferenceNames(reference.ElementType, visit)
+	for _, argument := range reference.TypeArgs {
+		visitTypeReferenceNames(argument, visit)
+	}
+	for _, parameter := range reference.FunctionParameterTypes {
+		visitTypeReferenceNames(parameter, visit)
+	}
+	visitTypeReferenceNames(reference.FunctionReturnType, visit)
 }
 
 // isLayoutDeclaration selects declarations whose complete template/base facts

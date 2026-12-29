@@ -98,7 +98,7 @@ func (a *Analyzer) collectDeclaredExecutionContracts(program *ast.Program) map[C
 	ast.Visit(program, func(node any) bool {
 		switch declaration := node.(type) {
 		case *ast.FunctionDeclaration:
-			if declaration.Body != nil && !declaration.Extern && declaration.Name != nil {
+			if declaration.HasBody() && !declaration.Extern && declaration.Name != nil {
 				record(declaration.ExecutionRequirements, declaration.Name.Value, declaration.Token, declaration.Name.Token)
 			}
 		case *ast.LambdaExpression:

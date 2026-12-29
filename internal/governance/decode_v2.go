@@ -117,7 +117,7 @@ func decodeValue(file string, node *yaml.Node, field string, typ reflect.Type, f
 		var allowed, required []string
 		for i := 0; i < typ.NumField(); i++ {
 			member := typ.Field(i)
-			name := member.Tag.Get("yaml")
+			name, _, _ := strings.Cut(member.Tag.Get("yaml"), ",")
 			if name == "" {
 				return fail("internal schema field lacks an explicit name")
 			}
@@ -133,7 +133,7 @@ func decodeValue(file string, node *yaml.Node, field string, typ reflect.Type, f
 		value := reflect.New(typ).Elem()
 		for i := 0; i < typ.NumField(); i++ {
 			member := typ.Field(i)
-			name := member.Tag.Get("yaml")
+			name, _, _ := strings.Cut(member.Tag.Get("yaml"), ",")
 			child := fields[name]
 			if child == nil {
 				continue
@@ -199,6 +199,12 @@ func meaningfulRecord(value reflect.Value) bool {
 
 func validateRecord(file string, node *yaml.Node, field string, value any, fields map[string]*yaml.Node) error {
 	switch value := value.(type) {
+	case DecisionRecord:
+		if value.Version != nil {
+			if _, err := ParseVersion(*value.Version); err != nil {
+				return nodeError(file, fields["version"], childField(field, "version"), err.Error())
+			}
+		}
 	case RequiredTest:
 		if (value.Description == nil || strings.TrimSpace(*value.Description) == "") && (value.Expectation == nil || strings.TrimSpace(*value.Expectation) == "") {
 			return nodeError(file, node, field, "test record requires a description or expectation")

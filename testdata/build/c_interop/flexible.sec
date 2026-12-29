@@ -1,0 +1,81 @@
+module main
+
+// Every type here has its C declaration in flexible.c. C allocates and frees
+// the structs; Sec reaches the elements through their address (ffi.md § 22).
+
+extern "C" type Packet struct {
+    length: c::uint,
+    kind:   c::uchar,
+    data:   c::flex[byte],
+}
+extern "C" type Samples struct {
+    count:  c::uchar,
+    ready:  c::uint bit[1],
+    values: c::flex[c::double],
+}
+extern "C" type Point struct {
+    x: c::int,
+    y: c::int,
+}
+extern "C" type Path struct {
+    count:  c::int,
+    points: c::flex[Point],
+}
+
+extern "C" fn PacketNew(length: c::uint) RawPtr[Packet]
+extern "C" fn SamplesNew(count: c::uchar) RawPtr[Samples]
+extern "C" fn PathNew(count: c::int) RawPtr[Path]
+extern "C" fn PacketCheck(packet: ref Packet) c::int
+extern "C" fn PathSum(path: ref mut Path) c::int
+extern "C" fn Release(pointer: RawPtr[void]) void
+extern "C" fn Sizes(packet: uint, samples: uint, path: uint) c::int
+
+fn Fill(packet: ref mut Packet) void {
+    unsafe {
+        let data := packet.data.Ptr
+        let mut next: byte := 10
+        for i in 0..<int(packet.length) {
+            data.Offset(i).Write(next)
+            next += 1
+        }
+    }
+}
+
+fn main() int {
+    if Sizes(Packet.SizeOf, Samples.SizeOf, Path.SizeOf) != 0 {
+        return 1
+    }
+    unsafe {
+        let raw    := PacketNew(5)
+        let packet := raw.AsRefMut
+        if packet.length != 5 || packet.data.Ptr.Offset(4).Read() != 104 {
+            return 2
+        }
+        Fill(ref mut packet)
+        if PacketCheck(ref packet) != 0 {
+            return 3
+        }
+        // A copy holds only the fields before the elements.
+        let header := raw.Read()
+        if header.length != 5 || header.kind != 7 {
+            return 4
+        }
+        Release(RawPtr[void](raw))
+
+        let samples := SamplesNew(3)
+        let view    := samples.AsRef
+        if view.count != 3 || view.ready != 1 || view.values.Ptr.Offset(2).Read() != 2.5 {
+            return 5
+        }
+        Release(RawPtr[void](samples))
+
+        let path   := PathNew(2)
+        let points := path.AsRefMut
+        points.points.Ptr.Offset(1).Write(Point { x: 30, y: 40 })
+        if PathSum(ref mut points) != 71 {
+            return 6
+        }
+        Release(RawPtr[void](path))
+    }
+    return 0
+}

@@ -134,7 +134,7 @@ func noAllocEffectHelp(kind ArenaEffectKind) string {
 	case ArenaEffectAllocate, ArenaEffectStringMaterialization:
 		return "This operation acquires new storage (an Arena allocation, string concatenation or interpolation, or another allocating operation). try only handles its failure; it still allocates. Use caller-provided or preallocated storage, or remove @noAlloc."
 	case ArenaEffectUnknownCallee:
-		return "This call's target is not known here (a function value, an interface method, or a generic constraint method), so whether it allocates cannot be proven. Call a known function or concrete method directly, or remove @noAlloc."
+		return "This call's target is not known here (a function value, an interface method, or a generic constraint method), so whether it allocates cannot be proven. Call a known function or concrete method directly, or remove @noAlloc. What an MLIR body does is never known."
 	case ArenaEffectForeign:
 		return "A call to an extern function has unknown foreign behavior and may allocate. When the foreign documentation guarantees it does not allocate, mark the extern declaration @noAlloc as a trusted foreign contract."
 	}

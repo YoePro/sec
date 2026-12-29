@@ -46,7 +46,8 @@ const (
 	// ExecutionRequirementListOpen identifies a parser-owned require list.
 	// Rules: rules/tooling/formatter.md §16(13a), §11.
 	ExecutionRequirementListOpen Role = "execution-requirement-list-open"
-	// LayoutModifierArgumentOpen marks the opening parenthesis of a complete
+	// LayoutModifierArgumentOpen marks the opening delimiter of a C bitfield
+	// width or the opening parenthesis of a complete
 	// struct layout modifier, which hugs its name (`pack(1)`).
 	// Rules: rules/foundations/grammar.md § 19(1).
 	LayoutModifierArgumentOpen Role = "layout-modifier-argument-open"
@@ -123,6 +124,11 @@ const (
 	// when it continues the same line, such as a named-type contract start or
 	// default clause.
 	SpacedBefore Role = "spaced-before"
+	// MLIRBodyMarker marks the contextual `mlir` before an MLIR function body.
+	MLIRBodyMarker Role = "mlir-body-marker"
+	// MLIRBodyOpen marks the opening brace of an MLIR function body, after
+	// which the source belongs to the author byte for byte (§ 33).
+	MLIRBodyOpen Role = "mlir-body-open"
 	// ControlBodyOpen marks the real opening brace of a switch or match body,
 	// which is not an executable BlockStatement.
 	ControlBodyOpen Role = "control-body-open"
@@ -584,6 +590,14 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 				markLayoutModifiers(node.StructType.LayoutModifiers, true)
 			}
 			mark(node.Token, SpacedKeyword)
+			if node.ForeignABI != "" {
+				// `extern "ABI" type Name struct`: one space after each word.
+				any := func(lexer.TokenType) bool { return true }
+				if abi := nextTokenAtDepth(node.Token, any); abi >= 0 && d.Elements[abi].Token.Type == lexer.STRING {
+					markIndex(abi, SpacedKeyword)
+					markIndex(nextTokenAtDepth(d.Elements[abi].Token, any), SpacedKeyword)
+				}
+			}
 			if len(node.GenericParameters) == 0 {
 				mark(node.Name.Token, SpacedKeyword)
 			} else {
@@ -593,6 +607,9 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 			}
 			if node.ErrorType {
 				mark(node.ErrorToken, SpacedBefore)
+			}
+			if node.StructType != nil && !node.StructType.Bodyless || node.Union || node.RegisterType != nil {
+				markIndex(nextTokenAtDepth(node.Name.Token, func(typ lexer.TokenType) bool { return typ == lexer.LBRACE }), SpacedBefore)
 			}
 			// rules/tooling/formatter.md §7(6) and §9(2): simple named-type
 			// declarations expose their base-type and first contract/default
@@ -629,6 +646,9 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 			}
 		case *ast.ImplStatement:
 			markDeclarationHeader(node.Token)
+		case *ast.MLIRImportStatement:
+			mark(node.Token, SpacedKeyword)
+			mark(node.ImportToken, SpacedKeyword)
 		case *ast.ImportStatement:
 			if node.PathToken.Type != lexer.EOF && node.Token.Type == lexer.IMPORT && node.Token.Line == node.PathToken.Line {
 				markDeclarationHeader(node.Token)
@@ -942,6 +962,13 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 			if node.ReturnType != nil && !node.ReturnType.Invalid {
 				mark(typeReferenceFirstToken(node.ReturnType), SpacedBefore)
 			}
+			if node.MLIRBody != nil {
+				// rules/tooling/formatter.md § 33: only the marker is laid out.
+				mark(node.MLIRBody.Marker, SpacedBefore)
+				mark(node.MLIRBody.Marker, MLIRBodyMarker)
+				mark(node.MLIRBody.Open, SpacedBefore)
+				mark(node.MLIRBody.Open, MLIRBodyOpen)
+			}
 			markCallableParameters(node.ParameterOpen, node.Parameters)
 		case *ast.LambdaExpression:
 			if node.CaptureOpen.Type == lexer.LPAREN {
@@ -1097,6 +1124,12 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 				markPreviousToken(node.Type.Token, lexer.COLON, DeclarationColon)
 				markPreviousToken(node.Type.Token, lexer.COLON, StructFieldColon)
 				mark(node.Type.Token, StructFieldTypeStart)
+				// ffi.md § 20: `bit[N]` stands one space after the C base type
+				// and binds to its width.
+				if width := node.Bitfield; width != nil && width.EndToken.Type == lexer.RBRACKET {
+					mark(width.Token, SpacedBefore)
+					markIndex(nextTokenAtDepth(width.Token, func(typ lexer.TokenType) bool { return typ == lexer.LBRACKET }), LayoutModifierArgumentOpen)
+				}
 				markLayoutModifiers(node.LayoutModifiers, false)
 				if node.TagToken.Type == lexer.RAW_STRING {
 					mark(node.TagToken, StructFieldTag)

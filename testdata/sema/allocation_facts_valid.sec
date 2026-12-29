@@ -34,3 +34,7 @@ fn Creator() void {
     let operation := fn(arena: Arena) void { }
     discard operation
 }
+fn Capturer(limit: int) void {
+    let operation := capture(limit) fn() int { return limit }
+    discard operation
+}

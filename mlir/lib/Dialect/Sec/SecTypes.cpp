@@ -214,7 +214,8 @@ LogicalResult EnumType::verify(
     return emitError() << "string sec.enum requires underlying !sec.string and bitWidth = 0";
   if (!text && !isEnumUnderlying(underlying))
     return emitError() << "sec.enum underlying type must be a semantic integer";
-  if (representation.getValue() == "integer") {
+  // An open C enum holds every value of its integer (dialect v25 § 10).
+  if (representation.getValue() == "integer" || representation.getValue() == "open-integer") {
     if (bitWidth != 0)
       return emitError() << "integer sec.enum requires bit_width = 0";
   } else if (representation.getValue() == "bit-backed") {
@@ -226,7 +227,7 @@ LogicalResult EnumType::verify(
              << "bit-backed sec.enum underlying type must be unsigned and "
                 "match bitWidth";
   } else if (!text) {
-    return emitError() << "sec.enum representation must be integer, bit-backed or string";
+    return emitError() << "sec.enum representation must be integer, open-integer, bit-backed or string";
   }
   llvm::StringSet<> names;
   for (auto [ordinal, attribute] : llvm::enumerate(cases)) {

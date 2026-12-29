@@ -84,6 +84,18 @@ type Type struct {
 	NamedBase           *Type
 	FixedNamedArguments bool
 	Intrinsic           bool
+	// ForeignABI is "C" for a type declared `extern "C" type`: its stored form
+	// is that of the C declaration. ForeignIncomplete marks the form without a
+	// body, which has no size here.
+	// Rules: rules/platform/ffi.md — §§ 15–17.
+	ForeignABI        string
+	ForeignIncomplete bool
+	// ForeignUnion marks a C union: Fields are its members, which share one
+	// storage, and no active member is tracked (rules/platform/ffi.md § 18).
+	ForeignUnion bool
+	// UnnamedBitfields are the `_` bitfields of a C struct or union, which are
+	// not fields (rules/platform/ffi.md § 20).
+	UnnamedBitfields []UnnamedBitfield
 	// MonotonicPoint preserves the opaque Instant carrier through named derivations.
 	// Rules: rules/concurrency/mutex.md §13; types/types.md — Named types.
 	MonotonicPoint bool
@@ -416,6 +428,12 @@ type StructField struct {
 	Type  Type
 	Token lexer.Token
 	Tags  []StructTag
+	// BitWidth is the width of a C bitfield whose base type is Type; zero for
+	// every other field (rules/platform/ffi.md § 20).
+	BitWidth uint16
+	// ForeignFlexible marks a C flexible-array member; Type is then an array of
+	// no elements (rules/platform/ffi.md § 22).
+	ForeignFlexible bool
 }
 
 type RegisterField struct {
@@ -768,6 +786,9 @@ type Function struct {
 	// (noAlloc, noPanic, noBlock); nil for every other callable.
 	// Rules: rules/declarations/interfaces.md — §§ 2, 6 Amendment MD-053.
 	EffectGuarantees []DeclaredEffectGuarantee
+	// Lambda is the call-graph identity of a lambda body stated as a function;
+	// empty for every declaration (lambda_functions.go).
+	Lambda CallableID
 	// CustomFree marks the non-callable `free` lifecycle body of a type.
 	CustomFree bool
 	// TrustedNoPanic records an extern declaration annotated @noPanic: a
@@ -2030,7 +2051,8 @@ func equalityComparable(typ Type, visiting map[string]bool) bool {
 		}
 		// Compiler-known struct types without ordinary stored-field semantics
 		// represent resources, collections, or opaque runtime descriptors.
-		if typ.Intrinsic {
+		// Nothing tells which member of a C union to compare (ffi.md § 18).
+		if typ.Intrinsic || typ.ForeignUnion {
 			return false
 		}
 		key := typeDestructionKey(typ)

@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-02
-- **Last updated:** 2026-12-08 (§ 14(12), § 27(8), § 101(5) callable stack and reentry guarantees); 2026-12-01 (§§ 3(2), 67, 72A set literals and protected collection literals, MD-137); 2026-12-01 (§ 27 interface method effect guarantees, § 27(7), MD-053); 2026-11-30 (§ 67A block expressions, §§ 43(2A), 48(0), 64(4), 67(1); MD-157); 2026-11-23 (§§28,36 unsafe method production aligned with unsafe.md §6); 2026-11-19 (§ 26(5) typed `Reference:` expression, MD-048); 2026-11-09 (§ 61A join statement, § 63 SelectJoinBranch); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-29 (§§ 9, 32, 36 MLIR function bodies and `mlir import`); 2026-12-08 (§ 14(12), § 27(8), § 101(5) callable stack and reentry guarantees); 2026-12-01 (§§ 3(2), 67, 72A set literals and protected collection literals, MD-137); 2026-12-01 (§ 27 interface method effect guarantees, § 27(7), MD-053); 2026-11-30 (§ 67A block expressions, §§ 43(2A), 48(0), 64(4), 67(1); MD-157); 2026-11-23 (§§28,36 unsafe method production aligned with unsafe.md §6); 2026-11-19 (§ 26(5) typed `Reference:` expression, MD-048); 2026-11-09 (§ 61A join statement, § 63 SelectJoinBranch); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/foundations/grammar.md`
@@ -273,6 +273,15 @@ components.
 inject unqualified names and are not implicitly re-exported.
 
 **§ 9(4)** Selective and wildcard imports are not part of Sec 0.1.
+
+**§ 9(5)** A dialect dependency is declared at module scope:
+
+```text
+MLIRImportDeclaration ::= Contextual("mlir") "import" StringLiteral
+```
+
+It is not an ordinary `ImportDeclaration`: it binds no Sec name, alias or member
+(`rules/projects/modules.md` § 28). `mlir` stays an ordinary identifier elsewhere.
 
 ---
 
@@ -721,6 +730,10 @@ StructBody
 StructField
     ::= Identifier ":" TypeReference
         { StructFieldLayoutModifier } [ StructTag ]
+      | ( Identifier | "_" ) ":" TypeReference CBitfieldWidth [ StructTag ]
+
+CBitfieldWidth
+    ::= Contextual("bit") "[" Expression "]"
 
 StructTag
     ::= RawStringLiteral
@@ -1579,7 +1592,22 @@ FunctionSignature
         [ ExecutionRequirementClause ]
 ```
 
-The body stays mandatory for ordinary definitions. The clause precedes any body form; MD-052 alone owns a privileged `mlir` body, which MD-138 does not enable. The dedicated foreign-function grammar and `c::fn` types are not extended (§ 3(8) of the correction).
+The body stays mandatory for ordinary definitions. The clause precedes any body form, including an MLIR body (§ 32(6)). The dedicated foreign-function grammar and `c::fn` types are not extended.
+
+**§ 32(6)** A native function or method declared `unsafe` may replace its Sec block with an
+MLIR body after the complete signature, including a legal
+`ExecutionRequirementClause`:
+
+```text
+MLIRFunctionBody ::= Contextual("mlir") "{" MLIRBodyText "}"
+```
+
+`MLIRBodyText` is delimited by the matching closing brace under MLIR lexical rules,
+including nested regions, quoted text and comments; it is not a Sec block and is
+not parsed as Sec. No other declaration form selects this body
+(`rules/memory/unsafe.md` § 56.2). The body on a function without `unsafe`, a foreign
+function, an interface requirement or a lambda is `P2046`
+(`parser.mlir-body-placement`).
 
 ---
 
@@ -1679,6 +1707,12 @@ ForeignTypeDeclaration
       | "extern" ForeignABI "type" Identifier "union" ForeignUnionBody
       | "extern" ForeignABI "type" Identifier "enum" ForeignEnumBody
 
+ForeignStructBody
+    ::= StructBody
+
+ForeignUnionBody
+    ::= "{" StructField { "," StructField } [ "," ] "}"
+
 ForeignABI
     ::= StringLiteral
 
@@ -1702,7 +1736,8 @@ semantic resolution; the production grants no permission to use an arbitrarily
 spelled C type without a real binding (MD-020, `rules/corrections/applied/md020-md021-md023-md024-ffi-c-bindings-null-correction-20261008.md` § 2.8).
 
 **§ 35(5)** `bit[N]` after a field's C base type is a C bitfield declarator only inside an
-`extern "C"` data declaration. A complete foreign struct's fields take the same
+`extern "C"` data declaration. The name `_` declares an unnamed bitfield and is
+valid only with a bitfield width. A complete foreign struct's fields take the same
 `StructFieldLayoutModifier` forms as ordinary struct fields (MD-019); a bodyless
 incomplete foreign struct has no stored layout, so a layout modifier on it is
 invalid. `c::callback(expression)` is the explicit
@@ -1731,6 +1766,8 @@ unsafe fn RawOperation(value: RawPtr[byte]) int {
 
 **§ 36(2)** Unsafe syntax does not disable ordinary grammar, type, ownership, or scope
 rules.
+
+**§ 36(3)** An MLIR function body (§ 32) requires the explicit `unsafe` declaration; a method uses the corresponding unsafe method form.
 
 ---
 

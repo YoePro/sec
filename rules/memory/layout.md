@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-02
-- Last updated: 2026-12-28 (§ 21(7a) dynamic `list[T]` descriptor); 2026-12-26 (§ 20(10) `UnitDimension` value); 2026-12-15 (§§ 20(9), 21(6)–(7), 22(6), 23(5), 25(7) descriptor representations, owner decisions); 2026-12-01 (§ 25(6) `Owner[T]` indirection boundary, Sec 0.1.1); 2026-11-24 (§§ 8(8), 28(7), 47.6 atomic storage layout, MD-095); 2026-11-20
+- Last updated: 2026-12-29 (§ 23A function value layout); 2026-12-28 (§ 21(7a) dynamic `list[T]` descriptor); 2026-12-26 (§ 20(10) `UnitDimension` value); 2026-12-15 (§§ 20(9), 21(6)–(7), 22(6), 23(5), 25(7) descriptor representations, owner decisions); 2026-12-01 (§ 25(6) `Owner[T]` indirection boundary, Sec 0.1.1); 2026-11-24 (§§ 8(8), 28(7), 47.6 atomic storage layout, MD-095); 2026-11-20
 - Document revision: 2.1
 - Sec language version: 0.1
 - Canonical path: `rules/memory/layout.md`
@@ -138,6 +138,14 @@ selected descriptor representation
 § 5(4) By-value storage, field-offset queries, ABI materialization, raw memory access, and layout-sensitive lowering require complete layout.
 
 § 5(5) An incomplete type/layout must not be assigned guessed size/alignment.
+
+§ 5(6) An `extern "C"` struct without a body never gets a complete layout in Sec (`rules/platform/ffi.md` § 17). Its layout is opaque: the type is known, its size and alignment do not exist, and no target or instantiation supplies them.
+
+§ 5(7) The members of an `extern "C"` union overlap: each starts at byte 0 (`rules/platform/ffi.md` § 18). Its size is that of the largest member rounded up to the strictest member alignment, which is its alignment. Bytes that some member covers are not padding, and the union itself puts no validity condition on them.
+
+§ 5(8) The bitfields of an `extern "C"` type are placed by the rule of the C ABI model (`rules/platform/abi.md` § 20). The layout records for each one its width, its first bit and the field whose bytes hold it. A bit that no named bitfield covers is padding. `byteOffset` and `minAlign` do not apply to a bitfield.
+
+§ 5(9) A flexible-array member `c::flex[T]` has size 0 and the alignment of `T`. The struct gets the size and alignment that follow from that, so its first element may lie before the end of the struct (`rules/platform/ffi.md` § 22).
 
 ---
 
@@ -458,6 +466,22 @@ decimal128:
 § 23(4) Layout must not derive safe-reference metadata from raw-pointer representation.
 
 § 23(5) In the default data address space `RawPtr[T]` is the plan's data address. In a plan-supplied address domain it is an unsigned integer of exactly that domain's address width when the plan records an alignment fact for it; otherwise the layout is unsupported. A domain address is never truncated or widened to the pointer width.
+
+---
+
+## § 23A Function value layout
+
+§ 23A(1) A function value is `{code, environment}`: the data address of a function made for the callable type, then one word of the size and alignment of a data address. A named function type has the layout of its function type. The form belongs to the target plan and is not guaranteed by the source language (`rules/declarations/lambda-functions.md` § 38).
+
+§ 23A(2) The code address is never null. The environment word is zero for a function without captures.
+
+§ 23A(3) An environment holds the captures in source order, each at the lowest free offset that satisfies its own alignment (§ 8). A borrowed capture is stored as the address of its referent. The environment word holds the environment itself when the captures fit in it and no call of the closure changes them. Bytes that no capture fills are then zero.
+
+§ 23A(4) Any other environment lies in the frame of the function that makes the closure, with the size and largest alignment of its captures, and the environment word is its address. This form requires proof that no use of the closure can outlive the scope that makes it, and, when calls change a capture, that no copy of the closure exists (`rules/declarations/lambda-functions.md` §§ 24, 25 and 27). The word alone does not tell the forms apart; only the closure's own code reads it.
+
+§ 23A(5) A closure without that proof has no layout under this section, and neither has one that must run cleanup for a capture it owns. The compiler refuses it by name until another form is defined; it never allocates to make one.
+
+§ 23A(6) The environment word is no pointer to the reader of a value. Debug information, comparison and foreign code must not dereference it.
 
 ---
 
@@ -854,6 +878,8 @@ Integrated 2026-11-20 from `rules/corrections/applied/MD-141-MD-142-scalar-and-a
 § 47.1(1) `bool` occupies 1 byte with valid stored values `0x00` (false) and `0x01` (true) only (`types.md` § 9.1(7)). `rune` occupies 4 bytes holding a Unicode scalar value in the target byte order (`types.md` § 9.4(9)). `byte` and `char` occupy 1 byte with all patterns valid. A fixed integer of N bits occupies N/8 bytes; `int`, `uint` and plain `float` use the plan width; `float32`/`float64` occupy 4/8 bytes.
 
 § 47.1(2) The scalar storage representations are `IntegerStorage(8, 16, 32, 64, 128, 256)` and `BinaryFloatStorage(32, 64)`. `bool`, `byte` and `char` use `IntegerStorage(8)`; `rune` uses `IntegerStorage(32)`; signed and unsigned integers of one width share a representation. Sharing a representation never merges the Sec types.
+
+§ 47.1(2a) `c::long_double` is no Sec float. Where the C ABI gives it x87's 80-bit format or binary128, it occupies the storage of that ABI, 16 bytes aligned to 16, and the C ABI model supplies both facts (`rules/platform/ffi.md` § 5). The padding of the 80-bit format has unspecified content.
 
 § 47.1(3) Addressable native scalar storage is never silently bit-packed. A physical load or materialization may not create an invalid `bool`, `rune`, named scalar or enum.
 

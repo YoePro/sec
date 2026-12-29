@@ -346,9 +346,21 @@ func (t unitTransform) exact(value *big.Rat) (*big.Rat, constant.Exactness) {
 //
 // Rules: rules/types/units.md — §§ 22.3(3), 22.5(1)–(3).
 func (t unitTransform) position(value *big.Rat, divisor int64) (*big.Rat, int, bool) {
+	enclose, extreme := t.enclosure(value)
+	result, ok := constant.SeparateBoundaries(divisor, enclose)
+	return result, *extreme, ok
+}
+
+// enclosure returns the certified enclosures of the result at rising precision.
+// When the magnitude of an exponential lies beyond the compile-time bound the
+// function fails, and the second result says whether it is too large (+1) or a
+// nonzero value of tiny magnitude (-1).
+//
+// Rules: rules/types/units.md — §§ 22.3(3), 22.5(1)–(3).
+func (t unitTransform) enclosure(value *big.Rat) (func(precision uint) (constant.Enclosure, bool), *int) {
 	source, target := t.logarithmic.source, t.logarithmic.target
 	extreme := 0
-	result, ok := constant.SeparateBoundaries(divisor, func(precision uint) (constant.Enclosure, bool) {
+	return func(precision uint) (constant.Enclosure, bool) {
 		logarithm := func(of *big.Rat) constant.Enclosure { return constant.NaturalLogarithm(of, precision) }
 		switch t.logarithmic.Path {
 		case LogarithmicFromLinear:
@@ -367,6 +379,5 @@ func (t unitTransform) position(value *big.Rat, divisor int64) (*big.Rat, int, b
 		ratio := new(big.Rat).Quo(source.reference, target.reference)
 		sum := logarithm(ratio).Add(logarithm(source.base).Scale(new(big.Rat).Quo(value, source.factor)))
 		return sum.Scale(target.factor).Quotient(logarithm(target.base))
-	})
-	return result, extreme, ok
+	}, &extreme
 }

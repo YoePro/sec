@@ -1,0 +1,61 @@
+module main
+
+// Every enum here has its C declaration in enums.c; both compilers must agree
+// on its size and signedness, and a value without a name crosses unchanged
+// (ffi.md § 19).
+
+extern "C" type Color enum {
+    Red   = 1,
+    Green = 2,
+    Blue  = 3,
+}
+extern "C" type Level enum {
+    Low  = -5,
+    Mid  = -4,
+    High = 7,
+}
+extern "C" type Wide enum {
+    Small = 1,
+    Big   = 5000000000,
+}
+extern "C" type Pen struct {
+    color: Color,
+    level: Level,
+    wide:  Wide,
+}
+
+extern "C" fn NextColor(c: Color) Color
+extern "C" fn Raise(l: ref mut Level) void
+extern "C" fn PenMake(c: Color, w: Wide) Pen
+extern "C" fn PenSum(p: Pen) c::long
+
+fn Name(c: Color) int {
+    match c {
+        Color.Red   => { return 1 }
+        Color.Green => { return 2 }
+        Color.Blue  => { return 3 }
+        _           => { return 9 }
+    }
+}
+
+fn main() int {
+    if Name(NextColor(Color.Red)) != 2 || Name(NextColor(Color.Blue)) != 9 {
+        return 1
+    }
+    if uint32(NextColor(Color.Blue)) != 4 {
+        return 2
+    }
+    let mut l := Level.Low
+    Raise(ref mut l)
+    if int(l) != -4 || l == Level.Low {
+        return 3
+    }
+    let p := PenMake(Color.Blue, Wide.Big)
+    if p.wide != Wide.Big || p.color != Color.Blue || p.level != Level.High {
+        return 4
+    }
+    if PenSum(p) != 5000000010 {
+        return 5
+    }
+    return 0
+}

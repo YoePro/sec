@@ -16,12 +16,15 @@ const ArchivedDecisionsPath = "implemented-decisions.yaml"
 // Contract: governance/governance-schema-v2.md §7;
 // governance/yamlstatus-v2-register-audit.md — Decision register.
 type DecisionRecord struct {
-	ID             DecisionID `yaml:"id" json:"id" gov:"required"`
-	Area           string     `yaml:"area" json:"area" gov:"required"`
-	Rulebooks      []string   `yaml:"rulebooks" json:"rulebooks" gov:"required"`
-	Description    string     `yaml:"description" json:"description" gov:"required"`
-	Classification string     `yaml:"classification" json:"classification" gov:"required"`
-	Status         string     `yaml:"status" json:"status" gov:"required"`
+	ID   DecisionID `yaml:"id" json:"id" gov:"required"`
+	Area string     `yaml:"area" json:"area" gov:"required"`
+	// Version is optional authored decision metadata, not point target/version
+	// inheritance and not evidence that an active decision is closed.
+	Version        *string  `yaml:"version,omitempty" json:"version,omitempty"`
+	Rulebooks      []string `yaml:"rulebooks" json:"rulebooks" gov:"required"`
+	Description    string   `yaml:"description" json:"description" gov:"required"`
+	Classification string   `yaml:"classification" json:"classification" gov:"required"`
+	Status         string   `yaml:"status" json:"status" gov:"required"`
 }
 
 type DecisionClassification struct {

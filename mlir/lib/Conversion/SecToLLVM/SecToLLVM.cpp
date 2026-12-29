@@ -230,6 +230,10 @@ bool isScalarTaggedPayload(Type type) {
   // epoch} (§ 22(6)).
   if (sec::isEpochReferenceType(type))
     return true;
+  // A function value is {code, environment} (layout.md § 23A), in that form
+  // once sec-lower-references has run.
+  if (isa<sec::CallableType, LLVM::LLVMStructType>(type))
+    return true;
   // A proven reference or slice is its address value (layout.md §§ 21-22).
   if (Type borrowed = type; sec::isBorrowedViewType(borrowed))
     return true;
@@ -238,7 +242,7 @@ bool isScalarTaggedPayload(Type type) {
     return isScalarTaggedPayload(array.getElementType());
   return isa<sec::IntType, sec::UIntType, sec::FloatType, sec::CharType,
              sec::DecimalType, sec::Decimal128Type, sec::StringType,
-             sec::UnitDimensionType, sec::RuneType, sec::ArenaType, sec::RawPtrType, IntegerType, Float32Type, Float64Type>(type) ||
+             sec::UnitDimensionType, sec::RuneType, sec::ArenaType, sec::RawPtrType, IntegerType>(type) || sec::isBinaryFloat(type) ||
          isScalarTaggedType(type);
 }
 
@@ -425,11 +429,12 @@ bool isLoweredSecOperation(Operation *operation) {
   }
   if (isa<sec::EnumIsDeclaredOp>(operation))
     return true;
-  // A known integer, a value of an open bit enum, or one on the true edge of
+  // A known integer, a value of an open enum, or one on the true edge of
   // its own declared-value test becomes an enum (enums.md §§ 12.2-12.4).
   if (auto conversion = dyn_cast<sec::EnumFromIntegerOp>(operation))
     return conversion.getValue().getDefiningOp<sec::ConstIntOp>() ||
            cast<sec::EnumType>(conversion.getResult().getType()).getRepresentation() == "bit-backed" ||
+           cast<sec::EnumType>(conversion.getResult().getType()).getRepresentation() == "open-integer" ||
            guardedByDeclaredValue(conversion);
   // A string-backed enum: a declared constant, a tested string or one whose
   // possible values are proven declared (checked by the verifier) becomes the
@@ -486,6 +491,8 @@ bool isLoweredSecOperation(Operation *operation) {
   // decimal builtin-formatted segments (compiler_known_members.md §§ 55-56;
   // core-library.md § 10.7) and fixed, owning and sliced char/rune arrays (§§ 59-61, 73).
   // Every other context origin remain unlowered.
+  if (isa<sec::AllocContextAbsentOp>(operation))
+    return true;
   if (auto target = dyn_cast<sec::AllocContextTargetOp>(operation))
     return target.getOriginPlan() == "target-provided:hosted" && descriptorProfile(operation);
   if (auto materialize = dyn_cast<sec::StringMaterializeOp>(operation)) {
@@ -532,7 +539,7 @@ bool isLoweredSecOperation(Operation *operation) {
   // Typed raw-pointer access and arithmetic (raw_pointers.md §§ 9, 11-14).
   if (isa<sec::RawPtrReadOp, sec::RawPtrWriteOp, sec::VolatileReadOp, sec::VolatileWriteOp, sec::RawPtrOffsetOp, sec::RawPtrAddBytesOp,
           sec::RawPtrDifferenceOp, sec::RawPtrFromUIntOp, sec::StorageAddressOp,
-          sec::RawPtrNullOp, sec::RawPtrFieldOp, sec::RawPtrElementOp,
+          sec::RawPtrNullOp, sec::RawPtrViewOp, sec::RawPtrFieldOp, sec::RawPtrElementOp,
           sec::ABICallbackAddressOp>(operation))
     return descriptorProfile(operation);
   // The checked record of a callback bridge ends at sec-bind-foreign-symbols.
@@ -557,9 +564,9 @@ bool isLoweredSecOperation(Operation *operation) {
            (!taggedCarriesString(tagged) || descriptorProfile(operation));
   }
   // Struct values with represented fields (sec-lower-tagged-values).
-  if (isa<sec::StructConstructOp, sec::StructExtractOp, sec::StructReplaceFieldOp,
+  if (isa<sec::StructConstructOp, sec::ForeignUnionConstructOp, sec::StructExtractOp, sec::StructReplaceFieldOp,
           sec::StructSpreadFieldsOp>(operation)) {
-    Type aggregate = isa<sec::StructConstructOp>(operation)
+    Type aggregate = isa<sec::StructConstructOp, sec::ForeignUnionConstructOp>(operation)
                          ? operation->getResult(0).getType()
                          : operation->getOperand(0).getType();
     return isRepresentedStruct(aggregate) &&
@@ -637,7 +644,7 @@ bool isLoweredSecOperation(Operation *operation) {
           sec::UnitDimensionAxisCountOp, sec::UnitDimensionIsDimensionlessOp>(
           operation))
     return true;
-  // The UTC wall clock of hosted 64-bit Linux (sec-lower-clock).
+  // The UTC wall clock of the hosted targets (sec-lower-clock).
   if (isa<sec::ClockReadUTCOp>(operation))
     return sec::hasLoweredWallClock(operation);
   // A static holding strings needs the plan's string descriptor.
@@ -692,7 +699,7 @@ struct CheckLoweringSupportPass
       // canonical physical value for P20. Reject at entry, before rewriting.
       // Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §§18,76,84.
       if (auto constant = dyn_cast<sec::ConstFloatOp>(operation)) {
-        if (!constant.getBitsAttr()) {
+        if (!constant.getBitsAttr() && !constant.getWideBitsAttr()) {
           constant.emitError()
               << "[unsupported-lowering] sec.const.float requires canonical bits before native lowering";
           failed = true;
@@ -932,7 +939,7 @@ Type resolvedStaticType(Type type, unsigned indexBits) {
   if (isa<sec::IntType, sec::UIntType>(type))
     return IntegerType::get(context, indexBits);
   // P20 § 76: binary32/binary64 statics; plain float follows the plan width.
-  if (type.isF32() || type.isF64())
+  if (sec::isBinaryFloat(type))
     return type;
   if (isa<sec::FloatType>(type))
     return indexBits == 32 ? Type(Float32Type::get(context)) : Type(Float64Type::get(context));
@@ -965,7 +972,7 @@ bool isPlainStaticAggregate(Type type) {
              });
     });
   // A decimal is its carrier struct since sec-lower-decimals.
-  return isa<IntegerType, sec::StringType>(type) || type.isF32() || type.isF64() ||
+  return isa<IntegerType, sec::StringType>(type) || sec::isBinaryFloat(type) ||
          sec::isDecimalCarrier(dyn_cast<LLVM::LLVMStructType>(type)) ||
          sec::isDimensionValue(dyn_cast<LLVM::LLVMStructType>(type));
 }
@@ -1273,6 +1280,8 @@ void sec::registerSecToLLVMPipelines() {
         manager.addPass(sec::createSecHideModuleSymbols());
         manager.addPass(createReconcileUnrealizedCastsPass());
         manager.addPass(sec::createSecLowerAggregateMemory());
+        // Dialect v25 § 17: exact f80 and f128 constants in the text form.
+        manager.addPass(sec::createSecKeepWideFloatConstants());
       });
   (void)pipeline;
 }

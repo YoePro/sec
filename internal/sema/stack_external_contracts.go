@@ -27,6 +27,10 @@ type StackExternalGuarantee struct {
 	CompilationPlanID string
 	Maximum           StackBound
 	NoReentry         bool
+	// Trust names the contract behind a trusted guarantee; it is zero when the
+	// compiler verified the guarantee itself.
+	// Rules: rules/platform/ffi.md — § 57.3.
+	Trust StackTrustDependency
 }
 
 // StackExternalCallContract binds a whole-call guarantee to one canonical
@@ -107,7 +111,29 @@ func (store *StackExternalContractStore) RecordEffect(contract StackRuntimeEffec
 // plan even for semantic external boundaries whose runtime/ABI may vary.
 // Rules: rules/analysis/stack_analysis.md — "Foreign, runtime, and platform calls" and "CompilationPlan dependence".
 func validExternalGuarantee(guarantee StackExternalGuarantee) bool {
+	if guarantee.Trust != (StackTrustDependency{}) && (!guarantee.Trust.valid() || guarantee.Trust.CompilationPlanID != guarantee.CompilationPlanID) {
+		return false
+	}
 	return guarantee.CompilationPlanID != "" && (guarantee.MeasurementLevel == StackMeasurementSemantic || guarantee.MeasurementLevel == StackMeasurementMachine)
+}
+
+// evidence carries the trusted contract, if any, to every caller above.
+// Rules: rules/platform/ffi.md — § 57.3.
+func (guarantee StackExternalGuarantee) evidence() StackEvidence {
+	if guarantee.Trust == (StackTrustDependency{}) {
+		return StackEvidence{}
+	}
+	return StackEvidence{Trust: []StackTrustDependency{guarantee.Trust}}
+}
+
+// origin names the evidence in a cause path. A trusted claim is never shown as
+// verified.
+// Rules: rules/analysis/effect_analysis.md — § 66(3)-(5).
+func (guarantee StackExternalGuarantee) origin() string {
+	if guarantee.Trust == (StackTrustDependency{}) {
+		return "verified"
+	}
+	return string(guarantee.Trust.Origin) + " (" + guarantee.Trust.Package + " " + guarantee.Trust.PackageVersion + ")"
 }
 
 // finiteExternalGuarantee consumes only verified finite, non-reentrant boundary
@@ -151,7 +177,7 @@ func externalStackCallContribution(graph *CallGraph, site CallSite, store *Stack
 	if !finite {
 		return stackCompositionValue{}, false
 	}
-	return stackCompositionValue{bound: bound, cause: []StackCauseStep{{Callable: contract.Target, Source: site.Source, Detail: "verified " + string(contract.Kind) + " whole-call stack contract: " + bound.String()}}}, true
+	return stackCompositionValue{bound: bound, evidence: contract.Guarantee.evidence(), cause: []StackCauseStep{{Callable: contract.Target, Source: site.Source, Detail: contract.Guarantee.origin() + " " + string(contract.Kind) + " whole-call stack contract: " + bound.String()}}}, true
 }
 
 // runtimeStackEffectContribution consumes only an exact semantic operation,
@@ -169,7 +195,7 @@ func runtimeStackEffectContribution(caller CallableID, effect EffectSite, store 
 	if !finite {
 		return stackCompositionValue{}, false
 	}
-	return stackCompositionValue{bound: bound, cause: []StackCauseStep{{Source: effect.Source, Detail: "verified runtime stack contract for " + string(effect.Kind) + ": " + bound.String()}}}, true
+	return stackCompositionValue{bound: bound, evidence: contract.Guarantee.evidence(), cause: []StackCauseStep{{Source: effect.Source, Detail: contract.Guarantee.origin() + " runtime stack contract for " + string(effect.Kind) + ": " + bound.String()}}}, true
 }
 
 // stackCallEffectCovered delegates an opaque marker to its canonical open

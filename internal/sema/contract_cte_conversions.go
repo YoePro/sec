@@ -20,8 +20,8 @@ func (a *Analyzer) numericConversionConstant(call *ast.CallExpression, visiting 
 	if !ok || !plan.ProvenExact || len(call.Arguments) != 1 {
 		return DefaultConstant{}, compileTimeNotConstant, false
 	}
-	if plan.SourceType.Kind == FloatType && plan.SourceBits != 32 && plan.SourceBits != 64 ||
-		plan.TargetType.Kind == FloatType && plan.TargetBits != 32 && plan.TargetBits != 64 {
+	if plan.SourceType.Kind == FloatType && plan.SourceBits != 32 && plan.SourceBits != 64 && !wideFloatBits(plan.SourceBits) ||
+		plan.TargetType.Kind == FloatType && plan.TargetBits != 32 && plan.TargetBits != 64 && !wideFloatBits(plan.TargetBits) {
 		return DefaultConstant{}, compileTimeNotConstant, true
 	}
 	source := plan.SourceType
@@ -36,6 +36,10 @@ func (a *Analyzer) numericConversionConstant(call *ast.CallExpression, visiting 
 		if value.FloatBits != 0 && value.FloatBits != plan.SourceBits {
 			return DefaultConstant{}, compileTimeNotConstant, true
 		}
+		if wideFloatBits(plan.SourceBits) || plan.TargetType.Kind == FloatType && wideFloatBits(plan.TargetBits) {
+			result, outcome := wideFloatConversion(value, plan)
+			return result, outcome, true
+		}
 		number, ok := compileTimeFloatOperand(value, plan.SourceBits)
 		if !ok {
 			return DefaultConstant{}, compileTimeNotConstant, true
@@ -45,6 +49,10 @@ func (a *Analyzer) numericConversionConstant(call *ast.CallExpression, visiting 
 	}
 	if value.Integer == nil || plan.TargetType.Kind != FloatType {
 		return DefaultConstant{}, compileTimeNotConstant, true
+	}
+	if wideFloatBits(plan.TargetBits) {
+		result, outcome := wideFloatConversion(value, plan)
+		return result, outcome, true
 	}
 	exact := new(big.Rat).SetInt(value.Integer)
 	if !ratExactInFloat(exact, plan.TargetBits) {

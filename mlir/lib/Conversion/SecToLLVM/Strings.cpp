@@ -187,7 +187,7 @@ bool isStringOperation(Operation *op) {
   if (auto runes = dyn_cast<sec::StringRuneLenOp>(op))
     return isa<sec::StringType>(runes.getSource().getType());
   // Runtime concatenation through the hosted implicit Arena.
-  if (isa<sec::AllocContextTargetOp, sec::StringMaterializeOp>(op))
+  if (isa<sec::AllocContextTargetOp, sec::AllocContextAbsentOp, sec::StringMaterializeOp>(op))
     return true;
   // A Place directly on a string local (string += reads and writes it).
   if (isa<sec::PlaceStorageOp, sec::PlaceReadOp, sec::PlaceWriteOp, sec::ReprLoadValidatedOp,
@@ -197,7 +197,7 @@ bool isStringOperation(Operation *op) {
   return isa<sec::StringDataPtrOp, sec::RawPtrToUIntOp, sec::RawPtrCmpOp, sec::AsmOp,
              sec::RawPtrReadOp, sec::RawPtrWriteOp, sec::VolatileReadOp, sec::VolatileWriteOp, sec::RawPtrOffsetOp, sec::RawPtrAddBytesOp,
              sec::RawPtrDifferenceOp, sec::RawPtrFromUIntOp, sec::StorageAddressOp,
-             sec::RawPtrNullOp, sec::RawPtrFieldOp, sec::RawPtrElementOp,
+             sec::RawPtrNullOp, sec::RawPtrViewOp, sec::RawPtrFieldOp, sec::RawPtrElementOp,
              sec::LoweredTypedAddressOp, sec::LoweredRebaseReferenceOp, sec::LoweredIntCarrierOp, sec::LoweredGrowDynamicArrayOp>(op);
 }
 
@@ -2637,6 +2637,18 @@ public:
   }
 };
 
+// Every raw pointer is the plan's pointer, whatever its pointee.
+// Rules: rules/mlir/dialect-versions/sec_mlir_dialect_v25.md — § 9.
+class RawPtrViewLowering : public StringPattern<sec::RawPtrViewOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::RawPtrViewOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    rewriter.replaceOp(op, bridge(rewriter, op.getLoc(), adaptor.getPointer(), shared.plan.pointer));
+    return success();
+  }
+};
+
 // The address keeps naming its bridge until sec-bind-foreign-symbols, when the
 // bridge has its physical signature; only its type is the plan's pointer.
 // Rules: rules/platform/abi.md — § 23.
@@ -2689,12 +2701,13 @@ public:
   LogicalResult matchAndRewrite(sec::LoweredIntCarrierOp op, OpAdaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
     Location loc = op.getLoc();
+    // rawPointee gives i1 its stored byte; as a carrier it is one bit.
     auto from = dyn_cast<IntegerType>(rawPointee(adaptor.getValue().getType(), shared.plan, op));
     auto to = dyn_cast<IntegerType>(rawPointee(op.getResult().getType(), shared.plan, op));
     if (!from || !to)
       return failure();
-    from = rewriter.getIntegerType(from.getWidth());
-    to = rewriter.getIntegerType(to.getWidth());
+    from = op.getValue().getType().isSignlessInteger(1) ? rewriter.getI1Type() : rewriter.getIntegerType(from.getWidth());
+    to = op.getResult().getType().isSignlessInteger(1) ? rewriter.getI1Type() : rewriter.getIntegerType(to.getWidth());
     Value value = bridge(rewriter, loc, adaptor.getValue(), from);
     if (from.getWidth() > to.getWidth())
       value = rewriter.create<LLVM::TruncOp>(loc, to, value);
@@ -2979,6 +2992,18 @@ bool mayCarryAddress(Type type) {
   });
   return found;
 }
+
+// sec.alloc_context.absent: no target of the call reads the null address.
+// Rules: rules/mlir/dialect-versions/sec_mlir_dialect_v25.md — § 7.
+class AllocContextAbsentLowering : public StringPattern<sec::AllocContextAbsentOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::AllocContextAbsentOp op, OpAdaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    rewriter.replaceOpWithNewOp<LLVM::ZeroOp>(op, shared.plan.pointer);
+    return success();
+  }
+};
 
 // sec.alloc_context.target (hosted): an empty implicit Arena in the entry
 // root's frame. Every return of the root destroys it, releasing each chunk
@@ -4202,7 +4227,7 @@ bool sec::isEpochReferentElement(Type element) {
              return isEpochReferentElement(cast<sec::StructFieldAttr>(attribute).getType());
            });
   if (auto enumType = dyn_cast<sec::EnumType>(element))
-    return enumType.getRepresentation() == "integer" &&
+    return (enumType.getRepresentation() == "integer" || enumType.getRepresentation() == "open-integer") &&
            isa<IntegerType, sec::IntType, sec::UIntType>(enumType.getUnderlying());
   if (auto array = dyn_cast<sec::ArrayType>(element)) {
     uint64_t length = 0;
@@ -4521,9 +4546,9 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
                  CompareLowering, DataPtrLowering, RawPtrToUIntLowering, RawPtrCmpLowering, AsmLowering, RawPtrReadLowering<sec::RawPtrReadOp>, RawPtrReadLowering<sec::VolatileReadOp>,
                  RawPtrWriteLowering<sec::RawPtrWriteOp>, RawPtrWriteLowering<sec::VolatileWriteOp>, RawPtrOffsetLowering, RawPtrAddBytesLowering,
                  RawPtrDifferenceLowering, RawPtrFromUIntLowering, StorageAddressLowering,
-                 RawPtrNullLowering, CallbackAddressLowering, RawPtrFieldLowering, RawPtrElementLowering,
+                 RawPtrNullLowering, RawPtrViewLowering, CallbackAddressLowering, RawPtrFieldLowering, RawPtrElementLowering,
                  TypedAddressLowering, RebaseReferenceLowering, IntCarrierLowering, GrowDynamicArrayLowering,
-                 AllocContextTargetLowering, StringMaterializeLowering, ArenaResetLowering,
+                 AllocContextTargetLowering, AllocContextAbsentLowering, StringMaterializeLowering, ArenaResetLowering,
                  ArenaHeadroomLowering, ArenaCreateDefaultLowering, ArenaInitializePlaceLowering, ArenaMoveFromPlaceLowering, ArenaMoveLowering,
                  ArenaCreateLowering<sec::ArenaCreateOwnedFixedOp>, ArenaCreateLowering<sec::ArenaCreateGrowableOp>, ArenaCreateBorrowedLowering,
                  ArenaReleaseLowering<sec::ArenaReleaseOp>, ArenaReleaseLowering<sec::ArenaDestroyOp>,
@@ -4559,6 +4584,7 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
                            sec::UnionUnwrapPayloadOp::getOperationName(),
                            sec::UnionUnwrapFieldOp::getOperationName(),
                            sec::StructConstructOp::getOperationName(),
+                           sec::ForeignUnionConstructOp::getOperationName(),
                            sec::StructExtractOp::getOperationName(),
                            sec::StructReplaceFieldOp::getOperationName(),
                            sec::StructSpreadFieldsOp::getOperationName(),

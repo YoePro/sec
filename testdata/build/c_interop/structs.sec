@@ -1,0 +1,114 @@
+module main
+
+// Every struct here has its C declaration in structs.c; both compilers must
+// agree on size, field places and how a value is passed (ffi.md §§ 15-17, 21, 23).
+
+extern "C" type Point struct {
+    x: c::int,
+    y: c::double,
+}
+extern "C" type Bytes struct pack(1) {
+    tag:   c::uchar,
+    value: c::int,
+    end:   c::uchar,
+}
+extern "C" type Aligned struct minAlign(32) {
+    a: c::int,
+}
+extern "C" type Pixel struct {
+    r: c::float,
+    g: c::float,
+    b: c::float,
+}
+extern "C" type Nested struct {
+    tag: c::char,
+    at:  Point,
+    grid: c::short[5],
+    tail: Pixel,
+}
+extern "C" type Flags struct {
+    on:    c::bool,
+    level: c::double,
+}
+extern "C" type Handler struct {
+    run:     c::fn(Point, RawPtr[Session]) c::double,
+    session: RawPtr[Session],
+}
+extern "C" type Session struct
+extern "C" type Node struct {
+    value: c::int,
+    next:  RawPtr[Node],
+}
+
+extern "C" fn PointMove(p: Point, by: c::int) Point
+extern "C" fn BytesNext(b: Bytes) Bytes
+extern "C" fn AlignedNext(a: Aligned) Aligned
+extern "C" fn PixelTurn(p: Pixel) Pixel
+extern "C" fn NestedSum(n: Nested, r: ref Nested) c::double
+extern "C" fn NestedMake(seed: c::int) Nested
+extern "C" fn FlagsFlip(f: ref mut Flags) void
+extern "C" fn Many(a: c::int, b: Pixel, c: Point, d: Point, e: Point, f: Point) c::double
+extern "C" fn SessionOpen(start: c::int) RawPtr[Session]
+extern "C" fn SessionCount(s: ref Session) c::int
+extern "C" fn ListHead() RawPtr[Node]
+extern "C" fn ListSum(n: ref Node) c::int
+extern "C" fn HandlerRun(h: Handler, p: Point) c::double
+
+fn OnRun(p: Point, session: RawPtr[Session]) c::double {
+    unsafe {
+        return p.y + c::double(p.x) + c::double(SessionCount(session.AsRef))
+    }
+}
+
+fn main() int {
+    let p := PointMove(Point { x: 3, y: 1.5 }, 4)
+    if p.x != 7 || p.y != 5.5 {
+        return 1
+    }
+    let b := BytesNext(Bytes { tag: 1, value: 1000000, end: 9 })
+    if b.tag != 2 || b.value != 1000001 || b.end != 10 {
+        return 2
+    }
+    let a := AlignedNext(Aligned { a: 41 })
+    if a.a != 42 {
+        return 3
+    }
+    let q := PixelTurn(Pixel { r: 1.0, g: 2.0, b: 3.0 })
+    if q.r != 2.0 || q.g != 3.0 || q.b != 1.0 {
+        return 4
+    }
+    let n := NestedMake(5)
+    if n.at.x != 5 || n.at.y != 2.5 || n.grid[4] != 9 || n.tail.b != 5.25 {
+        return 5
+    }
+    if NestedSum(n, ref n) != 55.5 {
+        return 6
+    }
+    let mut f := Flags { on: true, level: 2.5 }
+    FlagsFlip(ref mut f)
+    if f.level != 5.0 {
+        return 7
+    }
+    if Many(1, q, p, p, p, p) != 57.0 {
+        return 8
+    }
+    unsafe {
+        let s := SessionOpen(30)
+        if s is null {
+            return 9
+        }
+        let h := Handler { run: c::callback(OnRun), session: s }
+        if HandlerRun(h, p) != 42.5 {
+            return 10
+        }
+        let head := ListHead().Read()
+        if head.value + head.next.AsRef.value != 42 {
+            return 11
+        }
+        let mut front := Node { value: 8, next: ListHead() }
+        if ListSum(ref front) != 50 {
+            return 12
+        }
+    }
+    return 0
+}

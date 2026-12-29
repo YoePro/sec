@@ -367,6 +367,9 @@ type TypeDeclStatement struct {
 	StructType   *StructType
 	RegisterType *RegisterType
 	Union        bool
+	// ForeignABI is the ABI text of `extern "C" type ...`; Token is then the
+	// extern keyword. It is empty for an ordinary Sec type.
+	ForeignABI string
 	// ErrorType preserves the canonical `type Name union error` marker from
 	// rules/declarations/unions.md and rules/errors/errorhandling.md.
 	ErrorType     bool
@@ -444,6 +447,10 @@ type EnumDeclaration struct {
 	UnderlyingType      *TypeReference
 	BitUnderlying       bool
 	UnderlyingBitWidth  int64
+	// ForeignABI is the ABI text of `extern "C" type Name enum`; Token is then
+	// the `extern` keyword.
+	// Rules: rules/platform/ffi.md — §§ 19, 51.
+	ForeignABI string
 	// ErrorType preserves the canonical enum Name error marker from
 	// rules/declarations/enums.md and rules/errors/errorhandling.md.
 	ErrorType  bool
@@ -637,7 +644,10 @@ type TypeReference struct {
 	FunctionReturnType         *TypeReference
 	// ForeignFunction marks a C function-pointer type `c::fn(...) R`; its
 	// CVariadic is the bare final `...` (rules/platform/ffi.md §§ 24, 26).
-	ForeignFunction       bool
+	ForeignFunction bool
+	// ForeignFlexible marks a C flexible-array member type `c::flex[T]`; its one
+	// type argument is the element type (rules/platform/ffi.md § 22).
+	ForeignFlexible       bool
 	CVariadic             *lexer.Token
 	ExecutionRequirements *ExecutionRequirementClause
 	Grouping              []TypeGrouping
@@ -1163,13 +1173,56 @@ type FunctionDeclaration struct {
 	ReturnType            *TypeReference
 	ExecutionRequirements *ExecutionRequirementClause
 	Body                  *BlockStatement
-	Unsafe                bool
-	Extern                bool
-	ABI                   string
-	LinkName              string
-	Static                bool
-	ReceiverCapability    ReceiverCapability
+	// MLIRBody is the body of an unsafe native function written in MLIR. Body
+	// is nil when it is set.
+	MLIRBody           *MLIRFunctionBody
+	Unsafe             bool
+	Extern             bool
+	ABI                string
+	LinkName           string
+	Static             bool
+	ReceiverCapability ReceiverCapability
 }
+
+// HasBody reports whether the declaration defines its callable, as a Sec block
+// or an MLIR body.
+//
+// Rules: rules/foundations/grammar.md — § 32
+func (fd *FunctionDeclaration) HasBody() bool { return fd.Body != nil || fd.MLIRBody != nil }
+
+// MLIRFunctionBody is `mlir { ... }` in place of a Sec block. Text is the
+// uninterpreted source between the braces; its token type is empty when there
+// is none, and so is that of Close when the closing brace is missing.
+//
+// Rules:
+//   - rules/foundations/grammar.md — § 32(6)
+//   - rules/memory/unsafe.md — § 56
+type MLIRFunctionBody struct {
+	Marker lexer.Token
+	Open   lexer.Token
+	Text   lexer.Token
+	Close  lexer.Token
+}
+
+// MLIRImportStatement is `mlir import "dialect"`. It names a dialect that the
+// module's MLIR bodies need and declares no Sec name.
+//
+// Rules:
+//   - rules/foundations/grammar.md — § 9(5)
+//   - rules/projects/modules.md — § 28
+type MLIRImportStatement struct {
+	Token lexer.Token
+	// Attributes are the source-selection attributes (@target, @when)
+	// written before this top-level statement (attributes.md §§ 16, 26).
+	Attributes  []*Attribute
+	ImportToken lexer.Token
+	PathToken   lexer.Token
+	Dialect     string
+}
+
+func (statement *MLIRImportStatement) statementNode() {}
+
+func (statement *MLIRImportStatement) TokenLiteral() string { return statement.Token.Lexeme }
 
 // TestDeclaration retains the canonical source identity and body of a
 // top-level source test. Tests are distinct from ordinary callable function
@@ -1624,11 +1677,38 @@ type StructField struct {
 	Name     *Identifier
 	Type     *TypeReference
 	Contract Contract
+	// Bitfield is the C bitfield width written after the type
+	// (`mode: c::uint bit[3]`); nil for every other field.
+	Bitfield *BitfieldWidth
 	// LayoutModifiers are the inline field layout modifiers written between
 	// the type and the optional tag (`minAlign(N)`, `byteOffset(N)`; MD-019).
 	LayoutModifiers []*LayoutModifier
 	TagToken        lexer.Token
 	Tags            []StructTag
+}
+
+// BitfieldWidth is the width declarator `bit[N]` of a C bitfield. Sema owns the
+// evaluation of the width and the types and declarations that admit it.
+// Rules: rules/platform/ffi.md — § 20; rules/foundations/grammar.md — § 35(5).
+type BitfieldWidth struct {
+	Token lexer.Token // the contextual name `bit`
+	Width Expression
+	// EndToken is the closing ']' or the last consumed token on recovery.
+	EndToken lexer.Token
+}
+
+// TokenLiteral returns the written declarator name.
+// Rules: rules/platform/ffi.md — § 20.
+func (w *BitfieldWidth) TokenLiteral() string { return w.Token.Lexeme }
+
+// String renders the canonical spelling: no space before '['.
+// Rules: rules/platform/ffi.md — § 20.
+func (w *BitfieldWidth) String() string {
+	width := ""
+	if w.Width != nil {
+		width = w.Width.String()
+	}
+	return w.Token.Lexeme + "[" + width + "]"
 }
 
 // LayoutModifier is one compiler-known contextual struct layout modifier
@@ -1671,6 +1751,12 @@ type StructType struct {
 	// (`pack(N)`, `minAlign(N)`; MD-019).
 	LayoutModifiers []*LayoutModifier
 	Fields          []*StructField
+	// Bodyless marks `extern "C" type Name struct` without a body: an
+	// incomplete C struct, never a struct without fields.
+	Bodyless bool
+	// Overlapping marks `extern "C" type Name union`: the fields are the
+	// members of a C union, which share one storage.
+	Overlapping bool
 }
 
 func (st *StructType) TokenLiteral() string {
@@ -3279,6 +3365,10 @@ func StatementAttributes(statement Statement) []*Attribute {
 			return nil
 		}
 		return statement.Attributes
+	case *MLIRImportStatement:
+		if statement != nil {
+			return statement.Attributes
+		}
 	case *ImportStatement:
 		if statement == nil {
 			return nil

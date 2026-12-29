@@ -27,7 +27,7 @@ func (a *Analyzer) validateCallableGuaranteeArguments(program *ast.Program) {
 				claims.Declaration = declaration.Name.Token
 				if declaration.Extern {
 					claims.Classification = CallableGuaranteeUntrusted
-				} else if declaration.Body == nil {
+				} else if !declaration.HasBody() {
 					claims.Classification = CallableGuaranteeRequirement
 				}
 			case *ast.TypeDeclStatement:
@@ -85,6 +85,11 @@ func (a *Analyzer) validateCallableGuaranteeArguments(program *ast.Program) {
 			if len(a.errors) == errorsBefore {
 				if !claims.empty() {
 					a.declaredCallableGuarantees[sourceTokenLocation(claims.Declaration)] = claims
+				}
+				// A foreign declaration only states its claim. Nothing uses the
+				// claim as a fact until a contract attests to it (ffi.md § 57.1).
+				if claims.Classification == CallableGuaranteeUntrusted {
+					return false
 				}
 				for _, attribute := range valid {
 					if !implementedAttributes[attribute.Name.Value] {

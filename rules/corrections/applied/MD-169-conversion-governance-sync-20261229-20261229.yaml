@@ -1,0 +1,24 @@
+# Merge-only supplement for governance/lowering.yaml.
+# Replace the old MD-169 open-decision remaining item in lowering.sec-mlir-package21.
+# Preserve P21-16 evidence, unrelated remaining tasks and existing integration status.
+# Target version: 0.1.1. Baseline: 666435d7a80d2d578c3e1816d67bc035960e072f.
+schema_version: 1
+area: lowering
+purpose: Contextual shaping of unsuffixed numeric literal conversion arguments.
+integrations:
+  - id: lowering.sec-mlir-package21
+    area: semantic-ir-sec-mlir-and-lowering
+    status: partial
+    revised: "2026-12-29"
+    rules:
+      - rules/types/types.md
+      - rules/types/contracts.md
+      - rules/mlir/packages/sec-mlir-dialect_package21.md
+    remaining:
+      - "MD169-000001: Supply the explicit numeric target as the ordinary expected context for an unsuffixed numeric literal argument before default typing; reuse canonical literal shaping, selected target width, exact source value and named-type contract rules."
+      - "MD169-000002: Diagnose invalid contextual literals at compile time, including non-integral integer targets, overflow and contract violations; keep typed-value checked conversions, explicit decimal m and binary g suffix semantics, and existing P21-16 conversion diagnostics unchanged."
+      - "MD169-000003: Verify canonical target literal facts, Semantic IR and supported native lowering match contextual declarations with no unintended intermediate decimal/binary conversion or runtime shaping check; add conformance and regression coverage."
+    required_tests:
+      - "MD169-000001: float64(0.1) and float32 fractional/exponent literal parity with typed declarations, integer forms and exact values, signed literals, platform-selected widths, exact decimal carriers and named numeric types."
+      - "MD169-000002: int(1.5), uint8(300), int32(1e30), invalid named contracts, float64(0.1m), existing g suffix width behavior and typed-constant/runtime checked-conversion regressions."
+      - "MD169-000003: Canonical constant/IR and supported native execution parity, direct once-rounded binary32/64 results and maintained P21-16 conversion behavior."

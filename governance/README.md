@@ -12,37 +12,51 @@ replaces the large root ledger as the place for all new governance work.
 
 Do not load every fragment merely to work in one area.
 
-## Approved v2 design and rollout
+## Current schema and rollout
 
-[Governance Schema v2](governance-schema-v2.md) revision 1.1 is the approved
-design contract. The [implementation plan](yamlstatus-v2-implementation-plan.md)
-defines V2-01 through V2-11, tracked by the eleven `governance.yamlstatus-v2-*`
-integrations in [governance.yaml](governance.yaml). The original supplied
-tracking input is archived under `rules/corrections/applied/`.
+The index and all 46 registered fragments use **schema v2**, with the approved
+`default_target_version: "0.1.1"`. The owner authorized the 2026-12-29 cutover
+with an exact backup in the Git-ignored `bak/` directory. See the
+[installed result](yamlstatus-v2-cutover-result.md) and its manifest for actual
+source/candidate comparison, validation and recovery evidence.
 
-The live index and fragments still use schema v1 and the fragment contract
-below. New v2 code initially operates on synthetic inputs. An internal loader's
-ability to recognize a v2 header does not mean the CLI can validate a v2 ledger.
-Closed-model validation, workspace validation and migration have separate gates.
-The production cutover requires the reviewed dry-run and explicit owner approval
-specified by V2-10. Do not convert the live ledger merely because a v2 package
-has been implemented.
+[Governance Schema v2](governance-schema-v2.md) revision 1.1 is the design
+contract. The [implementation plan](yamlstatus-v2-implementation-plan.md) defines
+V2-01 through V2-11, tracked in [governance.yaml](governance.yaml). The
+[pre-cutover review](yamlstatus-v2-cutover-review.md) is historical evidence,
+not the current installed-state report. Temporary conversion code is retained
+until final owner acceptance; normal reads and edits never migrate implicitly.
 
 ## Fragment contract
 
-Every fragment uses the header:
+The registered index supplies the default target, scope, permanent prefix and
+next-point counter. A fragment may override the target as specified by the
+schema. Its work points have persistent IDs; every integration has all three
+state lists, including empty lists:
 
 ```yaml
-schema_version: 1
+schema_version: 2
 area: example-area
 purpose: Short ownership description.
-integrations: []
+integrations:
+  - id: example.integration
+    implemented: []
+    partial: []
+    remaining:
+      - id: EXAMPLE-000001
+        description: A concrete implementation obligation.
 ```
 
-`integrations` uses the entry shape and status vocabulary of the retired root
-ledger: `implemented`, `partial`, and `planned`.
-An integration has one canonical owner.  Related work is referenced through
-rulebook paths or integration IDs; it is never copied into a second fragment.
+The example assumes a registered `EXAMPLE` prefix with the next counter at
+least 2. New point IDs and counters are allocated transactionally by
+`yamlstatus point new`; do not fabricate them. Integration status is derived,
+not stored. Preserve unknown historical dates, versions and verification facts
+as absent rather than inventing them. Each integration has one canonical owner.
+
+Use `yamlstatus point show ID` for an exact point and
+`point mark-done -result "PASS: actual evidence" -success -write ID` to complete
+it. See [CLI documentation](../cmd/yamlstatus/README.md) for controlled changes,
+version/scope filters, decisions and compatible integration edits.
 
 ## Checklist accounting
 
@@ -56,7 +70,7 @@ requirement IDs and acceptance clauses remain specifications, with historical
 implementation notes under evidence. Phase labels belong in the item's text, not its key.
 
 `tests`, `required_tests`, `required_fixtures` and `required_test_families` specify
-test evidence, not another work state. `verification` records actual runs. `plans` records structured plan evidence,
+test evidence, not another work state. `verifications` records actual runs, with historical omissions preserved. `plans` records structured plan evidence,
 not planned work items.
 `normative`, `obligations` and rule requirements describe the specification;
 `evidence` and foundation/baseline records preserve implementation audits/history.
@@ -64,11 +78,11 @@ not planned work items.
 refer to work owned elsewhere and must not become a second backlog. Active work
 must be recorded in one of the three state lists of its canonical owner.
 
-`yamlstatus check`, statistics, selection and snapshots reject non-canonical point
-fields, duplicate points and unknown list/map metadata containers. The explicit
-metadata vocabulary is maintained in `cmd/yamlstatus/checklist_policy.go`; adding
-metadata requires defining its meaning there rather than hiding work in an
-unrecognized field. Scalar descriptive metadata remains extensible.
+`yamlstatus check`, statistics and queries reject non-canonical point fields,
+duplicate identities and unknown metadata. The closed v2 vocabulary lives in
+`internal/governance/records_v2.go` and `metadata_v2.go`; extensions require an
+explicit schema meaning and validation. Legacy standalone inputs retain their
+separate compatibility policy; they do not weaken the registered v2 contract.
 
 The 2026-12-06 normalization exposes previously uncounted work; an increase in
 Remaining from that migration is a corrected baseline, not newly invented work.

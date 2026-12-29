@@ -40,7 +40,8 @@ func (fb *functionBuilder) buildCheckedUnreachable(stmt *ast.UnreachableStatemen
 // failure block that panics with the AssertionFailure reason and the static
 // message; a proven assertion still evaluates its condition and emits no assertion check,
 // so calls and checked arithmetic keep their independent effects. Its refinement is consumed
-// from Sema's condition facts. An assertion is never an optimizer assumption.
+// from Sema's condition facts. The literal `assert false` ends the path, as Sema's
+// statement flow says, so it is the panic alone. An assertion is never an optimizer assumption.
 //
 // Rules:
 //   - rules/compiler/semantic_ir.md — § 56 "Assertion"
@@ -50,6 +51,10 @@ func (fb *functionBuilder) buildAssertion(stmt *ast.AssertStatement) error {
 	if !ok {
 		return fmt.Errorf("missing resolved assertion at %s", formatLocation(location(stmt.Token)))
 	}
+	loc := Location{File: fact.File, Line: fact.Line, Column: fact.Column}
+	if fact.AlwaysFails {
+		return fb.emitPanic(fact.ReasonID, fact.Message, fact.HasMessage, loc)
+	}
 	condition, err := fb.buildCondition(stmt.Condition)
 	if err != nil {
 		return err
@@ -57,7 +62,6 @@ func (fb *functionBuilder) buildAssertion(stmt *ast.AssertStatement) error {
 	if fact.Proven {
 		return nil
 	}
-	loc := Location{File: fact.File, Line: fact.Line, Column: fact.Column}
 	failure := fb.newBlock()
 	success := fb.newBlock()
 	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{condition.id}, Successors: []BranchTarget{{Block: success.ID}, {Block: failure.ID}}, AssertCheck: true, Location: loc})

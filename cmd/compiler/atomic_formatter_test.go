@@ -21,7 +21,7 @@ func TestAtomicSourceFormatting(t *testing.T) {
 	format := func(source string) string {
 		t.Helper()
 		var out strings.Builder
-		if err := formatStdinWithOptions(strings.NewReader(source), &out, secformatter.Options{}); err != nil {
+		if err := formatStdinWithOptions(strings.NewReader(source), &out, secformatter.Options{}, ""); err != nil {
 			t.Fatal(err)
 		}
 		return out.String()

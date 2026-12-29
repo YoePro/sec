@@ -1,7 +1,7 @@
 # Sec 0.1.x → 0.2.0 — Detailed Language, Rulebook, API/ABI and Delivery Roadmap
 
 **Created:** 2026-11-02  
-**Updated:** 2026-11-02  
+**Updated:** 2026-12-29 (0.1.61 added: extended declarative FFI contracts)  
 **Document revision:** 0.4 (supersedes revision 0.3; preserves all existing section identifiers; adds §§17–19)  
 **Status:** Owner-directed release model; detailed **candidate** allocation, not a normative language rulebook  
 **Language milestone:** all accepted Sec 0.2.0 features must first ship in a numbered Sec 0.1.x release (`1 ≤ x ≤ 100`)  
@@ -118,8 +118,11 @@ Each entry is a *candidate release target*. Numbers are neither promises nor app
 | **0.1.53** | Semantic compiler inspection tools | tooling milestone | §21, §31 | Build stable inspection of call graph, effects, ownership, type decisions and proof reasons for programmers. |
 | **0.1.54** | Destination-oriented lowering conformance | compiler milestone | §13, §25, §33 | Verify result-location construction and numeric fusion without introducing extra mandatory source syntax. |
 | **0.1.55** | Pre-0.2 integration and compatibility freeze | integration gate; no new language semantics | §1–34 | Close only **accepted** 0.2 feature scope, inventory unchanged feature effects and compatibility. |
+| **0.1.61** | Extended declarative FFI contracts | owner-approved scope; design open in MD-173 | MD-173 | Add compiler-readable retention, lifetime, ownership, release and callback contracts without replacing `RawPtr[T]`, unsafe boundaries or resource-owning wrappers; included in final pre-0.2 integration and compatibility acceptance. |
 
 > **Important:** Gates labelled *candidate* are not accepted language changes. `0.1.53`–`0.1.55` illustrate quality/tooling milestones rather than forced new-language releases; they can merge with earlier releases. `0.1.56`–`0.1.100` remain free for real dependencies, remediations and additional accepted changes. The 0.2.0 scope must not depend on a feature introduced for the first time in `0.2.0`.
+
+> **Later accepted features (2026-12-29):** the pre-0.2 integration and compatibility acceptance of 0.1.55 also covers accepted features delivered after it, currently 0.1.61; it does not exclude them.
 
 ---
 
@@ -869,6 +872,18 @@ Each entry is a *candidate release target*. Numbers are neither promises nor app
 **Required API, ABI and compiler specification:** Complete public API/ABI matrices and native/foreign boundaries, MLIR schema compatibility, errors/diagnostics, migration notes.
 
 **Acceptance tests:** Cold/incremental conformance, target matrix, realistic apps, full stdlib interaction, no Sema-only false claims.
+
+---
+
+### § 8.61 — 0.1.61: Extended declarative FFI contracts
+
+**Status:** owner-approved release scope; semantics, syntax and representation not yet designed (MD-173). **Depends on:** the Sec 0.1.1 FFI baseline (`rules/platform/ffi.md` § 58) and the stack and reentry contracts (§ 57).
+
+**Source-visible delivery:** An additive extension that lets a binding state foreign retention, pointer lifetime and extent, ownership transfer, release, returned-borrow origins and callback obligations. It does not replace `RawPtr[T]`, unsafe boundaries or resource-owning wrappers, and preapproves no syntax or metadata schema.
+
+**Normative owner / revisions:** rules/platform/ffi.md [REV]; rules/memory/borrowing.md, lifetime_analysis.md, destruction.md, unsafe.md [REV].
+
+**Acceptance tests:** Matching and missing or incompatible claims, conservative fallback, preserved analysis, tooling and IR facts, no inferred proof from an attestation, unchanged baseline interoperation.
 
 ---
 

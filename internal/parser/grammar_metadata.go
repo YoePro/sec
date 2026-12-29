@@ -267,6 +267,7 @@ func (p *Parser) isExpressionStart(t lexer.TokenType) bool {
 const (
 	contextualTarget      = "target"
 	contextualTest        = "test"
+	contextualMLIR        = "mlir"
 	contextualHardware    = "hardware"
 	contextualDo          = "do"
 	contextualDetach      = "detach"

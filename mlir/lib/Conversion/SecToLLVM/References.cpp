@@ -90,6 +90,10 @@ Type placeElement(Value place) {
 // Rules: rules/declarations/interfaces.md — § 7.2(2).
 bool isInterfaceView(Type type) { return isa_and_nonnull<sec::InterfaceType>(referentOf(type)); }
 
+// A function value: {code address, environment address}.
+// Rules: rules/declarations/lambda-functions.md — § 38; rules/memory/layout.md — § 23A.
+bool isCallable(Type type) { return isa_and_nonnull<sec::CallableType>(type); }
+
 bool carriesArena(Type type) {
   bool found = false;
   type.walk([&](Type nested) { found = found || isa<sec::ArenaType>(nested); });
@@ -128,7 +132,7 @@ Type wholeMachineType(Type type, unsigned width) {
     return IntegerType::get(context, 32);
   if (auto integer = dyn_cast<IntegerType>(type))
     return IntegerType::get(context, std::max(8u, integer.getWidth()));
-  return isa<Float32Type, Float64Type>(type) ? type : Type();
+  return sec::isBinaryFloat(type) ? type : Type();
 }
 
 // Whether a type has a value this track represents and, for a stored value,
@@ -136,7 +140,7 @@ Type wholeMachineType(Type type, unsigned width) {
 bool isStored(Operation *op, Type type) {
   if (!type || !sec::isRepresentedPayloadType(type))
     return false;
-  if (sec::isBorrowedViewType(unnamed(type)) || isa<sec::RawPtrType>(unnamed(type)))
+  if (sec::isBorrowedViewType(unnamed(type)) || isa<sec::RawPtrType, sec::CallableType>(unnamed(type)))
     return true;
   if (wholeMachineType(type, 64))
     return true;
@@ -175,6 +179,9 @@ bool sec::isBorrowedViewType(Type type) {
     return !isWholeArena(referent);
   return sliceElement(type) || isa<sec::StringViewType>(type);
 }
+
+// A value made of addresses alone: a borrow or a function value.
+static bool isAddressValue(Type type) { return sec::isBorrowedViewType(type) || isCallable(unnamed(type)); }
 
 bool sec::isSlottedType(ModuleOp module, Type type) {
   return carriesOwner(type) || isStored(module.getOperation(), type);
@@ -242,11 +249,19 @@ bool sec::isLoweredReferenceOperation(Operation *op) {
     return proven() && borrows(op->getOperand(0));
   if (isa<sec::InterfaceViewOp, sec::InterfaceUpcastOp>(op))
     return proven();
+  if (isa<sec::CallableFunctionOp, sec::CallableStrengthenOp>(op))
+    return true;
+  if (auto closure = dyn_cast<sec::CallableClosureOp>(op))
+    return llvm::all_of(closure.getCaptures().getTypes(), [&](Type type) { return isStored(op, type); });
+  if (auto capture = dyn_cast<sec::CallableCaptureOp>(op))
+    return isStored(op, capture.getValue().getType());
+  if (auto convert = dyn_cast<sec::NamedConvertOp>(op))
+    return isCallable(unnamed(convert.getValue().getType()));
   if (isa<sec::RefCopySharedOp, sec::RefMoveOp, sec::RefFromRawOp, sec::SliceCopySharedOp, sec::SliceMoveMutOp>(op))
     return proven();
   if (isa<sec::RefCompareOp, sec::RefEndBorrowOp>(op))
     return sec::isBorrowedViewType(op->getOperand(0).getType());
-  if (isa<sec::SliceLenOp, sec::SliceIndexInBoundsOp, sec::SliceFillOp, sec::StringViewDecodeNextOp, sec::StringViewByteLenOp, sec::StringViewTextOp>(op))
+  if (isa<sec::SliceLenOp, sec::SliceDataPtrOp, sec::SliceIndexInBoundsOp, sec::SliceFillOp, sec::StringViewDecodeNextOp, sec::StringViewByteLenOp, sec::StringViewTextOp>(op))
     return sec::isBorrowedViewType(op->getOperand(0).getType()) || borrows(op->getOperand(0));
   if (auto length = dyn_cast<sec::StringRuneLenOp>(op))
     return !isa<sec::StringType>(length.getSource().getType()) && borrows(length.getSource());
@@ -272,7 +287,8 @@ public:
         return Type(sec::StringType::get(context));
       if (sliceElement(type))
         return Type(view);
-      if (isInterfaceView(type))
+      // A named function type is the same two addresses (layout.md § 18).
+      if (isInterfaceView(type) || isCallable(unnamed(type)))
         return Type(dispatched);
       if (referentOf(type) && sec::isBorrowedViewType(type))
         return Type(pointer);
@@ -311,9 +327,10 @@ public:
           slots.insert(declaration);
       if (sec::isLoweredReferenceOperation(op))
         work.push_back(op);
-      // Storage of a reference is an ordinary slot of its physical value.
+      // Storage of a reference or a function value is an ordinary slot of its
+      // physical value.
       if (auto declare = dyn_cast<sec::StorageDeclareOp>(op);
-          declare && sec::isBorrowedViewType(unnamed(cast<sec::StorageType>(declare.getStorage().getType()).getElementType())))
+          declare && isAddressValue(unnamed(cast<sec::StorageType>(declare.getStorage().getType()).getElementType())))
         slots.insert(op);
     });
     if (failed)
@@ -543,7 +560,7 @@ private:
   int64_t strideOf(Type element) {
     if (std::optional<int64_t> stride = layoutFact(layoutRecord(module, element), "stride"))
       return *stride;
-    return sliceElement(unnamed(element)) || isInterfaceView(unnamed(element)) || isa<sec::StringViewType>(unnamed(element)) ? width / 4 : width / 8;
+    return sliceElement(unnamed(element)) || isInterfaceView(unnamed(element)) || isa<sec::StringViewType, sec::CallableType>(unnamed(element)) ? width / 4 : width / 8;
   }
 
   // An integer value between its semantic type and a signless carrier.
@@ -652,6 +669,21 @@ private:
     OpBuilder::InsertionGuard guard(builder);
     builder.setInsertionPointToStart(&function.getBody().front());
     return slotHere(held);
+  }
+
+  // Room for the environment word of a function value.
+  Value environmentWord(func::FuncOp function) {
+    OpBuilder::InsertionGuard guard(builder);
+    builder.setInsertionPointToStart(&function.getBody().front());
+    return builder.create<LLVM::AllocaOp>(loc, pointer, pointer, constant(1), 0u);
+  }
+
+  // Room for an environment that lies in the frame.
+  Value environmentSlot(func::FuncOp function, int64_t size, int64_t align) {
+    OpBuilder::InsertionGuard guard(builder);
+    builder.setInsertionPointToStart(&function.getBody().front());
+    Type bytes = LLVM::LLVMArrayType::get(builder.getI8Type(), std::max<int64_t>(size, 1));
+    return builder.create<LLVM::AllocaOp>(loc, pointer, bytes, constant(1), static_cast<unsigned>(align));
   }
 
   // A slot for one value at the builder's point. Outside the entry block each
@@ -945,6 +977,38 @@ private:
                                builder.create<sec::LoweredStaticAddressOp>(loc, pointer, formed.getTableAttr())));
     if (auto upcast = dyn_cast<sec::InterfaceUpcastOp>(op))
       return replace(op, inherited(upcast));
+    // A function without captures has no environment. Its address is taken
+    // once its signature is physical (sec-lower-interface-tables).
+    if (auto made = dyn_cast<sec::CallableFunctionOp>(op))
+      return replace(op, dispatchView(builder.create<sec::LoweredCodeAddressOp>(loc, pointer, made.getTargetAttr()), builder.create<LLVM::ZeroOp>(loc, pointer)));
+    // The environment is the second word itself. Bytes no capture fills are
+    // zero, so copies of a value never carry unset bytes. An environment in
+    // the frame is one slot for each place that makes the closure.
+    if (auto closure = dyn_cast<sec::CallableClosureOp>(op)) {
+      std::optional<ArrayRef<int64_t>> frame = closure.getFrame();
+      Value word = frame ? environmentSlot(op->getParentOfType<func::FuncOp>(), (*frame)[0], (*frame)[1]) : environmentWord(op->getParentOfType<func::FuncOp>());
+      if (!frame)
+        builder.create<LLVM::StoreOp>(loc, builder.create<LLVM::ZeroOp>(loc, pointer), word);
+      for (auto [capture, offset] : llvm::zip(closure.getCaptures(), closure.getOffsets()))
+        store(advance(word, builder.create<LLVM::ConstantOp>(loc, count, builder.getIntegerAttr(count, offset))), capture.getType(), capture, 1);
+      return replace(op, dispatchView(builder.create<sec::LoweredCodeAddressOp>(loc, pointer, closure.getTargetAttr()), frame ? word : builder.create<LLVM::LoadOp>(loc, pointer, word).getResult()));
+    }
+    if (auto capture = dyn_cast<sec::CallableCaptureOp>(op)) {
+      Value word = builder.create<sec::LoweredTypedAddressOp>(loc, pointer, capture.getEnvironment()).getResult();
+      if (!capture.getFrame()) {
+        Value held = environmentWord(op->getParentOfType<func::FuncOp>());
+        builder.create<LLVM::StoreOp>(loc, word, held);
+        word = held;
+      }
+      Value place = advance(word, builder.create<LLVM::ConstantOp>(loc, count, builder.getIntegerAttr(count, capture.getOffset())));
+      if (capture.getInPlace())
+        return replace(op, place);
+      return replace(op, load(place, capture.getValue().getType(), 1));
+    }
+    if (auto stronger = dyn_cast<sec::CallableStrengthenOp>(op))
+      return replace(op, physical(stronger.getSource(), dispatched));
+    if (auto convert = dyn_cast<sec::NamedConvertOp>(op))
+      return replace(op, physical(convert.getValue(), dispatched));
     // A raw pointer and a proven reference are the same bare address.
     if (auto formed = dyn_cast<sec::RefFromRawOp>(op))
       return replace(op, builder.create<sec::LoweredTypedAddressOp>(loc, pointer, formed.getPointer()).getResult());
@@ -960,6 +1024,8 @@ private:
         return replace(op, builder.create<sec::StringRuneLenOp>(loc, result, length.getSource())->getResults());
       return replace(op, carrier(field(length.getSource(), 1), result, false));
     }
+    if (auto data = dyn_cast<sec::SliceDataPtrOp>(op))
+      return replace(op, builder.create<sec::LoweredTypedAddressOp>(loc, data.getPointer().getType(), field(data.getSource(), 0)).getResult());
     if (auto length = dyn_cast<sec::StringRuneLenOp>(op))
       return replace(op, builder.create<sec::StringRuneLenOp>(loc, length.getLength().getType(), text(length.getSource()))->getResults());
     if (auto length = dyn_cast<sec::StringViewByteLenOp>(op))
@@ -1187,7 +1253,7 @@ private:
         }
       NamedAttrList facts(record);
       facts.set("type", TypeAttr::get(replacer.replace(type)));
-      if (sec::isBorrowedViewType(type)) {
+      if (isAddressValue(type)) {
         facts.erase("obligations");
         facts.erase("reference_policy");
         facts.set("kind", StringAttr::get(context, "scalar"));
@@ -1230,7 +1296,7 @@ struct LowerReferencesPass : sec::impl::SecLowerReferencesBase<LowerReferencesPa
     module.walk([&](Operation *op) {
       auto borrowed = [](Type type) {
         bool found = false;
-        type.walk([&](Type nested) { found = found || sec::isBorrowedViewType(nested); });
+        type.walk([&](Type nested) { found = found || isAddressValue(nested); });
         return found;
       };
       present = present || isa<sec::PlaceValueOp, sec::PlaceStorageOp, sec::PlaceStaticOp, sec::OwnMoveOp, sec::OwnDestroyValueOp>(op) ||

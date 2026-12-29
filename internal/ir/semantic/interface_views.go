@@ -75,11 +75,14 @@ type InterfaceTable struct {
 	Parents   []InterfaceTableID `json:",omitempty"`
 }
 
-// InterfaceSlotFacts mark the declaration of a slot.
-// Rules: rules/declarations/interfaces.md — § 7.2(6).
+// InterfaceSlotFacts mark the declaration of a slot. Guarantees is the
+// contract the requirement declares, in canonical order; what an implementation
+// is proven to do beyond it is no fact of the slot.
+// Rules: rules/declarations/interfaces.md — § 7 Amendment MD-053, § 7.2(6).
 type InterfaceSlotFacts struct {
-	Interface TypeID
-	Slot      int
+	Interface  TypeID
+	Slot       int
+	Guarantees []sema.Guarantee `json:",omitempty"`
 }
 
 // internInterfaceType interns the referent type of a view.
@@ -144,6 +147,7 @@ func (b *builder) interfaceSlotCallee(iface TypeID, source sema.Type, index int,
 	fn := &Function{ID: id, Name: source.Name + "." + slot.Name + suffix, ReturnType: returned, MayAllocate: string(sema.AllocationUnknown),
 		InterfaceSlot: &InterfaceSlotFacts{Interface: iface, Slot: index}, Location: at}
 	for _, guarantee := range slot.Requirement.EffectGuarantees {
+		fn.InterfaceSlot.Guarantees = append(fn.InterfaceSlot.Guarantees, guarantee.Guarantee)
 		switch guarantee.Guarantee {
 		case sema.GuaranteeNoAlloc:
 			fn.NoAlloc, fn.MayAllocate = true, string(sema.AllocationFree)
@@ -310,48 +314,7 @@ func (b *builder) buildInterfaceAdapters() error {
 		fn := &Function{ID: interfaceAdapterPrefix + id, Name: target.Name, ReturnType: target.ReturnType, InterfaceAdapterOf: id, RequiresAllocationContext: true,
 			MayAllocate: target.MayAllocate, NoAlloc: target.NoAlloc, NoPanic: target.NoPanic, NoPanicSource: target.NoPanicSource, Location: at}
 		b.module.Functions = append(b.module.Functions, fn)
-		fb := &functionBuilder{owner: b, fn: fn, bindings: map[sema.BindingID]binding{}, nextStorage: 1, nextMatch: 1, nextLoop: 1}
-		context := fb.newValue(b.module.Types.InternAllocationContext(), OwnershipCompilerTemporary, at)
-		fn.Parameters = append(fn.Parameters, Parameter{Name: "$context", Value: context, HiddenAllocationContext: true, Location: at})
-		call := Operation{Kind: OpDirectCall, Callee: id, Location: at}
-		for _, parameter := range target.Parameters {
-			parameter.Value = fb.newValue(parameter.Value.Type, parameter.Value.Ownership, at)
-			if parameter.Reference != nil {
-				reference := *parameter.Reference
-				parameter.Reference = &reference
-			}
-			fn.Parameters = append(fn.Parameters, parameter)
-			call.Operands = append(call.Operands, parameter.Value.ID)
-			call.ArgumentActions = append(call.ArgumentActions, parameterAction(b.module, parameter))
-		}
-		for _, origin := range target.ReturnOrigins {
-			if origin.Kind == ReturnOriginReceiver {
-				origin.Kind, origin.Parameter = ReturnOriginParameter, 0
-			}
-			if origin.Kind == ReturnOriginParameter {
-				origin.Parameter++
-			}
-			fn.ReturnOrigins = append(fn.ReturnOrigins, origin)
-		}
-		entry := fb.newBlock()
-		fn.Entry, fb.current = entry.ID, entry
-		exit := Operation{Kind: OpReturn, Location: at}
-		if typeHasKind(b.module.Types, target.ReturnType, TypeVoid) {
-			fb.emit(call)
-		} else {
-			ownership := OwnershipImmediate
-			if typ, _ := b.module.Types.Lookup(target.ReturnType); typ.Kind == TypeReference || boundedView(typ.Kind) {
-				ownership = OwnershipSharedReference
-				if typ.Mutable || typ.Kind == TypeMutableSlice {
-					ownership = OwnershipMutableReference
-				}
-				call.Reference = packReference(packIdentity+uint32(len(fn.Parameters))+1, sema.ReferenceProvenanceParameter, "caller-owned-borrow")
-			}
-			result := fb.newValue(target.ReturnType, ownership, at)
-			call.Results, exit.Operands = []Value{result}, []ValueID{result.ID}
-			fb.emit(call)
-		}
-		fb.emit(exit)
+		b.forwardCall(fn, target, 0)
 	}
 	return nil
 }
@@ -618,7 +581,12 @@ func verifyInterfaces(module *Module, functions map[FunctionID]*Function) error 
 			return fmt.Errorf("interface table #%d does not have the shape of its interface", table.ID)
 		}
 		for position, target := range table.Slots {
-			if err := verifyInterfaceTarget(module, table, functions[target], functions[definition.Slots[position].Callee]); err != nil {
+			slot := functions[definition.Slots[position].Callee]
+			err := verifyInterfaceTarget(module, table, functions[target], slot)
+			if err == nil {
+				err = verifyInterfaceTargetGuarantees(functions[target], slot, functions)
+			}
+			if err != nil {
 				return fmt.Errorf("interface table #%d slot %d: %w", table.ID, position, err)
 			}
 		}
@@ -659,8 +627,48 @@ func verifyInterfaceTarget(module *Module, table *InterfaceTable, target, slot *
 	return nil
 }
 
-// verifyInterfaceSlotFunction checks the declaration of a slot: no body, and
-// the view as its receiver.
+// verifyInterfaceTargetGuarantees checks the function in a slot against the
+// guarantees its requirement declares, from the function's own facts and body:
+// a conformance proven for another body does not carry over. Blocking has no
+// operation in Semantic IR, so @noBlock stays Sema's proof.
+// Rules: rules/declarations/interfaces.md — § 6 Amendment MD-053;
+// rules/compiler/semantic_ir.md — § 63(9).
+func verifyInterfaceTargetGuarantees(target, slot *Function, functions map[FunctionID]*Function) error {
+	if slot.NoAlloc && target.MayAllocate != string(sema.AllocationFree) {
+		return fmt.Errorf("%s may allocate, which the requirement %s rules out", target.ID, slot.Name)
+	}
+	if slot.NoPanic && len(target.Blocks) != 0 {
+		if err := verifyNoPanicBlocks(target, target.Blocks, target.Entry, functions, map[FunctionID]bool{target.ID: true}); err != nil {
+			return fmt.Errorf("%s behind the requirement %s: %w", target.ID, slot.Name, err)
+		}
+	}
+	return nil
+}
+
+// verifyInterfaceSlotGuarantees checks that a slot's effect facts are exactly
+// the contract its requirement declares, neither weaker nor strengthened by a
+// known implementation.
+// Rules: rules/declarations/interfaces.md — § 7 Amendment MD-053;
+// rules/compiler/semantic_ir.md — § 63(9).
+func verifyInterfaceSlotGuarantees(fn *Function) error {
+	declared := fn.InterfaceSlot.Guarantees
+	order := []sema.Guarantee{sema.GuaranteeNoAlloc, sema.GuaranteeNoPanic, sema.GuaranteeNoBlock}
+	next := 0
+	for _, guarantee := range declared {
+		at := slices.Index(order[next:], guarantee)
+		if at < 0 {
+			return fmt.Errorf("an interface slot declares @%s out of the canonical guarantee set", guarantee)
+		}
+		next += at + 1
+	}
+	if fn.NoAlloc != slices.Contains(declared, sema.GuaranteeNoAlloc) || fn.NoPanic != slices.Contains(declared, sema.GuaranteeNoPanic) || !fn.NoAlloc && fn.MayAllocate == string(sema.AllocationFree) {
+		return fmt.Errorf("an interface slot has other effect facts than its requirement declares")
+	}
+	return nil
+}
+
+// verifyInterfaceSlotFunction checks the declaration of a slot: no body, the
+// view as its receiver, and the declared effect contract.
 // Rules: rules/declarations/interfaces.md — § 7.2(6).
 func verifyInterfaceSlotFunction(module *Module, fn *Function) error {
 	if fn.InterfaceSlot == nil {
@@ -672,7 +680,7 @@ func verifyInterfaceSlotFunction(module *Module, fn *Function) error {
 	if view, ok := referenceType(module.Types, fn.Parameters[hiddenParameterCount(fn)].Value.Type); !ok || view.Element != fn.InterfaceSlot.Interface {
 		return fmt.Errorf("an interface slot receives a view of its interface")
 	}
-	return nil
+	return verifyInterfaceSlotGuarantees(fn)
 }
 
 // verifyInterfaceViewOperation checks a view or an upcast: the table belongs to

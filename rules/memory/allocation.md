@@ -155,6 +155,8 @@ return value
 
 § 6(4a) **Owner decision (2026-12-08).** An open dispatch into Sec code — a call through a function value whose target is not known, an interface dispatch, a constrained-generic call in a template, or an unproven generic cleanup — conservatively requires the ambient allocation context, because its target may. Closed target sets (flow-proven callable identities, concrete specializations, known direct targets) are used first; a concrete specialization answers for itself, not for its template. Runtime-contract and foreign boundaries never require a Sec context (P19 § 64).
 
+§ 6(4b) Ending a value whose custom `free` allocates is a synchronous call: the function that ends the value passes its allocation context to the `free`, also when the value lies in a field, variant or element. A static that ends at program shutdown uses a target-provided context of the shutdown itself.
+
 § 6(5) A caller may provide an allocation context to a callee without exposing that context in ordinary source syntax when the callable contract permits implicit propagation.
 
 § 6(6) Explicit context selection overrides the implicit context only for the operation/API contract that accepts it.

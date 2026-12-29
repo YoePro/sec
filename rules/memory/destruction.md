@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-28
-- **Last updated:** 2026-12-01 (§ 29(6) `Owner[T]`/`PreparedOwner[T]` termination, Sec 0.1.1); 2026-11-30 (Amendment MD-130 static storage); 2026-11-30 (Amendment block-expression cleanup); 2026-11-30 (Amendment MD-135 unaccepted temporaries and uncommitted sources); 2026-11-03 (§ 8(8)–(9) match subject and condition full expressions, owner decision); 2026-10-21
+- **Last updated:** 2026-12-29 (§ 11.2 ownership bookkeeping policy, MD-154); 2026-12-29 (§ 15.4 foreign release); 2026-12-01 (§ 29(6) `Owner[T]`/`PreparedOwner[T]` termination, Sec 0.1.1); 2026-11-30 (Amendment MD-130 static storage); 2026-11-30 (Amendment block-expression cleanup); 2026-11-30 (Amendment MD-135 unaccepted temporaries and uncommitted sources); 2026-11-03 (§ 8(8)–(9) match subject and condition full expressions, owner decision); 2026-10-21
 - **Document revision:** 2.2
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/memory/destruction.md`
@@ -384,9 +384,13 @@ Consume(<-package.Payload)
 
 **§ 11.2(2)** Such bookkeeping is compiler state. It does not automatically change the ABI layout of the source type.
 
-**§ 11.2(3)** A target/project policy may forbid dynamic ownership bookkeeping.
+**§ 11.2(3)** The policy `ownership_bookkeeping` decides whether dynamic ownership bookkeeping is `allowed`, the default, or `forbidden` (MD-154; `rules/projects/projects.md` § 22(6), `rules/platform/target_profiles.md` § 41C).
 
-**§ 11.2(4)** Under such a policy, the compiler must reject only code paths whose correct destruction semantics genuinely require forbidden dynamic state.
+**§ 11.2(4)** Under `forbidden`, the compiler must reject only code paths whose correct destruction semantics genuinely require forbidden dynamic state. Several control-flow paths are not a reason by themselves: cleanup placed on each path is static and stays legal.
+
+**§ 11.2(5)** The policy changes neither when a value is destroyed nor whether it is available. The compiler must not meet it by skipping a destruction, adding a move, changing a lifetime or an ABI, or keeping equivalent hidden state. An availability test or a conditional replacement that needs run-time state follows the same policy.
+
+**§ 11.2(6)** A violation is a mandatory compile-time error. It names the Place, the paths on which its ownership differs, where the policy was set, and a remedy: a static restructuring or an explicit `discard` that makes the paths agree.
 
 ### § 11.3 `is available`
 
@@ -569,6 +573,8 @@ type Resources struct {
 **§ 15.4(5)** A proof rests on sound semantic facts: the identity and provenance of the resource, a known release or consume effect on that same resource on a reachable path, and an already scheduled automatic release. A coincidental handle value, a function name such as `Close`, or a guess about opaque FFI behavior is no proof; where the compiler cannot prove what an operation does it must not claim a double release, and the existing FFI, unsafe and resource contracts still apply. A proven conflict is a compile-time error naming the releasing operation and the automatically destroyed field. In Sec 0.1 the compiler proves the case it owns: `discard self.Field` of a nontrivially destroyed owned field inside `free`, which § 15.5 destroys again (MD-025.5, 2026-10-15, `rules/corrections/applied/md025-custom-free-correction-20261015.md` § 6).
 
 **§ 15.4(6)** This narrower rule is distinct from the general exact-once destruction rule (§ 4): every still-owned nontrivial value has exactly one terminal destruction on each path where it exists, and the compiler's own cleanup never releases it twice. A manual release inside `free` does not mark the field unavailable, and writing `free` never turns off field destruction. A legal `discard` of an already unavailable whole Place stays a no-op (§ 12.2), not a second destruction.
+
+**§ 15.4(7)** A foreign function proves no release effect by its name, raw-pointer argument or unknown body. Owning wrappers prevent duplicate release through ordinary ownership (`rules/platform/ffi.md` § 58.4).
 
 ### § 15.5 Order
 

@@ -146,7 +146,8 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 		// P19-20: a completely planned Arena New/Alloc carries its domain,
 		// epoch, layout, default and capacity on arena.new/arena.alloc.
 		preserved = func(fact sema.AllocationContextFact) bool {
-			return analyzer.IsDynamicArrayAppendGrowth(fact) || analyzer.IsLowerableArenaAllocation(fact) || analyzer.IsLowerableArenaCreation(fact) || analyzer.IsLowerableStringMaterialization(fact)
+			return analyzer.IsDynamicArrayAppendGrowth(fact) || analyzer.IsLowerableArenaAllocation(fact) || analyzer.IsLowerableArenaCreation(fact) || analyzer.IsLowerableStringMaterialization(fact) ||
+				fact.Kind == sema.ArenaEffectClosureEnvironment
 		}
 	}
 	if options.Demanded == nil {
@@ -325,6 +326,9 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 	if err := b.buildInterfaceAdapters(); err != nil {
 		return nil, err
 	}
+	if err := b.buildCallableAdapters(); err != nil {
+		return nil, err
+	}
 	if err := b.completeDestructionPlans(); err != nil {
 		return nil, err
 	}
@@ -334,9 +338,21 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 	if err := b.separateStaticInstances(); err != nil {
 		return nil, err
 	}
+	if err := b.provideTeardownContext(); err != nil {
+		return nil, err
+	}
+	if err := b.lowerBitfields(); err != nil {
+		return nil, err
+	}
 	DeriveStringFacts(module)
 	b.attachLayoutRefs()
+	if err := b.placeCaptures(); err != nil {
+		return nil, err
+	}
 	if err := b.attachCallABIs(); err != nil {
+		return nil, err
+	}
+	if err := b.checkReturnedHolders(); err != nil {
 		return nil, err
 	}
 	return module, nil
@@ -377,6 +393,13 @@ func firstCustomFreeDeclaration(program *ast.Program) (*ast.FreeDeclaration, boo
 type builder struct {
 	// interfaceAdapters lists the methods whose table entries are adapters.
 	interfaceAdapters []FunctionID
+	// callableAdapters lists the functions whose address a value holds.
+	callableAdapters []callableAdapter
+	// lambdaBodies holds what a lambda body takes from where it is written.
+	lambdaBodies map[FunctionID]lambdaSurroundings
+	// frameClosures lists the adapters of closures that stay in the frame
+	// that makes them.
+	frameClosures map[FunctionID]bool
 	// demanded, deferOwn and deferred implement BuildOptions.Demanded: own
 	// functions not demanded yet wait in deferred until a built body calls
 	// them.
@@ -422,6 +445,8 @@ type builder struct {
 	slicePlans       *sliceLoweringPlans
 	// borrowEnds indexes Sema's last-required-use borrow ends (MD-065).
 	borrowEnds map[string][]sema.ReferenceLifetimeEnd
+	// staticTeardown builds the function that ends the program's statics.
+	staticTeardown *functionBuilder
 	// customFrees maps a type to its custom `free` (P17).
 	customFrees map[string]*customFree
 	// importedDeclarations are the function declarations of other modules in
@@ -437,6 +462,10 @@ type functionBuilder struct {
 	// unsafeScopes retains lexical authorization provenance for physical effects.
 	// Rules: rules/memory/unsafe.md §4; rules/compiler/semantic_ir.md §47(3).
 	unsafeScopes []Location
+	// body is the source body being built, and frameEnvironments its lambdas
+	// whose environment stays in this frame (function_captures.go).
+	body              *ast.BlockStatement
+	frameEnvironments map[*ast.LambdaExpression]bool
 	// emptyStorages are union storages that began in the `empty` state.
 	emptyStorages map[StorageID]bool
 	// initializer is the instance under construction in an init body.
@@ -693,7 +722,7 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 	// A function of another module is declared here, never defined. A foreign
 	// declaration has no Sec definition in any module: it is the same foreign
 	// symbol wherever it is written (ffi.md § 2; linking.md § 15).
-	fn.Imported = spec == nil && resolved.Module != b.module.Identity && !resolved.Extern
+	fn.Imported = spec == nil && resolved.Lambda == "" && resolved.Module != b.module.Identity && !resolved.Extern
 	if fn.Extern {
 		// Without a link name the declared name is the symbol, unqualified.
 		fn.Name = declarationName(resolved.Module, resolved.Name)
@@ -702,7 +731,9 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 		fn.DefiningModule = resolved.Module
 	}
 	fn.NoPanic, fn.NoPanicSource = functionNoPanic(decl)
-	if spec != nil {
+	if resolved.Lambda != "" {
+		fn.ID = b.lambdaID(resolved)
+	} else if spec != nil {
 		fn.ID, fn.TypePack, fn.Specialization = spec.id, spec.facts, spec.generic
 		fn.SpecializationOrigin = spec.origin
 	}
@@ -764,6 +795,8 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 			}
 		}
 	}
+	fb.declareCaptures(b.lambdaBodies[fn.ID].captures)
+	fb.unsafeScopes = b.lambdaBodies[fn.ID].unsafe
 	if b.maxPackage >= referenceLoweringPackage && (resolved.ReturnType.Kind == sema.ReferenceType || resolved.ReturnType.Kind == sema.StringViewType && b.maxPackage >= sliceLoweringPackage) && !resolved.Extern {
 		origins, err := fb.returnOrigins(resolved, decl)
 		if err != nil {
@@ -787,11 +820,16 @@ func (b *builder) buildConcreteFunction(decl *ast.FunctionDeclaration, resolved 
 	fn.Entry = entry.ID
 	fb.current = entry
 	if entryContext != "" {
-		fb.produceTargetAllocationContext(entryContext, decl)
+		fb.produceTargetAllocationContext(entryContext, location(decl.Name.Token))
+	}
+	if decl.MLIRBody != nil {
+		return b.unsupportedMLIRBody(decl)
 	}
 	if decl.Body == nil {
 		return fmt.Errorf("non-extern function %s has no body", fn.ID)
 	}
+	fb.body = decl.Body
+	fb.bindCapturedState(b.lambdaBodies[fn.ID].captures)
 	fb.markPathDependentBindings(decl.Body)
 	fb.markPartialRoots(decl.Body)
 	if err := fb.markTestedOwners(decl.Body); err != nil {
@@ -933,6 +971,9 @@ func (b *builder) internTypeOnce(t sema.Type) (TypeID, error) {
 	}
 	if t.Kind == sema.InterfaceType && b.maxPackage >= sliceLoweringPackage {
 		return b.internInterfaceType(t), nil
+	}
+	if t.Kind == sema.FunctionType && b.maxPackage >= arenaLoweringPackage {
+		return b.internCallable(t)
 	}
 	if t.Kind == sema.ForeignFunctionType {
 		return b.internCFunctionPointer(t)
@@ -1103,7 +1144,8 @@ func (b *builder) internStructType(t sema.Type) (TypeID, error) {
 	}
 	b.definedStructs[typeID] = true
 	definition := StructDefinition{TypeID: typeID, SymbolID: SymbolID(identity), Name: t.Name, TypeArguments: args,
-		CopyClassification: string(sema.CopyClassificationOf(t)), TriviallyDestructible: sema.TriviallyDestructible(t), Defaultable: sema.IsDefaultable(t), ExplicitDefault: t.ExplicitDefault != nil}
+		CopyClassification: string(sema.CopyClassificationOf(t)), TriviallyDestructible: sema.TriviallyDestructible(t), Defaultable: sema.IsDefaultable(t), ExplicitDefault: t.ExplicitDefault != nil,
+		ForeignABI: t.ForeignABI, Incomplete: t.ForeignIncomplete, Overlapping: t.ForeignUnion}
 	// MD-019 modifiers change placement: the struct is marked so every
 	// physical consumer takes the resolver's explicit layout record and none
 	// falls back to natural placement (MD-019 correction § 11(2); layout.md
@@ -1111,6 +1153,11 @@ func (b *builder) internStructType(t sema.Type) (TypeID, error) {
 	if modifiers, ok := b.analyzer.StructLayoutModifiersOf(t); ok && explicitStructLayout(modifiers) {
 		definition.ExplicitLayout = true
 	}
+	// The C ABI places bitfields; no natural placement describes them.
+	for _, field := range t.Fields {
+		definition.ExplicitLayout = definition.ExplicitLayout || field.IsBitfield()
+	}
+	definition.ExplicitLayout = definition.ExplicitLayout || len(t.UnnamedBitfields) != 0
 	if token, ok := b.analyzer.ResolvedTypeDeclarationLocation(t); ok {
 		definition.Location = location(token)
 	}
@@ -1119,7 +1166,7 @@ func (b *builder) internStructType(t sema.Type) (TypeID, error) {
 		if err != nil {
 			return 0, err
 		}
-		resolved := StructFieldDefinition{ID: StructFieldID(index), Name: field.Name, Type: fieldType, Location: location(field.Token)}
+		resolved := StructFieldDefinition{ID: StructFieldID(index), Name: field.Name, Type: fieldType, Location: location(field.Token), Flexible: field.ForeignFlexible}
 		for _, tag := range field.Tags {
 			resolved.Tags = append(resolved.Tags, StructTag{Key: tag.Key, Value: tag.Value})
 		}
@@ -1150,7 +1197,7 @@ func (b *builder) internEnumType(t sema.Type) (TypeID, error) {
 	} else if underlyingSema.Kind == sema.StringType {
 		representation = EnumRepresentationString
 	}
-	definition := EnumDefinition{TypeID: typeID, SymbolID: SymbolID(identity), Name: t.Name, Underlying: underlying, RepresentationKind: representation, BitWidth: uint16(t.BitWidth)}
+	definition := EnumDefinition{TypeID: typeID, SymbolID: SymbolID(identity), Name: t.Name, Underlying: underlying, RepresentationKind: representation, BitWidth: uint16(t.BitWidth), ForeignABI: t.ForeignABI}
 	if token, ok := b.analyzer.ResolvedTypeDeclarationLocation(t); ok {
 		definition.Location = location(token)
 	}
@@ -1572,6 +1619,9 @@ func (fb *functionBuilder) buildStatements(statements []ast.Statement) error {
 				continue
 			}
 			resolved, ok := fb.owner.analyzer.ResolvedCallTarget(call)
+			if callable, throughValue := fb.functionValueCall(call); throughValue {
+				resolved.Function, ok = sema.CallableSignatureOf(callable), true
+			}
 			if !ok {
 				if operation, register := fb.owner.analyzer.ResolvedRegisterOperationOf(call); register {
 					// An unused Read() observation stays: it is externally visible.
@@ -2547,6 +2597,7 @@ func (fb *functionBuilder) buildExpr(expr ast.Expression, expected TypeID) (buil
 	value, err := fb.buildExpressionValue(expr, expected)
 	if err == nil {
 		fb.noteAvailabilityMove(expr)
+		value = fb.strengthenCallable(value, expected, location(expressionToken(expr)))
 	}
 	return value, err
 }
@@ -2576,6 +2627,9 @@ func (fb *functionBuilder) buildExpressionValue(expr ast.Expression, expected Ty
 		return builtValue{}, fb.unsupported("await lifecycle, commit and cancellation", await.Token)
 	}
 	if value, handled, err := fb.buildRawPointerNull(expr, expected); handled {
+		return value, err
+	}
+	if value, handled, err := fb.buildFunctionValue(expr, expected); handled {
 		return value, err
 	}
 	if plan, ok := fb.owner.analyzer.DurationConversionPlanOf(expr); ok {
@@ -2906,12 +2960,17 @@ func (fb *functionBuilder) buildExpressionValue(expr ast.Expression, expected Ty
 				case "CKM-SIZEOF-VALUE":
 					return fb.buildDynamicArrayPayloadSize(e)
 				case "CKM-PTR-VALUE":
-					return builtValue{}, fb.unsupported("raw pointer to dynamic-array backing (P18-25 raw-pointer boundary)", e.Property.Token)
+					return fb.buildDynamicArrayDataPointer(e, typeID)
 				}
 			}
 			if resolved && fb.owner.maxPackage >= sliceLoweringPackage && (member.ID == "CKM-ISEMPTY-SLICE" || member.ID == "CKM-SIZEOF-VALUE") {
 				if source, typed := fb.owner.analyzer.ResolvedTypeOf(e.Object); typed && sourceSliceType(source) {
 					return fb.buildSliceExtentMember(e, source, member.ID == "CKM-SIZEOF-VALUE")
+				}
+			}
+			if resolved && fb.owner.maxPackage >= sliceLoweringPackage && member.ID == "CKM-PTR-VALUE" {
+				if source, typed := fb.owner.analyzer.ResolvedTypeOf(e.Object); typed && sourceSliceType(source) {
+					return fb.observeSlice(OpSliceDataPointer, e.Object, typeID, e)
 				}
 			}
 			if resolved && member.ID == "CKM-PTR-VALUE" && fb.receiverIsStringValue(e.Object) {
@@ -2924,7 +2983,7 @@ func (fb *functionBuilder) buildExpressionValue(expr ast.Expression, expected Ty
 				if _, chained := e.Object.(*ast.Identifier); !chained {
 					if value, handled, err := fb.buildPlacePointer(e.Object); handled {
 						if err == nil && value.typ != typeID {
-							return builtValue{}, fb.unsupported("raw address of an array-typed field or element", e.Token)
+							return fb.firstElementPointer(value, typeID, e)
 						}
 						return value, err
 					}
@@ -3415,6 +3474,9 @@ func (fb *functionBuilder) buildStructLiteral(expr *ast.StructLiteral, plan sema
 		}
 	}
 	op := Operation{Kind: OpStructConstruct, Location: location(expr.Token)}
+	if definition.Overlapping {
+		return fb.buildForeignUnionLiteral(plan, explicit, resultType, op.Location)
+	}
 	for index, field := range plan.FinalFields {
 		var value builtValue
 		var err error
@@ -4397,6 +4459,10 @@ func ownershipForParameter(p sema.FunctionParameter, maxPackage uint8, lowersOwn
 		}
 	case sema.RawPtrType, sema.ForeignFunctionType:
 		return OwnershipRawPointer, nil
+	case sema.FunctionType:
+		if maxPackage >= arenaLoweringPackage {
+			return OwnershipImmediate, nil
+		}
 	case sema.StringType:
 		// P23 § 7: an immutable string value is implicitly copyable without
 		// allocation or cleanup (copy_move.md § 4.5).

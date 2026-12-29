@@ -82,6 +82,10 @@ func (r *Resolver) checkRepresentation(layout ResolvedLayout, path string, bytes
 		}
 		return check
 	case LayoutStruct, LayoutDescriptor:
+		if layout.Overlapping {
+			// Any bytes are a C union value; only a member read can be invalid.
+			return RepresentationCheck{Verdict: RepresentationValid}
+		}
 		check := r.checkFields(layout, path, bytes)
 		if check.Verdict != RepresentationValid || layout.Kind != LayoutDescriptor {
 			return check
@@ -280,6 +284,11 @@ func (r *Resolver) checkDescriptor(layout ResolvedLayout, path string, bytes []b
 			return invalid("allocator", "backing without an owning or lending allocation context")
 		}
 		return RepresentationCheck{Verdict: RepresentationUnproven, Path: path, Reason: "backing bytes and the ArenaDomain record are outside the value"}
+	case "callable":
+		if values["code"].Sign() == 0 {
+			return invalid("code", "null code address")
+		}
+		return RepresentationCheck{Verdict: RepresentationUnproven, Path: path, Reason: "the function and its environment are outside the value"}
 	case "rawptr", "c-function", "arena-domain":
 		// Every address, and every epoch below 2^width, is a valid pattern.
 		return RepresentationCheck{Verdict: RepresentationValid}

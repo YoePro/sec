@@ -279,6 +279,19 @@ func (a *Analyzer) referenceTypeWithOriginFromExpression(target Type, expr ast.E
 	return target
 }
 
+// storedReferenceType gives the reference stored in part, a field or an element
+// of whole, the origin it has when read. What a parameter's part refers to
+// belongs to the caller; any other part follows the aggregate that holds it.
+// Rules: rules/memory/lifetime_analysis.md — §§ 8.1, 28; rules/memory/borrowing.md — §§ 12-14.
+func (a *Analyzer) storedReferenceType(target Type, part ast.Expression, whole ast.Expression) Type {
+	if root, ok := borrowRootName(part); ok {
+		if _, held := a.callerHeldReferenceOrigin(part, root); held {
+			return a.referenceTypeWithOriginFromExpression(target, part)
+		}
+	}
+	return a.referenceTypeWithOriginFromExpression(target, whole)
+}
+
 // referenceOriginMatchScopedForExpression identifies represented match-local borrows.
 // Rules: rules/memory/lifetime_analysis.md — §8.1.
 func (a *Analyzer) referenceOriginMatchScopedForExpression(expr ast.Expression) bool {
@@ -330,6 +343,9 @@ func (a *Analyzer) referenceOriginForExpression(expr ast.Expression) (string, le
 	if !ok {
 		return "", lexer.Token{}, false, StorageOriginUnknown, 0
 	}
+	if held, ok := a.callerHeldReferenceOrigin(expr, root); ok {
+		return held.Name, held.Token, false, a.symbols.get(root).Storage, a.arenaGenerations[root]
+	}
 	symbol, ok := a.symbols.lookup(root)
 	if !ok {
 		return root, expressionToken(expr), true, StorageOriginUnknown, 0
@@ -353,6 +369,22 @@ func (a *Analyzer) referenceOriginForExpression(expr ast.Expression) (string, le
 		return symbol.Type.ReferenceOriginName, symbol.Type.ReferenceOriginToken, symbol.Type.ReferenceOriginLocal, symbol.Type.ReferenceOriginStorage, symbol.Type.ReferenceOriginGeneration
 	}
 	return symbol.Name, symbol.Token, symbol.Local, symbol.Storage, a.arenaGenerations[symbol.Name]
+}
+
+// callerHeldReferenceOrigin is the caller-owned storage that a reference or
+// view stored in a part of a parameter refers to. The parameter's own storage
+// ends with the call; what its untouched parts refer to does not.
+// Rules: rules/memory/lifetime_analysis.md — § 28; rules/memory/borrowing.md — §§ 12-14.
+func (a *Analyzer) callerHeldReferenceOrigin(expr ast.Expression, root string) (localReferenceOrigin, bool) {
+	switch expr.(type) {
+	case *ast.MemberExpression, *ast.IndexExpression:
+	default:
+		return localReferenceOrigin{}, false
+	}
+	if _, rebound := a.localRefContainers[root]; rebound {
+		return localReferenceOrigin{}, false
+	}
+	return a.parameterContainedReferenceOrigin(expr, root)
 }
 
 // qualifiedStaticRoot is the static storage a place expression starts in when

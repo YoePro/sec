@@ -35,6 +35,7 @@ multiline_intent.sec multiline_intent.sec
 multiline_intent.sec multiline_intent.sec line_width = 200
 # Indentation widths, compact with width 2, and Language Corrections (§ 30(10), § 30(15)).
 vertical_spacing.sec vertical_spacing.indent2.expected.sec indentation_width = 2
+mlir_bodies.sec mlir_bodies.expected.sec
 expression_continuations.sec expression_continuations.indent6.expected.sec indentation_width = 6
 destruction_syntax.sec destruction_syntax.compact2.expected.sec vertical_style = "compact";indentation_width = 2
 bulk_fix_input.sec bulk_fix_input.corrected.expected.sec language_corrections = true

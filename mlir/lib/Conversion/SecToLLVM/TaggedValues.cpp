@@ -65,6 +65,9 @@ struct FieldPlacement {
   Type type;
   SmallVector<int64_t> positions;
   uint64_t align = 0;
+  // The members of a C union share one padding-free storage element, so every
+  // position is 0 and a member is read through memory (ffi.md § 18).
+  bool overlapping = false;
 };
 
 // The verified target data layout of the module being lowered
@@ -219,6 +222,34 @@ std::optional<FieldPlacement> placeFields(MLIRContext *context, ArrayRef<Type> f
   return packed;
 }
 
+// The placement of a C union: one storage area of `size` bytes in which every
+// member starts at byte 0. The area has no padding, so copying the value keeps
+// the bytes of whichever member was stored: [k x iA] with iA the integer whose
+// size and ABI alignment both equal the alignment, or bytes in a packed struct
+// aligned by the record when the target has no such integer.
+// Rules: rules/platform/ffi.md — § 18; dialect v25 § 11.
+std::optional<FieldPlacement> placeOverlapping(MLIRContext *context, ArrayRef<Type> members, uint64_t size, uint64_t align) {
+  FieldPlacement placement;
+  placement.overlapping = true;
+  placement.align = align;
+  for (Type member : members) {
+    std::optional<std::pair<uint64_t, uint64_t>> facts = placedSizeAlign(member);
+    if (!facts || facts->first > size || align % facts->second != 0)
+      return std::nullopt;
+    placement.positions.push_back(0);
+  }
+  if (align == 0 || size % align != 0)
+    return std::nullopt;
+  auto unit = IntegerType::get(context, align * 8);
+  if (align <= 16 && currentFacts->sizeAlign(unit) == std::make_pair(align, align)) {
+    placement.type = LLVM::LLVMStructType::getLiteral(context, {LLVM::LLVMArrayType::get(unit, size / align)});
+    return placement;
+  }
+  placement.type = LLVM::LLVMStructType::getLiteral(
+      context, {LLVM::LLVMArrayType::get(IntegerType::get(context, 8), size)}, /*isPacked=*/true);
+  return placement;
+}
+
 // The placement of a struct value: its complete resolved record when the
 // module has one (schema 20), natural placement otherwise.
 std::optional<FieldPlacement> structPlacement(sec::StructType type) {
@@ -232,10 +263,11 @@ std::optional<FieldPlacement> structPlacement(sec::StructType type) {
     return cached->second;
   std::optional<SmallVector<uint64_t>> offsets;
   std::optional<std::pair<uint64_t, uint64_t>> sizeAlign;
-  bool explicitPlacement = false;
+  bool explicitPlacement = false, overlapping = false;
   if (DictionaryAttr record = currentFacts->structRecords.lookup(type)) {
     auto placement = record.getAs<StringAttr>("placement");
     explicitPlacement = placement && placement.getValue() == "explicit";
+    overlapping = placement && placement.getValue() == "overlap";
     auto recorded = record.getAs<ArrayAttr>("field_offsets");
     auto stride = record.getAs<IntegerAttr>("stride");
     auto align = record.getAs<IntegerAttr>("align");
@@ -248,7 +280,8 @@ std::optional<FieldPlacement> structPlacement(sec::StructType type) {
     sizeAlign = std::make_pair(stride.getValue().getZExtValue(), align.getValue().getZExtValue());
   }
   std::optional<FieldPlacement> placement =
-      placeFields(type.getContext(), fields, offsets, sizeAlign, explicitPlacement);
+      overlapping ? placeOverlapping(type.getContext(), fields, sizeAlign->first, sizeAlign->second)
+                  : placeFields(type.getContext(), fields, offsets, sizeAlign, explicitPlacement);
   currentFacts->structPlacements[type] = placement;
   return placement;
 }
@@ -385,7 +418,7 @@ Type physicalType(Type type) {
     type = named.getBase();
   if (auto integer = dyn_cast<IntegerType>(type))
     return IntegerType::get(type.getContext(), integer.getWidth());
-  if (isa<Float32Type, Float64Type>(type))
+  if (sec::isBinaryFloat(type))
     return type;
   // A decimal payload already carries its {coefficient, scale} struct
   // (sec-lower-decimals runs first; layout.md § 19), and a raw pointer is
@@ -784,7 +817,7 @@ public:
     std::optional<FieldPlacement> placement =
         structType ? structPlacement(structType) : std::nullopt;
     auto type = placement ? dyn_cast<LLVM::LLVMStructType>(placement->type) : LLVM::LLVMStructType();
-    if (!type || placement->positions.size() != adaptor.getFields().size())
+    if (!type || placement->overlapping || placement->positions.size() != adaptor.getFields().size())
       return failure();
     Location location = op.getLoc();
     // Explicit padding stays undefined: it has no semantic content.
@@ -796,6 +829,47 @@ public:
           ArrayRef<int64_t>{position});
     }
     rewriter.replaceOp(op, value);
+    return success();
+  }
+};
+
+// Whether a struct type is a C union.
+bool overlappingMembers(Type type) {
+  auto structType = dyn_cast<sec::StructType>(type);
+  std::optional<FieldPlacement> placement = structType ? structPlacement(structType) : std::nullopt;
+  return placement && placement->overlapping;
+}
+
+// The address of a stack copy of a C union value. Every member starts at it.
+Value overlappingSlot(ConversionPatternRewriter &rewriter, Operation *op, Type type, Value value) {
+  std::optional<FieldPlacement> placement = structPlacement(cast<sec::StructType>(type));
+  Value slot = entrySlot(rewriter, op, placement->type);
+  if (!slot)
+    return Value();
+  slot.getDefiningOp<LLVM::AllocaOp>().setAlignment(placement->align);
+  rewriter.create<LLVM::StoreOp>(op->getLoc(), value, slot);
+  return slot;
+}
+
+// A C union starts as zero bytes with one member written over them.
+class ForeignUnionConstructLowering : public OpConversionPattern<sec::ForeignUnionConstructOp> {
+public:
+  using OpConversionPattern::OpConversionPattern;
+  LogicalResult matchAndRewrite(sec::ForeignUnionConstructOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Type type = op.getResult().getType();
+    Type member = physicalType(op.getMember().getType());
+    if (!member)
+      return failure();
+    if (!overlappingMembers(type))
+      return op.emitOpError("requires a layout record with overlapping members");
+    Location location = op.getLoc();
+    Type physical = physicalType(type);
+    Value slot = overlappingSlot(rewriter, op, type, rewriter.create<LLVM::ZeroOp>(location, physical));
+    if (!slot)
+      return failure();
+    rewriter.create<LLVM::StoreOp>(location, bridge(rewriter, location, adaptor.getMember(), member), slot);
+    rewriter.replaceOpWithNewOp<LLVM::LoadOp>(op, physical, slot);
     return success();
   }
 };
@@ -816,6 +890,15 @@ public:
       rewriter.replaceOp(op, bridge(rewriter, op.getLoc(), element, converted));
       return success();
     }
+    if (overlappingMembers(op.getSource().getType())) {
+      Type member = physicalType(op.getResult().getType());
+      Value slot = member ? overlappingSlot(rewriter, op, op.getSource().getType(), adaptor.getSource()) : Value();
+      if (!slot)
+        return failure();
+      Value read = rewriter.create<LLVM::LoadOp>(op.getLoc(), member, slot);
+      rewriter.replaceOp(op, bridge(rewriter, op.getLoc(), read, converted));
+      return success();
+    }
     Value element = rewriter.create<LLVM::ExtractValueOp>(
         op.getLoc(), adaptor.getSource(), ArrayRef<int64_t>{*position});
     rewriter.replaceOp(op, bridge(rewriter, op.getLoc(), element, converted));
@@ -832,6 +915,15 @@ public:
     auto type = dyn_cast_or_null<LLVM::LLVMStructType>(physicalType(op.getSource().getType()));
     if (!position || !type)
       return failure();
+    if (overlappingMembers(op.getSource().getType())) {
+      Type member = physicalType(op.getReplacement().getType());
+      Value slot = member ? overlappingSlot(rewriter, op, op.getSource().getType(), adaptor.getSource()) : Value();
+      if (!slot)
+        return failure();
+      rewriter.create<LLVM::StoreOp>(op.getLoc(), bridge(rewriter, op.getLoc(), adaptor.getReplacement(), member), slot);
+      rewriter.replaceOpWithNewOp<LLVM::LoadOp>(op, type, slot);
+      return success();
+    }
     Value replacement = bridge(rewriter, op.getLoc(), adaptor.getReplacement(),
                                type.getBody()[*position]);
     rewriter.replaceOpWithNewOp<LLVM::InsertValueOp>(
@@ -848,7 +940,7 @@ public:
     auto structType = dyn_cast<sec::StructType>(op.getSource().getType());
     std::optional<FieldPlacement> placement =
         structType ? structPlacement(structType) : std::nullopt;
-    if (!placement || placement->positions.size() != op.getFields().size())
+    if (!placement || placement->overlapping || placement->positions.size() != op.getFields().size())
       return failure();
     SmallVector<Value> fields;
     for (auto [index, result] : llvm::enumerate(op.getFields())) {
@@ -1849,7 +1941,7 @@ bool isTaggedOperation(Operation *op) {
     return true;
   return isa<sec::ResultOkOp, sec::ResultErrOp, sec::ResultIsErrOp,
              sec::ResultUnwrapOkOp, sec::ResultUnwrapErrOp,
-             sec::StructConstructOp, sec::StructExtractOp,
+             sec::StructConstructOp, sec::ForeignUnionConstructOp, sec::StructExtractOp,
              sec::StructReplaceFieldOp, sec::StructSpreadFieldsOp,
              sec::ArrayConstructOp, sec::ArrayDefaultOp, sec::ArrayFillOp, sec::ArrayLenOp,
              sec::ArrayIndexInBoundsOp, sec::ArrayExtractOp, sec::ArrayReplaceOp,
@@ -2007,7 +2099,7 @@ struct LowerTaggedValuesPass
                  TaggedStorageWriteLowering<sec::StorageInitOp>,
                  TaggedStorageWriteLowering<sec::StorageStoreOp>,
                  TaggedStorageLoadLowering, StorageInitEmptyLowering, StorageIsEmptyLowering, TaggedFunctionLowering,
-                 StructConstructLowering, StructExtractLowering,
+                 StructConstructLowering, ForeignUnionConstructLowering, StructExtractLowering,
                  StructReplaceFieldLowering, StructSpreadFieldsLowering,
                  ArrayConstructLowering, ArrayDefaultLowering, ArrayFillLowering, ArrayLenLowering,
                  ArrayIndexInBoundsLowering, ArrayExtractLowering,
@@ -2099,7 +2191,7 @@ static Type resolveRawPointee(Type type, unsigned width) {
   });
   // An integer enum is its resolved carrier (layout.md § 14(6)).
   converter.addConversion([&converter](sec::EnumType type) -> Type {
-    if (type.getRepresentation().getValue() != "integer")
+    if (type.getRepresentation() != "integer" && type.getRepresentation() != "open-integer")
       return type;
     return converter.convertType(type.getUnderlying());
   });

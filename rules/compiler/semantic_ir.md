@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-03
-- Last updated: 2026-12-27 (§ 38(5) run-time availability tests; § 44(4a) `cleanup.restore`); 2026-12-13 (P20 float amendment in §§ 58–59, 124); 2026-12-03 (§ 126.17 fallible element replacement, MD-124); 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-30 (§ 28(7) MD-130 static storage ownership); 2026-11-30 (Amendment block-expression result continuation); 2026-11-30 (§ 127(MD-135) Append transaction facts); 2026-11-25 (§ 51(6)–(8) Arena Reset exhaustion, MD-140); 2026-11-24 (§ 123B atomic capability evidence, MD-095); 2026-11-19 (§ 20(5)–(6) affine and logarithmic conversion plans, MD-048); 2026-11-18 (§ 127 owning dynamic arrays, P18 sync § 22); 2026-11-01 (§ 27A(7)–(9) pack forwarding, generic owners and returned references, MD-117; § 25 generic error channels, MD-120); 2026-10-31 (§ 27A(5) pack loops; § 21(11) hardware binding roots; § 21(12) hardware variants and operations); 2026-10-30 (§ 21(9) MD-113 shadow knowledge; § 21(8) MD-112 specialized hardware write requests); 2026-10-28 (§ 71(6) error-pattern plans, reachable-state proofs and Some construction, MD-029/MD-042/MD-102; §§ 58(6)–58(7) decimal plans and ArithmeticError, MD-066/MD-067); 2026-10-27 (§ 27A MD-117 heterogeneous variadic type packs; §§ 10(12), 28(6), 45(12a), 126.22(1) MD-115/MD-116 static roots and returned range origins; § 21(7) MD-114 register serialization); 2026-10-19 (§ 126 slice semantic values and § 106(5) version distinction; P16-05)
+- Last updated: 2026-12-29 (§ 131 MLIR function bodies); 2026-12-29 (§§ 126–130 read without the historical package amendments; § 74(5)–(7) function values and closures; § 44(4b) records of a defer region); 2026-12-27 (§ 38(5) run-time availability tests; § 44(4a) `cleanup.restore`); 2026-12-13 (P20 float amendment in §§ 58–59, 124); 2026-12-03 (§ 126.17 fallible element replacement, MD-124); 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-30 (§ 28(7) MD-130 static storage ownership); 2026-11-30 (Amendment block-expression result continuation); 2026-11-30 (§ 127(MD-135) Append transaction facts); 2026-11-25 (§ 51(6)–(8) Arena Reset exhaustion, MD-140); 2026-11-24 (§ 123B atomic capability evidence, MD-095); 2026-11-19 (§ 20(5)–(6) affine and logarithmic conversion plans, MD-048); 2026-11-18 (§ 127 owning dynamic arrays, P18 sync § 22); 2026-11-01 (§ 27A(7)–(9) pack forwarding, generic owners and returned references, MD-117; § 25 generic error channels, MD-120); 2026-10-31 (§ 27A(5) pack loops; § 21(11) hardware binding roots; § 21(12) hardware variants and operations); 2026-10-30 (§ 21(9) MD-113 shadow knowledge; § 21(8) MD-112 specialized hardware write requests); 2026-10-28 (§ 71(6) error-pattern plans, reachable-state proofs and Some construction, MD-029/MD-042/MD-102; §§ 58(6)–58(7) decimal plans and ArithmeticError, MD-066/MD-067); 2026-10-27 (§ 27A MD-117 heterogeneous variadic type packs; §§ 10(12), 28(6), 45(12a), 126.22(1) MD-115/MD-116 static roots and returned range origins; § 21(7) MD-114 register serialization); 2026-10-19 (§ 126 slice semantic values and § 106(5) version distinction; P16-05)
 - Document revision: 2.0
 - Sec language version: 0.1.1
 - Canonical path: `rules/compiler/semantic_ir.md`
@@ -400,6 +400,10 @@ synthetic-origin metadata where compiler-generated
 
 § 13(5) Properties and non-storage members are excluded from stored-field layout.
 
+§ 13(6) A definition from `extern "C"` retains its foreign ABI, and whether the C type is incomplete. An incomplete definition has no fields and no layout, and no by-value operation may use its type (`rules/platform/ffi.md` §§ 15–17).
+
+§ 13(7) A raw pointer in a field may have the definition's own type as pointee. The type table then holds a cycle through that pointer; every such cycle passes a raw pointer.
+
 ---
 
 ## § 14 Struct construction plans
@@ -699,7 +703,11 @@ Every request records the request kind, effect, shadow policy, MD-112 action mas
 
 § 23(4) Reachable compiler-known empty state for mutable unions is represented explicitly when canonical union rules permit it.
 
-§ 23(5) Foreign untagged-union access remains an explicit unsafe/FFI operation.
+§ 23(5) Foreign untagged-union access remains an explicit unsafe/FFI operation. The struct definition of a C union is marked as overlapping, so an extraction, replacement or place of one of its fields is a foreign union access. `foreign-union.construct` builds the value from one member; `struct.construct` and field spreading do not apply to it (`rules/platform/ffi.md` § 18).
+
+§ 23(6) The struct definition of a C struct or union lists its bitfields: field identity, base type, width, storage field and first bit. Bitfields that share bytes are fields of one compiler-made register type, which is the type of the first of them; the others keep their field identity with the type `uint8[0]`. A read is `register.value.extract` of the storage field followed by `register.value.to-bits`, and a write is `register.value.update`. No place of a single bitfield exists (`rules/platform/ffi.md` §§ 20, 50).
+
+§ 23(7) A C flexible-array member is the final field of its struct definition, has an array type of length 0 and is marked `flexible`. Its address is `raw-pointer.field` followed by `raw-pointer.element` with index 0 (`rules/platform/ffi.md` § 22).
 
 ---
 
@@ -1202,6 +1210,8 @@ borrows/lifetimes
 
 § 44(4a) A defer body may end an outer owner that it captures and assign that owner again. `cleanup.restore` names the owner's existing registration and makes it responsible for the new value, in its original position (2026-12-27; `defer.md` § 10, `destruction.md` § 13). It is valid only in a defer body and only for a registration of the enclosing invocation; it never registers a second cleanup.
 
+§ 44(4b) A defer body is a region of its own. Its loops, matches and block expressions are recorded and numbered in the region, and the allocation context is an input of the region when the body uses it (2026-12-29).
+
 § 44(5) `free` cannot contain defer in Sec 0.1; such IR must not be generated.
 
 ---
@@ -1253,6 +1263,10 @@ source location
 - Besides field and element steps, the path may contain a slice-range step. That step has exactly one of two cases: `ExactRange(start, endExclusive)`, with arbitrary-precision bounds `0 <= start <= endExclusive`, or `UnknownRange`, which carries no bounds.
 - Steps are detached, immutable facts. Big integers are deep-copied on publication, query and clone. Equality, printing and caching compare canonical values, never pointer identity.
 - Ranges come from Sema's slice plans. Exact nested ranges are normalized relative to the original origin (§ 126.22).
+
+§ 45(12b) A path may contain a dereference step, printed `.deref`. It goes from a stored reference, slice or view to what it refers to, so a function that returns `view.items` has the origin `param#0.field#0.deref`. The storage that holds the reference is not the origin: the root may then be a parameter passed by value, and a local struct value is followed to the reference it was built from. A mutable result needs a mutable reference at every such step. A returned reference that is read back from storage the trace does not follow, such as a mutable local struct, stops at a named boundary.
+
+§ 45(12c) A mutable slice may be moved out of a field of an aggregate that the function holds as a value, by `return m.cells` or `let cells :<- m.cells`. It is a holder read of the field Place followed by `slice.move-mut`, and the exclusive access passes to the result. The verifier accepts the move only when field steps lead from the holder read to a `place.value-root`. Moves out of storage, elements and captures stop at a named boundary.
 
 § 45(13) The `CompilationPlan` records the logical epoch policy (default 64 bits); the source reference type does not include epoch width.
 
@@ -1616,13 +1630,12 @@ reason: ArithmeticFailureReason
 
 ---
 
-§ 58(8) *Binary floating point (P20 amendment §§ 1–4, 10–13).* Float
+§ 58(8) *Binary floating point.* Float
 constants retain the resolved source scalar identity, selected binary32/binary64
-format, canonical exact bit pattern and source lexeme/provenance. The bits come
+format (for `c::long_double` also x87's 80 bits or binary128), canonical exact bit pattern and source lexeme/provenance. The bits come
 from one direct nearest-even rounding of the exact source value. The lexeme is
 never a replacement for the bits during lowering. `float` uses the selected
-CompilationPlan width (`types.md` § 11), not the historical fixed-binary64
-assumption of the August amendment.
+CompilationPlan width (`types.md` § 11).
 
 § 58(9) Floating arithmetic, comparisons and core member operations retain
 `rounding = nearest-even`, `fast-math = none`, `subnormals = preserve` and
@@ -1668,7 +1681,7 @@ address-space conversion
 
 ---
 
-§ 59(7) *Binary numeric conversion (P20 amendment §§ 5–9).* A resolved
+§ 59(7) *Binary numeric conversion.* A resolved
 numeric conversion plan retains source/target semantic types, resolved formats
 and widths, exactness proof or runtime checks, explicit rounding mode when
 present, CompilationPlan compatibility and source provenance. `numeric.convert-exact`
@@ -1802,6 +1815,8 @@ interface.call     call a method or property accessor through its slot
 § 63(7) A call through a generic constraint resolves to the concrete callable and uses none of these operations.
 
 § 63(8) The callee of `interface.call` is the declaration of the slot: a function without a body that has the requirement's signature with the view as receiver. Ownership, borrow, effect and call ABI rules apply to it as to any direct call. The slot carries the hidden allocation context unless the requirement is `@noAlloc`. A table entry whose method takes no context is an adapter that drops the context and calls the method.
+
+§ 63(9) The slot carries the effect guarantees its requirement declares, in canonical order, `@noBlock` included (`rules/declarations/interfaces.md` § 7, MD-053). They are the declared contract, kept apart from what is proven about an implementation: the slot's own effect facts are exactly that contract, and a stronger implementation adds nothing to it. The verifier checks every function in a table against the slot's `@noAlloc` and `@noPanic` from that function's own facts and body, so a proof made for another body cannot satisfy the contract. Blocking has no operation here; `@noBlock` stays proven by Sema. The guarantees add no run-time check, flag or dispatch kind.
 
 ---
 
@@ -2045,6 +2060,12 @@ allocation requirement if materialization allocates
 § 74(3) Semantic IR must not force every closure to one universal `{code_ptr, env_ptr}` representation.
 
 § 74(4) Escaping closure allocation remains explicit and must not be introduced to repair illegal lifetime.
+
+§ 74(5) A lambda body is a function of its own. It receives its captures as its last parameters, after the source parameters. `callable.function` makes a value without environment and `callable.closure` a value with one; the latter takes the captured values in source order with their capture modes. `callable.strengthen` gives a value a callable type that asks more of its caller. None of them states a physical environment; the offsets a layout plan gives the captures, and the frame an environment lies in, are layout facts. A capture that calls of the closure change is received as a mutable reference to its place in the environment.
+
+§ 74(6) Every callable type has one declaration without a body, `callable-slot:<identity>`. A call through a value is a direct call of it, with the value as the first source operand. Each function used as a value has one adapter, `callable-adapter:<function>`, that receives the context and the environment, reads the captures with `callable.capture` and calls the function once.
+
+§ 74(7) A call through a value receives the active allocation context. When the caller has none, because no target of the call needs one, it receives `alloc-context.absent` instead. That operation is valid only as the context of such a call.
 
 ---
 
@@ -2836,7 +2857,7 @@ target-plan-specific derived facts
 
 § 106(4) No long-term external compatibility guarantee is required before the format is declared stable.
 
-§ 106(5) This rulebook's document revision (2.0) is distinct from the executable Semantic IR schema version (currently 1). Installing the P16 slice amendment does not itself require an executable schema bump. Sec MLIR dialect/lowering version 12 is a third, independent version; it neither changes the document revision nor promotes the compiler's default emission schema.
+§ 106(5) This rulebook's document revision (2.0) is distinct from the executable Semantic IR schema version (currently 1). A new section here does not itself require an executable schema bump. The Sec MLIR dialect and lowering versions are a third, independent numbering; they neither change the document revision nor promote the compiler's default emission schema.
 
 ---
 
@@ -3258,9 +3279,9 @@ atomic.compare-exchange %ref %expected %desired operation=CompareExchange elemen
 
 ## § 124 Exact integer conversion
 
-§ 124(1) A built-in integer-to-integer conversion that Sema has **proved exact** is `numeric.convert-exact` (`NumericConvertExactOp`), lowered to Sec MLIR `sec.numeric.convert_exact`; the P20 name is reused and no second integer-only operation exists. It has one operand, one result and no failure edge. The original integer-only admission is MD-104 (2026-10-18); P20 extends this same operation to proved-exact binary numeric conversions under § 59(7)–(10), without weakening the integer proof contract.
+§ 124(1) A built-in integer-to-integer conversion that Sema has **proved exact** is `numeric.convert-exact` (`NumericConvertExactOp`), lowered to Sec MLIR `sec.numeric.convert_exact`; it is the operation of § 59(7)–(10) for every proved-exact binary numeric conversion, and no second integer-only operation exists. It has one operand, one result and no failure edge. The integer proof contract of MD-104 (2026-10-18) holds unweakened within it.
 
-§ 124(2) The operation may be emitted only from a Sema-resolved, plan-compatible conversion contract (`ResolvedIntegerConversion`, which P20's `ResolvedNumericConversionPlan` may later absorb). The contract retains the source and target semantic types, their integer domains, widths and signedness, the CompilationPlan the proof was made for, the proof basis (compile-time constant or source type domain) and whether exactness is proven. The builder and verifier never rediscover enum domains or target widths from lowered bits, and lowering never weakens the proof (`rules/types/types.md`, "Exact integer conversion proof").
+§ 124(2) The operation may be emitted only from a Sema-resolved, plan-compatible conversion contract (`ResolvedIntegerConversion`). The contract retains the source and target semantic types, their integer domains, widths and signedness, the CompilationPlan the proof was made for, the proof basis (compile-time constant or source type domain) and whether exactness is proven. The builder and verifier never rediscover enum domains or target widths from lowered bits, and lowering never weakens the proof (`rules/types/types.md`, "Exact integer conversion proof").
 
 § 124(3) The proof is made for the **selected CompilationPlan** (Option A): `int`, `uint` and other target-sized types use that plan's widths, never the host's, a universal `int64` or an unresolved layout. A proof made for another plan, or with missing plan facts, is not reused; it is recomputed or the conversion fails closed. A conversion that is not proven exact is a checked conversion with `ConversionError` (MD-012) and is never lowered as `numeric.convert-exact`; where checked conversion is not lowerable yet the track rejects it with an unsupported-lowering diagnostic instead of truncating.
 
@@ -3273,13 +3294,10 @@ atomic.compare-exchange %ref %expected %desired operation=CompareExchange elemen
 
 ---
 
-## § 126 Slice semantic values (SEC-MLIR-P16)
+## § 126 Slice semantic values
 
-Installed 2026-10-19 from all 26 sections of
-`rules/mlir/semantic-ir/sec_semantic_ir_slice_v1.md`, with the current unsigned
-length and P15 address-stability decisions applied. This is a normative
-representation contract, not a claim of complete implementation. Existing
-§§ 45–48 continue to own Place/reference semantics.
+This section is the normative representation contract of slices, not a claim of
+complete implementation. §§ 45–48 own Place and reference semantics.
 
 ### § 126.1 Slice semantic category
 
@@ -3470,7 +3488,7 @@ Slice indexing produces a semantic Place.
 
 It does not inherently copy/move/borrow the element.
 
-Element use context consumes the Place through the P15 place/reference model.
+Element use context consumes the Place through the place and reference model of §§ 45–48.
 
 ---
 
@@ -3506,7 +3524,7 @@ No parallel BoundsError type.
 
 (MD-124, integrated 2026-12-03, `rules/corrections/applied/MD-124-fallible-sequence-element-assignment-correction-2026-11-30-20261203.md` § 7.) A fallible element
 replacement `try writable[index] = value` or `try writable[index] <- source`
-uses the same index guard, guarded element Place and P15 write machinery as the
+uses the same index guard, guarded element Place and write operations (§ 45) as the
 ordinary write, with the spatial failure lowered to the normal typed
 `IndexError.OutOfBounds` error edge, never to `panic.bounds` followed by
 recovery. The failure edge evaluates no replacement, forms or accesses no
@@ -3516,8 +3534,7 @@ success edge's Place access, and only an established proof may omit the check.
 The verifier rejects an unchecked index or premature source consumption.
 Fixed arrays, slices, dynamic arrays and dynamic lists run natively, with owned
 elements too (2026-12-28). A bounded list `list[T, N]` remains a named
-fail-closed boundary until its storage is lowered; the completed P16 acceptance
-subset is unchanged.
+fail-closed boundary until its storage is lowered.
 
 ---
 
@@ -3534,7 +3551,7 @@ dominates the spatial range/index operation.
 
 Semantic IR does not add separate ownership operations for slice elements.
 
-Use existing P15:
+The operations of §§ 45–48:
 
 ```text
 PlaceRead
@@ -3543,14 +3560,14 @@ ReferenceBorrowShared
 ReferenceBorrowMutable
 ```
 
-on the slice element Place.
+apply to the slice element Place.
 
 ---
 
 ### § 126.20 Ownership boundary
 
-P16 complete whole-value element reads/replacements support the existing trivial
-subset only.
+A whole-value read copies a trivially copyable element. A replacement destroys
+the old element.
 
 Moving an element out of a slice is not introduced.
 
@@ -3592,8 +3609,8 @@ Returning local-origin slices remains invalid.
 
 Owning `T[]` is not represented as a slice.
 
-P16 new IR may reject a dynamic-owner-to-slice source until owning dynamic-array
-Semantic IR exists.
+The owner is the dynamic array of § 127; a slice of it borrows its current backing
+(§ 127.16).
 
 ---
 
@@ -3653,27 +3670,27 @@ Do not print physical address assumptions.
 
 ---
 
-## § 127 Owning dynamic arrays (SEC-MLIR-P18)
+## § 127 Owning dynamic arrays
 
-Installed 2026-11-18 from all 22 sections of
-`rules/mlir/semantic-ir/sec_semantic_ir_dynamic_array_v1.md` (P18 sync § 22).
-This is a normative representation contract, not a claim of complete
-implementation. §§ 45–48 continue to own Place/reference semantics and § 126
-borrowed slices; owning `T[]` stays a separate semantic category.
+This section is the normative representation contract of owning dynamic arrays,
+not a claim of complete implementation. §§ 45–48 own Place and reference
+semantics and § 126 borrowed slices; owning `T[]` stays a separate semantic category.
 
 The implemented Semantic IR spells the operations `dynamic-array.empty`,
 `dynamic-array.allocate`, `dynamic-array.length`, `dynamic-array.has-backing`,
 `dynamic-array.has-capacity`, `dynamic-array.index-in-bounds`,
 `dynamic-array.element-place`, `dynamic-array.append-prepared`,
-`dynamic-array.append-range-prepared` (compact range-segment Append, P18-17;
+`dynamic-array.append-range-prepared` (compact range-segment Append;
 its count equals the ensured capacity),
 `dynamic-array.grow-backing` and `storage.establish-domain`,
 `storage.advance-epoch`, `storage.end-domain`, `storage.reclaim`; schema 14
 carries them as the `sec.dynamic_array.*` and `sec.storage.*` operations
-(`rules/mlir/dialect-versions/sec_mlir_dialect_v14.md`).
+(`rules/mlir/dialect-versions/sec_mlir_dialect_v14.md`). `dynamic-array.data-ptr`
+(`slice.data-ptr` for a slice) is the unsafe `.Ptr`: the address of the first element, without a borrow or a
+lifetime fact (`rules/mlir/dialect-versions/sec_mlir_dialect_v25.md` § 16).
 
 A direct element borrow or a slice of an owning `T[]` depends on the owner's
-current backing incarnation (P18 §§ 47, 77, 100–101). Because Sema rejects
+current backing incarnation (§ 127.5). Because Sema rejects
 growth while such a borrow is live (S1162), the reference stays `proven`
 (`lexical-borrow`) and names the owner's backing InvalidationDomainID as its
 `invalidation_domain`, without an `epoch_dependency`; the verifier requires a
@@ -3707,7 +3724,7 @@ Every `T[]` is MoveOnly.
 
 No ordinary copy operation is valid.
 
-Whole-value transfer uses P17 move semantics.
+Whole-value transfer uses the move operations of § 35.
 
 ---
 
@@ -3855,11 +3872,11 @@ Arena policy owns raw backing reclamation.
 
 ### § 127.14 Indexing
 
-Dynamic-array indexing produces a P15 Place.
+Dynamic-array indexing produces a Place (§ 45).
 
 Bounds use runtime length.
 
-P17/P15 then handle read, replacement and borrowing.
+Reads, replacement and borrowing then follow §§ 35 and 45–48.
 
 ---
 
@@ -3873,7 +3890,7 @@ No per-index partial ownership mask is introduced.
 
 ### § 127.16 Slice borrowing
 
-P16 slice borrow may consume a dynamic-array owner Place as contiguous source.
+A slice borrow (§ 126) takes a dynamic-array owner Place as contiguous source.
 
 The resulting slice depends on the current backing incarnation.
 
@@ -3968,10 +3985,30 @@ Do not print assumed physical pointer layout.
 
 § 128(3) Construction of a fixed-scale nominal value is checked (exact placement at the scale, coefficient width, contracts in source order). A schema or lowering path that cannot carry the required guard rejects the program explicitly; no optimization may change an observable `.Scale` or turn a nominal value into a plain carrier.
 
-## Amendment block expressions (Sec 0.1.1, 2026-11-30)
+## § 129 Block expressions (MD-157)
 
-Integrated from `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`. Semantic IR represents a block expression (`rules/foundations/grammar.md` § 67A) with a local result continuation distinct from callable return and spawn completion: each continuing predecessor supplies one compatible initialized result after the block cleanup, a noncontinuing one supplies none, and existing CFG, Place, ownership and cleanup operations express it (a join value or destination storage). The verifier rejects a local return lowered to a callable return, a continuing edge without a result, use of the result before required cleanup and loss of unsafe or effect provenance. No new opcode or schema is mandated.
+§ 129(1) Semantic IR represents a block expression (`rules/foundations/grammar.md` § 67A) with a local result continuation distinct from callable return and spawn completion: each continuing predecessor supplies one compatible initialized result after the block cleanup, a noncontinuing one supplies none, and existing CFG, Place, ownership and cleanup operations express it (a join value or destination storage). The verifier rejects a local return lowered to a callable return, a continuing edge without a result, use of the result before required cleanup and loss of unsafe or effect provenance. No new opcode or schema is mandated.
 
-## Amendment Owner (2026-12-01, Sec 0.1.1)
+## § 130 Owner and prepared reservations
 
-Semantic IR retains enough resolved facts to distinguish an initialized `Owner[T]` from an uninitialized `PreparedOwner[T]` reservation, transfer (`Commit`, `Take`, moves) from termination, allocation failure from initializer failure, payload destruction from backing lifetime, and the two reservation-cleanup outcomes (restored eligible tail capacity or mutation-free termination) (`rules/memory/owner.md` §§ 10(4), 6(8)–(13)). At `AbandonPrepared` the verifier requires the same-ArenaDomain proof and legal mutation authority; the same authority governs any local restoration during automatic cleanup. Ordinary call transfer and cleanup ordering are preserved. Lowering consumes these resolved facts and never invents alias permissions, commit points, initializer selection or provider facts. Exact operation names and physical realization are implementation matters under the canonical verifier requirements.
+§ 130(1) Semantic IR retains enough resolved facts to distinguish an initialized `Owner[T]` from an uninitialized `PreparedOwner[T]` reservation, transfer (`Commit`, `Take`, moves) from termination, allocation failure from initializer failure, payload destruction from backing lifetime, and the two reservation-cleanup outcomes (restored eligible tail capacity or mutation-free termination) (`rules/memory/owner.md` §§ 10(4), 6(8)–(13)). At `AbandonPrepared` the verifier requires the same-ArenaDomain proof and legal mutation authority; the same authority governs any local restoration during automatic cleanup. Ordinary call transfer and cleanup ordering are preserved. Lowering consumes these resolved facts and never invents alias permissions, commit points, initializer selection or provider facts. Exact operation names and physical realization are implementation matters under the canonical verifier requirements.
+
+---
+
+## § 131 MLIR function bodies
+
+§ 131(1) A function with an MLIR body records its signature, parameters and ownership
+modes, return and origin contracts, unsafe status, effect and call facts, an
+explicit body kind and the authored payload with its provenance. The MLIR
+instructions are not duplicated as Semantic IR operations.
+
+§ 131(2) Facts that analyses consume (call graph, effects, boundary ownership,
+specialization and cache keys) are obtained through MLIR-supported inspection
+before they are used; a fact that cannot be determined is unknown, never
+optimistically assumed.
+
+§ 131(3) Verification has four mandatory levels: the Sec declaration, scope, signature,
+unsafe and boundary obligations; MLIR syntax, types, SSA, control flow and
+operations; Sec-dialect ownership, lifetime, representation, effect and cleanup
+facts; and target layout, ABI, dialect and capability after early target
+selection. Release optimization disables none of them.

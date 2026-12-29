@@ -36,20 +36,27 @@ func (layer CBindingLayer) String() string {
 type CBindingSurface struct {
 	// Identity names the selected package@version/environment for messages.
 	Identity string
-	Files    map[string]CBindingLayer
+	// Fingerprint identifies the environment and the declarations of Files.
+	// It joins the plan's fingerprints, so nothing computed for one binding
+	// surface is ever used for another.
+	Fingerprint string
+	Files       map[string]CBindingLayer
 }
 
 // SetCBindingSurface snapshots the selected binding surface before
 // declaration collection. Without one, no source file may declare @cAlias
 // and every c::namespace::name reports S1078.
-// Rules: MD-021 correction § 8.6(5); rules/foundations/attributes.md — § 95(1).
+// Rules: MD-021 correction §§ 8.6(5), 8.8(3); rules/foundations/attributes.md — § 95(1).
 func (a *Analyzer) SetCBindingSurface(surface CBindingSurface) {
 	a.recordConfiguration(func(b *Analyzer) { b.SetCBindingSurface(surface) })
-	clone := CBindingSurface{Identity: surface.Identity, Files: map[string]CBindingLayer{}}
+	clone := CBindingSurface{Identity: surface.Identity, Fingerprint: surface.Fingerprint, Files: map[string]CBindingLayer{}}
 	for file, layer := range surface.Files {
 		clone.Files[filepath.Clean(file)] = layer
 	}
 	a.cBindingSurface = clone
+	if a.planFingerprints.Plan != "" {
+		a.planFingerprints = a.targetCapabilityPlan.Fingerprints().WithBindings(clone.Fingerprint)
+	}
 }
 
 type cAliasState uint8
@@ -109,7 +116,7 @@ func (a *Analyzer) CAliasFacts() []CAliasFact {
 //   - rules/foundations/attributes.md — § 95(1)
 //   - rules/corrections/applied/MD-021-c-binding-environment-complete-proposal-20261120-20261121.md — §§ 3(3)-(5), 8.6(2)-(5)
 func (a *Analyzer) collectCAliasDeclarations(program *ast.Program) {
-	a.cAliases = map[string]*cAliasDefinition{}
+	a.cAliases, a.cAliasTargetsComplete = map[string]*cAliasDefinition{}, false
 	layers := map[string]map[CBindingLayer]*cAliasDefinition{}
 	a.withProgramModules(program, func(statement ast.Statement) {
 		declaration, ok := statement.(*ast.CAliasDeclaration)
@@ -201,19 +208,28 @@ func (a *Analyzer) resolveCAlias(definition *cAliasDefinition) (Type, bool) {
 	definition.state = cAliasResolving
 	previousModule, previousFile := a.currentModule, a.currentSourceFile
 	a.currentModule, a.currentSourceFile = definition.module, definition.declaration.Token.File
+	// An alias only names its target; each use decides whether it needs a size.
+	a.resolvingReferent = true
+	pending := !a.cAliasTargetsComplete && a.namesDeclaredType(definition.declaration.Target)
 	typ, ok := a.resolveType(definition.declaration.Target)
 	a.currentModule, a.currentSourceFile = previousModule, previousFile
 	if definition.state == cAliasFailed {
 		return Type{Kind: InvalidType}, false
 	}
+	if ok && pending {
+		// The declared type may still lack its fields or values, so the next
+		// use reads it again, as a use of its own name would.
+		definition.state = cAliasUnresolved
+		return typ, true
+	}
 	if !ok || typ.Kind == InvalidType {
 		definition.state = cAliasFailed
 		return Type{Kind: InvalidType}, false
 	}
-	verdict := foreignTypeLegality(typ, foreignParameterByValue)
+	verdict := a.foreignTypeLegality(typ, foreignParameterByValue)
 	for _, position := range []foreignPosition{foreignParameterReferent, foreignReturn} {
 		if !verdict.legal {
-			verdict = foreignTypeLegality(typ, position)
+			verdict = a.foreignTypeLegality(typ, position)
 		}
 	}
 	if !verdict.legal || typ.Kind == GenericType {
@@ -228,6 +244,75 @@ func (a *Analyzer) resolveCAlias(definition *cAliasDefinition) (Type, bool) {
 	}
 	definition.state, definition.typ = cAliasResolved, typ
 	return typ, true
+}
+
+// completeCAliases settles every alias whose target is a source-declared type,
+// once those declarations have their fields and values.
+// Rules: rules/platform/ffi.md — § 56(3); MD-021 correction §§ 3(4), 8.6(4).
+func (a *Analyzer) completeCAliases() {
+	a.cAliasTargetsComplete = true
+	names := make([]string, 0, len(a.cAliases))
+	for name := range a.cAliases {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		a.resolveCAlias(a.cAliases[name])
+	}
+}
+
+// namesDeclaredType reports whether a type reference, with its aliases
+// followed, names a type that the program declares.
+// Rules: rules/platform/ffi.md — § 56(3).
+func (a *Analyzer) namesDeclaredType(reference *ast.TypeReference) bool {
+	found := false
+	visitTypeReferenceNames(a.withoutCAliases(reference), func(name string) {
+		_, declared := a.typeDefinitionTokens[name]
+		found = found || declared
+	})
+	return found
+}
+
+// withoutCAliases returns the reference with every alias name replaced by its
+// target, so a dependency through an alias is the dependency on the target. A
+// circular alias keeps its name; resolveCAlias reports it.
+// Rules: rules/platform/ffi.md — § 56(3).
+func (a *Analyzer) withoutCAliases(reference *ast.TypeReference) *ast.TypeReference {
+	if len(a.cAliases) == 0 {
+		return reference
+	}
+	open := map[string]bool{}
+	var expand func(*ast.TypeReference) *ast.TypeReference
+	expandAll := func(references []*ast.TypeReference) []*ast.TypeReference {
+		expanded := make([]*ast.TypeReference, len(references))
+		for index, item := range references {
+			expanded[index] = expand(item)
+		}
+		return expanded
+	}
+	expand = func(candidate *ast.TypeReference) *ast.TypeReference {
+		if candidate == nil || candidate.Invalid {
+			return candidate
+		}
+		if definition := a.cAliases[candidate.Name]; definition != nil && candidate.ElementType == nil && !open[candidate.Name] {
+			open[candidate.Name] = true
+			target := expand(definition.declaration.Target)
+			delete(open, candidate.Name)
+			if target == nil {
+				return candidate
+			}
+			copied := *target
+			copied.Ref, copied.MutableRef = copied.Ref || candidate.Ref, copied.MutableRef || candidate.MutableRef
+			return &copied
+		}
+		copied := *candidate
+		copied.ElementType = expand(candidate.ElementType)
+		copied.FunctionReturnType = expand(candidate.FunctionReturnType)
+		copied.TypeArgs = expandAll(candidate.TypeArgs)
+		copied.FunctionParameterTypes = expandAll(candidate.FunctionParameterTypes)
+		return &copied
+	}
+	return expand(reference)
 }
 
 // resolveCAliasUse resolves a c::namespace::name use to its alias target.

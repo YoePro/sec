@@ -136,6 +136,7 @@ func (a *Analyzer) inferExpression(expr ast.Expression) (Type, expressionValue) 
 		return a.recoveredExpression(expr)
 	}
 	typ, value := a.inferExpressionUnrecorded(expr)
+	typ = a.completePointer(typ)
 	if expr != nil {
 		a.expressionTypes[expr] = typ
 		a.recordCallableTargets(expr, typ)
@@ -648,6 +649,9 @@ func (a *Analyzer) inferStructLiteral(expr *ast.StructLiteral) (Type, expression
 		a.addErrorAtToken(expr.Token, "%s is not a struct type", typ.Name)
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
+	if typ.ForeignUnion && !a.checkForeignUnionLiteral(typ, expr) {
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	}
 
 	seen := map[string]lexer.Token{}
 	fieldIDs := map[string]uint32{}
@@ -711,6 +715,10 @@ func (a *Analyzer) inferStructLiteral(expr *ast.StructLiteral) (Type, expression
 		if definition, exists := memberDefinitionToken(typ, field.Name.Value); exists {
 			a.bindDefinition(field.Name.Token, definition)
 		}
+		if a.rejectFlexibleLiteralField(typ, field) {
+			planValid = false
+			continue
+		}
 
 		// rules/types/types.md and rules/declarations/unions.md: aggregate
 		// fields provide the expected union type, allowing canonical contextual
@@ -739,7 +747,7 @@ func (a *Analyzer) inferStructLiteral(expr *ast.StructLiteral) (Type, expression
 			planValid = false
 			continue
 		}
-		if a.checkCompileTimeContractExpression(fieldType, field.Value) {
+		if a.checkCompileTimeContractExpression(fieldType, field.Value) || !a.checkBitfieldValue(typ.Fields[fieldIDs[field.Name.Value]], field.Value, valueType) {
 			planValid = false
 		}
 		if !a.validateOwningConstructionSource(field.Value, TransferSiteConstruction) {
@@ -765,6 +773,18 @@ func (a *Analyzer) inferStructLiteral(expr *ast.StructLiteral) (Type, expression
 		// A syntactically supplied explicit field may already have its own type
 		// diagnostic. Do not cascade with a misleading omitted-field error.
 		if _, supplied := seen[field.Name]; supplied {
+			planValid = false
+			continue
+		}
+		if typ.ForeignUnion {
+			continue // The written member is the whole value.
+		}
+		if typ.ForeignABI != "" && !field.ForeignFlexible {
+			start := len(a.errors)
+			a.addErrorAtTokenWithMetadata(expr.Token, diagnostics.MissingNonDefaultableField,
+				"write every field; the C declaration gives the fields no starting value",
+				"field %q of the C struct %s must be initialized", field.Name, typ.Name)
+			a.relateMissingDefault(start, field.Type, field.Token)
 			planValid = false
 			continue
 		}
@@ -809,7 +829,7 @@ func (a *Analyzer) inferStructLiteral(expr *ast.StructLiteral) (Type, expression
 	// semantic defaults only after all explicit entries have been resolved.
 	if a.legacyDefaultAST && !spreadSuppliesFields {
 		for _, field := range typ.Fields {
-			if isEventType(field.Type) {
+			if isEventType(field.Type) || field.ForeignFlexible {
 				continue
 			}
 			if _, supplied := seen[field.Name]; supplied {
@@ -848,6 +868,9 @@ func (a *Analyzer) inferMemberExpression(expr *ast.MemberExpression) (Type, bool
 	if layoutType, handled := a.inferTensorLayoutVariant(expr); handled {
 		return layoutType, layoutType.Kind != InvalidType
 	}
+	if named, ok := expr.Object.(*ast.Identifier); ok && a.rejectIncompleteSizeOf(expr, a.types[a.resolveTypeName(named.Value)]) {
+		return Type{Kind: InvalidType}, false
+	}
 	if enumType, ok := a.inferEnumValueExpression(expr); ok {
 		return enumType, true
 	}
@@ -861,11 +884,15 @@ func (a *Analyzer) inferMemberExpression(expr *ast.MemberExpression) (Type, bool
 		return variableType, variableType.Kind != InvalidType
 	}
 
+	if member, ok := expr.Object.(*ast.MemberExpression); ok && expr.Property.Value == "Ptr" {
+		a.flexibleAddress = member
+	}
 	objectType, _ := a.inferPlaceBase(expr.Object)
 	if objectType.Kind == InvalidType {
 		return Type{Kind: InvalidType}, false
 	}
-	if a.rejectProcessObserverPlatform(objectType, expr.Property.Value, expr.Property.Token) {
+	if a.rejectIncompleteSizeOf(expr, dereferenceType(objectType)) ||
+		a.rejectProcessObserverPlatform(objectType, expr.Property.Value, expr.Property.Token) {
 		return Type{Kind: InvalidType}, false
 	}
 	if a.rejectThreadObserverMember(objectType, expr.Property.Value, expr.Property.Token) {
@@ -900,6 +927,9 @@ func (a *Analyzer) inferMemberExpression(expr *ast.MemberExpression) (Type, bool
 			return Type{Kind: InvalidType}, false
 		}
 		a.compilerKnownMemberFacts[sourceTokenLocation(expr.Property.Token)] = member
+		if a.rejectBitfieldAddress(expr.Object, expr.Property.Token) {
+			return Type{Kind: InvalidType}, false
+		}
 		return a.inferPointerMember(expr, objectType)
 	}
 
@@ -949,6 +979,9 @@ func (a *Analyzer) inferMemberExpression(expr *ast.MemberExpression) (Type, bool
 			if field.Name != expr.Property.Value {
 				continue
 			}
+			if field.ForeignFlexible && !a.checkFlexibleMemberUse(expr) {
+				return Type{Kind: InvalidType}, false
+			}
 			a.resolvedStructMemberPlans[expr] = ResolvedStructMemberPlan{
 				Kind: MemberStoredField, OwnerType: objectType, MemberType: fieldType,
 				FieldID: uint32(fieldID), FieldName: field.Name, Tags: cloneStructTags(field.Tags),
@@ -958,7 +991,7 @@ func (a *Analyzer) inferMemberExpression(expr *ast.MemberExpression) (Type, bool
 			break
 		}
 		if fieldType.Kind == ReferenceType {
-			fieldType = a.referenceTypeWithOriginFromExpression(fieldType, expr.Object)
+			fieldType = a.storedReferenceType(fieldType, expr, expr.Object)
 		}
 		return a.mutexGuardMemberReference(expr, fieldType), true
 	}
@@ -1303,7 +1336,7 @@ func (a *Analyzer) inferIndexExpression(expr *ast.IndexExpression) (Type, expres
 			a.recordDynamicArrayIndexPlan(expr, leftType, elementType, indexType)
 		}
 		if elementType.Kind == ReferenceType {
-			elementType = a.referenceTypeWithOriginFromExpression(elementType, expr.Left)
+			elementType = a.storedReferenceType(elementType, expr, expr.Left)
 		}
 		return elementType, expressionValue{Display: expr.String()}
 	case StringType:
@@ -1316,7 +1349,7 @@ func (a *Analyzer) inferIndexExpression(expr *ast.IndexExpression) (Type, expres
 			}
 			a.recordListIndexPlan(expr, leftType, elementType, indexType, ArrayIndexRead)
 			if elementType.Kind == ReferenceType {
-				elementType = a.referenceTypeWithOriginFromExpression(elementType, expr.Left)
+				elementType = a.storedReferenceType(elementType, expr, expr.Left)
 			}
 			return elementType, expressionValue{Display: expr.String()}
 		}
@@ -2944,7 +2977,8 @@ func (a *Analyzer) inferCallAsConversion(expr *ast.CallExpression) (result Type,
 		targetType = resolved
 	} else {
 		typeName := a.resolveTypeName(name)
-		if _, exists := a.types[typeName]; !exists {
+		// A C alias converts like its target: c::stddef::size_t(value).
+		if _, exists := a.types[typeName]; !exists && a.cAliases[name] == nil {
 			if _, isUnit := a.units[name]; isUnit {
 				a.addErrorAtTokenWithMetadata(expr.Token, "",
 					"A unit is always referenced as <Unit> (MD-040); write <"+name+">(...) for a unit conversion.",

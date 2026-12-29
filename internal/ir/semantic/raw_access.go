@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"fmt"
+	"math/big"
 
 	"sec/internal/ast"
 	"sec/internal/lexer"
@@ -343,6 +344,28 @@ func (fb *functionBuilder) buildLocalPlacePointer(receiver ast.Expression, typeI
 	return fb.result(Operation{Kind: OpStorageAddress, Storage: bind.storage, Location: location(identifier.Token)}, typeID), true, nil
 }
 
+// firstElementPointer turns the address of a fixed array that is a field or
+// element into the address of its first element, which `.Ptr` of an array
+// yields. A C flexible-array member has the stored form of an array.
+// Rules: rules/memory/raw_pointers.md — § 17(7)-(9); rules/platform/ffi.md — § 22;
+// rules/compiler/compiler_known_members.md — "Ptr".
+func (fb *functionBuilder) firstElementPointer(array builtValue, typeID TypeID, member *ast.MemberExpression) (builtValue, error) {
+	types := fb.owner.module.Types
+	pointer, _ := types.Lookup(array.typ)
+	result, _ := types.Lookup(typeID)
+	pointee, _ := types.Lookup(pointer.Element)
+	if pointee.Kind != TypeArray || pointee.Element != result.Element {
+		return builtValue{}, fb.unsupported("raw address of a field or element with a representation of its own", member.Token)
+	}
+	indexType, err := fb.owner.internType(sema.Type{Name: "uint", Kind: sema.UintType})
+	if err != nil {
+		return builtValue{}, err
+	}
+	at := location(member.Property.Token)
+	first := fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int), Location: at}, indexType)
+	return fb.result(Operation{Kind: OpRawPointerElement, Operands: []ValueID{array.id, first.id}, Location: at}, typeID), nil
+}
+
 // verifyStorageAddress checks that the address names a declared storage and
 // points at exactly its element type.
 // Rules: rules/memory/raw_pointers.md — §§ 17(7), 32.
@@ -452,6 +475,31 @@ const (
 	OpRawPointerElement OpKind = "raw-pointer.element"
 )
 
+// sequenceElementPointer is the address of an element of a dynamic array or a
+// slice, taken from the element's bounds-checked Place.
+// Rules: rules/memory/raw_pointers.md — § 17(7)-(9);
+// rules/collections/collections.md — § 3.3.
+func (fb *functionBuilder) sequenceElementPointer(index *ast.IndexExpression) (builtValue, bool, error) {
+	var place builtValue
+	var err error
+	if plan, ok := fb.owner.analyzer.ResolvedDynamicArrayIndexPlanOf(index); ok && fb.owner.lowersDynamicArrays() {
+		place, err = fb.lowerDynamicArrayElementPlace(index, plan)
+	} else if plan, ok := fb.owner.analyzer.ResolvedSliceIndexPlanOf(index); ok && fb.owner.maxPackage >= sliceLoweringPackage {
+		place, err = fb.lowerSliceElementPlace(index, plan)
+	} else {
+		return builtValue{}, false, nil
+	}
+	if err != nil {
+		return builtValue{}, true, err
+	}
+	element, _ := placeType(fb.owner.module.Types, place.typ)
+	if !rawPointeeAdmitted(fb.owner.module, element.Element) {
+		return builtValue{}, true, fb.unsupported("raw address of a sequence element that owns a resource", index.Token)
+	}
+	pointer := fb.owner.module.Types.Intern(Type{Kind: TypeRawPointer, Element: element.Element})
+	return fb.result(Operation{Kind: OpRawPointerFromPlace, Operands: []ValueID{place.id}, Location: location(index.Token)}, pointer), true, nil
+}
+
 // buildPlacePointer lowers the address of a Place chain of stored fields and
 // fixed-array elements over a plain-data local binding. handled is false for
 // receivers outside that shape, which keep their own paths.
@@ -498,6 +546,9 @@ func (fb *functionBuilder) buildPlacePointer(place ast.Expression) (builtValue, 
 		}
 		return fb.result(Operation{Kind: OpRawPointerField, Operands: []ValueID{base.id}, StructField: StructFieldID(plan.FieldID), Location: location(place.Token)}, pointerTo(fieldType)), true, nil
 	case *ast.IndexExpression:
+		if value, handled, err := fb.sequenceElementPointer(place); handled {
+			return value, true, err
+		}
 		plan, ok := fb.owner.analyzer.ResolvedArrayIndexPlanOf(place)
 		if !ok || plan.IndexType.Kind != sema.IntType && plan.IndexType.Kind != sema.UintType {
 			return builtValue{}, false, nil

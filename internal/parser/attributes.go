@@ -524,6 +524,8 @@ func (p *Parser) attachAttributes(statement ast.Statement, attributes []*ast.Att
 		}
 	case *ast.ImportStatement:
 		statement.Attributes = append(statement.Attributes, accepted...)
+	case *ast.MLIRImportStatement:
+		statement.Attributes = append(statement.Attributes, accepted...)
 	case *ast.ImplStatement:
 		statement.Attributes = append(statement.Attributes, accepted...)
 	case *ast.InterfaceDeclaration:

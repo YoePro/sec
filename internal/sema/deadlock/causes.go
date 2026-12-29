@@ -134,7 +134,10 @@ func (r Result) CycleDetails(component int) ([]CycleEdgeDetails, error) {
 	var details []CycleEdgeDetails
 	for _, edge := range r.Components[component].Cycle {
 		fact := selected[edge]
-		fact.Uncertainty = append([]string(nil), fact.Uncertainty...)
+		fact, err = canonicalEdgeEvidence(fact)
+		if err != nil {
+			return nil, fmt.Errorf("invalid cycle edge %q: %w", edge, err)
+		}
 		detail := CycleEdgeDetails{Edge: edge, Evidence: fact, CauseAvailable: fact.Cause != ""}
 		for id := fact.Cause; id != ""; id = frames[id].Parent {
 			detail.Calls = append(detail.Calls, frames[id])

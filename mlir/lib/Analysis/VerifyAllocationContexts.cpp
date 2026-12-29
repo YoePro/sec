@@ -144,6 +144,34 @@ LogicalResult verifyModule(ModuleOp module) {
             if (auto next = entry.getAs<StringAttr>("plan"))
               verifyDestruction(next.getValue(), use);
   };
+  // Sections 56-58: ending a value whose free allocates is a synchronous call
+  // that passes the ambient context of the function around it. A tracked owner may
+  // always move away, so its registration alone needs none.
+  std::function<bool(StringRef, llvm::StringSet<> &)> takesContext = [&](StringRef id, llvm::StringSet<> &visited) {
+    auto found = destruction.find(id);
+    if (found == destruction.end() || !visited.insert(id).second)
+      return false;
+    DictionaryAttr plan = found->second;
+    if (auto symbol = plan.getAs<FlatSymbolRefAttr>("free_function"))
+      if (auto free = symbols.lookup<func::FuncOp>(symbol.getValue()); free && hiddenContext(free))
+        return true;
+    if (auto element = plan.getAs<StringAttr>("element"); element && takesContext(element.getValue(), visited))
+      return true;
+    for (StringRef key : {"fields", "variants"})
+      if (auto children = plan.getAs<ArrayAttr>(key))
+        for (Attribute child : children)
+          if (auto entry = dyn_cast<DictionaryAttr>(child))
+            if (auto next = entry.getAs<StringAttr>("plan"); next && takesContext(next.getValue(), visited))
+              return true;
+    return false;
+  };
+  module.walk([&](Operation *op) {
+    auto plan = op->getAttrOfType<StringAttr>("destruction_plan");
+    auto function = op->getParentOfType<func::FuncOp>();
+    llvm::StringSet<> visited;
+    if (plan && function && !isa<sec::CleanupTrackOwnedOp>(op) && !contextFunctions.count(function.getOperation()) && takesContext(plan.getValue(), visited))
+      fail(op, "ends a value whose free allocates, in a function without an allocation context");
+  });
   module.walk([&](func::FuncOp function) {
     if (Attribute attribute = function->getAttr("sec.no_alloc")) {
       auto guarantee = dyn_cast<BoolAttr>(attribute);

@@ -1,0 +1,87 @@
+module main
+
+// `c::long_double` as an ordinary value: locals, statics, compile-time
+// arithmetic, fields, arrays, Option, a named type and the float members
+// (ffi.md § 5; types.md § 25).
+
+type Length c::long_double
+type Point struct { x: c::long_double, label: int }
+
+static let mut Total: c::long_double := 0.1
+static let One: c::long_double := 1.0
+static let Third: c::long_double := -(One / 3.0)
+static let Row: c::long_double[3] := [0.1, -0.5, 1.0e4000]
+
+fn same(value: c::long_double) c::long_double { return value }
+
+fn above(value: c::long_double) Option[c::long_double] {
+    if value > 1.0 { return Some(value) }
+    return None
+}
+
+fn wide(value: c::long_double) Result[int128, ConversionError] {
+    return Ok(try int128(value))
+}
+
+fn back(value: int128) Result[c::long_double, ConversionError] {
+    return Ok(try c::long_double(value))
+}
+
+fn members() int {
+    let value := same(-2.5)
+    if value.Abs != 2.5 || value.Floor != -3.0 || value.IsNaN || !value.IsFinite { return 1 }
+    if 1.0 + c::long_double.Epsilon == same(1.0) { return 2 }
+    if !bool(same(0.1)) || bool(same(0.0)) { return 3 }
+    return 0
+}
+
+fn folded() int {
+    // The compiler and the program round alike.
+    let tenth: c::long_double := 0.1
+    if tenth * 3.0 - tenth != same(0.1) * same(3.0) - same(0.1) { return 10 }
+    if tenth % 0.03 != same(0.1) % same(0.03) { return 11 }
+    if Third * same(3.0) != -1.0 || Row[0] != Total || Row[2] != same(1.0e4000) { return 12 }
+    Total += 1.0
+    if Total != same(0.1) + 1.0 { return 13 }
+    return 0
+}
+
+fn values() int {
+    let mut point := Point { x: 0.1, label: 3 }
+    let copy := point
+    point.x += 1.0
+    if copy.x != 0.1 || point.x <= 1.0 { return 20 }
+    match above(point.x) {
+        Some(value) => { if value != point.x { return 21 } }
+        None => { return 22 }
+    }
+    let length := Length(0.1)
+    if c::long_double(length + length) != 0.2 { return 23 }
+    return 0
+}
+
+fn integers() int {
+    match wide(1180591620717411303424.0) {
+        Ok(value) => {
+            if value != 1180591620717411303424 { return 30 }
+            match back(value) {
+                Ok(again) => { if again != 1180591620717411303424.0 { return 31 } }
+                Err(_) => { return 32 }
+            }
+        }
+        Err(_) => { return 33 }
+    }
+    match wide(same(0.5)) {
+        Ok(_) => { return 34 }
+        Err(_) => {}
+    }
+    return 0
+}
+
+fn main() int {
+    let results := [members(), folded(), values(), integers()]
+    for code in results {
+        if code != 0 { return code }
+    }
+    return 0
+}

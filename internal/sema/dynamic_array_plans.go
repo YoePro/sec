@@ -268,6 +268,7 @@ func (a *Analyzer) temporaryPathPlace(expr ast.Expression) (Place, bool) {
 // is observed in place and never copied out.
 // Rules: rules/memory/destruction.md — § 8(7).
 func (a *Analyzer) recordTemporaryFieldPlace(expr *ast.MemberExpression) {
+	a.recordTemporaryElementRoot(expr)
 	if _, nested := expr.Object.(*ast.MemberExpression); a.summaryPass || !nested {
 		return
 	}
@@ -289,6 +290,51 @@ func (a *Analyzer) TemporaryFieldPlaceOf(expr *ast.MemberExpression) (Place, boo
 		return Place{}, false
 	}
 	place, ok := a.temporaryFieldPlaces[expr]
+	return clonePlace(place), ok
+}
+
+// recordTemporaryElementRoot publishes the Place of a fresh owned value when a
+// field below one of its array elements is read (`Make()[i].id`,
+// `Make().items[i].id`): the element is observed in place, and the whole value
+// stays owned to the end of its full expression.
+// Rules: rules/memory/destruction.md — § 8(7); rules/memory/borrowing.md — § 5.4.
+func (a *Analyzer) recordTemporaryElementRoot(expr *ast.MemberExpression) {
+	if a.summaryPass || a.propertyReadValue(expr) {
+		return
+	}
+	root, indexed := expr.Object, false
+	for !a.propertyReadValue(root) {
+		if index, ok := root.(*ast.IndexExpression); ok {
+			root, indexed = index.Left, true
+			continue
+		}
+		member, ok := root.(*ast.MemberExpression)
+		if !ok {
+			break
+		}
+		root = member.Object
+	}
+	if typ, typed := a.expressionTypes[root]; !indexed || !typed || typ.Kind == ReferenceType || TriviallyDestructible(typ) {
+		return
+	}
+	place, fresh := a.temporaryPathPlace(root)
+	if !fresh {
+		return
+	}
+	if a.temporaryElementRoots == nil {
+		a.temporaryElementRoots = map[ast.Expression]Place{}
+	}
+	a.temporaryElementRoots[root] = place
+}
+
+// TemporaryElementRootOf returns the Place of a fresh owned value of which the
+// program reads a field below an array element.
+// Rules: rules/memory/destruction.md — § 8(7).
+func (a *Analyzer) TemporaryElementRootOf(expr ast.Expression) (Place, bool) {
+	if a == nil {
+		return Place{}, false
+	}
+	place, ok := a.temporaryElementRoots[expr]
 	return clonePlace(place), ok
 }
 

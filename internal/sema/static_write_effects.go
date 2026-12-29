@@ -28,7 +28,8 @@ type pendingStaticWriteCall struct {
 
 // staticWriteTracking reports whether the current position belongs to a
 // callable's own final body analysis. Summary passes and lambda bodies (which
-// run when the closure is invoked; MD-158) are excluded.
+// run when the closure is invoked) are excluded.
+// Rules: rules/memory/borrowing.md — § 28(7), (10).
 func (a *Analyzer) staticWriteTracking() (sourceTokenKey, bool) {
 	if a.summaryPass || a.inLambda || !a.inFunctionBody || a.currentFunctionMetadata.Token.Line == 0 {
 		return sourceTokenKey{}, false
@@ -112,9 +113,9 @@ func (a *Analyzer) recordCalleeStaticWrites(callee Function, token lexer.Token) 
 // reportCalleeStaticWriteConflicts closes the per-callable write sets over
 // the call graph and rejects every recorded call whose callee may write a
 // mutable static the caller still borrowed at the call, as a direct write
-// there would be. Indirect, foreign and unknown callees are outside this
-// check; their conservative policy is MD-158.
-// Rules: rules/declarations/static.md — § 17; rules/memory/borrowing.md — §§ 6, 15, 28(4).
+// there would be. Indirect, foreign and unknown callees wait for MD158-000001
+// and MD158-000002 (governance frontend.borrowing).
+// Rules: rules/declarations/static.md — § 17; rules/memory/borrowing.md — §§ 6, 15, 28(7)-(11).
 func (a *Analyzer) reportCalleeStaticWriteConflicts() {
 	facts := a.staticWriteFacts
 	if len(facts.pending) == 0 {

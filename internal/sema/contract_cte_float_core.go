@@ -105,6 +105,7 @@ var floatCoreMethodKinds = map[string]string{
 	"CKM-FLOAT-ABS": "abs", "CKM-FLOAT-MIN": "min", "CKM-FLOAT-MAX": "max",
 	"CKM-FLOAT-ISFINITE": "finite", "CKM-FLOAT-ISINFINITE": "infinite", "CKM-FLOAT-ISNAN": "nan",
 	"CKM-FLOAT-ISNORMAL": "normal", "CKM-FLOAT-ISSUBNORMAL": "subnormal",
+	"CKM-FLOAT-ISPOSITIVE": "positive", "CKM-FLOAT-ISNEGATIVE": "negative",
 	"CKM-FLOAT-FLOOR": "floor", "CKM-FLOAT-CEILING": "ceiling", "CKM-FLOAT-TRUNCATE": "truncate",
 	"CKM-FLOAT-ROUND": "nearest-even",
 }
@@ -133,6 +134,10 @@ func floatClassification(kind string, x float64, bits int) bool {
 		return math.IsNaN(x)
 	case "normal":
 		return finite && math.Abs(x) >= smallestNormal
+	case "positive":
+		return x > 0
+	case "negative":
+		return x < 0
 	case "subnormal":
 		return finite && x != 0 && math.Abs(x) < smallestNormal
 	}

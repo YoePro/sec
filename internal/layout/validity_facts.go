@@ -130,6 +130,12 @@ func (c *validityCollector) visit(layout ResolvedLayout, base int64) error {
 		}
 		c.add(base, size)
 	case LayoutStruct:
+		if layout.Overlapping {
+			// No member is known to be the stored one, so the union itself puts
+			// no obligation on its bytes; reading a member does.
+			c.variant = append(c.variant, ByteRange{Offset: base, Length: size})
+			return nil
+		}
 		return c.fields(layout, base)
 	case LayoutEnum:
 		carrier, _ := c.resolver.Layout(layout.Carrier)
@@ -137,7 +143,9 @@ func (c *validityCollector) visit(layout ResolvedLayout, base int64) error {
 			c.obligations[ObligationStringEnumValue] = true
 			return c.visit(carrier, base)
 		}
-		c.obligations[ObligationEnumDiscriminant] = true
+		if int64(layout.OpenBitWidth) != size*8 {
+			c.obligations[ObligationEnumDiscriminant] = true
+		}
 		c.add(base, size)
 	case LayoutNamed:
 		if layout.NamedContract != "" {
@@ -220,6 +228,8 @@ func (c *validityCollector) visit(layout ResolvedLayout, base int64) error {
 			if layout.ReferencePolicy == ReferencePolicyDynamicEpoch {
 				c.obligations[ObligationReferenceEpoch] = true
 			}
+		case "callable":
+			c.obligations[ObligationDescriptorInvariant] = true
 		case "owner":
 			c.obligations[ObligationDescriptorInvariant] = true
 			c.obligations[ObligationOwnerAuthority] = true

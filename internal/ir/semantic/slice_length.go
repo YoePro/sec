@@ -15,6 +15,26 @@ import (
 // rules/corrections/applied/md051-md074-md088-length-numeric-string-correction-20261017.md — §1.
 const OpSliceLength OpKind = "slice.length"
 
+// OpSliceDataPointer is the unsafe `.Ptr` of a slice: the address of its first
+// element, behind the same source validity as its length. It reads no element,
+// ends no borrow and says nothing about an empty slice.
+// Rules: rules/collections/collections.md — § 3.3; rules/memory/raw_pointers.md — § 17(7)-(9).
+const OpSliceDataPointer OpKind = "slice.data-ptr"
+
+// verifySliceDataPointer requires one slice and a raw pointer to its element.
+// Rules: rules/collections/collections.md — § 3.3.
+func verifySliceDataPointer(types *TypeTable, op Operation, values map[ValueID]Value) error {
+	if len(op.Operands) != 1 || len(op.Results) != 1 || len(op.Successors) != 0 || op.Reference != nil {
+		return fmt.Errorf("slice.data-ptr requires one slice operand and one RawPtr result")
+	}
+	source, _ := types.Lookup(values[op.Operands[0]].Type)
+	result, _ := types.Lookup(op.Results[0].Type)
+	if source.Kind != TypeSharedSlice && source.Kind != TypeMutableSlice || result.Kind != TypeRawPointer || result.Element != source.Element {
+		return fmt.Errorf("slice.data-ptr requires a slice and a RawPtr to its element type")
+	}
+	return nil
+}
+
 // directSafeReferenceType identifies safe reference values for validity
 // checks without treating a slice as a direct reference to one element.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package16.md — §§31–32,44,84.

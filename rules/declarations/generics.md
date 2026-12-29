@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-14
-- **Last updated:** 2026-12-01 (§ 14 interface member effect guarantees, MD-053); 2026-11-01 (§ 15 universal `ToString()`, MD-122; §§ 11–15, 15A, 18, 22–23, 31 error parameters, MD-120); 2026-10-28 (§ 18.1 `Some(value)` payload inference, MD-102); 2026-10-27 (MD-117 heterogeneous type packs, § 16A)
+- **Last updated:** 2026-12-29 (§ 38 generic MLIR bodies); 2026-12-01 (§ 14 interface member effect guarantees, MD-053); 2026-11-01 (§ 15 universal `ToString()`, MD-122; §§ 11–15, 15A, 18, 22–23, 31 error parameters, MD-120); 2026-10-28 (§ 18.1 `Some(value)` payload inference, MD-102); 2026-10-27 (MD-117 heterogeneous type packs, § 16A)
 - **Document revision:** 2.4
 - **Language version:** Sec 0.1
 - **Replaces:** `rules/declarations/generics.txt`
@@ -1237,3 +1237,13 @@ Related rules are owned elsewhere:
 - FFI restrictions: platform FFI rulebook;
 - verified concrete generic closure and representation-dependent lowering: `rules/compiler/generics_lowering.md`;
 - Semantic IR and MLIR representation: their compiler rulebooks.
+
+---
+
+## 38. Generic MLIR function bodies
+
+A generic native function may have an MLIR body (`rules/memory/unsafe.md`
+§ 56.4(4)). Ordinary constraints, effects and ownership analysis apply to every
+specialization; generic parameters are bound as typed Sec-dialect values and types,
+never by text substitution, and a specialization that fails verification or
+lowering is an error at that instance.

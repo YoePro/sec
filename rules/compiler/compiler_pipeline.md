@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-03
-- Last updated: 2026-09-03
+- Last updated: 2026-12-29 (§ 45 MLIR function bodies); 2026-09-03
 - Document revision: 2.0
 - Sec language version: 0.1
 - Canonical path: `rules/compiler/compiler_pipeline.md`
@@ -1052,6 +1052,8 @@ dialect conversion.
 § 45(5) Governance tracks divergence and retirement of legacy backend paths.
 
 § 45(6) Since 2026-10-17 the implementation has one track: Semantic IR lowers to the Sec dialect where Sec semantics need it and to standard MLIR where that suffices, and the Sec MLIR lowering pipeline lowers both to the LLVM dialect, which is translated to LLVM IR and linked. The legacy direct-LLVM and AST-to-LLVM-dialect paths of § 45(2) and § 46 are retired; a construct the track does not lower yet is reported as an implementation capability limit (§ 32(2–4)) and never routed to another backend. `sec build`, `emit-mlir` and `emit-llvm` are boundaries of that one track. Since 2026-10-18 the LLVM IR is compiled to a target object by the `llc` of the same LLVM build that produced it, and the system C driver only links that object: textual LLVM IR is version-specific and never crosses into a differently versioned tool (user decision 2026-10-18).
+
+§ 45(7) A function with an MLIR body (`rules/memory/unsafe.md` § 56) is integrated into the compiler-owned MLIR callable on this same track: the compiler builds the callable from the Semantic IR facts, inserts the body, implements the semantic and physical boundaries and cleanup, then verifies (`rules/compiler/semantic_ir.md`, MLIR function bodies) and lowers ordinarily. No AST-to-LLVM path or raw LLVM function body exists.
 
 ---
 

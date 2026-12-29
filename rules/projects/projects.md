@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** Legacy rulebook; exact original creation date not established
-- **Last updated:** 2026-12-08 (§ 54 analysis-contract trust; § 46(5)); 2026-12-03 (§ 6(2A), Amendment stack budgets, MD-044); 2026-10-18 (MD-098 max_alignment_padding; MD-036/MD-054 [format] table)
+- **Last updated:** 2026-12-29 (§§ 17, 22, 23, 25, 26, 48 option schema and output path, MD-164); 2026-12-29 (§§ 21, 34 MLIR dialect identity); 2026-12-08 (§ 54 analysis-contract trust; § 46(5)); 2026-12-03 (§ 6(2A), Amendment stack budgets, MD-044); 2026-10-18 (MD-098 max_alignment_padding; MD-036/MD-054 [format] table)
 - **Document revision:** 2.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/projects/projects.md`
@@ -936,6 +936,7 @@ TargetDefinition {
     version: optional TargetVersionOverride
     parameters: optional map<string, CompileTimeParameterValue>
     build_counter: optional BuildCounterDefinition
+    output: optional ProjectRelativeArtifactPath
     variant_overrides: optional map<ProjectKey, TargetVariantOverride>
 }
 ```
@@ -955,6 +956,8 @@ TargetDefinition {
 § 17(11) The Target source and Target kind do not vary per Variant.
 
 § 17(12) If two outputs require different entry Modules or are semantically different products, they are different Targets.
+
+§ 17(13) `output` replaces the derived output path of § 26(1) for the Target; § 26(7)–(10) define it (MD-164).
 
 ---
 
@@ -1151,6 +1154,8 @@ CompilationPlan {
 
 § 21(7) Diagnostics for a plan-specific failure should identify the affected Target and Variant.
 
+§ 21(8) Resolved MLIR dialect identities and versions used by the program (`rules/projects/modules.md` § 28) are part of the CompilationPlan.
+
 ---
 
 ## § 22. Profiles and compiler options
@@ -1165,11 +1170,9 @@ Example:
 
 ```toml
 [build]
-backend = "mlir"
 profile = "release"
-warnings = "default"
-bounds_checks = true
-overflow_checks = true
+diagnostics = "default"
+ownership_bookkeeping = "allowed"
 ```
 
 § 22(4) Profiles are reusable named compiler-option groups.
@@ -1190,9 +1193,33 @@ strip = false
 
 § 22(5) Profile names are `ProjectKey` values.
 
-§ 22(6) The exact supported compiler-option set is compiler-versioned and owned by the corresponding compiler rulebooks.
+§ 22(6) (MD-164, owner decision 2026-12-29, `rules/corrections/applied/MD-154-MD-158-MD-164-policy-and-project-configuration-correction-20261229-20261229.md` § 4.) The compiler-option set is compiler-versioned and typed. Sec 0.1.1 has these options:
 
-§ 22(7) Unknown compiler options are errors unless an explicit extension mechanism defines them.
+| Key | TOML type | Values | When unset |
+| --- | --- | --- | --- |
+| `optimization` | string | `none`, `speed`, `size` | `none` |
+| `debug` | string | `none`, `line`, `full` | `none` |
+| `debug_placement` | string | `embedded`, `separate` | `embedded` |
+| `strip` | boolean | `true`, `false` | `false` |
+| `lto` | string | `none`, `thin`, `full` | `none` |
+| `diagnostics` | string | `minimal`, `default`, `mentor`, `strict` | the preset and fallback rules of `rules/tooling/diagnostics.md` § 18 |
+| `ownership_bookkeeping` | string | `allowed`, `forbidden` | `allowed`, unless the target or platform makes `forbidden` mandatory |
+
+`[build]` gives defaults, and `[profile.<name>]` may set the same options. `[build].profile` selects a build-option profile; it is not itself an option of a profile.
+
+§ 22(7) An unknown key, a wrong TOML type, a value outside the table and a key in a scope that does not take it are configuration errors. Sec 0.1 has no extension mechanism for compiler options. Manifest sections that another rulebook owns are not compiler options and stay valid.
+
+§ 22(8) `optimization` is a goal. `none` asks for no voluntary optimization, `speed` puts run-time performance first and `size` puts a compact artifact first. No level changes the meaning of the source, disables a mandatory check, skips a required transformation or selects FastMath.
+
+§ 22(9) `debug` selects `None`, `LineTables` or `Full`, and `debug_placement` the placement of the payload (`rules/compiler/debug_information.md`). Generation, placement and stripping are separate operations: stripping the runtime image keeps a separate companion at its requested level. A combination that would silently drop the requested payload is an error.
+
+§ 22(10) `lto` selects no, thin or full link-time optimization (`rules/compiler/linking.md` §§ 47–48). A mode, level or placement that the selected target or toolchain does not support is a configuration error. It is never replaced by a weaker one.
+
+§ 22(11) `ownership_bookkeeping` states whether the compiler may introduce dynamic ownership state (`rules/memory/destruction.md` § 11.2). The target and platform side is `rules/platform/target_profiles.md` § 41C.
+
+§ 22(12) `backend` is not an option: Sec has one compilation track (MD-101). `warnings` is replaced by `diagnostics`. `bounds_checks` and `overflow_checks` are editor settings (§ 23(5)). Each of these keys under `[build]` or `[profile.<name>]` is an error that names what to write instead; none of them is kept as an alias.
+
+§ 22(13) A build profile is a named group of options. It is neither a built-in release or debug kind nor a target profile (§ 19(15)). The same options resolve for ordinary builds and test builds.
 
 ---
 
@@ -1210,6 +1237,17 @@ lsp_depth = "interactive"
 § 23(3) Supported values and reload behavior are owned by `rules/analysis/closure_analysis.md` and `rules/tooling/lsp.md`.
 
 § 23(4) Resource and precision settings must not disable required language safety analysis.
+
+§ 23(5) (MD-164) `[analysis]` also takes two booleans, both `true` when unset:
+
+```toml
+[analysis]
+lsp_depth = "interactive"
+bounds_checks = true
+overflow_checks = true
+```
+
+They control only optional bounds and overflow analysis in the editor, within the selected `lsp_depth`. With `false` the LSP may leave that analysis out, and it must not present analysis it left out as a proof. Neither key affects `sec check`, compilation, Semantic IR, lowering or the running program: the mandatory bounds and arithmetic checks always apply.
 
 ---
 
@@ -1300,6 +1338,8 @@ service_name = "ShopService"
 
 § 25(5) Ordinary `sec build` overrides do not rewrite the manifest.
 
+§ 25(5a) (MD-164) The options of § 22(6) follow this order. Profile selection, diagnostic rule and category policy, and mandatory target or platform constraints keep their own rules. A less strict project value never overrides a mandatory constraint.
+
 § 25(6) Version resolution uses the separate rules in §§ 8–11 and build-number rules in §§ 27–30 rather than generic compiler-option precedence.
 
 ---
@@ -1332,6 +1372,21 @@ bin/
 § 26(5) One Variant must not overwrite another Variant's output.
 
 § 26(6) Artifact naming must not use ProjectName as an implicit filesystem path component.
+
+§ 26(7) (MD-164) `[target.<name>].output` replaces the derived path with one artifact path, relative to the Project root:
+
+```text
+bin/myapp            valid
+/opt/myapp           invalid: absolute
+../../myapp          invalid: leaves the Project
+bin/../myapp         invalid: contains ..
+```
+
+§ 26(8) The path must not be absolute, rooted or drive-relative and must have no `..` component. The real destination must also lie inside the Project root: existing path components are checked, including symbolic links and equivalent mechanisms. Containment holds until the artifact is published, and a destination that cannot be verified is an error.
+
+§ 26(9) The naming rules of § 26(3) still apply. After naming, no two artifacts of the Targets, Variants and Profiles may have the same path. A fixed `output` that would serve more than one such combination is a configuration error; there is no path template.
+
+§ 26(10) Output paths are validated before any output is created or replaced. The diagnostic names the path, its scope and the reason.
 
 ---
 
@@ -1599,6 +1654,8 @@ DirtySourceStatus when available
 § 34(5) Changing ProjectUUID intentionally invalidates project-identity-dependent cache/module identities.
 
 § 34(6) Cache reuse remains governed by the incremental-compilation rulebook. A cache is never canonical truth.
+
+§ 34(7) The dialect identities and versions of § 21 are part of the build and cache identity; an incompatible environment invalidates reused results.
 
 ---
 
@@ -1953,9 +2010,9 @@ inventory/
 - each Target has at least one configured Variant;
 - every referenced Variant exists;
 - Target and Variant settings are compatible;
-- compiler options are known and valid;
+- compiler options are known, correctly typed, in range and in a scope that takes them (§ 22(6)–(12));
 - compile-time parameter override types match;
-- output paths do not collide;
+- output paths stay inside the Project and do not collide (§ 26(7)–(10));
 - automatic build-number mutation can identify exactly one authoritative build field;
 - init operations are conflict-free before application.
 

@@ -59,6 +59,10 @@ func (b *builder) prepareSliceLowering(program *ast.Program) error {
 					return nil
 				}
 				plan, ok := b.analyzer.ResolvedSliceCreationPlanOf(expr)
+				if typ, known := b.analyzer.TypeOf(expr.Value); !ok && known && typ.Kind == sema.StringViewType {
+					// `text[..]` is already the view; `ref` refers to the view itself.
+					return &UnsupportedFeatureError{Feature: "reference to a StringView value", Package: b.maxPackage, Location: location(expr.Token)}
+				}
 				if !ok {
 					return fmt.Errorf("missing resolved slice creation plan at %s", formatLocation(location(expr.Token)))
 				}
@@ -210,6 +214,9 @@ func (fb *functionBuilder) p16SliceExpression(expr ast.Expression) (builtValue, 
 			return builtValue{}, false, nil
 		}
 		if value, contained, err := fb.sharedFieldReference(expr); contained || err != nil {
+			return value, true, err
+		}
+		if value, moved, err := fb.moveMutableSliceField(expr); moved || err != nil {
 			return value, true, err
 		}
 		return builtValue{}, true, fb.unsupported("slice holder value transfer or projected origin (P16-36)", expressionToken(expr))

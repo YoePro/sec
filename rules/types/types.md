@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-12
-- **Last updated:** 2026-12-13 (P20 binary formats, literals and conversion synchronization); 2026-12-04 (§§ 3(2), 7(2), 7(6), 46(2) Owner/PreparedOwner recognition per owner.md § 12(2)); 2026-12-01 (§ 17.5 contextual set literals, MD-137); 2026-11-30 (§§ 10.3(6), 11(4), 41(5) MD-156 operator widening cross-references); 2026-11-28 (Amendment MD-150 inherited numeric members and T.Unit); 2026-11-27 (MD-109 explicit string materializers, § 9.5(11)); 2026-11-19 (§ 25(11) `ConversionError.InvalidDomain`, MD-048); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-28 ("Contextual and self-inferred `Some(value)`", MD-102); 2026-10-28 ("Decimal scale", MD-066/MD-067/MD-068)
+- **Last updated:** 2026-12-29 (§§ 17.4, 22.1, 25 literal conversion arguments and named execution handles); 2026-12-13 (P20 binary formats, literals and conversion synchronization); 2026-12-04 (§§ 3(2), 7(2), 7(6), 46(2) Owner/PreparedOwner recognition per owner.md § 12(2)); 2026-12-01 (§ 17.5 contextual set literals, MD-137); 2026-11-30 (§§ 10.3(6), 11(4), 41(5) MD-156 operator widening cross-references); 2026-11-28 (Amendment MD-150 inherited numeric members and T.Unit); 2026-11-27 (MD-109 explicit string materializers, § 9.5(11)); 2026-11-19 (§ 25(11) `ConversionError.InvalidDomain`, MD-048); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-28 ("Contextual and self-inferred `Some(value)`", MD-102); 2026-10-28 ("Decimal scale", MD-066/MD-067/MD-068)
 - **Document revision:** 2.6
 - **Sec language version:** 0.1 and 0.1.1
 - **Canonical path:** `rules/types/types.md`
@@ -1135,6 +1135,33 @@ let percent: Percent := 50
 
 **§ 17.4(4)** Context shaping of an untyped literal is not implicit conversion of an already typed runtime value.
 
+**§ 17.4(5)** An explicit numeric conversion `T(literal)` whose argument is an unsuffixed numeric
+literal uses `T` as the literal's expected type, including named numeric types and
+their contracts. The exact source literal is shaped directly to `T` under
+§§ 17.1–17.4, so `float64(0.1)` and `let a: float64 := 0.1` mean the same: no decimal
+or wider binary intermediate, and binary32/binary64 round the exact value once with
+nearest-even (§ 11(12)). The CompilationPlan selects platform-sized carriers.
+
+**§ 17.4(6)** An invalid literal is a compile-time error: an integer target neither truncates a
+fraction nor wraps, and `try` does not make an invalid compile-time value valid.
+
+| Expression | Interpretation |
+| --- | --- |
+| `float64(0.1)` | contextual binary64 literal shaping |
+| `float64(0.1m)` | checked conversion of a decimal argument |
+| `int(1.5)` | compile-time error: not representable as `int` |
+| `uint8(300)` | compile-time error: out of range |
+| `int32(1e30)` | compile-time error: out of range |
+
+**§ 17.4(7)** Without a target context the defaults stay `int` and `decimal`, and suffixes keep
+their meaning: an `m` argument keeps the checked decimal conversion and a `g` suffix
+selects the binary-float family with its contextual width.
+
+**§ 17.4(8)** An already typed value keeps ordinary checked explicit conversion even when its
+value is known: after `let value := 0.1`, `float64(value)` is not literal shaping.
+The rule concerns only an unsuffixed literal argument, including the established
+handling of signed literals; it retypes no other expression.
+
 ### § 17.5 Contextual None and empty-literal arguments
 
 **§ 17.5(1)** A bare `None` has no independently inferable `Option[T]` type, and an empty collection literal `[]` needs an expected collection type. Typed declarations, assignments and returns supply that type, and so do call arguments and constructor/initializer arguments (MD-027, 2026-10-12, `rules/corrections/applied/md027-md033-md036-md054-contextual-literals-formatter-configuration-correction-20261012.md`):
@@ -1457,6 +1484,47 @@ type Wrapped[T] T
 identical. After substitution, ordinary named-type conversion, contracts,
 defaultability, copy/move behavior, layout, interface conformance, and ABI rules
 apply to the concrete type.
+
+**§ 22.1(9)** A named type may have `Task[T]` or `Thread[T]` as its underlying type. It keeps
+its own nominal identity and denotes a named value over the existing owning handle:
+it creates no execution kind and leaves the result type, execution identity and
+scheduling unchanged.
+
+```sec
+type CalculationJob Task[int]
+type WorkerThread Thread[int]
+```
+
+**§ 22.1(10)** Such a named type is move-only. The carrier's lifecycle obligation, current
+lifecycle state and ownership restrictions are preserved through every authorized
+nominal conversion, including back to the carrier, through chains of named types
+and through generic substitution.
+
+**§ 22.1(11)** Converting a reusable owning Place requires the explicit move notation
+(`rules/memory/copy_move.md` § 10.5, `rules/concurrency/tasks.md` § 6):
+
+```sec
+let task := try spawn Calculate()
+let job := CalculationJob(<-task)
+let outcome := await job
+```
+
+The conversion transfers the existing handle; it neither spawns nor duplicates.
+After the move `task` is unavailable. A conversion of a reusable source without the
+marker is rejected in semantic checking.
+
+**§ 22.1(12)** A conversion transfers the lifecycle responsibility with the handle. It does not
+resolve, reset, recreate or erase it, and never yields two owners. A terminal or
+already joined handle is not reactivated by converting it.
+
+**§ 22.1(13)** The language lifecycle operations (await, join, detach and other authorized terminal
+actions) recognize the underlying handle category through its named type, with the
+same applicability, result, consumption, synchronization and transitions. Task
+`await` consumes and yields `TaskOutcome[T]`, `join` keeps the terminal handle while
+discharging its one-shot obligation, and a `Thread` gains no `await`. Scope exit,
+error and cancellation paths, discard and transfers enforce the carrier's rules on
+the named value. The conversion adds no implicit conversion, inherits no other
+member or interface and extends no storage, transfer or execution rule.
 
 ### § 22.2 Generic and parameterized types
 
@@ -1790,6 +1858,8 @@ MD-014 and MD-047. `NumericConversionError` and `NotFinite` in the old proposals
 name neither a second public type nor an alias: the public identities are
 `ConversionError` and `ConversionError.NonFinite`. Other conversion variants,
 contract ordering and unit compatibility keep their owning rules.
+
+**§ 25(13)** A conversion whose argument is an unsuffixed numeric literal is literal shaping (§ 17.4), not a typed conversion, so its failures are compile-time literal errors and never `ConversionError` results. Conversion of typed values, including decimal-suffixed literals, is unchanged (see also the exact decimal conversion rule of `rules/mlir/packages/sec-mlir-dialect_package21.md`, P21-16).
 
 ---
 

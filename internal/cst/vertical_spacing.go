@@ -66,16 +66,23 @@ func (d Document) VerticalBoundaries(program *ast.Program) []VerticalBoundary {
 	// Rules: rules/tooling/formatter.md — §7(7a),§12,§29(4).
 	visitProgramNodes(program, func(node any) {
 		var body *ast.BlockStatement
+		var end lexer.Token
 		switch node := node.(type) {
 		case *ast.FunctionDeclaration:
 			body = node.Body
+			if node.MLIRBody != nil {
+				end = node.MLIRBody.Close
+			}
 		case *ast.LambdaExpression:
 			body = node.Body
 		}
-		if body == nil || body.EndToken.Type != lexer.RBRACE {
+		if body != nil {
+			end = body.EndToken
+		}
+		if end.Type != lexer.RBRACE {
 			return
 		}
-		close, ok := indexes[body.EndToken.ByteStart]
+		close, ok := indexes[end.ByteStart]
 		if !ok {
 			return
 		}
@@ -232,7 +239,7 @@ func verticalNodeStart(value reflect.Value) int {
 // Rules: rules/tooling/formatter.md — §13,§14.
 func verticalHeader(node ast.Node) bool {
 	switch node.(type) {
-	case *ast.ModuleStatement, *ast.ImportStatement:
+	case *ast.ModuleStatement, *ast.ImportStatement, *ast.MLIRImportStatement:
 		return true
 	}
 	return false
@@ -243,7 +250,7 @@ func verticalHeader(node ast.Node) bool {
 func verticalAggregate(node ast.Node) bool {
 	switch node := node.(type) {
 	case *ast.TypeDeclStatement:
-		return node.StructType != nil || node.RegisterType != nil || node.Union || len(node.Variants) > 0
+		return node.StructType != nil && !node.StructType.Bodyless || node.RegisterType != nil || node.Union || len(node.Variants) > 0
 	case *ast.EnumDeclaration, *ast.InterfaceDeclaration, *ast.ImplStatement:
 		return true
 	}

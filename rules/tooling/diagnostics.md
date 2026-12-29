@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** Legacy rulebook; exact original creation date not established
-- **Last updated:** 2026-12-14 (§31C MD-152 capacity exceedance identities); 2026-12-10 (owner decision: retire A3001); 2026-12-08 (§ 5(16) callable guarantee classification); 2026-12-03 (§§ 5(3), 5(14)–5(15), 9(6A) configuration namespace `C`, MD-044); 2026-11-30 (§ 24(4m) MD-130 S1269); 2026-11-28 (§ 31B MD-153 advisory A2013); 2026-11-26 (§ 24(4l) MD-095 identities S1261, S1265, S1266); 2026-11-24 (§ 24(4l) MD-095 atomic capability diagnostic categories); 2026-11-18 (MD-131: A2011 and retired S1069); 2026-11-01 (§ 24(4h) pack forwarding boundaries; § 24(4j) MD-120); 2026-10-30 (§ 24(4i) MD-111 hardware metadata diagnostics; § 24(4h) recognized type-pack expansion capability boundary); 2026-10-29 (§ 24(4g) optional empty-union catch-all warning); 2026-10-28 (§§ 24(4e)–24(4f) inactive-arm and omitted-payload advisories, `None()` under S1157, MD-029/MD-042/MD-102); 2026-10-18
+- **Last updated:** 2026-12-29 (§ 34 MLIR body diagnostics); 2026-12-14 (§31C MD-152 capacity exceedance identities); 2026-12-10 (owner decision: retire A3001); 2026-12-08 (§ 5(16) callable guarantee classification); 2026-12-03 (§§ 5(3), 5(14)–5(15), 9(6A) configuration namespace `C`, MD-044); 2026-11-30 (§ 24(4m) MD-130 S1269); 2026-11-28 (§ 31B MD-153 advisory A2013); 2026-11-26 (§ 24(4l) MD-095 identities S1261, S1265, S1266); 2026-11-24 (§ 24(4l) MD-095 atomic capability diagnostic categories); 2026-11-18 (MD-131: A2011 and retired S1069); 2026-11-01 (§ 24(4h) pack forwarding boundaries; § 24(4j) MD-120); 2026-10-30 (§ 24(4i) MD-111 hardware metadata diagnostics; § 24(4h) recognized type-pack expansion capability boundary); 2026-10-29 (§ 24(4g) optional empty-union catch-all warning); 2026-10-28 (§§ 24(4e)–24(4f) inactive-arm and omitted-payload advisories, `None()` under S1157, MD-029/MD-042/MD-102); 2026-10-18
 - **Document revision:** 2.3
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/tooling/diagnostics.md`
@@ -728,6 +728,8 @@ sec diagnostics S3001
 
 § 18(1) Diagnostic policy applies only to configurable definitions.
 
+§ 18(1a) The project option `diagnostics` selects the preset: `minimal`, `default`, `mentor` or `strict` (`rules/projects/projects.md` § 22(6)).
+
 § 18(2) A mandatory diagnostic cannot be:
 - disabled;
 - demoted;
@@ -1357,3 +1359,17 @@ never reduce it. These identities implement the approved matrix in
 `rules/memory/arena.md` §114A(3)–(5),(8); they do not extend the proof's scope.
 The existing `S1306` distinction for an individually impossible try continuation
 and explicitly handled allocation Result remains in force.
+
+---
+
+## § 34. MLIR function body diagnostics
+
+§ 34(1) Author errors are reported against exact .sec source ranges with the function,
+operation, dialect and target where applicable, keeping the MLIR diagnostic and
+adding Sec boundary context, with related provenance preserved through
+translation and optimization.
+
+§ 34(2) Invalid IR introduced by a compiler transformation is an internal compiler
+failure, distinct from an author error or an unsupported capability. The ordinary
+registry, protocols and severity model apply; no second diagnostic system, silent
+fallback or inspection of generated temporary files is needed.

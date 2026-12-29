@@ -1,6 +1,6 @@
 schema_version: 1
-updated: "2026-12-28"
-last_id: MD-172
+updated: "2026-12-29"
+last_id: MD-176
 purpose: >-
   Tracks normative decisions that are missing or insufficiently precise and
   therefore constrain implementation. Remove an entry only after the owning
@@ -73,36 +73,6 @@ decisions:
       contract-violation handling.
     classification: constraining
     status: open
-  - id: MD-052
-    area: privileged-core-low-level-function-bodies
-    version: 0.1.0
-    rulebooks:
-      - rules/library/core-library.md
-      - rules/compiler/compiler_known_members.md
-      - rules/foundations/grammar.md
-      - rules/corrections/applied/correction-string-slice-helper-20260823.md
-    description: >-
-      core-library.md sections 1.1, 1.2 and the checked string substring
-      boundary permit private privileged-core helpers with direct MLIR/LLVM
-      bodies. The applied string-slice correction requires established inline
-      MLIR/LLVM syntax, but no rulebook or grammar production defines it.
-      Decide the source delimiters and body form, low-level dialect/version
-      and backend selection, parameter/result binding and representation ABI,
-      target facts and substitutions, verification and diagnostics, and how
-      declared ownership, lifetime, effects and unsafe obligations are retained
-      across the body. Sec asm is explicitly neither Sec MLIR nor LLVM IR
-      (inline_assembly.md sections 4-5) and cannot supply this syntax.
-      Blocks core.string-slice-helper's low-level-body syntax definition and
-      its lexer, parser, AST, Sema, formatter and applicable backend support,
-      and therefore the dependent migration/removal of its compiler-known compatibility path.
-      The existing compatibility implementation remains in place; no new
-      low-level syntax or semantics is inferred from backend code. The user
-      separately scoped ordinary private Sec helpers on 2026-10-09; their
-      existing syntax, source-file access checks and frontend tooling are
-      implemented and are not blocked by this decision.
-    classification: blocking
-    status: open
-
   - id: MD-075
     area: webassembly-target-identity-and-profile
     version: 0.1.60
@@ -127,28 +97,6 @@ decisions:
       none today, MD-034), threads (wasm threads/shared memory) and atomics;
       (4) how imports/exports map to the FFI boundary; (5) whether wasm64
       (memory64) is in scope for Sec 0.1.
-    classification: localized
-    status: open
-  - id: MD-078
-    area: ffi-callback-trusted-fact-encoding
-    version: 0.1.1
-    rulebooks:
-      - rules/platform/ffi.md
-      - rules/memory/unsafe.md
-    description: >-
-      Follow-up of MD-059 (decided 2026-10-16, correction §§ 6(4), 10(4)).
-      `c::callback(UnsafeSecFunction)` is rejected unless an FFI contract form
-      represents and validates every caller obligation on every invocation,
-      and a safe callback may call unsafe operations only after establishing
-      their obligations, partly from trusted foreign contract facts (buffer
-      lifetime and extent, allowed callback threads, exclusivity, retention,
-      invocation sequencing). No rulebook defines how such callback-specific
-      trusted facts are written in a binding and associated with callback
-      registration, how they are validated per target/ABI, or how they
-      invalidate when the binding changes. Decide that binding-language
-      encoding (or that none exists in Sec 0.1, so unsafe callables are never
-      adaptable). Related: the callable stack and reentry contracts
-      (rules/platform/ffi.md § 57) supply none of these callback facts.
     classification: localized
     status: open
   - id: MD-106
@@ -378,61 +326,6 @@ decisions:
       frontend.collections.
     classification: localized
     status: open
-  - id: MD-154
-    area: dynamic-ownership-bookkeeping-policy
-    version: 0.1.1
-    rulebooks:
-      - rules/memory/destruction.md
-      - rules/platform/target_profiles.md
-      - rules/tooling/cli.md
-    description: >-
-      Open decision (2026-11-27, raised by Claude while closing
-      tooling.destruction). destruction.md §§ 11.2(3), 13.3(4), 31(4),
-      33.2(3) and 35.4(3) let a target/project policy forbid dynamic
-      ownership bookkeeping (hidden drop/availability flags), and require a
-      diagnostic that explains why ownership differs across paths and
-      suggests restructuring or explicit discard convergence. No such policy
-      exists anywhere today (no target-profile field, project setting or CLI
-      flag), so the diagnostic has nothing to fire on. Decide: where the
-      policy is selected (target profile, project manifest, CLI, or several
-      with a precedence), its name and values (for example
-      `ownership-bookkeeping: allowed | forbidden`), its default per profile
-      (hosted vs freestanding/embedded), and the diagnostic id/severity.
-      Once decided, the Sema side can reuse the existing conditional
-      unavailability facts (S1089 path witnesses). Governance owner:
-      tooling.destruction.
-    classification: localized
-    status: open
-
-  - id: MD-158
-    area: static-writes-through-unknown-callees
-    version: 0.1.1
-    rulebooks:
-      - rules/memory/borrowing.md
-      - rules/declarations/static.md
-      - rules/analysis/escape_analysis.md
-    description: >-
-      Open decision (2026-12-01, raised by Claude while closing the
-      frontend.borrowing item on borrows of mutable statics across calls).
-      A call to a known function is now checked against the caller's live
-      borrows of every mutable static the callee writes or mutably borrows,
-      directly or transitively (static_write_effects.go). borrowing.md
-      § 28(4) requires a conservative contract for opaque calls but does not
-      say what it is for static writes. Decide what a call may write when its
-      target is not a known Sec body: a function value or closure call (open
-      callable contract or a known target set), an interface/dynamic
-      dispatch, an extern/foreign function, a callback the foreign side may
-      invoke, and a lambda body run when the closure is invoked. Options:
-      (A) treat every such call as possibly writing every mutable static
-      (reject the call while any mutable static is borrowed); (B) use known
-      target sets where the call graph has them and (A) only for open
-      targets; (C) require a declared effect (for example a no-static-write
-      contract on callable types and extern declarations) and otherwise (A);
-      (D) leave them unchecked with a documented hole. Governance owner:
-      frontend.borrowing.
-    classification: localized
-    status: open
-
   - id: MD-159
     area: block-expressions-rulebook-and-naming
     version: 0.1.6
@@ -639,41 +532,6 @@ decisions:
       decision may rewrite or cancel).
     classification: constraining
     status: open
-  - id: MD-164
-    area: project-compiler-options
-    version: 0.1.1
-    rulebooks:
-      - rules/projects/projects.md
-      - rules/compiler/compiler.md
-    description: >-
-      Open decision (2026-12-11, raised by Claude while working the § 48
-      project-validation item in tooling_projects.yaml). projects.md § 48(1)
-      requires "compiler options are known and valid" and § 22(7) makes
-      unknown compiler options errors, but § 22(6) delegates the exact option
-      set to the compiler rulebooks, and compiler.md § 23(2) gives only
-      examples (optimization, debug information, warnings, LTO, stripping,
-      inspection output, toolchain location, build orchestration). No
-      rulebook lists the keys or their value domains, so the validator
-      cannot tell a known option from an unknown one. Today nothing validates
-      these keys; the compiler reads only [build].profile. Spellings already
-      in use: projects.md § 22(3) [build] backend, profile, warnings,
-      bounds_checks, overflow_checks; § 22(4) [profile.<name>] optimization
-      ("speed", "none"), debug ("line", "full"), strip (bool); `sec init`
-      also writes [build] diagnostics = "default" (not in § 22(3)) and
-      [target.<name>] output = "bin/<target>/<variant>/<profile>/<artifact>",
-      a key § 17 does not define, although § 26(1) derives that layout. Decide:
-      (1) the 0.1 compiler-option keys allowed in [build] and in
-      [profile.<name>] (whether they are the same set, and whether warnings
-      or diagnostics is the spelling); (2) each key's type and value domain;
-      (3) whether any extension mechanism (§ 22(7)) exists in 0.1; (4) whether
-      [target.<name>].output is a manifest key (and then whether it may
-      override § 26(1) and must be checked for collisions, § 48(1) "output
-      paths do not collide") or `sec init` stops writing it. Governance
-      owner: tooling_projects.yaml tooling.project-discovery-and-boundary
-      (§ 48 partial item).
-    classification: constraining
-    status: open
-
   - id: MD-165
     area: memory-layout-explicit-alignment
     version: 0.1.1
@@ -697,37 +555,6 @@ decisions:
       stands and implementation is not blocked.
     classification: localized
     status: open
-
-  - id: MD-166
-    area: concurrency-task-ownership-conversion
-    version: 0.1.1
-    rulebooks:
-      - rules/concurrency/tasks.md
-      - rules/concurrency/spawn.md
-      - rules/types/types.md
-      - rules/memory/ownership.md
-    description: >-
-      Open question (2026-12-15, found by Claude while fixing the
-      typecompatibility matrix for P20-35). An explicit conversion of an
-      owning handle to a named type over it, `type CastTarget Task[int]` and
-      `CastTarget(value)` with `value: Task[int]` (likewise Thread[T]), does
-      not consume the source: Sema still reports the source Task as
-      unresolved at scope exit (S1280), while the converted result can be
-      discarded (`discard CastTarget(value)` is accepted) and is not
-      recognized by `detach` ("detach requires Task[T] or Thread[T], got
-      CastTarget"). Two values may thus appear to own one task, and the named
-      result escapes the must-resolve rule. Decide: (1) whether a named type
-      over Task[T]/Thread[T] is permitted at all; (2) if so, whether the
-      conversion moves the handle (requires `<-` or an implicit consuming
-      conversion) and whether the named value inherits the must-resolve,
-      join/await/detach and discard rules of its carrier; (3) if not, the
-      diagnostic for the declaration or the conversion. The matrix test
-      (internal/sema/typecompatibility/matrix_test.go) currently resolves the
-      source separately after the conversion and must follow the decision.
-      Governance owner: concurrency.tasks-v2.
-    classification: localized
-    status: open
-
 
   - id: MD-167
     area: reference-validity-mixed-origins-and-slice-representation
@@ -780,65 +607,6 @@ decisions:
       with a reference field, also one that only holds ordinary references.
       Tracked by
       lowering.sec-mlir-package19; no duplicate open MD covers this case.
-    classification: localized
-    status: open
-
-  - id: MD-169
-    area: unsuffixed-literal-argument-of-explicit-conversion
-    version: 0.1.1
-    rulebooks:
-      - rules/types/types.md
-      - rules/mlir/packages/sec-mlir-dialect_package21.md
-    description: >-
-      Open source-semantics question (2026-12-16, Claude, P21-16; owner chose
-      to record it). An explicit conversion T(literal) with an unsuffixed
-      numeric literal argument has no stated typing rule. types.md § 17.2
-      makes an unsuffixed fractional/exponent literal decimal "unless
-      context selects another compatible type", § 17.4 lets declaration or
-      expression context shape a literal, and § 25(10) diagnoses a
-      compile-time-known invalid conversion. Whether the conversion target
-      is such a context is not stated. Sema today types the argument as
-      decimal and records no check: float64(0.1), int(1.5) and int32(1e30)
-      compile silently, and int(1.5) has no defined result. Option A: the
-      target shapes the literal (float64(0.1) equals `let x: float64 :=
-      0.1`; int(1.5) is a literal-shaping error; int32(1e30) overflows).
-      Option B: the literal is a decimal value and the checked conversion
-      applies (float64(0.1) is a compile-time PrecisionLoss; int(1.5)
-      PrecisionLoss; int32(1e30) OutOfRange). Integer-form literals into
-      integer targets already shape (uint8(300) overflows). Suffixed decimal
-      arguments such as int(1.5m) are typed decimal values and are diagnosed
-      under § 25(10) independently of this decision. Tracked by
-      lowering.sec-mlir-package21.
-    classification: constraining
-    status: open
-
-  - id: MD-170
-    area: explicit-foreign-retention-and-release-contracts
-    version: 0.1.1
-    rulebooks:
-      - rules/memory/borrowing.md
-      - rules/memory/lifetime_analysis.md
-      - rules/memory/destruction.md
-      - rules/platform/ffi.md
-    description: >-
-      Open decision (2026-12-27, Claude, closing the FFI items of
-      governance/lifetime.yaml). A ref or ref mut extern parameter is
-      call-bounded "unless an explicit FFI retention contract says
-      otherwise" (borrowing.md § 24(2)), lifetime_analysis.md § 23.2 asks
-      for compiler-visible contracts for retained pointers, returned owned
-      pointers and borrows returned from an input, and destruction.md
-      § 15.4(5) needs a known release effect to prove a double release in
-      free. No rulebook gives any of them a source form. What works without
-      one: call-bounded references, RawPtr with unknown retention inside
-      unsafe, and owning Sec wrappers that transfer on success (ffi.md
-      §§ 35-36). Decide how a binding states the rest. Option A: Sec 0.1 has
-      no such contract; RawPtr and an owning wrapper express every case, and
-      the rule sentences above say so. Option B: attributes on extern
-      parameters and results (retained, owned by the caller, borrowed from a
-      named parameter, releases this argument). Option C: the same facts in
-      the trusted analysis-contracts metadata of MD-045, never in source.
-      Recommendation: A for 0.1. Related: MD-078 asks the same for callback
-      facts. Governance owners: frontend.borrowing, frontend.destruction.
     classification: localized
     status: open
 
@@ -901,4 +669,96 @@ decisions:
       scheduled before 0.1.30. Until it is decided, a type offers a named
       method. Governance owner: frontend.operators-v2.
     classification: localized
+    status: open
+  - id: MD-173
+    area: extended-foreign-lifetime-ownership-and-callback-contracts
+    version: 0.1.61
+    rulebooks:
+      - rules/platform/ffi.md
+      - rules/memory/borrowing.md
+      - rules/memory/lifetime_analysis.md
+      - rules/memory/destruction.md
+      - rules/memory/unsafe.md
+    description: >-
+      Raised 2026-12-29 when the owner approved the Sec 0.1.1 FFI baseline
+      (ffi.md § 58) and deferred an additive extension. Design compiler-readable
+      FFI contracts: the declaration or attestation form and its authority;
+      retained and released pointers and owners; result ownership and
+      returned-borrow origins; lifetime and extent, nullability and exclusivity;
+      transfer timing and success or failure; static, thread-local, next-call and
+      explicit-release validity; callback registration, retention, invocation
+      cardinality and sequencing and thread affinity; validation of every unsafe
+      callable obligation before any direct callback adaptation; and target, ABI,
+      library, version and provenance matching and invalidation. Reuse the
+      external contract architecture of ffi.md § 57 where appropriate without
+      treating an attestation as proof of unrelated facts. Define conservative
+      behavior for missing or incompatible claims, analysis, tooling and IR
+      preservation, and conformance obligations. No syntax or metadata schema
+      extension is preapproved; the baseline interoperation and wrappers stay.
+    classification: constraining
+    status: open
+  - id: MD-174
+    area: external-mlir-dialect-resolution-and-trust
+    version: 0.1.1
+    rulebooks:
+      - rules/projects/modules.md
+      - rules/projects/projects.md
+      - rules/compiler/compiler_pipeline.md
+    description: >-
+      Raised 2026-12-29 while integrating embedded MLIR function bodies.
+      modules.md § 28(4) makes `mlir import` provisional and leaves external
+      dialect artifact resolution, plugin discovery, loading and trust,
+      distribution format, version selection and compatibility metadata
+      unspecified, and notes that registration may later move to project
+      configuration. Decide them before external extension loading is
+      implemented; built-in dialects do not depend on this.
+    classification: constraining
+    status: open
+  - id: MD-175
+    area: llvm-ir-in-assembly-contract
+    version: 0.1.1
+    rulebooks:
+      - rules/platform/inline_assembly.md
+      - rules/memory/unsafe.md
+      - rules/compiler/compiler_pipeline.md
+    description: >-
+      Raised 2026-12-29. The owner direction is that direct LLVM IR is allowed
+      only inside `asm`, but no syntax or selection form, delimiters, operand,
+      result and clobber binding, ownership and effect contract, verification or
+      native-track insertion point is specified. Decide that contract before
+      any usable form is implemented; MLIR function bodies do not depend on it.
+    classification: localized
+    status: open
+  - id: MD-176
+    area: native-library-dependency-metadata
+    version: 0.1.1
+    rulebooks:
+      - rules/projects/projects.md
+      - rules/compiler/linking.md
+      - rules/platform/ffi.md
+    description: >-
+      Raised 2026-12-29 (Claude). ffi.md § 44, linking.md § 6 and projects.md
+      § 46 place native libraries, objects, import libraries, frameworks and
+      search paths in project, package or build metadata, but no rulebook
+      defines the manifest keys. A program can therefore declare a C function
+      and pass Sema, but only a function in the default C library can be
+      linked. Decide (1) where a dependency is written: the project manifest,
+      `c-bindings.toml` of a binding package, or both; (2) its fields: logical
+      name, kind (static, shared, object, framework), file or library name per
+      target, search directory, required version; (3) whether a Target or
+      Variant may add or replace a dependency; (4) whether paths outside the
+      project are allowed and how they enter reproducible-build facts; and (5)
+      how a provider's exact identity and load constraint are stated, which
+      the stack contracts of ffi.md § 57.4 need. Option A: one table per
+      logical name in both files, `[native.<name>]` with `kind`, `os`, `arch`,
+      `abi` and a project-relative `path` or a `system` library name; the
+      binding package states what it needs and the project may choose the
+      provider. Option B: only the project manifest, so that a binding package
+      merely names what the project must supply. Option C: a list of linker
+      inputs per Target; simplest, but it hides the logical identity that
+      linking.md § 6 requires. Recommendation: A, with a dependency that no
+      entry or several entries satisfy reported as a link-resolution error
+      (linking.md § 55), and no search in host directories unless `system` is
+      written. Governance owner: frontend.ffi-v2.
+    classification: constraining
     status: open

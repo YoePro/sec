@@ -290,17 +290,18 @@ func (a *Analyzer) analyzeAssertStatement(stmt *ast.AssertStatement) {
 			message = stmt.Message.Value
 		}
 		a.resolvedAssertions[stmt] = ResolvedAssertion{
-			Reason:     PanicReasonAssertionFailed,
-			ReasonID:   diagnostics.PanicReasonAssertionFailure,
-			Condition:  stmt.Condition,
-			Message:    message,
-			HasMessage: hasMessage,
-			File:       stmt.Token.File,
-			Line:       stmt.Token.Line,
-			Column:     stmt.Token.Column,
-			Function:   a.currentFunctionName,
-			Proven:     proven,
-			Refinement: refinement,
+			Reason:      PanicReasonAssertionFailed,
+			ReasonID:    diagnostics.PanicReasonAssertionFailure,
+			Condition:   stmt.Condition,
+			Message:     message,
+			HasMessage:  hasMessage,
+			File:        stmt.Token.File,
+			Line:        stmt.Token.Line,
+			Column:      stmt.Token.Column,
+			Function:    a.currentFunctionName,
+			Proven:      proven,
+			AlwaysFails: isBoolLiteral(stmt.Condition, false),
+			Refinement:  refinement,
 		}
 		if !proven && !a.summaryPass && a.callGraphPathReachable {
 			a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: EffectMayPanicAssertion, Source: stmt.Token, PanicReasonIDs: []diagnostics.PanicReasonID{diagnostics.PanicReasonAssertionFailure}, Message: message, HasMessage: hasMessage})

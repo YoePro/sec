@@ -200,7 +200,7 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
         number != 9 && number != 10 && number != 11 && number != 12 && number != 13 &&
         number != 14 && number != 15 && number != 16 && number != 17 &&
         number != 18 && number != 19 && number != 20 && number != 21 &&
-        number != 24)
+        number != 24 && number != 25)
       return operation->emitError("unsupported Sec dialect schema version");
     // SEC-MLIR-P19 section 105: Arena and allocation-context types exist
     // only from schema 15, also inside signatures and type attributes.
@@ -268,6 +268,46 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
                << "dynamic-array types require schema 14, module declares schema "
                << number;
     }
+    // Function values belong to schema 25 (sec_mlir_dialect_v25.md § 1).
+    if (number < 25) {
+      bool hasCallable = false;
+      module.walk([&](Operation *nested) {
+        hasCallable |= isa<AllocContextAbsentOp>(nested) || bool(findOperationType(nested, [](Type type) { return isa<CallableType>(type); }));
+      });
+      if (hasCallable)
+        return operation->emitError() << "function values require schema 25, module declares schema " << number;
+    }
+    // Open C enums belong to schema 25 (sec_mlir_dialect_v25.md § 10).
+    if (number < 25) {
+      bool hasOpenEnum = false;
+      module.walk([&](Operation *nested) {
+        hasOpenEnum |= bool(findOperationType(nested, [](Type type) {
+          auto enumeration = dyn_cast<EnumType>(type);
+          return enumeration && enumeration.getRepresentation() == "open-integer";
+        }));
+      });
+      if (hasOpenEnum)
+        return operation->emitError() << "open C enums require schema 25, module declares schema " << number;
+    }
+    // C's wide long double belongs to schema 25 (sec_mlir_dialect_v25.md § 17).
+    if (number < 25) {
+      bool hasWideFloat = false;
+      module.walk([&](Operation *nested) {
+        hasWideFloat |= bool(findOperationType(nested, [](Type type) { return isWideFloat(type); }));
+      });
+      if (hasWideFloat)
+        return operation->emitError() << "f80 and f128 require schema 25, module declares schema " << number;
+    }
+    // C unions belong to schema 25 (sec_mlir_dialect_v25.md § 11).
+    if (number < 25)
+      if (auto layouts = module->getAttrOfType<DictionaryAttr>("sec.layouts"))
+        for (NamedAttribute entry : layouts)
+          if (auto record = dyn_cast<DictionaryAttr>(entry.getValue())) {
+            if (auto placement = record.getAs<StringAttr>("placement"); placement && placement.getValue() == "overlap")
+              return operation->emitError() << "C unions require schema 25, module declares schema " << number;
+            if (record.get("c_data"))
+              return operation->emitError() << "C data facts require schema 25, module declares schema " << number;
+          }
     // Interface views belong to schema 24 (sec_mlir_dialect_v24.md § 1).
     if (number < 24) {
       bool hasInterface = false;
@@ -496,6 +536,19 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
       return operation->emitError("sec.interface_slot names the interface and the slot of a func.func");
     if (!function.isExternal() || !function.isPrivate() || operation->hasAttr("sec.imported") || (foreign && foreign.getValue()))
       return operation->emitError("an interface slot is a private Sec declaration without a body");
+    return success();
+  }
+  // The declaration a call through a function value names (dialect v25 § 3).
+  if (name == "sec.callable_slot") {
+    auto function = dyn_cast<func::FuncOp>(operation);
+    auto identity = dyn_cast<StringAttr>(value);
+    auto foreign = operation->getAttrOfType<BoolAttr>("sec.extern");
+    if (!function || !identity || identity.getValue().empty())
+      return operation->emitError("sec.callable_slot names the callable type of a func.func");
+    if (!function.isExternal() || !function.isPrivate() || operation->hasAttr("sec.imported") || (foreign && foreign.getValue()))
+      return operation->emitError("the declaration of a callable type is a private Sec declaration without a body");
+    if (function.getNumArguments() < 2 || !isa<AllocContextType>(function.getArgumentTypes()[0]))
+      return operation->emitError("the declaration of a callable type takes the allocation context and then the value");
     return success();
   }
   // The generated function that ends static storage at shutdown (dialect v21 § 25).
@@ -732,13 +785,17 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
         return operation->emitError()
                << "sec.return_origins entry \"" << text
                << "\" is not a canonical origin (param#N, receiver or "
-                  "static@N followed by .field#N, [N] or [*] projections)";
+                  "static@N followed by .field#N, .deref, [N] or [*] projections)";
       // MD-115 §1(4),§6(5): only schema 12 admits range projections.
       auto module = operation->getParentOfType<ModuleOp>();
       auto version = module ? module->getAttrOfType<IntegerAttr>("sec.dialect_version") : IntegerAttr();
       if ((!version || version.getInt() < 12) && llvm::any_of(parsedOrigin->projections, [](const sec::ReturnOriginProjection &p) {
           return p.kind == sec::ReturnOriginProjection::Kind::Range || p.kind == sec::ReturnOriginProjection::Kind::UnknownRange;
         })) return operation->emitError("returned slice range projections require schema 12");
+      // Dialect v25 § 13: an origin behind a stored reference.
+      if ((!version || version.getInt() < 25) && llvm::any_of(parsedOrigin->projections, [](const sec::ReturnOriginProjection &p) {
+          return p.kind == sec::ReturnOriginProjection::Kind::Deref;
+        })) return operation->emitError("returned-origin dereference projections require schema 25");
       if (!seen.insert(text).second)
         return operation->emitError()
                << "sec.return_origins contains duplicate entry \"" << text
@@ -762,6 +819,9 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
     return detail::verifyLayoutPlanID(operation, value);
   if (name == "sec.layouts")
     return detail::verifyLayoutTable(operation, value);
+  // The incomplete C structs of a module (dialect v25 § 15).
+  if (name == "sec.incomplete_types")
+    return detail::verifyIncompleteTypes(operation, value);
   if (name == "sec.layout")
     return detail::verifyLayoutRef(operation, value);
   // Schema 21 (SEC-MLIR-P25, dialect v21 §§ 1-3): the ABI model, the call

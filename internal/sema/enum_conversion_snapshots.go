@@ -30,7 +30,7 @@ func cloneEnumConversion(fact ResolvedEnumConversion) ResolvedEnumConversion {
 func enumConversionTypeSnapshot(t Type) Type {
 	s := Type{
 		Name: t.Name, Module: t.Module, Kind: t.Kind, Named: t.Named, Declared: t.Declared, Intrinsic: t.Intrinsic,
-		FixedNamedArguments: t.FixedNamedArguments, Underlying: t.Underlying,
+		FixedNamedArguments: t.FixedNamedArguments, Underlying: t.Underlying, ForeignABI: t.ForeignABI, ForeignIncomplete: t.ForeignIncomplete, ForeignUnion: t.ForeignUnion, UnnamedBitfields: slices.Clone(t.UnnamedBitfields),
 		ConstantBaseName: t.ConstantBaseName, ConstantAncestors: append([]string(nil), t.ConstantAncestors...),
 		ExplicitlyNonCopyable: t.ExplicitlyNonCopyable, NoCopyPolicyOrigin: t.NoCopyPolicyOrigin,
 		ErrorAssignable: t.ErrorAssignable, CustomFree: t.CustomFree, MonotonicPoint: t.MonotonicPoint,

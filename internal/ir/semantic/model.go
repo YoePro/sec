@@ -136,6 +136,15 @@ type EnumDefinition struct {
 	BitWidth           uint16
 	Cases              []EnumCase
 	Location           Location
+	// ForeignABI is "C" for an enum declared extern "C": every value of its
+	// underlying type is valid (ffi.md § 19).
+	ForeignABI string `json:",omitempty"`
+}
+
+// Open reports an enum whose values need no name.
+// Rules: rules/declarations/enums.md — §§ 2, 10, 19.
+func (definition EnumDefinition) Open() bool {
+	return definition.RepresentationKind == EnumRepresentationBitBacked || definition.ForeignABI != ""
 }
 
 type UnionVariantKind string
@@ -186,6 +195,9 @@ type StructFieldDefinition struct {
 	Type     TypeID
 	Tags     []StructTag
 	Location Location
+	// Flexible marks a C flexible-array member: Type is an array of no elements,
+	// and only its address is used (rules/platform/ffi.md §§ 22, 50).
+	Flexible bool `json:",omitempty"`
 }
 
 type StructSyntheticOrigin string
@@ -210,7 +222,18 @@ type StructDefinition struct {
 	LayoutRef       string
 	// ExplicitLayout marks MD-019 pack/minAlign/byteOffset placement: only
 	// the resolved layout record describes it (struct.md § 15A).
-	ExplicitLayout  bool `json:",omitempty"`
+	ExplicitLayout bool `json:",omitempty"`
+	// ForeignABI is "C" for a struct declared extern "C": its layout is that of
+	// the C declaration. Incomplete marks one without a body, which has no
+	// fields and no size (rules/platform/ffi.md §§ 15–17, 50).
+	ForeignABI string `json:",omitempty"`
+	Incomplete bool   `json:",omitempty"`
+	// Overlapping marks a C union: Fields are its members, which share one
+	// storage (rules/platform/ffi.md § 18).
+	Overlapping bool `json:",omitempty"`
+	// Bitfields are the C bitfields among Fields, whose types are then those of
+	// the bytes that hold them (rules/platform/ffi.md §§ 20, 50).
+	Bitfields       []BitfieldDefinition `json:",omitempty"`
 	SyntheticOrigin StructSyntheticOrigin
 	Location        Location
 }
@@ -399,6 +422,16 @@ type Function struct {
 	// table entry passes its arguments to without the slot's allocation
 	// context.
 	InterfaceAdapterOf FunctionID `json:",omitempty"`
+	// CallableSlot is the callable type whose calls name this body-less
+	// declaration, and CallableAdapterOf the function a value's code address
+	// stands for (function_values.go).
+	CallableSlot      TypeID     `json:",omitempty"`
+	CallableAdapterOf FunctionID `json:",omitempty"`
+	// Captures counts the last parameters of a lambda body, which are its
+	// captures.
+	Captures int `json:",omitempty"`
+	// CapturedState marks the captures that calls of the lambda change.
+	CapturedState []bool `json:",omitempty"`
 	// CallABI names the function's call ABI record; the source signature
 	// above is never rewritten to it (package25 § 38).
 	CallABI  CallABIRefID `json:",omitzero"`
@@ -554,6 +587,9 @@ const (
 	ReturnOriginField   ReturnOriginStepKind = "field"
 	ReturnOriginElement ReturnOriginStepKind = "element"
 	ReturnOriginSlice   ReturnOriginStepKind = "slice"
+	// ReturnOriginDeref goes from a stored reference, slice or view to what it
+	// refers to; the storage that holds it is not the origin.
+	ReturnOriginDeref ReturnOriginStepKind = "deref"
 )
 
 // ReturnOriginStep is a stored-field projection (by P13 field identity) or a
@@ -842,21 +878,24 @@ const (
 	// OpEnumFromString admits a string proven to be a declared value of a
 	// string-backed enum, by a constant case, a dominating is-declared test
 	// or the values Sema proved possible (ProvenStrings); OpEnumToString is its declared string value.
-	OpEnumFromString       OpKind = "enum.from-string"
-	OpEnumToString         OpKind = "enum.to-string"
-	OpUnionConstruct       OpKind = "union.construct"
-	OpUnionIsVariant       OpKind = "union.is-variant"
-	OpUnionUnwrapPayload   OpKind = "union.unwrap-payload"
-	OpUnionUnwrapField     OpKind = "union.unwrap-field"
-	OpStructConstruct      OpKind = "struct.construct"
-	OpStructSpreadFields   OpKind = "struct.spread-fields"
-	OpStructExtractField   OpKind = "struct.extract-field"
-	OpStructReplaceField   OpKind = "struct.replace-field"
-	OpRegisterValueExtract OpKind = "register.value.extract"
-	OpRegisterValueUpdate  OpKind = "register.value.update"
-	OpArrayConstruct       OpKind = "array.construct"
-	OpArrayDefault         OpKind = "array.default"
-	OpArrayDefaultEach     OpKind = "array.default-each"
+	OpEnumFromString     OpKind = "enum.from-string"
+	OpEnumToString       OpKind = "enum.to-string"
+	OpUnionConstruct     OpKind = "union.construct"
+	OpUnionIsVariant     OpKind = "union.is-variant"
+	OpUnionUnwrapPayload OpKind = "union.unwrap-payload"
+	OpUnionUnwrapField   OpKind = "union.unwrap-field"
+	OpStructConstruct    OpKind = "struct.construct"
+	// OpForeignUnionConstruct builds a C union from its member StructField;
+	// the bytes that member does not cover are zero.
+	OpForeignUnionConstruct OpKind = "foreign-union.construct"
+	OpStructSpreadFields    OpKind = "struct.spread-fields"
+	OpStructExtractField    OpKind = "struct.extract-field"
+	OpStructReplaceField    OpKind = "struct.replace-field"
+	OpRegisterValueExtract  OpKind = "register.value.extract"
+	OpRegisterValueUpdate   OpKind = "register.value.update"
+	OpArrayConstruct        OpKind = "array.construct"
+	OpArrayDefault          OpKind = "array.default"
+	OpArrayDefaultEach      OpKind = "array.default-each"
 	// OpArrayFill constructs a fixed array whose every element is a trivial
 	// copy of its one operand (contextual fill(value)).
 	OpArrayFill          OpKind = "array.fill"
@@ -1125,6 +1164,17 @@ type Operation struct {
 	// InterfacePath the parent indexes an interface.upcast follows.
 	InterfaceTable InterfaceTableID `json:",omitzero"`
 	InterfacePath  []int            `json:",omitempty"`
+	// CaptureModes says how a callable.closure took each operand, and
+	// CaptureOffsets where the environment holds it. CaptureIndex is the
+	// capture a callable.capture reads (function_captures.go).
+	CaptureModes   []string `json:",omitempty"`
+	CaptureOffsets []int    `json:",omitempty"`
+	CaptureIndex   int      `json:",omitempty"`
+	// CaptureFrame is set on both when the environment lies in the frame that
+	// makes the closure and not in the value. CaptureInPlace marks a read that
+	// yields a mutable reference to the capture.
+	CaptureFrame   *CaptureFrame `json:",omitempty"`
+	CaptureInPlace bool          `json:",omitempty"`
 	// Property marks a call.direct as a property accessor operation
 	// (semantic_ir.md § 26; property_ops.go).
 	Property *PropertyFacts

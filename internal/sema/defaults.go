@@ -105,7 +105,7 @@ func defaultValueOf(typ Type, visiting map[string]bool) DefaultResolution {
 		return decimalDefault(typ)
 	case EnumType:
 		member := typ.EnumDefault
-		if member == "" && len(typ.EnumValues) > 0 {
+		if member == "" && len(typ.EnumValues) > 0 && typ.ForeignABI == "" {
 			member = typ.EnumValues[0]
 		}
 		if member == "" {
@@ -193,6 +193,11 @@ func defaultValueOf(typ Type, visiting map[string]bool) DefaultResolution {
 			return DefaultResolution{Kind: ArenaDefault}
 		}
 		if typ.Intrinsic {
+			return DefaultResolution{Kind: NoDefault}
+		}
+		// ffi.md § 16: the layout of a C struct says nothing about its
+		// starting value.
+		if typ.ForeignABI != "" {
 			return DefaultResolution{Kind: NoDefault}
 		}
 		key := typ.Module + "." + typ.Name

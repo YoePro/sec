@@ -21,6 +21,9 @@ uint64_t sec::abi::wordBytes(ModuleOp module) {
 bool sec::abi::travelsWhole(ModuleOp module, const PlannedValue &value, Type type) {
   if (value.kind != "direct" || isa<LLVM::LLVMStructType, LLVM::LLVMArrayType>(type))
     return false;
+  // LLVM's own convention places x87's 80 bits as the System V ABI does.
+  if (isa<Float80Type>(type))
+    return true;
   // A scalar of one part, or a two-word integer, which the target's own
   // calling convention keeps in two registers or in memory.
   return (value.parts.size() == 1 && value.parts[0].machineClass != "memory") || value.size <= 2 * wordBytes(module);
@@ -42,6 +45,7 @@ SmallVector<Type, 2> sec::abi::transportTypes(ModuleOp module, const PlannedValu
       case 16: types.push_back(Float16Type::get(context)); break;
       case 32: types.push_back(Float32Type::get(context)); break;
       case 64: types.push_back(Float64Type::get(context)); break;
+      case 80: types.push_back(Float80Type::get(context)); break;
       default: types.push_back(Float128Type::get(context)); break;
       }
       continue;

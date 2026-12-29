@@ -109,7 +109,7 @@ module attributes {sec.dialect_version = 19 : i32, sec.layout_plan = "test-plan"
 // -----
 
 // MD-019 explicit placement belongs to complete struct records only.
-// expected-error @+1 {{placement must be "explicit" on a complete struct record with field_offsets}}
+// expected-error @+1 {{placement must be "explicit" or "overlap" on a complete struct record with field_offsets}}
 module attributes {sec.dialect_version = 20 : i32, sec.layout_plan = "test-plan", sec.layout_plan_id = "Pe45b022999ae1252", sec.semantic_ir_version = 1 : i32, sec.module_id = "layouts", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", sec.target_data_layout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>, sec.layouts = {L1 = {admission = "trivial", align = 8 : i64, completeness = "complete", kind = "scalar", placement = "explicit", proof = "resolved", size = 8 : i64, stride = 8 : i64, type = !sec.int}}} {
 }
 

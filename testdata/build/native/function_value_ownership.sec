@@ -1,0 +1,165 @@
+// Owned values, borrows and errors through calls of function values, native.
+// Each failing check returns its own exit status.
+// Rules: rules/declarations/lambda-functions.md §§ 4-5, 8, 35, 38;
+// rules/declarations/interfaces.md § 7.1; rules/memory/borrowing.md § 15.3;
+// rules/control-flow/defer.md §§ 3, 16.
+module main
+
+type Res struct {
+	Id: int,
+}
+
+let mut Log := 0
+
+impl Res {
+	free { Log = Log * 10 + self.Id }
+}
+
+interface Areal {
+	fn Area() int
+}
+
+type Square struct {
+	Side: int,
+}
+
+impl Square implements Areal {
+	fn Area() int { return self.Side * self.Side }
+}
+
+type Wide struct {
+	A: int,
+	B: int,
+	C: int,
+	D: int,
+}
+
+fn Make(v: int) Res { return Res{ Id: v } }
+
+fn Eat(-> r: Res) int { return r.Id }
+
+// The unused result and the consumed argument end first.
+fn Move(make: fn(int) Res, eat: fn(-> Res) int) int {
+	let a := make(1)
+	let b := make(2)
+	make(3)
+	return eat(<-b) + a.Id
+}
+
+fn Try(v: int) Result[Res, CollectionError] { return Ok(Res{ Id: v }) }
+
+fn Maybe(v: int) Option[Res] {
+	if v > 1 { return Some(Res{ Id: v }) }
+	return None
+}
+
+fn Wrapped(f: fn(int) Result[Res, CollectionError], o: fn(int) Option[Res]) Result[int, CollectionError] {
+	let r := try f(1)
+	match o(2) {
+		Some(x) => { discard x }
+		None => { return Ok(100) }
+	}
+	match o(0) {
+		Some(_) => { return Ok(101) }
+		None => {}
+	}
+	return Ok(r.Id)
+}
+
+fn Bump(v: ref mut int) void { *v += 5 }
+
+fn Read(v: ref int) int { return *v }
+
+fn Whole(v: ref int) ref int { return v }
+
+// A mutable borrow is lent shared for one call.
+fn Borrow(v: ref mut int, f: fn(ref mut int) void, r: fn(ref int) int) int {
+	f(v)
+	return r(v)
+}
+
+fn Length(v: ref int[]) uint { return v.Len }
+
+fn Tail(v: ref int[]) ref int[] { return ref v[1..] }
+
+fn Slices(f: fn(ref int[]) uint, g: fn(ref int[]) ref int[]) uint {
+	let a := [1, 2, 3, 4]
+	return f(ref a[0..2]) * 10 + g(ref a[..]).Len
+}
+
+fn Sum(-> v: int[]) int {
+	let mut t := 0
+	for x in v { t += x }
+	return t
+}
+
+fn Give(f: fn(-> int[]) int) Result[int, CollectionError] {
+	let mut a: int[] := []
+	try a.Append(3)
+	try a.Append(4)
+	return Ok(f(<-a))
+}
+
+fn Measure(s: ref Areal) int { return s.Area() }
+
+fn View(f: fn(ref Areal) int) int {
+	let q := Square{ Side: 4 }
+	return f(ref q)
+}
+
+fn Swap(w: Wide) Wide { return Wide{ A: w.D, B: w.C, C: w.B, D: w.A } }
+
+fn Pass(f: fn(Wide) Wide) int {
+	let r := f(Wide{ A: 1, B: 2, C: 3, D: 4 })
+	return r.A * 1000 + r.B * 100 + r.C * 10 + r.D
+}
+
+// The body of a lambda has its own locals, defer and cleanup.
+fn Local() int {
+	let f := fn(v: int) int {
+		let r := Res{ Id: v }
+		defer { Log += 100 }
+		let g := fn(w: int) int { return w + 1 }
+		return g(r.Id)
+	}
+	return f(5)
+}
+
+fn Name(v: int) Result[string, StringError] { return v.ToString() }
+
+fn Join(f: fn(int) Result[string, StringError]) Result[string, StringError] {
+	let mut s := ""
+	for i in 1..3 {
+		let part := try f(i)
+		s = try s + part
+	}
+	return Ok(s)
+}
+
+fn main() int {
+	if Move(Make, Eat) != 3 || Log != 321 { return 1 }
+	Log = 0
+	match Wrapped(Try, Maybe) {
+		Ok(v) => { if v != 1 { return 2 } }
+		Err(_) => { return 3 }
+	}
+	if Log != 21 { return 4 }
+	Log = 0
+	if Local() != 6 || Log != 1005 { return 5 }
+	let mut n := 1
+	if Borrow(ref mut n, Bump, Read) != 6 || n != 6 { return 6 }
+	let same := Whole
+	if *same(ref n) != 6 { return 7 }
+	if Slices(Length, Tail) != 33 { return 8 }
+	match Give(Sum) {
+		Ok(v) => { if v != 7 { return 9 } }
+		Err(_) => { return 10 }
+	}
+	if View(Measure) != 16 { return 11 }
+	if Pass(Swap) != 4321 { return 12 }
+	match Join(Name) {
+		Ok(s) => { if s != "123" { return 13 } }
+		Err(_) => { return 14 }
+	}
+	return 0
+}

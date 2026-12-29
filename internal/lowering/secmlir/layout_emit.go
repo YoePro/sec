@@ -39,6 +39,9 @@ func (e *emitter) emitLayoutTable() error {
 		// records; without the table the native lowering would use natural
 		// placement, which is a silent second layout (struct.md § 15A).
 		for _, definition := range e.module.Structs {
+			if definition.Overlapping {
+				return &UnsupportedLoweringError{Feature: "C union " + definition.Name + " without the schema-20 layout table", SchemaVersion: e.schemaVersion}
+			}
 			if definition.ExplicitLayout {
 				return &UnsupportedLoweringError{Feature: "explicit layout modifiers (pack/minAlign/byteOffset, MD-019) on struct " + definition.Name + " without the schema-20 layout table", SchemaVersion: e.schemaVersion}
 			}
@@ -49,10 +52,14 @@ func (e *emitter) emitLayoutTable() error {
 	digest := sha256.Sum256([]byte(key))
 	e.layoutPlan = "P" + hex.EncodeToString(digest[:8])
 	e.layoutRecords = map[semantic.LayoutRefID]bool{}
-	explicit := map[semantic.TypeID]bool{}
+	placements, foreignData := map[semantic.TypeID]string{}, map[semantic.TypeID]string{}
 	for _, definition := range e.module.Structs {
-		if definition.ExplicitLayout {
-			explicit[definition.TypeID] = true
+		foreignData[definition.TypeID] = foreignDataText(definition)
+		switch {
+		case definition.Overlapping:
+			placements[definition.TypeID] = "overlap"
+		case definition.ExplicitLayout:
+			placements[definition.TypeID] = "explicit"
 		}
 	}
 	records := append([]semantic.LayoutRecord(nil), e.module.Layouts...)
@@ -64,9 +71,12 @@ func (e *emitter) emitLayoutTable() error {
 			// A type without an MLIR spelling has no emitted value either.
 			continue
 		}
-		entry, err := layoutRecordText(record, typeText, explicit[record.Type])
+		entry, err := layoutRecordText(record, typeText, placements[record.Type])
 		if err != nil {
 			return err
+		}
+		if facts := foreignData[record.Type]; facts != "" {
+			entry = "c_data = " + facts + ", " + entry
 		}
 		e.layoutRecords[record.ID] = true
 		entries = append(entries, fmt.Sprintf("L%d = {%s}", record.ID, entry))
@@ -78,7 +88,7 @@ func (e *emitter) emitLayoutTable() error {
 // layoutRecordText spells one record's fields in sorted attribute order.
 // Rules: rules/mlir/dialect-versions/sec_mlir_dialect_v20.md — § 2;
 // rules/mlir/packages/sec-mlir-dialect_package24.md — § 39.
-func layoutRecordText(record semantic.LayoutRecord, typeText string, explicit bool) (string, error) {
+func layoutRecordText(record semantic.LayoutRecord, typeText, placement string) (string, error) {
 	fields := map[string]string{
 		"type":         typeText,
 		"kind":         mlirString(string(record.Kind)),
@@ -122,10 +132,11 @@ func layoutRecordText(record semantic.LayoutRecord, typeText string, explicit bo
 			}
 			fields["field_sizes"] = "[" + strings.Join(sizes, ", ") + "]"
 		}
-		if explicit {
-			// MD-019 offsets are the resolver's explicit placement, which the
-			// native lowering realizes with explicit padding (struct.md § 15A).
-			fields["placement"] = mlirString("explicit")
+		if placement != "" {
+			// "explicit" offsets are the resolver's MD-019 placement, which the
+			// native lowering realizes with explicit padding (struct.md § 15A);
+			// "overlap" members share the storage of a C union (ffi.md § 18).
+			fields["placement"] = mlirString(placement)
 		}
 	}
 	if len(record.Variants) > 0 {

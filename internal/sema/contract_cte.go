@@ -265,6 +265,14 @@ func (a *Analyzer) semanticCompileTimeConstantResolving(expr ast.Expression, vis
 		if expr.Operator == "-" && inner.Exact != nil {
 			// Negation toggles the resolved floating sign, including zero.
 			// Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §20.
+			if wideFloatBits(inner.FloatBits) {
+				_, negative, _ := wideFloatOperand(inner, inner.FloatBits)
+				value, ok := wideFloatConstant(new(big.Rat).Neg(inner.Exact), !negative, inner.FloatBits)
+				if !ok {
+					return DefaultConstant{}, compileTimeNotConstant
+				}
+				return value, compileTimeEvaluated
+			}
 			if inner.FloatBits != 0 {
 				number, err := strconv.ParseFloat(inner.Lexeme, inner.FloatBits)
 				if err != nil {

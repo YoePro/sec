@@ -23,6 +23,7 @@ add_mlir_dialect_library(SecMLIRDialect
   HardwareBindings.cpp
   RawPointerOps.cpp
   InterfaceOps.cpp
+  CallableOps.cpp
 
   ADDITIONAL_HEADER_DIRS
   ${PROJECT_SOURCE_DIR}/include/sec/Dialect/Sec

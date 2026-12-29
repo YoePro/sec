@@ -1,0 +1,200 @@
+module main
+
+// A function may return a reference that a struct holds. The struct is not what
+// the reference points to, so it may be borrowed, passed by value or local.
+type View struct {
+    items: ref int[],
+    tag:   int,
+}
+
+type Pair struct {
+    first:  View,
+    second: View,
+}
+
+type Label struct {
+    text: StringView,
+}
+
+impl View {
+    fn Items() ref int[] {
+        return self.items
+    }
+
+    fn Tail() ref int[] {
+        return ref self.items[1..]
+    }
+
+    fn Cell(at: int) ref int {
+        return ref self.items[at]
+    }
+}
+
+fn Items(view: ref View) ref int[] {
+    return view.items
+}
+
+fn Middle(view: ref View) ref int[] {
+    return ref view.items[1..<3]
+}
+
+fn Take(view: View) ref int[] {
+    return view.items
+}
+
+fn Second(pair: ref Pair) ref int[] {
+    return pair.second.items
+}
+
+fn Local(values: ref int[]) ref int[] {
+    let view := View { items: values, tag: 1 }
+    return view.items
+}
+
+fn LocalPair(a: ref int[], b: ref int[]) ref int[] {
+    let pair := Pair { first: View { items: a, tag: 1 }, second: View { items: b, tag: 2 } }
+    return Second(ref pair)
+}
+
+fn Through(view: ref View) ref int[] {
+    let items := Items(view)
+    return ref items[1..]
+}
+
+fn Pick(pair: ref Pair, left: bool) ref int[] {
+    if left {
+        return pair.first.items
+    }
+    return pair.second.items
+}
+
+fn At(views: ref View[2], index: int) ref int[] {
+    return views[index].items
+}
+
+fn Text(label: ref Label) StringView {
+    return label.text
+}
+
+type Cells struct {
+    cells: ref mut int[],
+}
+
+fn Bound(view: View) ref int[] {
+    let items := view.items
+    return ref items[1..]
+}
+
+fn BoundText(label: Label) StringView {
+    let text := label.text
+    return text
+}
+
+fn SameText(text: StringView) StringView {
+    let copy := text
+    return copy
+}
+
+fn Release(->writer: Cells) ref mut int[] {
+    return writer.cells
+}
+
+fn ReleaseBound(->writer: Cells) ref mut int[] {
+    let cells :<- writer.cells
+    return <-cells
+}
+
+fn PickSlice(views: ref View[], at: int) ref int[] {
+    let items := views[at].items
+    return ref items[1..]
+}
+
+fn PickText(labels: ref Label[]) StringView {
+    return labels[1].text
+}
+
+fn Sum(items: ref int[]) int {
+    let mut total := 0
+    for item in items {
+        total += item
+    }
+    return total
+}
+
+fn main() int {
+    let a: int[4] := [1, 2, 3, 4]
+    let b: int[2] := [10, 20]
+    let view := View { items: ref a[..], tag: 7 }
+    if Sum(Items(ref view)) != 10 {
+        return 1
+    }
+    if Sum(Middle(ref view)) != 5 {
+        return 2
+    }
+    if Sum(Take(view)) != 10 {
+        return 3
+    }
+    if Sum(view.Items()) != 10 {
+        return 4
+    }
+    if Sum(view.Tail()) != 9 {
+        return 5
+    }
+    let cell := view.Cell(2)
+    if *cell != 3 {
+        return 6
+    }
+    if Sum(Local(ref b[..])) != 30 {
+        return 7
+    }
+    let pair := Pair { first: view, second: View { items: ref b[..], tag: 8 } }
+    if Sum(Second(ref pair)) != 30 {
+        return 8
+    }
+    if Sum(Pick(ref pair, true)) != 10 {
+        return 9
+    }
+    if Sum(Pick(ref pair, false)) != 30 {
+        return 10
+    }
+    if Sum(LocalPair(ref a[..], ref b[..])) != 30 {
+        return 11
+    }
+    if Sum(Through(ref view)) != 9 {
+        return 12
+    }
+    let word  := "held"
+    let label := Label { text: word[..] }
+    if Text(ref label).Len != 4 {
+        return 13
+    }
+    let views: View[2] := [view, View { items: ref b[..], tag: 9 }]
+    if Sum(At(ref views, 1)) != 30 {
+        return 14
+    }
+    if Sum(Bound(view)) != 9 {
+        return 15
+    }
+    if BoundText(label).Len != 4 {
+        return 16
+    }
+    if SameText(word[1..]).Len != 3 {
+        return 17
+    }
+    let mut data: int[3] := [1, 2, 3]
+    let mut first := Release(Cells { cells: ref mut data[..] })
+    first[1] = 5
+    let mut second := ReleaseBound(Cells { cells: ref mut data[1..] })
+    second[1] = 7
+    if data[0] + data[1] + data[2] != 13 {
+        return 18
+    }
+    if Sum(PickSlice(ref views[..], 1)) != 20 {
+        return 19
+    }
+    let labels: Label[2] := [label, Label { text: word[..<3] }]
+    if PickText(ref labels[..]).Len != 3 {
+        return 20
+    }
+    return 0
+}

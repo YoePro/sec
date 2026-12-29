@@ -60,7 +60,7 @@ func (a *Analyzer) enumConstantValue(enumType Type, expr ast.Expression) (*big.I
 // Rules: rules/declarations/enums.md — §§7,9,12.1;
 // rules/types/types.md — "Exact integer conversion proof" (MD-104).
 func closedEnumIntegerDomain(source Type) (*big.Int, *big.Int, bool) {
-	if source.Kind != EnumType || enumIsOpenBitDomain(source) || len(source.EnumValues) == 0 || len(source.EnumValues) != len(source.EnumConsts) {
+	if source.Kind != EnumType || enumIsOpen(source) || len(source.EnumValues) == 0 || len(source.EnumValues) != len(source.EnumConsts) {
 		return nil, nil, false
 	}
 	declared := make(map[string]bool, len(source.EnumValues))
@@ -91,10 +91,13 @@ func closedEnumIntegerDomain(source Type) (*big.Int, *big.Int, bool) {
 }
 
 // openEnumIntegerDomain derives the complete unsigned domain from the resolved
-// width. Cached extrema and named cases cannot bound an open hardware enum.
+// width, or takes that of the C representation (ffi.md § 19). Cached extrema and named cases cannot bound an open hardware enum.
 // Rules: rules/declarations/enums.md — §§2,10,12.1;
 // rules/types/types.md — "Exact integer conversion proof" (MD-104).
 func openEnumIntegerDomain(source Type) (*big.Int, *big.Int, bool) {
+	if source.ForeignABI != "" && source.MinInteger != nil && source.MaxInteger != nil {
+		return new(big.Int).Set(source.MinInteger), new(big.Int).Set(source.MaxInteger), true
+	}
 	if !enumIsOpenBitDomain(source) || source.BitWidth < 1 || source.BitWidth > 256 {
 		return nil, nil, false
 	}

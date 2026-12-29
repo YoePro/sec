@@ -1,0 +1,112 @@
+// Control flow inside the body of a defer: matches, switches, loops with
+// break and continue, block expressions, and calls of closures (defer.md
+// §§ 9-11, 17).
+module main
+
+let mut Log: int := 0
+
+enum Color { Red, Green }
+
+fn Risky(v: int) Result[int, ArithmeticError] {
+	if v > 3 { return Err(ArithmeticError.Overflow) }
+	return Ok(v)
+}
+
+fn Matches(v: int, c: Color, n: ref int[3]) void {
+	defer {
+		match Risky(v) {
+			Ok(x) => { Log += x }
+			Err(_) => { Log += 100 }
+		}
+		let y := match c {
+			Red => 10
+			Green => 20
+		}
+		Log += y
+		for i in n {
+			match Risky(i + 1) {
+				Ok(x) => {
+					if x == 2 { continue }
+					Log += x - i
+				}
+				Err(_) => { break }
+			}
+			Log += i
+		}
+	}
+	match c {
+		Red => { Log += 1 }
+		Green => { return }
+	}
+	Log += 2
+}
+
+fn Loops(v: int) void {
+	for _ in 0..1 {
+		defer {
+			for j in 0..4 {
+				if j == 1 { continue }
+				if j == 3 { break }
+				Log += j
+			}
+			switch v {
+				case 1:
+					Log += 10
+					fallthrough
+				default:
+					Log += 100
+			}
+		}
+	}
+}
+
+fn Blocks(k: int) void {
+	defer {
+		let z := {
+			let q := k + 1
+			return q * 2
+		}
+		Log += z
+	}
+	let y := {
+		let q := k
+		return q + 1
+	}
+	Log += y
+}
+
+// The caller has an allocation context, which the call in the body forwards.
+fn Closure(k: int, name: string) Result[void, StringError] {
+	defer {
+		let g := capture(k) fn() int { return k }
+		Log += g()
+	}
+	let line := try name + "!"
+	if line == "ab!" { Log += 3 }
+	return Ok()
+}
+
+fn main() int {
+	let a: int[3] := [1, 2, 3]
+	Matches(1, Color.Red, ref a)
+	if Log != 1 + 2 + 1 + 10 + 1 + 2 { return 1 }
+	Log = 0
+	Matches(9, Color.Green, ref a)
+	if Log != 100 + 20 + 1 + 2 { return 2 }
+	Log = 0
+	Loops(1)
+	if Log != 2 * (2 + 10 + 100) { return 3 }
+	Log = 0
+	Loops(2)
+	if Log != 2 * (2 + 100) { return 4 }
+	Log = 0
+	Blocks(3)
+	if Log != 4 + 8 { return 5 }
+	Log = 0
+	match Closure(5, "ab") {
+		Ok => {}
+		Err(_) => { return 6 }
+	}
+	if Log != 8 { return 7 }
+	return 0
+}

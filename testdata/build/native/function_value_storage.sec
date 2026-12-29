@@ -1,0 +1,105 @@
+// Function values in fields, arrays, collections, unions and named types,
+// native. Each failing check returns its own exit status.
+// Rules: rules/declarations/lambda-functions.md §§ 7, 29, 36;
+// rules/memory/layout.md §§ 18, 23A; rules/types/types.md § 22.1.
+module main
+
+type Op fn(int) int
+
+type Step struct {
+	Run: fn(int) int,
+	With: int,
+}
+
+type Named struct {
+	Do: Op,
+}
+
+type Work union {
+	Call(fn(int) int),
+	Value(int),
+}
+
+type Holder[T] struct {
+	F: fn(-> T) T,
+}
+
+impl Holder[T] {
+	fn Run(-> v: T) T { return self.F(<-v) }
+}
+
+fn Inc(v: int) int { return v + 1 }
+
+fn Double(v: int) int { return v * 2 }
+
+fn Negate(-> v: int) int { return -v }
+
+fn Use(o: Op) int { return o(3) }
+
+fn Give() Op { return Op(Double) }
+
+fn Find(on: bool) Option[fn(int) int] {
+	if on { return Some(Inc) }
+	return None
+}
+
+fn Do(w: Work) int {
+	match w {
+		Call(f) => { return f(1) }
+		Value(n) => { return n }
+	}
+}
+
+fn arrays() int {
+	let pair := [Inc, Double]
+	let mut n := 1
+	for f in pair { n = f(n) }
+	let last := pair[1]
+	let steps := [Step{ Run: Inc, With: 1 }, Step{ Run: fn(v: int) int { return v * 5 }, With: 2 }]
+	for ref s in steps { n += s.Run(s.With) }
+	return last(n)
+}
+
+fn named() int {
+	let o: Op := Op(Double)
+	let r := Named{ Do: Give() }
+	return Use(o) + o(1) + Use(Op(fn(v: int) int { return v })) + r.Do(1)
+}
+
+fn collections() Result[int, CollectionError] {
+	let mut calls: list[fn(int) int]
+	try calls.Append(Inc)
+	try calls.Append(fn(v: int) int { return v * 2 })
+	let mut n := 1
+	for f in calls { n = f(n) }
+	let mut steps: Step[] := []
+	try steps.Append(Step{ Run: Inc, With: 1 })
+	try steps.Append(Step{ Run: Double, With: 5 })
+	for ref s in steps { n += s.Run(s.With) }
+	let mut ops: list[Op]
+	try ops.Append(Op(Inc))
+	let first := ops[0]
+	return Ok(n + first(1))
+}
+
+fn main() int {
+	if arrays() != 32 { return 1 }
+	if named() != 13 { return 2 }
+	match collections() {
+		Ok(v) => { if v != 18 { return 3 } }
+		Err(_) => { return 4 }
+	}
+	match Find(true) {
+		Some(f) => { if f(1) != 2 { return 5 } }
+		None => { return 6 }
+	}
+	match Find(false) {
+		Some(_) => { return 7 }
+		None => {}
+	}
+	if Do(Work.Call(Inc)) + Do(Work.Value(3)) != 5 { return 8 }
+	let h := Holder[int]{ F: Negate }
+	let s := Holder[string]{ F: fn(-> v: string) string { return "b" } }
+	if h.Run(4) != -4 || s.Run("a") != "b" { return 9 }
+	return 0
+}

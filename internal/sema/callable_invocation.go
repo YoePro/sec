@@ -66,7 +66,11 @@ func (a *Analyzer) inferFunctionValueCall(expr *ast.CallExpression, calleeType T
 		if !parameterOK {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
-		if !a.canInitialize(expected, argType, arg) {
+		// A call through a value passes arguments as a call of a declaration
+		// does: interface views and shared reborrows (interfaces.md § 7.1;
+		// borrowing.md § 15.3(2)).
+		argType = a.contextualCallArgumentType(arg, argType, expected)
+		if !sharedReferenceCallReborrow(expected, argType) && !a.canInitialize(expected, argType, arg) {
 			a.addTypeMismatchError(expressionToken(arg), expected, argType, arg, "argument %d must be %s, got %s", i+1, typeDisplayName(expected), typeDisplayName(argType))
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}

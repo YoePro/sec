@@ -198,6 +198,15 @@ def Sec_SliceLenOp : Sec_Op<"slice.len"> {
   let results = (outs AnyType:$length);
   let hasVerifier = 1;
 }
+// Schema 25: the unsafe `.Ptr` of a slice, the address of its first element,
+// behind the source-validity guard. It reads no element and ends no borrow
+// (sec_mlir_dialect_v25.md section 16).
+def Sec_SliceDataPtrOp : Sec_Op<"slice.data_ptr"> {
+  let summary = "Address of the first slice element as a raw pointer";
+  let arguments = (ins AnyType:$source);
+  let results = (outs AnyType:$pointer);
+  let hasVerifier = 1;
+}
 // collections.md section 7.9: Fill replaces every element of a mutable slice
 // with a trivial copy of one value, in increasing index order, behind the
 // source-validity guard; Len and storage identity are unchanged.

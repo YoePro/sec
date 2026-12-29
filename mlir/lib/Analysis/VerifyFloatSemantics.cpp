@@ -88,7 +88,7 @@ LogicalResult verifyExplicitFloatFacts(Operation *op) {
                                    : op->getResult(0).getType();
   auto format = op->getAttrOfType<IntegerAttr>("sec.float_format");
   if (op->hasAttr("sec.float_format")) {
-    if (!format || (format.getInt() != 0 && format.getInt() != 32 && format.getInt() != 64))
+    if (!format || (format.getInt() != 0 && format.getInt() != 32 && format.getInt() != 64 && format.getInt() != 80 && format.getInt() != 128))
       return op->emitOpError("invalid explicit float format fact");
     if (auto native = dyn_cast<mlir::FloatType>(scalar))
       if (format.getInt() != native.getWidth())
@@ -96,7 +96,7 @@ LogicalResult verifyExplicitFloatFacts(Operation *op) {
   }
   if (op->hasAttr("sec.float_source_scalar")) {
     auto source = op->getAttrOfType<StringAttr>("sec.float_source_scalar");
-    if (!source || (!llvm::is_contained({"float", "float32", "float64", "c::float", "c::double"}, source.getValue())))
+    if (!source || (!llvm::is_contained({"float", "float32", "float64", "c::float", "c::double", "c::long_double"}, source.getValue())))
       return op->emitOpError("invalid float source scalar fact");
     unsigned width = source.getValue() == "float32" || source.getValue() == "c::float" ? 32 : source.getValue() == "float64" || source.getValue() == "c::double" ? 64 : 0;
     if (width) {
@@ -140,7 +140,7 @@ LogicalResult verifyFloats(ModuleOp module) {
       if (failed(verify(op, false)) || failed(verifyExplicitFloatFacts(op)))
         return WalkResult::interrupt();
       if (auto constant = dyn_cast<sec::ConstFloatOp>(op)) {
-        if (!constant.getBitsAttr()) {
+        if (!constant.getBitsAttr() && !constant.getWideBitsAttr()) {
           constant.emitOpError("P20 float constants require canonical bits");
           return WalkResult::interrupt();
         }

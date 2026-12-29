@@ -64,7 +64,7 @@ func (a *Analyzer) resolveForeignFunctionType(ref *ast.TypeReference) (Type, boo
 	}
 	ok := true
 	check := func(typ Type, position foreignPosition, label string, at *ast.TypeReference) {
-		verdict := foreignTypeLegality(typ, position)
+		verdict := a.foreignTypeLegality(typ, position)
 		if typ.Kind == GenericType {
 			verdict = illegalForeignType("a C signature has one concrete representation per position", "Name the concrete C type, or pass RawPtr[T].")
 		}
@@ -313,7 +313,7 @@ func (a *Analyzer) inferForeignCallback(expr *ast.CallExpression) (Type, express
 		return reject(argument, "Adapt a function with a fixed parameter list.", "a variadic callable cannot be adapted with c::callback")
 	}
 	for index, parameter := range callable.FunctionParameterTypes {
-		verdict := foreignTypeLegality(parameter, foreignParameterByValue)
+		verdict := a.foreignTypeLegality(parameter, foreignParameterByValue)
 		if parameter.Kind == ReferenceType {
 			verdict = illegalForeignType("C code may pass any address, so the callback cannot receive a safe reference", "Take RawPtr[T] and validate it in the callback.")
 		}
@@ -324,7 +324,7 @@ func (a *Analyzer) inferForeignCallback(expr *ast.CallExpression) (Type, express
 			return reject(argument, verdict.help, "c::callback: parameter %d has type %s, which cannot cross the C ABI boundary: %s", index+1, typeDisplayName(parameter), verdict.reason)
 		}
 	}
-	if verdict := foreignTypeLegality(*callable.FunctionReturnType, foreignReturn); !verdict.legal || callable.FunctionReturnType.Kind == GenericType {
+	if verdict := a.foreignTypeLegality(*callable.FunctionReturnType, foreignReturn); !verdict.legal || callable.FunctionReturnType.Kind == GenericType {
 		return reject(argument, verdict.help, "c::callback: the return type %s cannot cross the C ABI boundary: %s", typeDisplayName(*callable.FunctionReturnType), verdict.reason)
 	}
 	// A foreign caller supplies no Sec execution context.

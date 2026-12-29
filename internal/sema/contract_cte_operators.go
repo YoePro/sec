@@ -41,6 +41,14 @@ func (a *Analyzer) prepareCompileTimeConstant(value DefaultConstant, context Typ
 	if context.Kind == FloatType {
 		bits = context.FloatBits
 	}
+	if wideFloatBits(bits) {
+		// The exact value of a literal is rounded once; a rounded one is kept.
+		negative := strings.HasPrefix(value.Lexeme, "-")
+		if converted, ok := wideFloatConstant(value.Exact, negative, bits); ok {
+			return converted, compileTimeEvaluated
+		}
+		return DefaultConstant{}, compileTimeNotConstant
+	}
 	if bits != 0 {
 		var number float64
 		if bits == 32 {
@@ -304,6 +312,9 @@ func compileTimeDecimalArithmetic(op string, left, right DefaultConstant) (Defau
 // once to the format.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §§ 13-20, 82.
 func compileTimeFloatOperand(value DefaultConstant, bits int) (float64, bool) {
+	if wideFloatBits(bits) || wideFloatBits(value.FloatBits) {
+		return 0, false // wide_float_constants.go folds those
+	}
 	if value.FloatBits == bits && value.Lexeme != "" {
 		number, err := strconv.ParseFloat(value.Lexeme, bits)
 		return number, err == nil
@@ -331,6 +342,9 @@ func compileTimeFloatOperand(value DefaultConstant, bits int) (float64, bool) {
 // compile-time constant (Sec CTE has no infinity or NaN value).
 // Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §§ 13-20, 75, 82.
 func compileTimeFloatArithmetic(op string, left, right DefaultConstant, bits int) (DefaultConstant, compileTimeOutcome) {
+	if wideFloatBits(bits) {
+		return wideFloatArithmetic(op, left, right, bits)
+	}
 	x, xok := compileTimeFloatOperand(left, bits)
 	y, yok := compileTimeFloatOperand(right, bits)
 	if !xok || !yok {
@@ -382,7 +396,7 @@ func compileTimeFloatBits(left, right DefaultConstant) (int, bool) {
 	if bits == 0 {
 		bits = right.FloatBits
 	}
-	if bits != 32 && bits != 64 || left.FloatBits != 0 && right.FloatBits != 0 && left.FloatBits != right.FloatBits ||
+	if bits != 32 && bits != 64 && !wideFloatBits(bits) || left.FloatBits != 0 && right.FloatBits != 0 && left.FloatBits != right.FloatBits ||
 		left.DecimalBits != 0 || right.DecimalBits != 0 {
 		return 0, false
 	}
@@ -395,6 +409,14 @@ func compileTimeFloatBits(left, right DefaultConstant) (int, bool) {
 func compileTimeFloatComparison(op string, left, right DefaultConstant, bits int) (DefaultConstant, compileTimeOutcome) {
 	x, xok := compileTimeFloatOperand(left, bits)
 	y, yok := compileTimeFloatOperand(right, bits)
+	if wideFloatBits(bits) {
+		// Finite wide values compare by the order of their exact values.
+		wideX, _, first := wideFloatOperand(left, bits)
+		wideY, _, second := wideFloatOperand(right, bits)
+		if xok, yok = first, second; first && second {
+			x, y = float64(wideX.Exact.Cmp(wideY.Exact)), 0
+		}
+	}
 	if !xok || !yok {
 		return DefaultConstant{}, compileTimeNotConstant
 	}

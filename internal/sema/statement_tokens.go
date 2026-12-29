@@ -28,6 +28,11 @@ func statementToken(stmt ast.Statement) lexer.Token {
 			return lexer.Token{}
 		}
 		return stmt.Token
+	case *ast.MLIRImportStatement:
+		if stmt == nil {
+			return lexer.Token{}
+		}
+		return stmt.Token
 	case *ast.ImportStatement:
 		if stmt == nil {
 			return lexer.Token{}

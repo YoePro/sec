@@ -716,7 +716,7 @@ func TestSubtestBorrowCapturesPassReferences(t *testing.T) {
 	if errs := analyzer.Analyze(parsed.Program); len(errs) != 0 {
 		t.Fatal(errs)
 	}
-	if _, err := Build(parsed.Program, analyzer, BuildOptions{RequestedModule: "entries", SourceFiles: []string{"entries_test.sec"}, MaxPackage: 14, Tests: true}); err == nil || !strings.Contains(err.Error(), "subtest borrow capture") {
+	if _, err := Build(parsed.Program, analyzer, BuildOptions{RequestedModule: "entries", SourceFiles: []string{"entries_test.sec"}, MaxPackage: 14, Tests: true}); err == nil || !strings.Contains(err.Error(), "borrow capture") {
 		t.Fatalf("package 14 build: %v", err)
 	}
 }

@@ -106,6 +106,30 @@ func runThirtyTwoBitProgram(t *testing.T, builtins, source string, support ...st
 	return exec.CommandContext(ctx, program).Run()
 }
 
+// slowThirtyTwoBitFixtures need minutes each in llc, so they have a test of
+// their own and the others keep to a normal time limit.
+var slowThirtyTwoBitFixtures = map[string]bool{"decimal_values": true, "decimal_operator_matrix": true, "decimal_float_conversions": true}
+
+// runThirtyTwoBitFixture runs one native decimal fixture, which exits 42.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package21.md — §§ 13, 21–22.
+func runThirtyTwoBitFixture(t *testing.T, builtins, fixture string) {
+	t.Helper()
+	err := runThirtyTwoBitProgram(t, builtins, "../../testdata/build/native/"+fixture+".sec")
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 42 {
+		t.Fatalf("32-bit status = %v, want 42 (another status names the failing case)", err)
+	}
+}
+
+// The fixtures TestDecimalFixturesRunOnThirtyTwoBitPlan leaves out for time.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package21.md — §§ 13, 16–17, 21–22.
+func TestSlowDecimalFixturesRunOnThirtyTwoBitPlan(t *testing.T) {
+	builtins := thirtyTwoBitToolchain(t)
+	for fixture := range slowThirtyTwoBitFixtures {
+		t.Run(fixture, func(t *testing.T) { runThirtyTwoBitFixture(t, builtins, fixture) })
+	}
+}
+
 // DEC-22 on a 32-bit plan: every native decimal fixture, lowered for the
 // 32-bit linux-armv7 plan and executed on i386, reaches the same values,
 // scales and errors as on the 64-bit host (each exits 42), and the decimal
@@ -115,22 +139,25 @@ func runThirtyTwoBitProgram(t *testing.T, builtins, source string, support ...st
 func TestDecimalFixturesRunOnThirtyTwoBitPlan(t *testing.T) {
 	builtins := thirtyTwoBitToolchain(t)
 	for _, fixture := range decimalNativeFixtures {
-		err := runThirtyTwoBitProgram(t, builtins, "../../testdata/build/native/"+fixture+".sec")
-		var exit *exec.ExitError
-		if !errors.As(err, &exit) || exit.ExitCode() != 42 {
-			t.Fatalf("%s: 32-bit status = %v, want 42 (another status names the failing case)", fixture, err)
+		if slowThirtyTwoBitFixtures[fixture] {
+			continue
 		}
+		t.Run(fixture, func(t *testing.T) {
+			runThirtyTwoBitFixture(t, builtins, fixture)
+		})
 	}
 	for name, expression := range decimalFailureExpressions {
-		source := filepath.Join(t.TempDir(), "failure.sec")
-		if err := os.WriteFile(source, []byte(decimalFailureProgram(expression)), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		err := runThirtyTwoBitProgram(t, builtins, source)
-		var exit *exec.ExitError
-		if !errors.As(err, &exit) || exit.ExitCode() >= 0 && exit.ExitCode() <= 1 {
-			t.Fatalf("%s: 32-bit status = %v, want the panic endpoint", name, err)
-		}
+		t.Run(name, func(t *testing.T) {
+			source := filepath.Join(t.TempDir(), "failure.sec")
+			if err := os.WriteFile(source, []byte(decimalFailureProgram(expression)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			err := runThirtyTwoBitProgram(t, builtins, source)
+			var exit *exec.ExitError
+			if !errors.As(err, &exit) || exit.ExitCode() >= 0 && exit.ExitCode() <= 1 {
+				t.Fatalf("32-bit status = %v, want the panic endpoint", err)
+			}
+		})
 	}
 }
 

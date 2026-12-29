@@ -83,7 +83,7 @@ func TestCoreRepresentationAudit(t *testing.T) {
 				}
 			})
 		}
-		for _, typ := range []string{"Outcome", "Task[int]", "Thread[int]", "Reader", "Registers", "any", "Instant", "date"} {
+		for _, typ := range []string{"Outcome", "Task[int]", "Thread[int]", "Registers", "any", "Instant", "date"} {
 			t.Run(triple+"/unsupported/"+typ, func(t *testing.T) {
 				program, a := analyze(t, typ, triple)
 				module, err := semantic.Build(program, a, semantic.BuildOptions{RequestedModule: "main"})

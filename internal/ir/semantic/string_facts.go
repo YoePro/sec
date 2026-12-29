@@ -151,6 +151,8 @@ var stringProducerOrigins = map[OpKind]StringOrigin{
 	OpUnionUnwrapField:   StringOriginAggregate,
 	OpResultUnwrapOk:     StringOriginAggregate,
 	OpResultUnwrapErr:    StringOriginAggregate,
+	// A closure environment holds the string like a field does.
+	OpCallableCapture: StringOriginAggregate,
 	// The declared string value inside a string-backed enum.
 	OpEnumToString:            StringOriginAggregate,
 	OpOwnCopy:                 StringOriginCopy,

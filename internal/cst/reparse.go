@@ -159,7 +159,7 @@ func topLevelItems(document Document, program *ast.Program) ([]topLevelItem, boo
 func reparsableItem(statements []ast.Statement) bool {
 	for _, statement := range statements {
 		switch statement.(type) {
-		case *ast.ModuleStatement, *ast.ImportStatement, *ast.TargetDirective:
+		case *ast.ModuleStatement, *ast.ImportStatement, *ast.MLIRImportStatement, *ast.TargetDirective:
 			return false
 		}
 		if strings.HasSuffix(reflect.TypeOf(statement).Elem().Name(), "Directive") {

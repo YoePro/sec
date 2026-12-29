@@ -31,7 +31,11 @@ func Format(module *Module) string {
 	if len(module.Enums) > 0 {
 		out.WriteString("\n  enums {\n")
 		for _, definition := range module.Enums {
-			fmt.Fprintf(&out, "    !%d %q underlying=!%d representation=%s width=%d {\n", definition.TypeID, definition.SymbolID, definition.Underlying, definition.RepresentationKind, definition.BitWidth)
+			foreign := ""
+			if definition.ForeignABI != "" {
+				foreign = " extern=" + definition.ForeignABI
+			}
+			fmt.Fprintf(&out, "    !%d %q underlying=!%d representation=%s width=%d%s {\n", definition.TypeID, definition.SymbolID, definition.Underlying, definition.RepresentationKind, definition.BitWidth, foreign)
 			for _, enumCase := range definition.Cases {
 				fmt.Fprintf(&out, "      #%d %s = %s %s\n", enumCase.ID, enumCase.Name, enumCase.spelling(), formatLocation(enumCase.Location))
 			}
@@ -60,10 +64,11 @@ func Format(module *Module) string {
 	if len(module.Structs) > 0 {
 		out.WriteString("\n  structs {\n")
 		for _, definition := range module.Structs {
-			fmt.Fprintf(&out, "    !%d %q copy=%s trivial-destroy=%t defaultable=%t%s {\n", definition.TypeID, definition.SymbolID, definition.CopyClassification, definition.TriviallyDestructible, definition.Defaultable, map[bool]string{true: " explicit-default"}[definition.ExplicitDefault])
+			fmt.Fprintf(&out, "    !%d %q copy=%s trivial-destroy=%t defaultable=%t%s%s {\n", definition.TypeID, definition.SymbolID, definition.CopyClassification, definition.TriviallyDestructible, definition.Defaultable, map[bool]string{true: " explicit-default"}[definition.ExplicitDefault], foreignStructText(definition))
 			for _, field := range definition.Fields {
-				fmt.Fprintf(&out, "      #%d %s:!%d %s\n", field.ID, field.Name, field.Type, formatLocation(field.Location))
+				fmt.Fprintf(&out, "      #%d %s:!%d%s %s\n", field.ID, field.Name, field.Type, map[bool]string{true: " flexible"}[field.Flexible], formatLocation(field.Location))
 			}
+			formatBitfields(&out, definition)
 			out.WriteString("    }\n")
 		}
 		out.WriteString("  }\n")
@@ -79,12 +84,30 @@ func Format(module *Module) string {
 	out.WriteString("}\n")
 	return out.String()
 }
+
+// foreignStructText marks a struct declared extern "C".
+// Rules: rules/platform/ffi.md — § 50.
+func foreignStructText(definition StructDefinition) string {
+	switch {
+	case definition.Incomplete:
+		return " extern=" + definition.ForeignABI + " incomplete"
+	case definition.Overlapping:
+		return " extern=" + definition.ForeignABI + " union"
+	case definition.ForeignABI != "":
+		return " extern=" + definition.ForeignABI
+	}
+	return ""
+}
+
 func formatType(t Type) string {
 	if t.Kind == TypeRawPointer {
 		return fmt.Sprintf("rawptr<!%d>", t.Element)
 	}
 	if t.Kind == TypeCSignature {
 		return formatCSignature(t)
+	}
+	if t.Kind == TypeCallable {
+		return fmt.Sprintf("callable %q", t.Identity)
 	}
 	if t.Kind == TypeInterface {
 		return fmt.Sprintf("interface %q", t.Identity)
@@ -195,6 +218,9 @@ func formatFunction(out *strings.Builder, fn *Function) {
 	if fn.InterfaceAdapterOf != "" {
 		fmt.Fprintf(out, " interface-adapter-of=%q", fn.InterfaceAdapterOf)
 	}
+	if fn.CallableAdapterOf != "" {
+		fmt.Fprintf(out, " callable-adapter-of=%q", fn.CallableAdapterOf)
+	}
 	if fn.CallbackOf != "" {
 		fmt.Fprintf(out, " callback-of=%q", fn.CallbackOf)
 	}
@@ -223,8 +249,16 @@ func formatFunction(out *strings.Builder, fn *Function) {
 	if fn.SpecializationOrigin != nil {
 		out.WriteString(formatSpecializationOrigin(fn.SpecializationOrigin))
 	}
+	if fn.CallableSlot != 0 {
+		fmt.Fprintf(out, " callable-slot(!%d) %s\n", fn.CallableSlot, formatLocation(fn.Location))
+		return
+	}
 	if facts := fn.InterfaceSlot; facts != nil {
-		fmt.Fprintf(out, " interface-slot(!%d, %d) %s\n", facts.Interface, facts.Slot, formatLocation(fn.Location))
+		fmt.Fprintf(out, " interface-slot(!%d, %d)", facts.Interface, facts.Slot)
+		for index, guarantee := range facts.Guarantees {
+			fmt.Fprintf(out, "%s%s", map[bool]string{true: " declares=", false: ","}[index == 0], guarantee)
+		}
+		fmt.Fprintf(out, " %s\n", formatLocation(fn.Location))
 		return
 	}
 	if fn.Imported {
@@ -307,6 +341,15 @@ func formatFunction(out *strings.Builder, fn *Function) {
 	out.WriteString("  }\n")
 }
 
+// formatCaptureFrame prints the size and alignment of a closure environment
+// that lies in the frame.
+// Rules: rules/memory/layout.md — § 23A(4).
+func formatCaptureFrame(out *strings.Builder, op Operation) {
+	if op.CaptureFrame != nil {
+		fmt.Fprintf(out, " frame=%d/%d", op.CaptureFrame.Size, op.CaptureFrame.Align)
+	}
+}
+
 // formatOperation prints SSA, proof and provenance facts deterministically,
 // including exact slice intervals and symbolic range identity without layout.
 // Rules: rules/compiler/semantic_ir.md — §§107–108,126.26.
@@ -323,6 +366,9 @@ func formatOperation(out *strings.Builder, op Operation) {
 	if op.Kind == OpDirectCall && strings.HasPrefix(string(op.Callee), interfaceSlotPrefix) {
 		// A direct call of a slot's declaration (semantic_ir.md § 63(6), (8)).
 		out.WriteString("interface.call")
+	} else if op.Kind == OpDirectCall && strings.HasPrefix(string(op.Callee), callableSlotPrefix) {
+		// A direct call of a callable type's declaration (semantic_ir.md § 74(6)).
+		out.WriteString("callable.call")
 	} else {
 		out.WriteString(string(op.Kind))
 	}
@@ -367,13 +413,13 @@ func formatOperation(out *strings.Builder, op Operation) {
 		}
 	case OpDynamicArrayLength:
 		fmt.Fprintf(out, " %%%d", op.Operands[0])
-	case OpAllocationContextFromArena, OpAllocationContextTarget, OpAllocationContextCompilerLocal:
+	case OpAllocationContextFromArena, OpAllocationContextTarget, OpAllocationContextCompilerLocal, OpAllocationContextAbsent:
 		for _, operand := range op.Operands {
 			fmt.Fprintf(out, " %%%d", operand)
 		}
 	case OpArenaCreateBorrowed, OpArenaCreateOwnedFixed, OpArenaCreateGrowable, OpArenaCreateDefault, OpArenaNew, OpArenaAlloc, OpArenaReset, OpArenaRelease, OpArenaDestroy, OpArenaHasResetHeadroom:
 		formatArenaOperation(out, op)
-	case OpDynamicArrayHasBacking, OpDynamicArrayHasCapacity, OpDynamicArrayGrowBacking, OpDynamicArrayAppendPrepared, OpDynamicArrayAppendRangePrepared, OpDynamicArrayAllocate, OpDynamicArrayClear, OpDynamicArrayRemoveAt, OpDynamicArrayMoveLast, OpDynamicArrayPayloadSize, OpDynamicArrayCapacity,
+	case OpDynamicArrayHasBacking, OpDynamicArrayHasCapacity, OpDynamicArrayGrowBacking, OpDynamicArrayAppendPrepared, OpDynamicArrayAppendRangePrepared, OpDynamicArrayAllocate, OpDynamicArrayClear, OpDynamicArrayRemoveAt, OpDynamicArrayMoveLast, OpDynamicArrayPayloadSize, OpDynamicArrayCapacity, OpDynamicArrayDataPointer,
 		OpStorageEstablishDomain, OpStorageAdvanceEpoch, OpStorageEndDomain, OpStorageReclaim:
 		for index, operand := range op.Operands {
 			if index > 0 {
@@ -434,7 +480,7 @@ func formatOperation(out *strings.Builder, op Operation) {
 		fmt.Fprintf(out, " %%%d[%%%d]", op.Operands[0], op.Operands[1])
 	case OpRawPointerCompare:
 		fmt.Fprintf(out, " %s %%%d, %%%d", op.IntegerCompare, op.Operands[0], op.Operands[1])
-	case OpSliceLength, OpStringRuneLength, OpStringViewByteLength, OpStringViewText, OpStringByteLength:
+	case OpSliceLength, OpSliceDataPointer, OpStringRuneLength, OpStringViewByteLength, OpStringViewText, OpStringByteLength:
 		fmt.Fprintf(out, " %%%d", op.Operands[0])
 		if op.ReferenceGuard != 0 {
 			fmt.Fprintf(out, " valid=%%%d", op.ReferenceGuard)
@@ -462,7 +508,7 @@ func formatOperation(out *strings.Builder, op Operation) {
 	case OpConstFloat:
 		fmt.Fprintf(out, " %s", op.FloatLexeme)
 		if op.Float != nil {
-			fmt.Fprintf(out, " bits=0x%x format=binary%d", op.Float.Bits, op.Float.Format)
+			fmt.Fprintf(out, " bits=0x%s format=binary%d", op.Float.Hex(), op.Float.Format)
 		}
 	case OpFloatNeg:
 		fmt.Fprintf(out, " %%%d", op.Operands[0])
@@ -523,6 +569,29 @@ func formatOperation(out *strings.Builder, op Operation) {
 		if op.PanicHasMessage {
 			fmt.Fprintf(out, " message=%q", op.PanicMessage)
 		}
+	case OpCallableFunction, OpCallableClosure:
+		fmt.Fprintf(out, " %q(", op.Callee)
+		for index, id := range op.Operands {
+			if index > 0 {
+				out.WriteString(", ")
+			}
+			fmt.Fprintf(out, "%%%d[%s]", id, op.CaptureModes[index])
+		}
+		out.WriteByte(')')
+		if len(op.CaptureOffsets) != 0 {
+			fmt.Fprintf(out, " offsets=%v", op.CaptureOffsets)
+		}
+		formatCaptureFrame(out, op)
+	case OpCallableCapture:
+		fmt.Fprintf(out, " %%%d index=%d", op.Operands[0], op.CaptureIndex)
+		if len(op.CaptureOffsets) != 0 {
+			fmt.Fprintf(out, " offsets=%v", op.CaptureOffsets)
+		}
+		if op.CaptureInPlace {
+			out.WriteString(" in-place")
+		}
+		formatCaptureFrame(out, op)
+		formatReferenceMetadata(out, op.Reference)
 	case OpDirectCall, OpForeignCall:
 		fmt.Fprintf(out, " %q(", op.Callee)
 		for i, id := range op.Operands {
@@ -635,6 +704,8 @@ func formatOperation(out *strings.Builder, op Operation) {
 		for index, operand := range op.Operands {
 			fmt.Fprintf(out, " #%d=%%%d[%s,%s]", index, operand, op.StructOrigins[index], op.StructActions[index])
 		}
+	case OpForeignUnionConstruct:
+		fmt.Fprintf(out, " #%d=%%%d", op.StructField, op.Operands[0])
 	case OpStructSpreadFields:
 		fmt.Fprintf(out, " %%%d", op.Operands[0])
 		for index, action := range op.StructActions {

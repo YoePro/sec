@@ -155,6 +155,12 @@ func (a *Analyzer) analyzeFunctionBodyInScope(fn *ast.FunctionDeclaration, name 
 		a.recordReceiverFacts(function)
 	}
 
+	if fn.MLIRBody != nil {
+		a.recordMLIRBodyEffects(fn.MLIRBody)
+		a.recordMLIRBodyReturnOrigin(function)
+		return
+	}
+
 	defer a.enterInitializer(function)()
 	a.analyzeBlockStatements(fn.Body)
 	if function.Initializer && a.blockCanFallThrough(fn.Body) {

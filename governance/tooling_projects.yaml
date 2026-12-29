@@ -1,16 +1,14 @@
-schema_version: 1
+schema_version: 2
 area: tooling-projects
 purpose: User-project discovery, configuration, and project-file tooling.
 integrations:
   - id: tooling.project-discovery-and-boundary
     area: tooling-projects
-    status: partial
-    integrated: "2026-10-04"
-    revised: "2026-12-01"
+    lifecycle:
+      integrated: "2026-10-04"
+      revised: "2026-12-01"
     summary: >-
-      Project discovery through the nearest `.sec/sec.toml`, the single-manifest
-      project boundary, and project validation of rules/projects/projects.md
-      revision 2.0.
+      Project discovery through the nearest `.sec/sec.toml`, the single-manifest project boundary, and project validation of rules/projects/projects.md revision 2.0.
     rules:
       - rules/projects/projects.md
       - rules/projects/modules.md
@@ -52,18 +50,44 @@ integrations:
       - cmd/compiler/compiler_import_roots_test.go
       - cmd/lsp/compiler_import_roots_test.go
     implemented:
-      - the nearest ancestor `.sec/sec.toml` is discovered by the compiler and the LSP (§ 36)
-      - "`sec init` rejects a nested manifest below an existing project (§ 4, § 53(3))"
-      - project-root source files (§ 14) and reserved and recognized directories `cmd`, `bin`, `.sec`, and `internal` (§ 15)
-      - Shared project SourceLocation and ProjectImportAccess enforce root-only cmd/bin/.sec roles and internal access markers alongside the existing root ModuleName contract. Represented source files directly in cmd or any internal marker and source modules below root bin/.sec are rejected; ordinary nested bin/cmd directories remain ordinary. Imports from reserved storage and inaccessible internal subtrees are rejected before imported declaration visibility; nested internal markers all apply, root internal is project-wide, and component-aware prefix checks avoid granting similarly named siblings access.
-      - CLI and LSP consume one shared Sema validator with registered mandatory S1149 on the exact module-name or import-path token. CLI checks selected and sibling sources and recursively loaded project imports; root cmd child entry modules assemble their module main helpers. LSP discovers ancestor disk or unsaved-overlay manifests and validates before recursive import loading, with UTF-16 protocol spans. Root naming, minimal entries and ordinary/internal children remain supported, trusted compiler library provenance is excluded, and validation never deletes output/user files. Complete whole-project discovery/schema validation remains a separate remaining point.
-      - ordinary discovered-project nested-manifest validation in CLI/LSP is complete and owned by tooling.project-nested-manifest-discovery; init creation checks and the remaining schema constraints retain their separate ownership
-      - "Project-move-stable identities (2026-11-19, § 34, § 50(1)): ModuleIdentity was already Project UUID plus Project-relative path; the new SourceModuleResolver.SourceIdentity gives every source a root-relative identity (Project and anonymous sources relative to their root, compiler sources root-qualified such as core:string.sec). semantic.CanonicalizeSourceFiles rewrites Module.SourceFiles and every Location of a built module to those identities and rejects two paths sharing one, and emit-ir and the Sec dialect route apply it, so Semantic IR text/JSON, Sec MLIR (sec.source_files and loc) and LLVM IR are byte-identical after a Project directory move or under absolute invocation paths. Later pipeline failures (MLIR capability errors and tool output) map identities back to the path the user wrote. No build cache exists yet; caches keyed on module identity or emitted output therefore survive a move."
-      - "Compiler-owned import root selection (2026-12-01, projects.md §16; modules.md §§8–9): SourceModuleResolver.CompilerImportSources resolves standard-library and platform sources through the shared project model before project fallback. Ownership is independent of successful lookup, so an unavailable reserved platform path, including the root itself, never falls through to project files or becomes a fabricated filename. CLI and LSP use this same root selection; CLI applies its Target selection afterwards. Both frontends share DiscoverCompilerSourceRoot for ordered source/cwd/executable installation hints and recognize library-only and platform-only source installations, without new manifest syntax. Production siblings are deterministic and exclude test-only files and directories. Existing source/module identity uses the same compiler root."
+      - id: PROJ-000001
+        description: the nearest ancestor `.sec/sec.toml` is discovered by the compiler and the LSP (§ 36)
+      - id: PROJ-000002
+        description: '`sec init` rejects a nested manifest below an existing project (§ 4, § 53(3))'
+      - id: PROJ-000003
+        description: project-root source files (§ 14) and reserved and recognized directories `cmd`, `bin`, `.sec`, and `internal` (§ 15)
+      - id: PROJ-000004
+        description: Shared project SourceLocation and ProjectImportAccess enforce root-only cmd/bin/.sec roles and internal access markers alongside the existing root ModuleName contract. Represented source files directly in cmd or any internal marker and source modules below root bin/.sec are rejected; ordinary nested bin/cmd directories remain ordinary. Imports from reserved storage and inaccessible internal subtrees are rejected before imported declaration visibility; nested internal markers all apply, root internal is project-wide, and component-aware prefix checks avoid granting similarly named siblings access.
+      - id: PROJ-000005
+        description: CLI and LSP consume one shared Sema validator with registered mandatory S1149 on the exact module-name or import-path token. CLI checks selected and sibling sources and recursively loaded project imports; root cmd child entry modules assemble their module main helpers. LSP discovers ancestor disk or unsaved-overlay manifests and validates before recursive import loading, with UTF-16 protocol spans. Root naming, minimal entries and ordinary/internal children remain supported, trusted compiler library provenance is excluded, and validation never deletes output/user files. Complete whole-project discovery/schema validation remains a separate remaining point.
+      - id: PROJ-000006
+        description: ordinary discovered-project nested-manifest validation in CLI/LSP is complete and owned by tooling.project-nested-manifest-discovery; init creation checks and the remaining schema constraints retain their separate ownership
+      - id: PROJ-000007
+        description: 'Project-move-stable identities (2026-11-19, § 34, § 50(1)): ModuleIdentity was already Project UUID plus Project-relative path; the new SourceModuleResolver.SourceIdentity gives every source a root-relative identity (Project and anonymous sources relative to their root, compiler sources root-qualified such as core:string.sec). semantic.CanonicalizeSourceFiles rewrites Module.SourceFiles and every Location of a built module to those identities and rejects two paths sharing one, and emit-ir and the Sec dialect route apply it, so Semantic IR text/JSON, Sec MLIR (sec.source_files and loc) and LLVM IR are byte-identical after a Project directory move or under absolute invocation paths. Later pipeline failures (MLIR capability errors and tool output) map identities back to the path the user wrote. No build cache exists yet; caches keyed on module identity or emitted output therefore survive a move.'
+      - id: PROJ-000008
+        description: 'Compiler-owned import root selection (2026-12-01, projects.md §16; modules.md §§8–9): SourceModuleResolver.CompilerImportSources resolves standard-library and platform sources through the shared project model before project fallback. Ownership is independent of successful lookup, so an unavailable reserved platform path, including the root itself, never falls through to project files or becomes a fabricated filename. CLI and LSP use this same root selection; CLI applies its Target selection afterwards. Both frontends share DiscoverCompilerSourceRoot for ordered source/cwd/executable installation hints and recognize library-only and platform-only source installations, without new manifest syntax. Production siblings are deterministic and exclude test-only files and directories. Existing source/module identity uses the same compiler root.'
     partial:
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): complete remaining project validation of § 48 with registered diagnostics for manifest/schema constraints; discovered nested-manifest validation is implemented and owned by tooling.project-nested-manifest-discovery; the compiler-option and output-path checks (§ 48(1), § 22(7)) depend on MD-164 (option set, value domains, target output key)"
-    remaining: []
-    verification:
+      - id: PROJ-000009
+        description: 'Started (moved to partial 2026-11-20; the text records the done part and what remains): complete remaining project validation of § 48 with registered diagnostics for manifest/schema constraints; discovered nested-manifest validation is implemented and owned by tooling.project-nested-manifest-discovery; the compiler-option and output-path checks are the MD164 items below'
+    remaining:
+      - id: PROJ-000010
+        description: 'MD164-000001: Implement registered typed option catalog and scope validation for optimization, debug, debug_placement, strip, lto, diagnostics and ownership_bookkeeping (MD-154); enforce exact value domains/defaults and reject unknown keys, invalid types, stale backend/warnings and build-scoped bounds_checks/overflow_checks with configuration guidance.'
+      - id: PROJ-000011
+        description: 'MD164-000002: Resolve ordinary options through the existing § 25 precedence and compiler-plan freeze, retaining project profile selection, mandatory platform constraints and separate diagnostic policy. Deliver effective options to existing compiler, debug/linking and LTO capability consumers; no silent downgrade or semantic weakening.'
+      - id: PROJ-000012
+        description: 'MD164-000003: Recognize [analysis].bounds_checks and overflow_checks as LSP-only booleans, default true within existing lsp_depth/resource policy; transport to optional editor analysis without altering any compiler/runtime safety behavior or falsely claiming complete analysis.'
+      - id: PROJ-000013
+        description: 'MD164-000004: Validate optional Target.output as a project-root-relative artifact path with no traversal/root escape, including real filesystem containment and symbolic-link checks; preserve default artifact layout/naming and reject actual resolved output collisions before writing.'
+      - id: PROJ-000014
+        description: 'MD164-000005: Synchronize sec init, manifest loading/validation, CLI/LSP project configuration diagnostics and existing build/profile consumers with the canonical schema; keep normal/test build distinction and MD-160 selector scope independent.'
+    specification:
+      required_tests:
+        - description: "MD164-000001: Every accepted option and value, absent defaults, wrong types, invalid enum values, unknown keys, stale spellings and disallowed scopes; diagnostic presets preserve mandatory errors."
+        - description: "MD164-000002: Default/profile/Variant/Target/target-Variant/allowed CLI resolution, selected-profile validation, mandatory platform restrictions, unsupported debug placement or requested LTO rejected, optimization preserves semantics."
+        - description: "MD164-000003: Optional LSP analysis on/off and budget integration; compiler checks and generated behavior remain identical across all LSP settings."
+        - description: "MD164-000004: Default and explicit relative output, absolute/drive/traversal rejection, symbolic-link or equivalent root escape, platform filename extensions, collisions across build combinations, no invalid output creation."
+        - description: "MD164-000005: Valid sec init manifest, focused config errors with location and scope, project/profile overrides and existing independent manifest sections, canonical CLI/LSP configuration behavior."
+    verifications:
       - command: go test -race ./internal/project ./internal/sourceimports ./cmd/compiler ./cmd/lsp -run 'Test(CompilerImportRoot|LSPCompilerImportRoot|DiscoverCompilerSourceRoot|SourceIncludePaths|LSPSourceIncludePaths|AnalyzeLoadsNestedStandardLibraryImport|AnalyzeReportsStructuredUnresolvedImport|AnalyzeDoesNotMisclassifyMalformedImportAsUnresolved|CLIRejectsDuplicateAndSelfImports|CLIEnforcesInternalImportAccess|CrossModuleNestedImportWithoutProject|ProjectSource|ProjectInternal|RootModule|EntrySiblings|TestOnlyImport)' -count=1 -timeout=120s
         result: "Passed 2026-12-01 after unifying installation discovery: focused race project 1.026s, CLI 28.749s and LSP 7.766s. Final full project 0.167s/traceability 0.300s and project/sourceimports/CLI/LSP vet also pass. An external Go overlay restoring only the previous compiler main/import resolver reproduces both new regressions (test-only platform sources included; unresolved platform import emits an unregistered open-file diagnostic). Shared source was not reverted. Governance reports 0 problems, all 37 owner paths exist, canonical YAML and global diff-check pass."
       - command: go test ./internal/project ./internal/sourceimports ./internal/traceability -count=1 -timeout=90s; go test -race ./internal/project ./internal/sourceimports -count=1 -timeout=90s; go test ./cmd/compiler ./cmd/lsp -run 'Test(CompilerImportRoot|LSPCompilerImportRoot|SourceIncludePaths|LSPSourceIncludePaths|AnalyzeLoadsNestedStandardLibraryImport|AnalyzeReportsStructuredUnresolvedImport|AnalyzeDoesNotMisclassifyMalformedImportAsUnresolved|CLIRejectsDuplicateAndSelfImports|CLIEnforcesInternalImportAccess|CrossModuleNestedImportWithoutProject|ProjectSource|ProjectInternal|RootModule|EntrySiblings|TestOnlyImport)' -count=1 -timeout=120s; go vet ./internal/project ./internal/sourceimports ./cmd/compiler ./cmd/lsp
@@ -80,15 +104,13 @@ integrations:
         result: passed on 2026-10-13; full compiler/LSP/project/Sema/diagnostic suites; root naming and minimal entries retained, cmd entry helper assembly, reserved storage rejection, nested/root internal access, segment-boundary checks, exact registered S1149 token spans, unsaved ancestor manifest overlays and output/user-file preservation; remaining discovery-and-boundary 4 to 3 and tooling_projects.yaml 10 to 9
       - command: go test ./cmd/compiler ./internal/project ./internal/formatconfig -count=1
         result: passed on 2026-10-13; init uses the governing ancestor manifest from any project subdirectory, rejects actual nested manifests and refuses new-project creation enclosing a child manifest; complete discovered-project CLI/LSP validation remains a separate remaining point
-
   - id: tooling.project-identity
     area: tooling-projects
-    status: implemented
-    integrated: "2026-10-04"
-    revised: "2026-11-11"
+    lifecycle:
+      integrated: "2026-10-04"
+      revised: "2026-11-11"
     summary: >-
-      Human-readable ProjectName and stable RFC 9562 ProjectUUID identity (§
-      3.2, § 3.3, § 7).
+      Human-readable ProjectName and stable RFC 9562 ProjectUUID identity (§ 3.2, § 3.3, § 7).
     rules:
       - rules/projects/projects.md
     code:
@@ -117,17 +139,27 @@ integrations:
       - testdata/projects/root_module/library.sec
       - testdata/projects/root_module/mismatched_module.sec
     implemented:
-      - "`sec init` writes `[project].name` and a newly generated UUIDv4 `[project].uuid` once and never regenerates it for an existing manifest (§ 37, § 53(6))"
-      - conformance tests for UUID stability across repeated init, rename without UUID change, and invalid UUID rejection (§ 50(1))
-      - parse and validate `[project]`, rejecting a nil or malformed UUID (§ 7, § 48)
-      - ParseManifestIdentity validates exactly one [project] table, required non-empty name and canonical non-nil RFC 9562 UUID, duplicate fields, typed optional module and single-identifier ModuleName. Name whitespace is retained with a located warning; all defined ordinary UUID versions and special Max are supported. Single-line basic/literal strings are read; unsupported multiline strings receive explicit reader-capability diagnostics and their contents are skipped. Init validates existing and generated identities; discovered-project CLI/LSP diagnostic integration remains in tooling.project-discovery-and-boundary.
-      - make the resolved ProjectUUID, ProjectName, ProjectRoot, and ProjectVersion facts available without reparsing strings (§ 49(1)–(2))
-      - internal/project Manifest resolves ProjectUUID, ProjectName, absolute clean ProjectRoot and structured ProjectVersion from one validated source snapshot. Facts and identity warnings are copied on access; original text is retained for precise editing, and accessors perform no I/O or reparsing. Rename and directory moves change only the appropriate name/root facts and preserve UUID; explicit reload sees new values while older snapshots remain stable. Init consumes the shared loader; build entry selection uses its root/Target facts for valid manifests. Legacy entry-kind fallback and complete discovered-manifest CLI/LSP diagnostics remain separate work.
-      - "`[project].module` root ModuleName override (§ 53(8))"
-      - Manifest.RootModuleName resolves the optional root-library override or the complete ProjectName when it is a valid ModuleName; other human names require an override only when root source exists. Root command/firmware Targets use main; a simultaneously different root library name is rejected (§14). Shared Sema validation emits registered mandatory S1148 on the exact module-name token for mismatches or explicitly malformed/duplicate overrides. CLI checks selected roots and otherwise omitted mismatched siblings before analysis; LSP consumes the same checker and unsaved manifest overlays. Nested ordinary modules are unaffected; general invalid-manifest CLI/LSP diagnostics remain separate work.
-      - Unsupported multiline identity strings now name their owning project field in reader-capability errors, allowing malformed root overrides to be diagnosed without attributing unrelated identity/version failures to root module naming.
-      - "Module resolution consumes ProjectUUID, not ProjectName (verified 2026-11-11; projects.md § 49(4), modules.md §§ 2.2, 9, 17): SourceModuleResolver roots every Project source at project:<UUID> plus its Project-relative directory, and import source resolution is path-based below the Project root; no resolver reads the display name (ProjectName is used only by Manifest.RootModuleName as the § 14 default root-library ModuleName). A rename keeps every ModuleIdentity and same-named Projects with distinct UUIDs get distinct identities. Moving import resolution into one CompilationPlan-aware shared module graph stays with tooling.lsp-import-resolution. TestSourceModuleResolverIgnoresProjectDisplayName"
-    verification:
+      - id: PROJ-000015
+        description: '`sec init` writes `[project].name` and a newly generated UUIDv4 `[project].uuid` once and never regenerates it for an existing manifest (§ 37, § 53(6))'
+      - id: PROJ-000016
+        description: conformance tests for UUID stability across repeated init, rename without UUID change, and invalid UUID rejection (§ 50(1))
+      - id: PROJ-000017
+        description: parse and validate `[project]`, rejecting a nil or malformed UUID (§ 7, § 48)
+      - id: PROJ-000018
+        description: ParseManifestIdentity validates exactly one [project] table, required non-empty name and canonical non-nil RFC 9562 UUID, duplicate fields, typed optional module and single-identifier ModuleName. Name whitespace is retained with a located warning; all defined ordinary UUID versions and special Max are supported. Single-line basic/literal strings are read; unsupported multiline strings receive explicit reader-capability diagnostics and their contents are skipped. Init validates existing and generated identities; discovered-project CLI/LSP diagnostic integration remains in tooling.project-discovery-and-boundary.
+      - id: PROJ-000019
+        description: make the resolved ProjectUUID, ProjectName, ProjectRoot, and ProjectVersion facts available without reparsing strings (§ 49(1)–(2))
+      - id: PROJ-000020
+        description: internal/project Manifest resolves ProjectUUID, ProjectName, absolute clean ProjectRoot and structured ProjectVersion from one validated source snapshot. Facts and identity warnings are copied on access; original text is retained for precise editing, and accessors perform no I/O or reparsing. Rename and directory moves change only the appropriate name/root facts and preserve UUID; explicit reload sees new values while older snapshots remain stable. Init consumes the shared loader; build entry selection uses its root/Target facts for valid manifests. Legacy entry-kind fallback and complete discovered-manifest CLI/LSP diagnostics remain separate work.
+      - id: PROJ-000021
+        description: '`[project].module` root ModuleName override (§ 53(8))'
+      - id: PROJ-000022
+        description: Manifest.RootModuleName resolves the optional root-library override or the complete ProjectName when it is a valid ModuleName; other human names require an override only when root source exists. Root command/firmware Targets use main; a simultaneously different root library name is rejected (§14). Shared Sema validation emits registered mandatory S1148 on the exact module-name token for mismatches or explicitly malformed/duplicate overrides. CLI checks selected roots and otherwise omitted mismatched siblings before analysis; LSP consumes the same checker and unsaved manifest overlays. Nested ordinary modules are unaffected; general invalid-manifest CLI/LSP diagnostics remain separate work.
+      - id: PROJ-000023
+        description: Unsupported multiline identity strings now name their owning project field in reader-capability errors, allowing malformed root overrides to be diagnosed without attributing unrelated identity/version failures to root module naming.
+      - id: PROJ-000024
+        description: 'Module resolution consumes ProjectUUID, not ProjectName (verified 2026-11-11; projects.md § 49(4), modules.md §§ 2.2, 9, 17): SourceModuleResolver roots every Project source at project:<UUID> plus its Project-relative directory, and import source resolution is path-based below the Project root; no resolver reads the display name (ProjectName is used only by Manifest.RootModuleName as the § 14 default root-library ModuleName). A rename keeps every ModuleIdentity and same-named Projects with distinct UUIDs get distinct identities. Moving import resolution into one CompilationPlan-aware shared module graph stays with tooling.lsp-import-resolution. TestSourceModuleResolverIgnoresProjectDisplayName'
+    verifications:
       - command: go vet ./...
         result: passed on 2026-10-13
       - command: go test -race ./cmd/compiler ./cmd/lsp ./internal/project ./internal/sema -run 'RootModule|ManifestIdentity|InitMinimal|AssembleModule' -count=1
@@ -148,17 +180,15 @@ integrations:
         result: passed on 2026-10-13
       - command: go test ./cmd/compiler ./internal/project ./internal/formatconfig -count=1
         result: passed on 2026-10-13; full affected compiler, project and formatconfig suites; identity conformance verifies UUIDv4 generation, repeated init and human-name rename without changing UUID, and rejection of malformed or nil UUID without writes; module CLI verifies normal/internal paths, root-relative invocation, compatible-source preservation, unchanged manifest, invalid paths, source and directory conflicts, symlinks and nested boundaries; remaining project-identity 5 to 3, sec-init 6 to 5, tooling_projects.yaml 26 to 23
-
+    partial: []
+    remaining: []
   - id: tooling.project-version-model
     area: tooling-projects
-    status: partial
-    integrated: "2026-10-04"
-    revised: "2026-12-03"
+    lifecycle:
+      integrated: "2026-10-04"
+      revised: "2026-12-03"
     summary: >-
-      Revision 2.0 structured project version: `[version]` with major, minor,
-      revision, build, optional userdefined, and format; rendering through the
-      five recognized placeholders; and per-Target version overrides (§ 8–§ 12,
-      § 31).
+      Revision 2.0 structured project version: `[version]` with major, minor, revision, build, optional userdefined, and format; rendering through the five recognized placeholders; and per-Target version overrides (§ 8–§ 12, § 31).
     rules:
       - rules/projects/projects.md
       - rules/compiler/compiler_known_members.md
@@ -238,35 +268,61 @@ integrations:
       - cmd/lsp/build_info_plan_time_test.go
       - testdata/sema/build_info_plan_time_invalid.sec
     implemented:
-      - internal/project ParseManifestVersions reads exactly one `[version]` table and every `[target.<name>.version]` table into structured fields, requiring major, minor, revision, build, and format and rejecting duplicates, unknown fields, and non-decimal, negative, leading-zero, or out-of-range VersionNumbers outside 0..9223372036854775807 (§ 8(1)–(3))
-      - optional userdefined must match `[A-Za-z0-9][A-Za-z0-9._-]*`; an empty Project value is rejected, and an empty Target value clears the inherited component (§ 9(3), § 11(7)–(8))
-      - Version.Render replaces exactly `[major]`, `[minor]`, `[revision]`, `[build]`, and `[userdefined]` from the parsed fields with unpadded base-10 numbers and verbatim userdefined, keeps every other character literal, and rejects unknown bracketed identifiers, a format that references a missing userdefined component, and an empty result (§ 10, § 49(3))
-      - Version.Resolve applies a Target override field by field, and validation reports a Target whose cleared userdefined leaves an inherited format referencing `[userdefined]` (§ 11(4)–(9)); the § 8(10)–(11) and § 11(10)–(11) examples render as specified
-      - "`sec init` validates the version model of the manifest it generates before writing it (§ 37(1))"
-      - The version manifest reader explicitly rejects unsupported hexadecimal, octal and binary TOML integers with their form named and a decimal VersionNumber alternative. Multiline basic/literal strings are rejected with a single-line alternative and source line; recovery skips their contents, including escaped delimiters, so string text cannot become phantom version fields or Target tables. This is a reader capability restriction, not a language prohibition.
-      - make the resolved ProjectVersion available as a Project fact to builds and tooling (§ 49(1)–(2))
-      - ProjectVersion is available as a structured value in Manifest.Facts; declared Target versions are resolved once through existing inheritance/override rules and returned as value copies by TargetVersion. Unknown Target names have no version. Invalid identity/version input publishes no resolved project, located failures are retained with deterministic ordering, and explicit reload refreshes facts without mutating prior snapshots (§§8,11,49). Build-time version display is supplied by tooling.project-build-numbering; source-level build metadata remains unimplemented.
-      - Version reading now skips multiline values in unowned sections as well, so permitted parameter text containing apparent version or Target-version headers cannot forge resolved version facts; complete TOML syntax parsing likewise separates real Target declarations from string contents.
-      - Build-time rendered versions now come from the final automatic or explicit component in tooling.project-build-numbering. CLI success output follows commit, and retained LLVM artifacts include the same rendered value. The combined remaining item stays open for the separately owned source-level build-metadata API of §32.
-      - validate `[version]` of discovered manifests in the compiler and the LSP, with registered diagnostics and source ranges in sec.toml (§ 48)
-      - Shared version-snapshot validation emits registered mandatory S1150 (projects.invalid-version) with deterministic ordering and Unicode-scalar source spans in sec.toml. Required fields, duplicate/malformed TOML, numeric bounds, placeholder errors and Target inheritance are diagnosed independently of unrelated identity errors; reader-capability errors remain explicit. CLI sema/analyse/emission/build, named builds, init and test validate governing manifests before semantic compilation or writes, deduplicating manifests across sources. The analysis pipeline was extracted from main.go into a cohesive sibling file.
-      - LSP distinguishes manifest TOML from Sec source, diagnoses open or discovered ancestor manifests on their own URI and consumes unsaved overlays. Manifest dependencies invalidate source batches on document/configuration changes, obsolete jobs are discarded and stale errors clear on correction, overlay close or deletion. Protocol spans use the same shared compiler renderer; cross-target Sec parsing is skipped for manifest documents. Allocation consumer-parity fixtures now declare the required version table so they retain their intended analysis coverage.
-      - "MD-143 BuildInfo declaration (core-library.md § 28): core.BuildInfo is a core builtin struct with the 16 canonical fields (uint64 version components, Option[string] VersionUserDefined/SourceRevision, Option[bool] DirtySourceStatus, distinct BuildProfile and TargetProfile, no single Profile), cannot be redeclared, and BuildInfo.Current() is the compiler-known member CKM-BUILDINFO-CURRENT (internal/sema/build_info.go). Test: TestBuildInfoCurrentInCodeAndCTE field types"
-      - "MD-143 BuildInfo.Current() population (§ 113B(1), (3)): the shared resolver internal/platform/buildinfo fills the snapshot from the manifest Facts, the owning or named Target, the named or unique Variant, the resolved Target version, the selected target OS/arch, [build].profile and the MD-139 resolved target profile; host values are never used and an unresolved Target, Variant or profile leaves Current() to the new mandatory S1258 build-info.unresolved-plan. Tests: TestBuildInfoCurrentRequiresResolvedPlan, TestCLIBuildInfoSnapshot (cross-target linux/arm64, variant-less platform, absent profile)"
-      - "MD-143 BuildInfo in ordinary code and semantic CTE (§ 113B(2)): string and uint64 fields evaluate in semantic CTE (let constants, type defaults), and Semantic IR materializes each runtime Current() as a constant struct.construct of the snapshot with None/Some union.construct for Option fields, no environment inspection or allocation. Tests: TestBuildInfoCurrentInCodeAndCTE, TestBuildInfoCurrentMaterializesSnapshot"
-      - "MD-143 build number view (§ 113B(4)): sec build passes its BuildInvocation (resolved number including the automatic candidate) to the snapshot of the named Target; sec check and LSP use the stored Target version and never reserve or increment; the LSP reads the unsaved manifest overlay, which its analysis fingerprint already includes. Test: TestLSPBuildInfoUsesOverlayManifest"
-      - "source-level build metadata (projects.md § 32): no longer blocked; the API is core.BuildInfo with BuildInfo.Current() (MD-143, § 32(8)), implemented by the MD-143 entries above"
-      - "MD-143 native BuildInfo field reads (§ 113B(2)): the new sec-fold-struct-projections pass runs before the LLVM track entry gate, folds a copy-trivial sec.struct.extract of a sec.struct.construct into the field operand and erases the dead copy-trivial construction tree (constants, Option union.construct); owner-moving constructions and every other struct/string value still reach the entry gate. Tests: mlir/test/Conversion/SecToLLVM/struct-projections.mlir, TestBuildInfoFieldsRunNatively (exit 42, manifest unchanged)"
-      - "MD-143 native BuildInfo string and Option values (2026-12-13; § 113B(2)-(4); layout.md §§ 13, 15, 20(6)): with native struct, string and Option<string> representations a runtime use that keeps the whole BuildInfo value (passed and returned), compares its string fields by content, stores one in a let mut and matches an Option field runs natively; nothing folds away first (TestBuildInfoValuesRunNatively, exit 42; a changed expected TargetName exits 1)"
-      - "MD-143 Option fields and the whole value in semantic CTE (§ 113B(2)): buildInfoAggregate gives Current() as a CTE struct value with Some/None variant values for VersionUserDefined, SourceRevision and DirtySourceStatus; the semantic evaluator and the CTE executor both use it, so CTE functions match the fields, test them with `is`, read module constants of the whole value, and a module constant of an Option field becomes a static with a Some/None initializer. Tests: TestBuildInfoOptionFieldsInCTE, TestBuildInfoOptionFieldStatic"
-      - "MD-143 hover and completion (2026-11-23): all 16 BuildInfo fields expose their canonical types and exact hover ranges, including Option[string]/Option[bool] and distinct BuildProfile/TargetProfile. Field completion reuses the shared field-hover signature; Current() uses the existing registry signature, availability and friendly documentation. Static and instance namespaces stay separate, and an inferred Current() result offers its fields. BUG-000041 fixed the Target reader rejecting TOML literal strings, which otherwise prevented a resolved BuildInfo snapshot. TestLSPBuildInfoMembers covers the complete surface and verifies analysis never changes the stored manifest."
-      - "MD-143 explicit source facts (2026-11-23; core-library.md §28(3), projects.md §33(4)): the shared buildinfo.Request accepts independent request markers and already resolved revision/dirty-status facts. Only requested AND available facts become Some; false and empty values remain distinguishable from absence. Resolution copies producer inputs, and Sema freezes all optional metadata on ingress, public access and configuration replay (BUG-000049). The source-backed CTE and ordinary Current regression uses an empty project root and supplied manifest/facts; no Git or source probes, new flags or manifest syntax are introduced. CLI/LSP defaults continue to omit unrequested facts; collection UI and the separately listed cache/native representation work are not claimed."
-      - "MD-143 whole BuildInfo as a module static (verified 2026-11-27; core-library.md §28; compiler_known_members.md §113B; static.md §§15-16): let Info := BuildInfo.Current() materializes the complete 16-field snapshot through the existing general Sema static-value and Semantic IR initializer tree, including all strings, uint64 fields and Option[string]/Option[bool]. The previous claim that staticMaterializable excludes string fields was obsolete after general static materialization changes; no BuildInfo-specific bypass or new lowering was needed. Added source-backed conformance on 32/64-bit plans: every optional-field presence combination, Some(empty string) and Some(false) distinct from None, Unicode/escaped strings, cross-target metadata, exact uint64 values beyond a 32-bit word, detached producer/query snapshots, one global shared by numeric/string/Option/whole-value reads, deterministic IR transport and schema-13 emission, no hidden runtime construction or metadata calls, and rejection of incomplete static values before serialization/emission. Native string/Option/whole-value representations and plan-time exclusion remain separate open points; this closes the whole-static Semantic IR point only."
-      - "MD-143 plan-time exclusion (2026-12-03; compiler_known_members.md §113B(2)): the restricted source-selection evaluator and shared attribute validator reject BuildInfo.Current() before semantic evaluation, independently of whether a resolved build snapshot is already present. Registered S1118 retains source span and corrective help explaining the circular CompilationPlan dependency, not a runtime-only restriction. Nested property/comparison/boolean uses, including false-and and true-or candidates, cannot influence source selection or materialize metadata. Ordinary code and semantic CTE after config-based selection remain valid; CLI JSON/human diagnostics and unsaved LSP correction share the same decision. Native metadata value representations and cache expansion remain separately tracked."
-    partial:
-      - "MD-143 cache identity started 2026-11-23 (compiler_known_members.md §113B(4), projects.md §§33–34): BuildInfoSnapshot.CacheIdentity hashes every observable scalar and optional-presence value with a versioned value encoding, independent of pointer addresses and raw manifest spelling. The shared LSP document-analysis cache records the exact analyzed snapshot and validates metadata before reuse; unchanged Sec text is reanalyzed when build number/profile changes, metadata becomes unavailable, or an unresolved manifest is repaired. Equivalent complete metadata and TOML-comment-only disk changes retain the entry. Missing metadata conservatively fingerprints unresolved manifest input. The separate LSP target-summary cache now also consumes the configured analyzer snapshot identity through targetAnalysisIdentity; explicit revision and dirty-status facts change cache entries even when the prepared source, raw manifest and epoch are identical. A source-backed target analysis checks a CTE-derived range contract before and after a stored build-number change. Remaining: adopt the observable snapshot identity in future shared incremental semantic and code-generation caches and verify their cross-snapshot invalidation; this does not complete the original full cache-identity requirement."
+      - id: PROJ-000025
+        description: internal/project ParseManifestVersions reads exactly one `[version]` table and every `[target.<name>.version]` table into structured fields, requiring major, minor, revision, build, and format and rejecting duplicates, unknown fields, and non-decimal, negative, leading-zero, or out-of-range VersionNumbers outside 0..9223372036854775807 (§ 8(1)–(3))
+      - id: PROJ-000026
+        description: optional userdefined must match `[A-Za-z0-9][A-Za-z0-9._-]*`; an empty Project value is rejected, and an empty Target value clears the inherited component (§ 9(3), § 11(7)–(8))
+      - id: PROJ-000027
+        description: Version.Render replaces exactly `[major]`, `[minor]`, `[revision]`, `[build]`, and `[userdefined]` from the parsed fields with unpadded base-10 numbers and verbatim userdefined, keeps every other character literal, and rejects unknown bracketed identifiers, a format that references a missing userdefined component, and an empty result (§ 10, § 49(3))
+      - id: PROJ-000028
+        description: Version.Resolve applies a Target override field by field, and validation reports a Target whose cleared userdefined leaves an inherited format referencing `[userdefined]` (§ 11(4)–(9)); the § 8(10)–(11) and § 11(10)–(11) examples render as specified
+      - id: PROJ-000029
+        description: '`sec init` validates the version model of the manifest it generates before writing it (§ 37(1))'
+      - id: PROJ-000030
+        description: The version manifest reader explicitly rejects unsupported hexadecimal, octal and binary TOML integers with their form named and a decimal VersionNumber alternative. Multiline basic/literal strings are rejected with a single-line alternative and source line; recovery skips their contents, including escaped delimiters, so string text cannot become phantom version fields or Target tables. This is a reader capability restriction, not a language prohibition.
+      - id: PROJ-000031
+        description: make the resolved ProjectVersion available as a Project fact to builds and tooling (§ 49(1)–(2))
+      - id: PROJ-000032
+        description: ProjectVersion is available as a structured value in Manifest.Facts; declared Target versions are resolved once through existing inheritance/override rules and returned as value copies by TargetVersion. Unknown Target names have no version. Invalid identity/version input publishes no resolved project, located failures are retained with deterministic ordering, and explicit reload refreshes facts without mutating prior snapshots (§§8,11,49). Build-time version display is supplied by tooling.project-build-numbering; source-level build metadata remains unimplemented.
+      - id: PROJ-000033
+        description: Version reading now skips multiline values in unowned sections as well, so permitted parameter text containing apparent version or Target-version headers cannot forge resolved version facts; complete TOML syntax parsing likewise separates real Target declarations from string contents.
+      - id: PROJ-000034
+        description: Build-time rendered versions now come from the final automatic or explicit component in tooling.project-build-numbering. CLI success output follows commit, and retained LLVM artifacts include the same rendered value. The combined remaining item stays open for the separately owned source-level build-metadata API of §32.
+      - id: PROJ-000035
+        description: validate `[version]` of discovered manifests in the compiler and the LSP, with registered diagnostics and source ranges in sec.toml (§ 48)
+      - id: PROJ-000036
+        description: Shared version-snapshot validation emits registered mandatory S1150 (projects.invalid-version) with deterministic ordering and Unicode-scalar source spans in sec.toml. Required fields, duplicate/malformed TOML, numeric bounds, placeholder errors and Target inheritance are diagnosed independently of unrelated identity errors; reader-capability errors remain explicit. CLI sema/analyse/emission/build, named builds, init and test validate governing manifests before semantic compilation or writes, deduplicating manifests across sources. The analysis pipeline was extracted from main.go into a cohesive sibling file.
+      - id: PROJ-000037
+        description: LSP distinguishes manifest TOML from Sec source, diagnoses open or discovered ancestor manifests on their own URI and consumes unsaved overlays. Manifest dependencies invalidate source batches on document/configuration changes, obsolete jobs are discarded and stale errors clear on correction, overlay close or deletion. Protocol spans use the same shared compiler renderer; cross-target Sec parsing is skipped for manifest documents. Allocation consumer-parity fixtures now declare the required version table so they retain their intended analysis coverage.
+      - id: PROJ-000038
+        description: 'MD-143 BuildInfo declaration (core-library.md § 28): core.BuildInfo is a core builtin struct with the 16 canonical fields (uint64 version components, Option[string] VersionUserDefined/SourceRevision, Option[bool] DirtySourceStatus, distinct BuildProfile and TargetProfile, no single Profile), cannot be redeclared, and BuildInfo.Current() is the compiler-known member CKM-BUILDINFO-CURRENT (internal/sema/build_info.go). Test: TestBuildInfoCurrentInCodeAndCTE field types'
+      - id: PROJ-000039
+        description: 'MD-143 BuildInfo.Current() population (§ 113B(1), (3)): the shared resolver internal/platform/buildinfo fills the snapshot from the manifest Facts, the owning or named Target, the named or unique Variant, the resolved Target version, the selected target OS/arch, [build].profile and the MD-139 resolved target profile; host values are never used and an unresolved Target, Variant or profile leaves Current() to the new mandatory S1258 build-info.unresolved-plan. Tests: TestBuildInfoCurrentRequiresResolvedPlan, TestCLIBuildInfoSnapshot (cross-target linux/arm64, variant-less platform, absent profile)'
+      - id: PROJ-000040
+        description: 'MD-143 BuildInfo in ordinary code and semantic CTE (§ 113B(2)): string and uint64 fields evaluate in semantic CTE (let constants, type defaults), and Semantic IR materializes each runtime Current() as a constant struct.construct of the snapshot with None/Some union.construct for Option fields, no environment inspection or allocation. Tests: TestBuildInfoCurrentInCodeAndCTE, TestBuildInfoCurrentMaterializesSnapshot'
+      - id: PROJ-000041
+        description: 'MD-143 build number view (§ 113B(4)): sec build passes its BuildInvocation (resolved number including the automatic candidate) to the snapshot of the named Target; sec check and LSP use the stored Target version and never reserve or increment; the LSP reads the unsaved manifest overlay, which its analysis fingerprint already includes. Test: TestLSPBuildInfoUsesOverlayManifest'
+      - id: PROJ-000042
+        description: 'source-level build metadata (projects.md § 32): no longer blocked; the API is core.BuildInfo with BuildInfo.Current() (MD-143, § 32(8)), implemented by the MD-143 entries above'
+      - id: PROJ-000043
+        description: 'MD-143 native BuildInfo field reads (§ 113B(2)): the new sec-fold-struct-projections pass runs before the LLVM track entry gate, folds a copy-trivial sec.struct.extract of a sec.struct.construct into the field operand and erases the dead copy-trivial construction tree (constants, Option union.construct); owner-moving constructions and every other struct/string value still reach the entry gate. Tests: mlir/test/Conversion/SecToLLVM/struct-projections.mlir, TestBuildInfoFieldsRunNatively (exit 42, manifest unchanged)'
+      - id: PROJ-000044
+        description: 'MD-143 native BuildInfo string and Option values (2026-12-13; § 113B(2)-(4); layout.md §§ 13, 15, 20(6)): with native struct, string and Option<string> representations a runtime use that keeps the whole BuildInfo value (passed and returned), compares its string fields by content, stores one in a let mut and matches an Option field runs natively; nothing folds away first (TestBuildInfoValuesRunNatively, exit 42; a changed expected TargetName exits 1)'
+      - id: PROJ-000045
+        description: 'MD-143 Option fields and the whole value in semantic CTE (§ 113B(2)): buildInfoAggregate gives Current() as a CTE struct value with Some/None variant values for VersionUserDefined, SourceRevision and DirtySourceStatus; the semantic evaluator and the CTE executor both use it, so CTE functions match the fields, test them with `is`, read module constants of the whole value, and a module constant of an Option field becomes a static with a Some/None initializer. Tests: TestBuildInfoOptionFieldsInCTE, TestBuildInfoOptionFieldStatic'
+      - id: PROJ-000046
+        description: 'MD-143 hover and completion (2026-11-23): all 16 BuildInfo fields expose their canonical types and exact hover ranges, including Option[string]/Option[bool] and distinct BuildProfile/TargetProfile. Field completion reuses the shared field-hover signature; Current() uses the existing registry signature, availability and friendly documentation. Static and instance namespaces stay separate, and an inferred Current() result offers its fields. BUG-000041 fixed the Target reader rejecting TOML literal strings, which otherwise prevented a resolved BuildInfo snapshot. TestLSPBuildInfoMembers covers the complete surface and verifies analysis never changes the stored manifest.'
+      - id: PROJ-000047
+        description: 'MD-143 explicit source facts (2026-11-23; core-library.md §28(3), projects.md §33(4)): the shared buildinfo.Request accepts independent request markers and already resolved revision/dirty-status facts. Only requested AND available facts become Some; false and empty values remain distinguishable from absence. Resolution copies producer inputs, and Sema freezes all optional metadata on ingress, public access and configuration replay (BUG-000049). The source-backed CTE and ordinary Current regression uses an empty project root and supplied manifest/facts; no Git or source probes, new flags or manifest syntax are introduced. CLI/LSP defaults continue to omit unrequested facts; collection UI and the separately listed cache/native representation work are not claimed.'
+      - id: PROJ-000048
+        description: 'MD-143 whole BuildInfo as a module static (verified 2026-11-27; core-library.md §28; compiler_known_members.md §113B; static.md §§15-16): let Info := BuildInfo.Current() materializes the complete 16-field snapshot through the existing general Sema static-value and Semantic IR initializer tree, including all strings, uint64 fields and Option[string]/Option[bool]. The previous claim that staticMaterializable excludes string fields was obsolete after general static materialization changes; no BuildInfo-specific bypass or new lowering was needed. Added source-backed conformance on 32/64-bit plans: every optional-field presence combination, Some(empty string) and Some(false) distinct from None, Unicode/escaped strings, cross-target metadata, exact uint64 values beyond a 32-bit word, detached producer/query snapshots, one global shared by numeric/string/Option/whole-value reads, deterministic IR transport and schema-13 emission, no hidden runtime construction or metadata calls, and rejection of incomplete static values before serialization/emission. Native string/Option/whole-value representations and plan-time exclusion remain separate open points; this closes the whole-static Semantic IR point only.'
+      - id: PROJ-000049
+        description: 'MD-143 plan-time exclusion (2026-12-03; compiler_known_members.md §113B(2)): the restricted source-selection evaluator and shared attribute validator reject BuildInfo.Current() before semantic evaluation, independently of whether a resolved build snapshot is already present. Registered S1118 retains source span and corrective help explaining the circular CompilationPlan dependency, not a runtime-only restriction. Nested property/comparison/boolean uses, including false-and and true-or candidates, cannot influence source selection or materialize metadata. Ordinary code and semantic CTE after config-based selection remain valid; CLI JSON/human diagnostics and unsaved LSP correction share the same decision. Native metadata value representations and cache expansion remain separately tracked.'
+      - id: PROJ-000050
+        description: 'MD-143 cache identity of everything that caches today (closed 2026-12-29; started 2026-11-23; compiler_known_members.md §113B(4), projects.md §§33–34): BuildInfoSnapshot.CacheIdentity hashes every observable scalar and optional-presence value with a versioned value encoding, independent of pointer addresses and raw manifest spelling. The shared LSP document-analysis cache records the exact analyzed snapshot and validates metadata before reuse; unchanged Sec text is reanalyzed when build number/profile changes, metadata becomes unavailable, or an unresolved manifest is repaired. Equivalent complete metadata and TOML-comment-only disk changes retain the entry. Missing metadata conservatively fingerprints unresolved manifest input. The separate LSP target-summary cache now also consumes the configured analyzer snapshot identity through targetAnalysisIdentity; explicit revision and dirty-status facts change cache entries even when the prepared source, raw manifest and epoch are identical. A source-backed target analysis checks a CTE-derived range contract before and after a stored build-number change. The caches that do not exist yet take the obligation with them: compiler.incremental-compilation-v1.'
+    partial: []
     remaining: []
-    verification:
+    verifications:
       - command: SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test ./cmd/compiler -run 'TestBuildInfo(Values|Fields)RunNatively' -count=1
         result: Passed 2026-12-13 (both exit 42; overlay mutant expecting TargetName workerX exits 1).
       - command: go test ./internal/sema ./internal/traceability -count=1 -timeout=120s; go test -race ./internal/sema ./cmd/compiler ./cmd/lsp -run 'TestBuildInfo|TestPlanTimeSelectionNeverExecutesUserCode|TestLSPBuildInfo|TestCLIBuildInfo' -count=1 -timeout=120s; go vet ./internal/sema ./cmd/compiler ./cmd/lsp
@@ -333,17 +389,13 @@ integrations:
         result: passed on 2026-10-13
       - command: go test ./cmd/compiler ./internal/project ./internal/formatconfig -count=1
         result: passed on 2026-10-13; project and Target version tables explicitly reject hexadecimal/octal/binary integers and multiline basic/literal strings with located reader-capability messages and supported alternatives; rejected string bodies, escaped delimiters and unterminated bodies never create phantom fields or Target facts; remaining 4 to 3 for this ID and 27 to 26 in tooling_projects.yaml
-
   - id: tooling.project-build-numbering
     area: tooling-projects
-    status: implemented
-    integrated: "2026-10-04"
-    revised: "2026-10-13"
+    lifecycle:
+      integrated: "2026-10-04"
+      revised: "2026-10-13"
     summary: >-
-      Visible, manually editable manifest build numbers with transactional
-      automatic increment (§ 27–§ 30), superseding the revision-1 hidden
-      `.sec/state/build-counters.toml` counter (§ 52(3)), which was never
-      implemented.
+      Visible, manually editable manifest build numbers with transactional automatic increment (§ 27–§ 30), superseding the revision-1 hidden `.sec/state/build-counters.toml` counter (§ 52(3)), which was never implemented.
     rules:
       - rules/projects/projects.md
     code:
@@ -366,19 +418,30 @@ integrations:
       - cmd/compiler/build_invocation_test.go
       - testdata/projects/build_tools/clang_stub.sh
     implemented:
-      - comment- and layout-preserving manifest mutation through the parsed manifest syntax (§ 49(5))
-      - PlanBuildNumberEdit and ManifestDocument.ReplaceBuildNumber locate exactly one explicit Project or Target-local build integer through parsed TOML key components and byte ranges; quoted/escaped/dotted keys and inline tables are supported, comments/string/array contents cannot forge storage, missing local fields never mutate inherited Project storage, and invalid VersionNumbers or duplicate/malformed TOML are rejected. Only the selected scalar changes; comments, order, whitespace, CRLF and unrelated values remain byte-identical. Equal values retain their existing spelling.
-      - BuildNumberEdit.Commit uses the shared permission-preserving same-directory staged atomic manifest replacement, checks original bytes and inode before publication, rejects stale snapshots, removes staged files and avoids rewriting byte-identical edits. The extracted writer also serves init transactions and retains protected rollback. The build invocation layer owns automatic allocation, locking, success-only publication and explicit overrides.
-      - manual reset and jump acceptance, and no automatic reset after major, minor, or revision changes (§ 8(6)–(7))
-      - project-scoped counter on `[version].build` and Target-scoped counter requiring a Target-local build field (§ 28)
-      - "Manifest resolves immutable per-Target BuildCounter facts from parsed TOML: enabled must be boolean, scope defaults to target and accepts only target/project, unknown settings fail, active target scope requires explicit local version.build, and active project scope owns Project version.build and rejects local build overrides. Disabled counters retain ordinary version inheritance. Shared model validation is consumed by init and discovered compiler build projects; diagnostics identify counter keys and source lines, including inline or quoted declarations, without accepting text inside strings."
-      - BuildNumberCandidate and LoadBuildNumberCandidate derive a bounded next value and complete Target version plus an exact edit from the current manifest snapshot. Explicit reload honors forward jumps, backward edits and zero resets, preserves the build baseline across major/minor/revision changes, ignores legacy hidden state, and reports overflow without producing an edit. Candidate calculation performs no reservation or mutation. The separate BuildInvocation layer and CLI build now own serialized reservation and success-only commit across requested Variants.
-      - explicit `--build-number` for one invocation without mutating the manifest (§ 30)
-      - candidate allocation committed exactly once after all requested builds succeed, unchanged manifest after a failed build, one candidate across a multi-Variant Target, and serialized parallel builds (§ 29)
-      - BuildInvocation reserves the current baseline plus one under a project-wide OS file lock, rereading the manifest after waiting and keeping one candidate/version across the requested Target Variants. Compiler build replans against the locked snapshot, commits once after every Variant links, and prints the successful version only after commit. Frontend/backend/link failures, aborted invocations, overflow and stale manifest commits leave authoritative values unchanged; process exit releases OS locks. Independent Target counters are conservatively serialized to avoid concurrent replacement of the shared manifest. Persistent lock inodes contain no counter authority.
-      - sec build accepts a declared Target name (all configured Variants) or the existing source-file form; --target filters named builds, while ambiguous multi-Variant -o is rejected. --build-number is a bounded invocation-only override used by every selected Variant, bypasses automatic allocation/locks and performs no manifest edits. Final structured versions are rendered once; retained LLVM artifacts carry the rendered version and a version-sensitive identity based on ProjectUUID, Target and Variant, without timestamps. Source-level build metadata API and complete configuration/cache policy remain separate work.
+      - id: PROJ-000051
+        description: comment- and layout-preserving manifest mutation through the parsed manifest syntax (§ 49(5))
+      - id: PROJ-000052
+        description: PlanBuildNumberEdit and ManifestDocument.ReplaceBuildNumber locate exactly one explicit Project or Target-local build integer through parsed TOML key components and byte ranges; quoted/escaped/dotted keys and inline tables are supported, comments/string/array contents cannot forge storage, missing local fields never mutate inherited Project storage, and invalid VersionNumbers or duplicate/malformed TOML are rejected. Only the selected scalar changes; comments, order, whitespace, CRLF and unrelated values remain byte-identical. Equal values retain their existing spelling.
+      - id: PROJ-000053
+        description: BuildNumberEdit.Commit uses the shared permission-preserving same-directory staged atomic manifest replacement, checks original bytes and inode before publication, rejects stale snapshots, removes staged files and avoids rewriting byte-identical edits. The extracted writer also serves init transactions and retains protected rollback. The build invocation layer owns automatic allocation, locking, success-only publication and explicit overrides.
+      - id: PROJ-000054
+        description: manual reset and jump acceptance, and no automatic reset after major, minor, or revision changes (§ 8(6)–(7))
+      - id: PROJ-000055
+        description: project-scoped counter on `[version].build` and Target-scoped counter requiring a Target-local build field (§ 28)
+      - id: PROJ-000056
+        description: 'Manifest resolves immutable per-Target BuildCounter facts from parsed TOML: enabled must be boolean, scope defaults to target and accepts only target/project, unknown settings fail, active target scope requires explicit local version.build, and active project scope owns Project version.build and rejects local build overrides. Disabled counters retain ordinary version inheritance. Shared model validation is consumed by init and discovered compiler build projects; diagnostics identify counter keys and source lines, including inline or quoted declarations, without accepting text inside strings.'
+      - id: PROJ-000057
+        description: BuildNumberCandidate and LoadBuildNumberCandidate derive a bounded next value and complete Target version plus an exact edit from the current manifest snapshot. Explicit reload honors forward jumps, backward edits and zero resets, preserves the build baseline across major/minor/revision changes, ignores legacy hidden state, and reports overflow without producing an edit. Candidate calculation performs no reservation or mutation. The separate BuildInvocation layer and CLI build now own serialized reservation and success-only commit across requested Variants.
+      - id: PROJ-000058
+        description: explicit `--build-number` for one invocation without mutating the manifest (§ 30)
+      - id: PROJ-000059
+        description: candidate allocation committed exactly once after all requested builds succeed, unchanged manifest after a failed build, one candidate across a multi-Variant Target, and serialized parallel builds (§ 29)
+      - id: PROJ-000060
+        description: BuildInvocation reserves the current baseline plus one under a project-wide OS file lock, rereading the manifest after waiting and keeping one candidate/version across the requested Target Variants. Compiler build replans against the locked snapshot, commits once after every Variant links, and prints the successful version only after commit. Frontend/backend/link failures, aborted invocations, overflow and stale manifest commits leave authoritative values unchanged; process exit releases OS locks. Independent Target counters are conservatively serialized to avoid concurrent replacement of the shared manifest. Persistent lock inodes contain no counter authority.
+      - id: PROJ-000061
+        description: sec build accepts a declared Target name (all configured Variants) or the existing source-file form; --target filters named builds, while ambiguous multi-Variant -o is rejected. --build-number is a bounded invocation-only override used by every selected Variant, bypasses automatic allocation/locks and performs no manifest edits. Final structured versions are rendered once; retained LLVM artifacts carry the rendered version and a version-sensitive identity based on ProjectUUID, Target and Variant, without timestamps. Source-level build metadata API and complete configuration/cache policy remain separate work.
     remaining: []
-    verification:
+    verifications:
       - command: go vet ./...
         result: passed on 2026-10-13
       - command: go test -race ./cmd/compiler -run 'BuildCLI|ParseBuild' -count=1
@@ -403,16 +466,13 @@ integrations:
         result: passed on 2026-10-13
       - command: go test ./cmd/compiler ./internal/project -count=1
         result: passed on 2026-10-13; exact scalar edits for Project and Target storage, quoted/escaped/dotted keys and inline tables, CRLF/comments/distractors, bounded values, missing local storage, immutable/no-op snapshots, atomic permission-preserving commit, stale external edits and guarded rollback; existing compiler and init regressions pass; remaining build-numbering 5 to 4 and tooling_projects.yaml 15 to 14
-
+    partial: []
   - id: tooling.project-targets-and-configuration
     area: tooling-projects
-    status: partial
-    integrated: "2026-10-04"
+    lifecycle:
+      integrated: "2026-10-04"
     summary: >-
-      Targets, Variants, profiles, compile-time parameters, configuration
-      precedence, and build output from the manifest (§ 17–§ 26).
-      CompilationPlan construction itself remains governed by the compiler and
-      platform fragments (§ 51(4)).
+      Targets, Variants, profiles, compile-time parameters, configuration precedence, and build output from the manifest (§ 17–§ 26). CompilationPlan construction itself remains governed by the compiler and platform fragments (§ 51(4)).
     rules:
       - rules/projects/projects.md
       - rules/platform/platform_model.md
@@ -433,35 +493,43 @@ integrations:
       - cmd/compiler/plan_trust_test.go
       - cmd/lsp/plan_selection_diagnostics_test.go
     implemented:
-      - "MD-044 stack budget manifest producer (2026-12-03; projects.md § 6(2A), Amendment stack budgets SB(1)-SB(6); rules/corrections/applied/MD-044-stack-budget-project-contracts-correction-2026-12-03-20261203.md §§ 2-3, 6(1), 7(1)-(2)): internal/project/stack_budgets.go validates every [analysis.stack], [profile.P.stack], [variant.V.stack], [target.T.stack] and [target.T.variant.V.stack] table, selected or not (only measurement/main/thread/task/interrupt; nonnegative int64 byte counts with zero finite; machine default per table; registered C1001-C1004 diagnostics with key lines), ParseManifest rejects a manifest with any invalid stack table, and ResolveStackBudgets(text, profile, target, variant) merges per-selector (measurement, bytes) pairs in scope order with scope/line provenance and also returns the selected Variant declarations for the applicability check; an invalid configuration yields no budget; out-of-domain integers and duplicate keys are rejected by the TOML parser. Results are a pure function of the manifest text, so an edit re-resolves. Tests: TestResolveStackBudgets (T01-T12, T23, T46), TestStackBudgetConfigurationDiagnostics (T13-T19, T24, T47)."
-      - "`sec init` writes one `[target.<name>]` with kind, source, artifact, variants, and output, one `[variant.<os-arch>]`, one `[profile.<name>]`, `[build]`, and `[analysis] lsp_depth` (§ 17, § 19, § 22, § 23)"
-      - the LSP reads `[target.*].source`/`variants` and `[variant.*].os`/`arch` to select the scalar plan of the Target that owns a source file, and `[analysis].lsp_depth` for its analysis depth
-      - "Compile-time project parameters and configuration precedence (2026-12-10; projects.md §§ 24, 25): project [parameters] (bool, integer, float, string; arrays/tables/date-time rejected) with [variant.<V>.parameters], [target.<T>.parameters] and [target.<T>.variant.<V>.parameters] overrides applied least to most specific (§ 25(2) order 4-6), each keeping the declared type and never introducing a parameter, with errors naming the scope (internal/project/parameters.go ParseManifestParameters); the CLI passes the plan's Target (cliPlanTarget or owning Target) and Variant (cliPlanVariant), the LSP the editor's selected Target/Variant (lspManifestParameters), feeding @when source selection. The same precedence already governs every other defined setting: target profile and allocation (ResolvePlanSelection) and stack budgets after [analysis]/[profile.<P>] (ResolveStackBudgets); cli.md defines no command-line overrides and no compiler rulebook defines further [build]/[profile] options yet (§ 22(6)), so § 25(2) steps 1, 2 and 7 have no settings to merge. TestParseManifestParameters, TestParseManifestParametersVariantPrecedence, TestLSPManifestParametersFollowSelectedPlan, TestCLISourceSelection."
-      - "Manifest validation of Targets, Variants, profiles and the Test Target boundary (2026-12-10; projects.md §§ 17-22, 48): internal/project/target_configuration.go ValidateTargetConfiguration checks every [target.<T>] (ProjectKey name; kind command/library/firmware/test; non-empty source; artifact a plain file name; variants a non-empty list of distinct declared Variants), every [variant.<V>] (ProjectKey name; required canonical os/arch, aliases such as darwin/arm answered with the canonical spelling), profile names and [build].profile as ProjectKeys, with manifest key lines; ParseManifest rejects any violation with the registered mandatory diagnostic S1299 projects.invalid-target-configuration, and LoadManifestCompletingTarget lets `sec init --target` complete exactly its own partial Target. `sec init` refuses a derived target name that is not a ProjectKey. The Test Target source boundary stays in ValidateTargetSourcesSnapshot (TestTargetSourcesRespectTestTree). Tests: TestValidateTargetConfiguration, TestInit*, internal/project suite."
-      - "MD-045 manifest trust tables (2026-12-11; projects.md § 54; rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md § 8): internal/project/trust.go validates every [analysis.trust], [profile.<P>.trust], [variant.<V>.trust], [target.<T>.trust] and [target.<T>.variant.<V>.trust] table, selected or not (only external_contracts; an array of unique nonempty package ID strings, rejecting paths, URLs, wildcards, versions/constraints, filenames, empty segments and other characters), with mandatory C1007 configuration.analysis-trust.invalid at the list line; ParseManifest refuses a manifest with any invalid trust table. ResolveTrust applies the scopes least to most specific (shared selectedAnalysisScopes/manifestScopedTables with the MD-044 stack producer): a present list replaces the inherited one completely, an empty list revokes, an omitted field inherits, no union and no transitive grant; the default set is empty and the result keeps the supplying scope and line. Only the selected list activates resolution against the plan's eligible analysis-contract packages: none is C1008, several are C1009, and any error authorizes nothing; Authorizes is membership in the selected list only, so imports and dependencies of authorized packages gain nothing. The CLI pre-analysis plan validation and the LSP manifest diagnostics activate the selected plans' lists; until analysis-contracts.toml discovery (ffi.yaml MD-045 schema 1) supplies eligible packages the eligible set is empty, so a selected nonempty list is C1008. Consumers that gate external guarantees on the authorization stay with the analysis.yaml MD-045 producer item. TestResolveTrustPrecedence (T51-T54), TestTrustConfigurationDiagnostics (T55), TestParseManifestRejectsInvalidTrustTable, TestCLIPlanActivatesSelectedTrust, TestPlanTrustDiagnostics"
-      - "Build output layout and build/cache identity (2026-12-11; projects.md §§ 20(4), 22, 26, 34): a named Target build writes each Variant to bin/<target>/<variant>/<profile>/<artifact> with the Target name (never ProjectName) as default artifact and .exe for Windows; the profile is the selected build-option profile, now selectable with sec build <Target> --profile NAME (a ProjectKey, once; overriding [build].profile; rejected for a source-file build, which has no Target layout), so profiles and Variants never overwrite each other and -o with several Variants stays rejected. The retained artifact identity (BuildInvocation.ArtifactIdentity) now covers the selected profile and resolved platform besides Project UUID, Target, Variant and typed version, so outputs are separated by Target, Variant and Profile in identity as well as path. § 34: the compiler has no build-artifact cache; the existing caches (LSP target/document analysis, diagnostic plan keys, BuildInfo snapshot identity) key on manifest text (ProjectUUID, parameters, versions, profiles, trust), plan fingerprints and target, source text with the assembled program (core, imports, C bindings, directives) and the analysis epoch; a future build/artifact cache, its artifact fingerprints and fail-closed reuse validation are owned by compiler.incremental-compilation-v1 (domain-fingerprints, reuse-validation, persistent-cache-format). TestBuildCLIProfileSeparatesOutputs, TestParseBuildProfileOption, TestBuildCLIMultipleVariantsAndExplicitNumber, internal/project build invocation identity tests"
+      - id: PROJ-000062
+        description: 'MD-044 stack budget manifest producer (2026-12-03; projects.md § 6(2A), Amendment stack budgets SB(1)-SB(6); rules/corrections/applied/MD-044-stack-budget-project-contracts-correction-2026-12-03-20261203.md §§ 2-3, 6(1), 7(1)-(2)): internal/project/stack_budgets.go validates every [analysis.stack], [profile.P.stack], [variant.V.stack], [target.T.stack] and [target.T.variant.V.stack] table, selected or not (only measurement/main/thread/task/interrupt; nonnegative int64 byte counts with zero finite; machine default per table; registered C1001-C1004 diagnostics with key lines), ParseManifest rejects a manifest with any invalid stack table, and ResolveStackBudgets(text, profile, target, variant) merges per-selector (measurement, bytes) pairs in scope order with scope/line provenance and also returns the selected Variant declarations for the applicability check; an invalid configuration yields no budget; out-of-domain integers and duplicate keys are rejected by the TOML parser. Results are a pure function of the manifest text, so an edit re-resolves. Tests: TestResolveStackBudgets (T01-T12, T23, T46), TestStackBudgetConfigurationDiagnostics (T13-T19, T24, T47).'
+      - id: PROJ-000063
+        description: '`sec init` writes one `[target.<name>]` with kind, source, artifact, variants, and output, one `[variant.<os-arch>]`, one `[profile.<name>]`, `[build]`, and `[analysis] lsp_depth` (§ 17, § 19, § 22, § 23)'
+      - id: PROJ-000064
+        description: the LSP reads `[target.*].source`/`variants` and `[variant.*].os`/`arch` to select the scalar plan of the Target that owns a source file, and `[analysis].lsp_depth` for its analysis depth
+      - id: PROJ-000065
+        description: 'Compile-time project parameters and configuration precedence (2026-12-10; projects.md §§ 24, 25): project [parameters] (bool, integer, float, string; arrays/tables/date-time rejected) with [variant.<V>.parameters], [target.<T>.parameters] and [target.<T>.variant.<V>.parameters] overrides applied least to most specific (§ 25(2) order 4-6), each keeping the declared type and never introducing a parameter, with errors naming the scope (internal/project/parameters.go ParseManifestParameters); the CLI passes the plan''s Target (cliPlanTarget or owning Target) and Variant (cliPlanVariant), the LSP the editor''s selected Target/Variant (lspManifestParameters), feeding @when source selection. The same precedence already governs every other defined setting: target profile and allocation (ResolvePlanSelection) and stack budgets after [analysis]/[profile.<P>] (ResolveStackBudgets); cli.md defines no command-line overrides and no compiler rulebook defines further [build]/[profile] options yet (§ 22(6)), so § 25(2) steps 1, 2 and 7 have no settings to merge. TestParseManifestParameters, TestParseManifestParametersVariantPrecedence, TestLSPManifestParametersFollowSelectedPlan, TestCLISourceSelection.'
+      - id: PROJ-000066
+        description: 'Manifest validation of Targets, Variants, profiles and the Test Target boundary (2026-12-10; projects.md §§ 17-22, 48): internal/project/target_configuration.go ValidateTargetConfiguration checks every [target.<T>] (ProjectKey name; kind command/library/firmware/test; non-empty source; artifact a plain file name; variants a non-empty list of distinct declared Variants), every [variant.<V>] (ProjectKey name; required canonical os/arch, aliases such as darwin/arm answered with the canonical spelling), profile names and [build].profile as ProjectKeys, with manifest key lines; ParseManifest rejects any violation with the registered mandatory diagnostic S1299 projects.invalid-target-configuration, and LoadManifestCompletingTarget lets `sec init --target` complete exactly its own partial Target. `sec init` refuses a derived target name that is not a ProjectKey. The Test Target source boundary stays in ValidateTargetSourcesSnapshot (TestTargetSourcesRespectTestTree). Tests: TestValidateTargetConfiguration, TestInit*, internal/project suite.'
+      - id: PROJ-000067
+        description: 'MD-045 manifest trust tables (2026-12-11; projects.md § 54; rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md § 8): internal/project/trust.go validates every [analysis.trust], [profile.<P>.trust], [variant.<V>.trust], [target.<T>.trust] and [target.<T>.variant.<V>.trust] table, selected or not (only external_contracts; an array of unique nonempty package ID strings, rejecting paths, URLs, wildcards, versions/constraints, filenames, empty segments and other characters), with mandatory C1007 configuration.analysis-trust.invalid at the list line; ParseManifest refuses a manifest with any invalid trust table. ResolveTrust applies the scopes least to most specific (shared selectedAnalysisScopes/manifestScopedTables with the MD-044 stack producer): a present list replaces the inherited one completely, an empty list revokes, an omitted field inherits, no union and no transitive grant; the default set is empty and the result keeps the supplying scope and line. Only the selected list activates resolution against the plan''s eligible analysis-contract packages: none is C1008, several are C1009, and any error authorizes nothing; Authorizes is membership in the selected list only, so imports and dependencies of authorized packages gain nothing. The CLI pre-analysis plan validation and the LSP manifest diagnostics activate the selected plans'' lists; until analysis-contracts.toml discovery (ffi.yaml MD-045 schema 1) supplies eligible packages the eligible set is empty, so a selected nonempty list is C1008. Consumers that gate external guarantees on the authorization stay with the analysis.yaml MD-045 producer item. TestResolveTrustPrecedence (T51-T54), TestTrustConfigurationDiagnostics (T55), TestParseManifestRejectsInvalidTrustTable, TestCLIPlanActivatesSelectedTrust, TestPlanTrustDiagnostics'
+      - id: PROJ-000068
+        description: 'Build output layout and build/cache identity (2026-12-11; projects.md §§ 20(4), 22, 26, 34): a named Target build writes each Variant to bin/<target>/<variant>/<profile>/<artifact> with the Target name (never ProjectName) as default artifact and .exe for Windows; the profile is the selected build-option profile, now selectable with sec build <Target> --profile NAME (a ProjectKey, once; overriding [build].profile; rejected for a source-file build, which has no Target layout), so profiles and Variants never overwrite each other and -o with several Variants stays rejected. The retained artifact identity (BuildInvocation.ArtifactIdentity) now covers the selected profile and resolved platform besides Project UUID, Target, Variant and typed version, so outputs are separated by Target, Variant and Profile in identity as well as path. § 34: the compiler has no build-artifact cache; the existing caches (LSP target/document analysis, diagnostic plan keys, BuildInfo snapshot identity) key on manifest text (ProjectUUID, parameters, versions, profiles, trust), plan fingerprints and target, source text with the assembled program (core, imports, C bindings, directives) and the analysis epoch; a future build/artifact cache, its artifact fingerprints and fail-closed reuse validation are owned by compiler.incremental-compilation-v1 (domain-fingerprints, reuse-validation, persistent-cache-format). TestBuildCLIProfileSeparatesOutputs, TestParseBuildProfileOption, TestBuildCLIMultipleVariantsAndExplicitNumber, internal/project build invocation identity tests'
     remaining:
-      - "MD-111 [hardware.*] manifest tables (projects.md § 6(13)-6(17); rules/corrections/applied/MD-111-hardware-facts-approved-decision-20261030-20261121.md § 9): the three table families with strict keys and types, variants applicability, independent definitions versus override = { module, declaration } resolved by canonical import path, per-property inheritance with the changed-value warning, endpoint `name` exports as Project.<name>, wide integer string encoding, exact enum strings, symbolic references by manifest key or inline selector, and comment-preserving manifest editing"
-    required_tests:
-      - "MD-045 T51: Ordinary imported package not explicitly authorized -> No usable external guarantee."
-      - "MD-045 T52: Authorized package depends on another unlisted provider -> No transitive authorization."
-      - "MD-045 T53: More specific trust list replaces inherited list -> Only selected list authorized."
-      - "MD-045 T54: Explicit empty list vs omitted list -> Revoke external authority vs inherit."
-      - "MD-045 T55: Duplicate/invalid trust entry or unresolved explicit authorization -> Mandatory configuration diagnostic."
-    verification:
+      - id: PROJ-000069
+        description: 'MD-111 [hardware.*] manifest tables (projects.md § 6(13)-6(17); rules/corrections/applied/MD-111-hardware-facts-approved-decision-20261030-20261121.md § 9): the three table families with strict keys and types, variants applicability, independent definitions versus override = { module, declaration } resolved by canonical import path, per-property inheritance with the changed-value warning, endpoint `name` exports as Project.<name>, wide integer string encoding, exact enum strings, symbolic references by manifest key or inline selector, and comment-preserving manifest editing'
+    specification:
+      required_tests:
+        - description: "MD-045 T51: Ordinary imported package not explicitly authorized -> No usable external guarantee."
+        - description: "MD-045 T52: Authorized package depends on another unlisted provider -> No transitive authorization."
+        - description: "MD-045 T53: More specific trust list replaces inherited list -> Only selected list authorized."
+        - description: "MD-045 T54: Explicit empty list vs omitted list -> Revoke external authority vs inherit."
+        - description: "MD-045 T55: Duplicate/invalid trust entry or unresolved explicit authorization -> Mandatory configuration diagnostic."
+    verifications:
       - command: go test ./cmd/compiler -run 'Build|Init|Project|Help|Usage|Manifest|Version|Plan'; go test -race ./internal/project
         result: Passed 2026-12-11 (CLI 229.2s with only the known unrelated TestBuildDiagnosticCatalogContainsEveryRegisteredDefinition failure; internal/project race ok; traceability unchanged at 19 pre-existing; overlay excluded the other agent's in-progress files)
       - command: go test -race ./internal/project ./internal/diagnostics; go test ./cmd/compiler -run 'Manifest|Project|Stack|Trust|Init|Configuration|Plan|CBinding|Selection'; go test ./cmd/lsp -run 'TestPlanTrustDiagnostics|PlanSelection|Parity|ProjectVersion'
         result: "Passed 2026-12-11 (internal/project race ok; CLI 158.7s; LSP 414.5s; traceability unchanged at 19 pre-existing untraced functions, none from this change; overlay excluded the other agent's in-progress files). Unrelated pre-existing failures outside the targeted runs: internal/platform/buildinfo TestExplicitSourceFacts (unused pattern-binding diagnostics) and cmd/lsp TestTrustProvenanceUnknownHover (fails without this change)."
-
+    partial: []
   - id: tooling.sec-init
     area: tooling-projects
-    status: implemented
-    integrated: "2026-10-04"
-    revised: "2026-10-13"
+    lifecycle:
+      integrated: "2026-10-04"
+      revised: "2026-10-13"
     summary: >-
-      Additive, idempotent, conflict-aware, transactional, non-destructive `sec
-      init` for new projects, modules, and Targets (§ 35–§ 45).
+      Additive, idempotent, conflict-aware, transactional, non-destructive `sec init` for new projects, modules, and Targets (§ 35–§ 45).
     rules:
       - rules/projects/projects.md
       - rules/projects/modules.md
@@ -493,26 +561,44 @@ integrations:
       - testdata/projects/init_target/owned.sec
       - testdata/projects/init_target/bad_entry.sec
     implemented:
-      - new-project scaffold `.sec/sec.toml`, `cmd/<target>/main.sec`, `bin/`, and `internal/` (§ 37(6))
-      - an existing starter source is never overwritten and a repeated init on an existing manifest is a no-op (§ 40, § 42)
-      - nested manifests are rejected (§ 4)
-      - the new-project manifest contains the revision-2.0 `[version]` table with major 0, minor 1, revision 0, build 0, format `[major].[minor].[revision].[build]`, and no userdefined, validated before it is written (§ 37(1)–(3), 2026-10-04)
-      - "`sec init --minimal` creates only `.sec/sec.toml` and root `main.sec` with a command Target whose source is `.` (§ 14(8), § 37(8)). Scaffold selection is independent of the build profile. Existing sources and manifests remain unchanged on repeat init, including cross-layout requests, and CLI module assembly skips the `.sec` metadata directory when collecting root siblings."
-      - Both standard and minimal init scaffolds write a complete [format] table with the canonical defaults and TOML comments describing supported alternatives, meanings and numeric constraints (§ 4 of rules/tooling/formatter.md). Existing manifests are not rewritten by init.
-      - "`sec init module <path>` with module/path validation, including internal modules (§ 38)"
-      - conformance tests for dry run, conflict rollback, and no-op idempotent init (§ 50(1))
-      - dry run (§ 44) and project-root invocation rules (§ 45)
-      - conflict detection with rollback and transactional writes (§ 42, § 43)
-      - sec init module resolves the ancestor project root, validates identity/version and relative logical paths, creates <path>/<ModuleName>.sec, and supports internal marker paths without changing the manifest or adding a Target. Compatible user sources survive repeat init; source conflicts, invalid identifiers, traversal, reserved roots, nested manifests and symlink directories fail before writes. Project and module creation share the transactional plan executor.
-      - Current project/minimal/module commands fully plan directory and exclusive file creates before application, inspect existing source membership and command-entry conflicts, and preserve compatible user files. Apply rechecks inspected directories and preserved content; file creation/write/sync/close failures remove only owned files and empty directories in reverse order, never overwrite concurrent files, and report rollback failures or replaced paths. New manifests are published last (§§42–43).
-      - "--dry-run is supported for project and module init, performs the same discovery, validation and change planning, prints creates/preserved files or no changes, and never writes or prompts. Invocation from any project subdirectory uses its governing manifest without generating a nested scaffold or changing UUID/name/version; actual nested manifests and new-project creation enclosing a child project are rejected (§§4,44–45)."
-      - additive extension of an existing manifest instead of the current no-op, preserving its contents (§ 41)
-      - "`sec init command|library|firmware|test <name>` additive Target creation that inherits the Project version (§ 39)"
-      - sec init command|library|firmware|test <ProjectKey> [--target <os-arch>] [--dry-run] creates a validated entry/source scaffold and an additive Target declaration in the ancestor project. Command and firmware entries use the canonical int/void signatures, libraries receive an ordinary module, and test products receive an ordinary test declaration and compiler-generated harness rather than main or friend visibility. Registered existing Variants are reused or a canonical selected-platform Variant is added. Targets inherit Project versions; existing artifacts, source modules, explicit version overrides and optional metadata are preserved, with no implicit counter activation.
-      - TOML syntax is parsed with github.com/BurntSushi/toml v1.6.0 while source edits insert only missing requested table fields or append new tables. Existing comments, spelling, ordering, CRLF and unrelated parameter text remain unchanged; multiline strings/arrays cannot forge headers. Source creation and same-directory staged, permission-preserving atomic manifest replacement share rollback, with original-content checks and exclusive Target transaction locks. Compatible repeats do not rewrite metadata or acquire a lock; dry run plans creates and edits without mutation.
-      - Requested Source/Kind/Variant conflicts, invalid ProjectKeys and invalid entry signatures fail before writes. Target plans protect changed manifests and metadata symlink directories. internal remains an access marker and module init rejects direct files in a terminal internal segment while permitting child modules (§15.5(6)). General discovered-project schema/diagnostic validation remains owned by tooling.project-discovery-and-boundary and tooling.project-targets-and-configuration.
+      - id: PROJ-000070
+        description: new-project scaffold `.sec/sec.toml`, `cmd/<target>/main.sec`, `bin/`, and `internal/` (§ 37(6))
+      - id: PROJ-000071
+        description: an existing starter source is never overwritten and a repeated init on an existing manifest is a no-op (§ 40, § 42)
+      - id: PROJ-000072
+        description: nested manifests are rejected (§ 4)
+      - id: PROJ-000073
+        description: the new-project manifest contains the revision-2.0 `[version]` table with major 0, minor 1, revision 0, build 0, format `[major].[minor].[revision].[build]`, and no userdefined, validated before it is written (§ 37(1)–(3), 2026-10-04)
+      - id: PROJ-000074
+        description: '`sec init --minimal` creates only `.sec/sec.toml` and root `main.sec` with a command Target whose source is `.` (§ 14(8), § 37(8)). Scaffold selection is independent of the build profile. Existing sources and manifests remain unchanged on repeat init, including cross-layout requests, and CLI module assembly skips the `.sec` metadata directory when collecting root siblings.'
+      - id: PROJ-000075
+        description: Both standard and minimal init scaffolds write a complete [format] table with the canonical defaults and TOML comments describing supported alternatives, meanings and numeric constraints (§ 4 of rules/tooling/formatter.md). Existing manifests are not rewritten by init.
+      - id: PROJ-000076
+        description: '`sec init module <path>` with module/path validation, including internal modules (§ 38)'
+      - id: PROJ-000077
+        description: conformance tests for dry run, conflict rollback, and no-op idempotent init (§ 50(1))
+      - id: PROJ-000078
+        description: dry run (§ 44) and project-root invocation rules (§ 45)
+      - id: PROJ-000079
+        description: conflict detection with rollback and transactional writes (§ 42, § 43)
+      - id: PROJ-000080
+        description: sec init module resolves the ancestor project root, validates identity/version and relative logical paths, creates <path>/<ModuleName>.sec, and supports internal marker paths without changing the manifest or adding a Target. Compatible user sources survive repeat init; source conflicts, invalid identifiers, traversal, reserved roots, nested manifests and symlink directories fail before writes. Project and module creation share the transactional plan executor.
+      - id: PROJ-000081
+        description: Current project/minimal/module commands fully plan directory and exclusive file creates before application, inspect existing source membership and command-entry conflicts, and preserve compatible user files. Apply rechecks inspected directories and preserved content; file creation/write/sync/close failures remove only owned files and empty directories in reverse order, never overwrite concurrent files, and report rollback failures or replaced paths. New manifests are published last (§§42–43).
+      - id: PROJ-000082
+        description: --dry-run is supported for project and module init, performs the same discovery, validation and change planning, prints creates/preserved files or no changes, and never writes or prompts. Invocation from any project subdirectory uses its governing manifest without generating a nested scaffold or changing UUID/name/version; actual nested manifests and new-project creation enclosing a child project are rejected (§§4,44–45).
+      - id: PROJ-000083
+        description: additive extension of an existing manifest instead of the current no-op, preserving its contents (§ 41)
+      - id: PROJ-000084
+        description: '`sec init command|library|firmware|test <name>` additive Target creation that inherits the Project version (§ 39)'
+      - id: PROJ-000085
+        description: sec init command|library|firmware|test <ProjectKey> [--target <os-arch>] [--dry-run] creates a validated entry/source scaffold and an additive Target declaration in the ancestor project. Command and firmware entries use the canonical int/void signatures, libraries receive an ordinary module, and test products receive an ordinary test declaration and compiler-generated harness rather than main or friend visibility. Registered existing Variants are reused or a canonical selected-platform Variant is added. Targets inherit Project versions; existing artifacts, source modules, explicit version overrides and optional metadata are preserved, with no implicit counter activation.
+      - id: PROJ-000086
+        description: TOML syntax is parsed with github.com/BurntSushi/toml v1.6.0 while source edits insert only missing requested table fields or append new tables. Existing comments, spelling, ordering, CRLF and unrelated parameter text remain unchanged; multiline strings/arrays cannot forge headers. Source creation and same-directory staged, permission-preserving atomic manifest replacement share rollback, with original-content checks and exclusive Target transaction locks. Compatible repeats do not rewrite metadata or acquire a lock; dry run plans creates and edits without mutation.
+      - id: PROJ-000087
+        description: Requested Source/Kind/Variant conflicts, invalid ProjectKeys and invalid entry signatures fail before writes. Target plans protect changed manifests and metadata symlink directories. internal remains an access marker and module init rejects direct files in a terminal internal segment while permitting child modules (§15.5(6)). General discovered-project schema/diagnostic validation remains owned by tooling.project-discovery-and-boundary and tooling.project-targets-and-configuration.
     remaining: []
-    verification:
+    verifications:
       - command: go vet ./...
         result: passed on 2026-10-13
       - command: go test -race ./cmd/compiler ./internal/project -run 'Init|Manifest|TargetsUseReal|VersionIgnores' -count=1
@@ -545,18 +631,13 @@ integrations:
         result: passed on 2026-10-13
       - command: go test -race ./cmd/compiler ./internal/project -run 'InitMinimal|InitProject|ParseInit|ManifestTargets|TargetForSource' -count=1
         result: passed on 2026-10-13; actual CLI creates exactly the two minimal entries with a root command Target, valid default version and independent build profile; generated main type-checks; existing source, manifest/UUID and both layouts remain unchanged on repeated init, and nested creation is rejected before any files are created; remaining 7 to 6 for this ID and 28 to 27 in tooling_projects.yaml
-
+    partial: []
   - id: tooling.project-nested-manifest-discovery
     area: tooling-projects
-    status: implemented
-    integrated: "2026-10-14"
+    lifecycle:
+      integrated: "2026-10-14"
     summary: >-
-      Reject nested manifests during ordinary project discovery in compiler
-      commands and LSP snapshots. Shared read-only ancestor/descendant discovery
-      includes disk and unsaved manifests, registered mandatory S1154 spans and
-      governing-manifest references, per-batch coalescing, edit invalidation and
-      stale diagnostic clearing. General manifest/schema validation remains
-      owned by tooling.project-discovery-and-boundary.
+      Reject nested manifests during ordinary project discovery in compiler commands and LSP snapshots. Shared read-only ancestor/descendant discovery includes disk and unsaved manifests, registered mandatory S1154 spans and governing-manifest references, per-batch coalescing, edit invalidation and stale diagnostic clearing. General manifest/schema validation remains owned by tooling.project-discovery-and-boundary.
     rules:
       - rules/projects/projects.md
       - rules/projects/modules.md
@@ -582,12 +663,14 @@ integrations:
       - testdata/projects/boundary/sec.toml
       - testdata/projects/boundary/main.sec
     implemented:
-      - validate nested project manifests during ordinary CLI/LSP discovery, including ancestor and descendant manifests, unsaved overlays, registered diagnostics, source/Target command rejection before writes, batch deduplication and stale diagnostic clearing
+      - id: PROJ-000088
+        description: validate nested project manifests during ordinary CLI/LSP discovery, including ancestor and descendant manifests, unsaved overlays, registered diagnostics, source/Target command rejection before writes, batch deduplication and stale diagnostic clearing
     remaining: []
-    verification:
+    verifications:
       - command: go vet ./internal/project ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp
         result: passed on 2026-10-14
       - command: go test -race ./internal/project ./internal/sema ./cmd/compiler ./cmd/lsp -run 'ProjectBoundary|ProjectVersion|DiscoveredProject|DependencyInvalidation' -count=1
         result: passed on 2026-10-14; final compiler discovery coalescing was also rechecked with the corresponding compiler-only race selection
       - command: go test ./internal/project ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp -count=1
         result: passed on 2026-10-14; full affected suites, CLI source and named Target rejection, ancestor/descendant/disk/unsaved discovery, exact mandatory S1154 manifest spans and outer-manifest references, stale clearing and preservation of user outputs/manifests
+    partial: []

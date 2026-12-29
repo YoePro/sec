@@ -31,7 +31,7 @@ arch = "amd64"
 profile = "hosted"
 `
 	var got []diagnostic
-	for _, d := range planSelectionDiagnostics(manifest) {
+	for _, d := range planSelectionDiagnostics("", manifest) {
 		if d.Code == "manifest.plan-selection" {
 			got = append(got, d)
 		}
@@ -46,7 +46,7 @@ profile = "hosted"
 	if !strings.Contains(lines[3], "reclassify") || !strings.Contains(lines[12], "sometimes") {
 		t.Fatalf("diagnostics by line = %v", lines)
 	}
-	if extra := planSelectionDiagnostics("[project]\nname = \"demo\"\n\n[variant.linux-amd64]\nos = \"linux\"\narch = \"amd64\"\nprofile = \"hosted\"\n"); len(extra) != 0 {
+	if extra := planSelectionDiagnostics("", "[project]\nname = \"demo\"\n\n[variant.linux-amd64]\nos = \"linux\"\narch = \"amd64\"\nprofile = \"hosted\"\n"); len(extra) != 0 {
 		t.Fatalf("valid manifest: %+v", extra)
 	}
 }
@@ -58,7 +58,7 @@ profile = "hosted"
 func TestPlanTrustDiagnostics(t *testing.T) {
 	manifest := "[project]\nname = \"demo\"\n\n[analysis.trust]\nexternal_contracts = [\"vendor.crypto-bindings\"]\n\n[target.app]\nkind = \"executable\"\n\n[target.app.trust]\nexternal_contracts = []\n"
 	var trust []diagnostic
-	for _, d := range planSelectionDiagnostics(manifest) {
+	for _, d := range planSelectionDiagnostics("", manifest) {
 		if d.Code == "C1008" {
 			trust = append(trust, d)
 		}
@@ -66,7 +66,7 @@ func TestPlanTrustDiagnostics(t *testing.T) {
 	if len(trust) != 1 || trust[0].Range.Start.Line != 4 || !strings.Contains(trust[0].Message, `[analysis.trust].external_contracts authorizes "vendor.crypto-bindings"`) {
 		t.Fatalf("trust diagnostics = %+v", trust)
 	}
-	if extra := planSelectionDiagnostics("[project]\nname = \"demo\"\n\n[analysis.trust]\nexternal_contracts = []\n"); len(extra) != 0 {
+	if extra := planSelectionDiagnostics("", "[project]\nname = \"demo\"\n\n[analysis.trust]\nexternal_contracts = []\n"); len(extra) != 0 {
 		t.Fatalf("empty authorization reported %+v", extra)
 	}
 }
@@ -86,10 +86,10 @@ func TestBoundedMemoryLSP(t *testing.T) {
 	if err != nil || base.Fingerprints().Plan == plan.Fingerprints().Plan {
 		t.Fatalf("missing plan identity change: %v", err)
 	}
-	if got := planSelectionDiagnostics(manifest); len(got) != 0 {
+	if got := planSelectionDiagnostics("", manifest); len(got) != 0 {
 		t.Fatal(got)
 	}
-	got := planSelectionDiagnostics(strings.Replace(manifest, "\"strict\"", "\"invalid\"", 1))
+	got := planSelectionDiagnostics("", strings.Replace(manifest, "\"strict\"", "\"invalid\"", 1))
 	if len(got) != 1 || got[0].Range.Start.Line != 3 || !strings.Contains(got[0].Message, "bounded_memory") {
 		t.Fatalf("diagnostics = %+v", got)
 	}

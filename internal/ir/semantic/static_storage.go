@@ -9,6 +9,7 @@ import (
 
 	"sec/internal/ast"
 	"sec/internal/sema"
+	"sec/internal/sema/constant"
 )
 
 // StaticID identifies one static-duration storage location of a module.
@@ -101,7 +102,7 @@ func formatStaticInitializer(initializer StaticInitializer) string {
 	case initializer.String != nil:
 		return strconv.Quote(*initializer.String)
 	case initializer.Float != nil:
-		return fmt.Sprintf("float.bits=0x%x/%d", initializer.Float.Bits, initializer.Float.Format)
+		return fmt.Sprintf("float.bits=0x%s/%d", initializer.Float.Hex(), initializer.Float.Format)
 	case initializer.Dimension != nil:
 		return strings.TrimPrefix(formatUnitDimension(initializer.Dimension), " ")
 	case initializer.Decimal != nil:
@@ -649,8 +650,8 @@ func verifyStaticInitializer(module *Module, typeID TypeID, initializer StaticIn
 	case initializer.Decimal != nil:
 		return verifyStaticDecimalInitializer(module, typeID, initializer.Decimal)
 	case initializer.Float != nil:
-		if typ.Kind != TypeFloat || !initializer.Float.Canonical || initializer.Float.Format != 32 && initializer.Float.Format != 64 ||
-			typ.BitWidth != 0 && uint16(typ.BitWidth) != initializer.Float.Format || initializer.Float.Format == 32 && initializer.Float.Bits>>32 != 0 {
+		if typ.Kind != TypeFloat || !initializer.Float.Canonical || !validFloatPayload(*initializer.Float) ||
+			typ.BitWidth != 0 && uint16(typ.BitWidth) != initializer.Float.Format {
 			return fmt.Errorf("float initializer needs canonical bits of its type's binary format")
 		}
 	case typ.Kind == TypeStruct:
@@ -686,6 +687,10 @@ func verifyStaticInitializer(module *Module, typeID TypeID, initializer StaticIn
 // included).
 // Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §§ 13-20, 74, 82.
 func (b *builder) staticFloatConstant(value sema.DefaultConstant, typeID TypeID) (*FloatConstant, bool) {
+	if bits, wide := wideFloatType(b.module.Types, typeID); wide && value.Kind == sema.FloatType && uint16(value.FloatBits) == bits {
+		high, low, err := constant.WideFloatLiteralBits(value.Lexeme, bits)
+		return &FloatConstant{Bits: low, High: high, Format: bits, Canonical: true}, err == nil
+	}
 	format, ok := b.floatFormat(typeID)
 	if !ok || value.Kind != sema.FloatType || value.FloatBits != 0 && uint16(value.FloatBits) != format {
 		return nil, false

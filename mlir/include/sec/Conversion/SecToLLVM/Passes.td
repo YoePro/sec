@@ -58,10 +58,11 @@ def SecLowerClock : Pass<"sec-lower-clock", "mlir::ModuleOp"> {
   let summary = "Read the UTC wall clock through the target's system clock";
   let description = [{
     Each sec.clock.read_utc becomes one call of a module-private helper that
-    calls clock_gettime(CLOCK_REALTIME) and splits the result into whole days
+    calls the system clock (clock_gettime(CLOCK_REALTIME) under the name the
+    system gives its 64-bit form, or GetSystemTimePreciseAsFileTime) and splits the result into whole days
     since 1970-01-01 (rounded toward negative infinity) and the nanoseconds
     since that midnight. A refused read traps: the operation has no failure
-    value. Implemented for hosted 64-bit Linux, macOS, FreeBSD and OpenBSD; on any other plan the
+    value. Implemented for every hosted target; on any other plan the
     operation is rejected at the support check, never answered by the
     compiler host's clock (temporal.md § 3; platform_model.md § 14.1).
   }];
@@ -409,7 +410,7 @@ def SecLowerInterfaceDispatch : Pass<"sec-lower-interface-dispatch", "mlir::Modu
     Runs directly after sec-lower-references. A sec.call.direct of a slot
     declaration takes the slot's code address as its first operand and the
     object's address instead of the view; the declaration is marked
-    sec.interface_callee. Definitions end here and tables lose their types.
+    sec.dispatched_callee. Definitions end here and tables lose their types.
   }];
   let dependentDialects = ["mlir::LLVM::LLVMDialect"];
 }
@@ -454,6 +455,17 @@ def SecLowerAggregateMemory : Pass<"sec-lower-aggregate-memory", "mlir::ModuleOp
     bytes by memcpy, memmove, memset and element accesses. A copy that is only
     read before anything writes is dropped, so reading one element does not
     copy its array. Volatile and atomic accesses are never changed.
+  }];
+  let dependentDialects = ["mlir::LLVM::LLVMDialect"];
+}
+
+// Rules: rules/mlir/dialect-versions/sec_mlir_dialect_v25.md — § 17.
+def SecKeepWideFloatConstants : Pass<"sec-keep-wide-float-constants", "mlir::ModuleOp"> {
+  let summary = "Write f80 and f128 constants as the bits of an integer";
+  let description = [{
+    The textual form of the module reads a decimal float through a double. A
+    wide constant that a double cannot hold becomes the bitcast of an integer
+    with the same bits, in functions and in global initializers.
   }];
   let dependentDialects = ["mlir::LLVM::LLVMDialect"];
 }

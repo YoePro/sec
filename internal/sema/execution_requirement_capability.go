@@ -26,7 +26,7 @@ func (a *Analyzer) rejectUnimplementedExecutionContracts(program *ast.Program) b
 				accepted[declaration.ExecutionRequirements] = true
 			}
 		case *ast.FunctionDeclaration:
-			if declaration.ExecutionRequirements != nil && declaration.Body != nil && !declaration.Extern {
+			if declaration.ExecutionRequirements != nil && declaration.HasBody() && !declaration.Extern {
 				accepted[declaration.ExecutionRequirements] = true
 			}
 		case *ast.LambdaExpression:

@@ -77,12 +77,13 @@ const (
 // layoutSensitiveOps are the construction, descriptor-creation, copy and
 // move operations whose result carries a layout ref (package24 § 31).
 var layoutSensitiveOps = map[OpKind]bool{
-	OpStructConstruct: true, OpUnionConstruct: true, OpArrayConstruct: true,
+	OpStructConstruct: true, OpForeignUnionConstruct: true, OpUnionConstruct: true, OpArrayConstruct: true,
 	OpArrayDefault: true, OpArrayDefaultEach: true, OpArrayFill: true,
 	OpDynamicArrayEmpty: true, OpDynamicArrayAllocate: true,
 	OpReferenceBorrowShared: true, OpReferenceBorrowMutable: true,
 	OpReferenceReborrowShared: true, OpReferenceReborrowMutable: true, OpReferenceFromRaw: true,
 	OpInterfaceView: true, OpInterfaceUpcast: true,
+	OpCallableCapture:   true,
 	OpSliceBorrowShared: true, OpSliceBorrowMutable: true,
 	OpSliceReborrowShared: true, OpSliceReborrowMutable: true,
 	OpStringViewBorrow: true, OpStringMaterialize: true,
@@ -574,6 +575,19 @@ func verifyLayoutIdentities(module *Module, record LayoutRecord) error {
 			return fmt.Errorf("layout #%d has %d field offsets for %d fields of !%d", record.ID, len(record.FieldOffsets), len(definition.Fields), record.Type)
 		}
 	}
+	overlapping := false
+	for _, definition := range module.Structs {
+		overlapping = overlapping || definition.TypeID == record.Type && definition.Overlapping
+	}
+	if overlapping {
+		// The members of a C union all start at byte 0 (ffi.md § 18).
+		for index, offset := range record.FieldOffsets {
+			if offset.Sign() != 0 || index < len(record.FieldSizes) && record.FieldSizes[index].Cmp(record.SizeBytes) > 0 {
+				return fmt.Errorf("layout #%d places member %d of a C union outside its storage", record.ID, index)
+			}
+		}
+		return nil
+	}
 	// Fields never overlap: each ends at or before the next declared field
 	// and inside the extent (layout.md §§ 13, 47.3; struct.md § 15A(5)).
 	if len(record.FieldSizes) != 0 {
@@ -852,7 +866,7 @@ const (
 // rules/mlir/semantic-ir/sec_semantic_ir_layout_package24.md — §§ 6, 8.
 func RepresentationEquivalents() map[string][]OpKind {
 	return map[string][]OpKind{
-		RepresentationMaterialize: {OpStorageDeclare, OpStorageInit, OpStructConstruct, OpUnionConstruct, OpArrayConstruct,
+		RepresentationMaterialize: {OpStorageDeclare, OpStorageInit, OpStructConstruct, OpForeignUnionConstruct, OpUnionConstruct, OpArrayConstruct,
 			OpArrayDefault, OpArrayDefaultEach, OpArrayFill},
 		RepresentationProjectField:   {OpPlaceField},
 		RepresentationProjectElement: {OpPlaceArrayElement, OpSliceElementPlace, OpDynamicArrayElementPlace, OpArrayExtract, OpArrayReplace},

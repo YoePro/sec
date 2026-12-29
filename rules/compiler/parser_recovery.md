@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-07
-- **Last updated:** 2026-11-30 (Amendment block-expression recovery); 2026-11-18 (revision 2.3: MD-132 owner decision of 2026-11-12 synchronized in § 24.2; existing sections retain their numbering); 2026-11-17 (revision 2.2: normative/implementation separation of §§ 14.1, 27, 74, 81 and 82 from `rules/corrections/applied/parser_recovery-revision2-review-and-correction-20261102-20261117.md`; § 27 reconciled with revision 2.1 by keeping § 27(4) and adding §§ 27(5)–(7); no renumbering); 2026-11-07 (revision 2.1: syntax freshness audit of §§ 22–66 against grammar.md and the construct owners — §§ 23, 27, 42–44, 47 and 58 corrected; no renumbering); 2026-10-28 (revision 2.0: first numbered revision; implementation status, fixtures and the implementation plan moved to governance; MD-003, MD-029, MD-042 and MD-102 synchronization; `rules/corrections/applied/sec-compiler-rulebooks-modernization-pass1-20261028-20261107.md`)
+- **Last updated:** 2026-12-29 (MLIR body recovery); 2026-11-30 (Amendment block-expression recovery); 2026-11-18 (revision 2.3: MD-132 owner decision of 2026-11-12 synchronized in § 24.2; existing sections retain their numbering); 2026-11-17 (revision 2.2: normative/implementation separation of §§ 14.1, 27, 74, 81 and 82 from `rules/corrections/applied/parser_recovery-revision2-review-and-correction-20261102-20261117.md`; § 27 reconciled with revision 2.1 by keeping § 27(4) and adding §§ 27(5)–(7); no renumbering); 2026-11-07 (revision 2.1: syntax freshness audit of §§ 22–66 against grammar.md and the construct owners — §§ 23, 27, 42–44, 47 and 58 corrected; no renumbering); 2026-10-28 (revision 2.0: first numbered revision; implementation status, fixtures and the implementation plan moved to governance; MD-003, MD-029, MD-042 and MD-102 synchronization; `rules/corrections/applied/sec-compiler-rulebooks-modernization-pass1-20261028-20261107.md`)
 - **Document revision:** 2.3
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/compiler/parser_recovery.md`
@@ -2940,3 +2940,11 @@ as reserved.
 ## Amendment block expressions (Sec 0.1.1, 2026-11-30)
 
 Integrated from `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`. Recovery for a malformed or unclosed block expression or brace form (`rules/foundations/grammar.md` § 67A) reports a focused syntax diagnostic and keeps the following source; it never deletes statements or commas or silently reinterprets a set literal as a block.
+
+---
+
+## § 85 MLIR function body recovery
+
+The CST retains an MLIR body payload and its ranges, including a malformed one,
+without interpreting it as Sec and without consuming following declarations where
+recovery is possible (`rules/foundations/lexical_structure.md` § 17).

@@ -322,6 +322,17 @@ LogicalResult AllocContextFromArenaOp::verify() {
   return success();
 }
 LogicalResult AllocContextTargetOp::verify() { return verifyContextProducer(*this); }
+LogicalResult AllocContextAbsentOp::verify() {
+  if (failed(verifyContextProducer(*this)))
+    return failure();
+  for (Operation *user : getContext().getUsers()) {
+    auto name = user->getAttrOfType<FlatSymbolRefAttr>("callee");
+    auto callee = name ? SymbolTable::lookupNearestSymbolFrom<func::FuncOp>(user, name) : func::FuncOp();
+    if (!callee || !(callee->hasAttr("sec.callable_slot") || callee->hasAttr("sec.dispatched_callee")))
+      return emitOpError("is only passed to a call through a function value");
+  }
+  return success();
+}
 LogicalResult AllocContextCompilerLocalOp::verify() { return verifyContextProducer(*this); }
 
 // Section 123: the ordered Sec Arena resource. Standard Allocate/Free alone

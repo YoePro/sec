@@ -32,6 +32,57 @@ func interfaceMethodLabel(method sema.Function) (string, []parameterInformation)
 	return label, params
 }
 
+// declaredGuaranteesSection states the effect contract of a requirement: all a
+// call through the interface may rely on, whatever an implementation does.
+// Rules: rules/declarations/interfaces.md — § 7 Amendment MD-053;
+// rules/tooling/lsp.md — § 13(4).
+func declaredGuaranteesSection(requirement sema.Function) string {
+	if len(requirement.EffectGuarantees) == 0 {
+		return "\n\nDeclared effect guarantees: none. A call through the interface cannot rely on any."
+	}
+	declared := make([]sema.Guarantee, len(requirement.EffectGuarantees))
+	for i, guarantee := range requirement.EffectGuarantees {
+		declared[i] = guarantee.Guarantee
+	}
+	return "\n\nDeclared effect guarantees: " + guaranteeList(declared) + ". Every implementation is checked against them."
+}
+
+// guaranteeList spells a guarantee set as written in source.
+// Rules: rules/tooling/lsp.md — § 13(4).
+func guaranteeList(guarantees []sema.Guarantee) string {
+	names := make([]string, len(guarantees))
+	for i, guarantee := range guarantees {
+		names[i] = "`@" + string(guarantee) + "`"
+	}
+	return strings.Join(names, ", ")
+}
+
+// implementationGuaranteesSection shows, for a method that implements interface
+// requirements, each declared contract and then what the compiler proves about
+// this body. The two stay apart: the proof is no contract of the interface.
+// Rules: rules/declarations/interfaces.md — §§ 6–7 Amendment MD-053;
+// rules/tooling/lsp.md — § 13(4).
+func implementationGuaranteesSection(analyzer *sema.Analyzer, implementation lexer.Token) string {
+	contents, proven := "", []sema.Guarantee(nil)
+	for _, fact := range analyzer.InterfaceConformances() {
+		for _, member := range fact.Members {
+			if member.Kind != "method" || !sameSourceToken(member.Implementation, implementation) {
+				continue
+			}
+			declared := "no effect guarantees"
+			if len(member.Guarantees) != 0 {
+				declared = guaranteeList(member.Guarantees)
+			}
+			contents += "\n\nImplements `" + fact.Interface + "." + member.Name + "`, which declares " + declared + "."
+			proven = analyzer.ProvenEffectGuarantees(member)
+		}
+	}
+	if contents != "" && len(proven) != 0 {
+		contents += "\n\nProven for this implementation: " + guaranteeList(proven) + ". A call through the interface relies only on what it declares."
+	}
+	return contents
+}
+
 // interfaceHoverContents projects a declaration or concrete borrowed-view type,
 // preserving its exact arguments and substituted requirement signatures.
 // Rules: rules/tooling/lsp.md — "Hover"; MD-120 §§6,10(7).
@@ -43,6 +94,9 @@ func interfaceHoverContents(typ sema.Type) string {
 	lines := []string{"interface " + name + " {"}
 	for _, method := range typ.InterfaceMethods {
 		label, _ := interfaceMethodLabel(method)
+		for _, guarantee := range method.EffectGuarantees {
+			lines = append(lines, "    @"+string(guarantee.Guarantee))
+		}
 		lines = append(lines, "    "+label)
 	}
 	for _, property := range typ.InterfaceProperties {
@@ -92,7 +146,7 @@ func interfaceSourceHover(text string, program *ast.Program, analyzer *sema.Anal
 		for _, method := range typ.InterfaceMethods {
 			if sameSourceToken(method.Token, token) {
 				label, _ := interfaceMethodLabel(method)
-				return hoverResult{Contents: markupContent{Kind: "markdown", Value: "```sec\n" + label + "\n```\n\nInterface requirement of `" + typ.Name + genericHeaderDisplay(typ.GenericParameters, typ.GenericConstraints) + "`."}, Range: tokenRange(text, token)}, true
+				return hoverResult{Contents: markupContent{Kind: "markdown", Value: "```sec\n" + label + "\n```\n\nInterface requirement of `" + typ.Name + genericHeaderDisplay(typ.GenericParameters, typ.GenericConstraints) + "`." + declaredGuaranteesSection(method)}, Range: tokenRange(text, token)}, true
 			}
 		}
 	}
@@ -118,7 +172,7 @@ func interfaceCallHover(text string, program *ast.Program, analyzer *sema.Analyz
 			continue
 		}
 		label, _ := interfaceMethodLabel(target.Function)
-		return hoverResult{Contents: markupContent{Kind: "markdown", Value: "```sec\n" + label + "\n```\n\nSelected interface requirement; the error channel is the receiver's exact specialization. The object behind the view decides at run time which implementation is called."}, Range: tokenRange(text, token)}, true
+		return hoverResult{Contents: markupContent{Kind: "markdown", Value: "```sec\n" + label + "\n```\n\nSelected interface requirement; the error channel is the receiver's exact specialization. The object behind the view decides at run time which implementation is called." + declaredGuaranteesSection(target.Function)}, Range: tokenRange(text, token)}, true
 	}
 	return hoverResult{}, false
 }

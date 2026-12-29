@@ -1,0 +1,101 @@
+// Function names and lambdas without captures as values, native. Each failing
+// check returns its own exit status.
+// Rules: rules/declarations/lambda-functions.md §§ 7-12, 25, 38;
+// rules/declarations/functions.md § 25; rules/declarations/generics.md § 28.
+module main
+
+fn Inc(v: int) int { return v + 1 }
+
+fn Triple(v: int) int { return v * 3 }
+
+fn One() int { return 1 }
+
+// A parameter, several targets behind one type, and nested calls.
+fn Apply(f: fn(int) int, v: int) int { return f(f(v)) }
+
+// A mutable binding takes another target.
+fn Rebound() int {
+	let mut f: fn(int) int := Inc
+	let mut n := 0
+	for i in 0..3 {
+		n = f(n)
+		if i == 1 {
+			f = fn(v: int) int { return v + 10 }
+		}
+	}
+	return n
+}
+
+// A named function may stand where the type asks more of its caller.
+fn RunMut(f: mut fn() int) int {
+	let mut g := f
+	return g()
+}
+
+fn RunOnce(f: -> fn() int) int { return f() }
+
+// Mutual recursion through returned values.
+fn Pick(yes: bool) fn(int) bool {
+	if yes { return Even }
+	return Odd
+}
+
+fn Even(n: int) bool {
+	if n == 0 { return true }
+	return Pick(false)(n - 1)
+}
+
+fn Odd(n: int) bool {
+	if n == 0 { return false }
+	return Pick(true)(n - 1)
+}
+
+// A specialization is a value, and a generic function takes one.
+fn Map[T, U](-> v: T, f: fn(-> T) U) U { return f(<-v) }
+
+fn Id[T](-> v: T) T { return <-v }
+
+fn Large(-> v: int) bool { return v > 2 }
+
+fn Total(xs: ...int) int {
+	let mut t := 0
+	for x in xs { t += x }
+	return t
+}
+
+fn Spread(f: fn(...int) int) int { return f(1, 2, 3) }
+
+// Every target is known and allocates nothing, so neither does the call.
+@noAlloc
+@noPanic
+fn Same(v: int) int { return v }
+
+@noAlloc
+@noPanic
+fn Quiet() int {
+	let f := Same
+	return f(7)
+}
+
+fn Scale(f: fn(float, float) float) float { return f(1.5, 2.0) }
+
+fn Product(a: float, b: float) float { return a * b }
+
+fn main() int {
+	if Apply(Inc, 1) != 3 || Apply(Triple, 1) != 9 { return 1 }
+	if Apply(fn(v: int) int { return v - 4 }, 8) != 0 { return 2 }
+	if Rebound() != 22 { return 3 }
+	if RunMut(One) + RunOnce(One) != 2 { return 4 }
+	if !Pick(true)(10) || Pick(false)(4) { return 5 }
+	if !Map(5, Large) || Map(7, Id[int]) != 7 { return 6 }
+	if Map(2, fn(-> v: int) string { return "x" }) != "x" { return 7 }
+	if Spread(Total) != 6 { return 8 }
+	if Quiet() != 7 { return 9 }
+	if Scale(Product) != 3.0 { return 10 }
+	let wide := fn(a: byte, b: bool, c: char, d: int64, e: int128) int128 {
+		if a == 1 && b && c == 'x' && d == 4 { return e }
+		return 0
+	}
+	if wide(1, true, 'x', 4, 5) != 5 { return 11 }
+	return 0
+}

@@ -120,7 +120,7 @@ func (fb *functionBuilder) buildEnumToString(value builtValue, carrier Type, res
 	finish := func(result builtValue) {
 		fb.emit(Operation{Kind: OpBranch, Successors: []BranchTarget{{Block: done.ID, Arguments: []ValueID{result.id}}}, Location: loc})
 	}
-	open := enum.BitWidth > 0
+	open := enum.Open()
 	for index, member := range cases {
 		if index == len(cases)-1 && !open {
 			finish(fb.okText(member.Name, carrier.Success, resultType, loc))
@@ -143,10 +143,17 @@ func (fb *functionBuilder) buildEnumToString(value builtValue, carrier Type, res
 		if err != nil {
 			return builtValue{}, err
 		}
+		formatter := "CKM-TOSTRING-UNSIGNED-INTEGER"
+		if enum.ForeignABI != "" {
+			numberType = enum.Underlying
+			if underlying, _ := fb.owner.module.Types.Lookup(numberType); underlying.Signed {
+				formatter = "CKM-TOSTRING-SIGNED-INTEGER"
+			}
+		}
 		number := fb.result(Operation{Kind: OpEnumToInteger, Operands: []ValueID{value.id}, ConversionProof: &ConversionProof{Basis: string(sema.IntegerConversionSourceDomain)}, Location: loc}, numberType)
 		finish(fb.result(Operation{Kind: OpStringMaterialize, Operands: []ValueID{context.Value, number.id}, AllocationContext: &context, Location: loc,
 			StringMaterialization: &StringMaterializationFacts{
-				Segments: []sema.StringConcatSegmentKind{sema.StringConcatBuiltinFormatted}, Formatters: []string{"CKM-TOSTRING-UNSIGNED-INTEGER"},
+				Segments: []sema.StringConcatSegmentKind{sema.StringConcatBuiltinFormatted}, Formatters: []string{formatter},
 				Failure: sema.StringMaterializationTry, ErrorType: carrier.Error,
 			}}, resultType))
 	}

@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 
 	"sec/internal/ast"
@@ -130,12 +131,15 @@ func (fb *functionBuilder) buildDefer(stmt *ast.DeferStatement) error {
 	// A body requiring ambient allocation context receives the active one as
 	// its first, hidden region input, as a synchronous callee would
 	// (P19 §§ 56, 58).
+	// A call through a function value forwards the context without requiring
+	// one, so such a body takes the input when it turns out to use it.
 	outerContext := fb.allocationContext
-	if outerContext != nil && fb.owner.analyzer.RequiresAllocationContextAt(stmt.Token) {
-		parameter := fb.newValue(fb.owner.module.Types.InternAllocationContext(), OwnershipCompilerTemporary, loc)
-		operands = append([]ValueID{outerContext.Value}, operands...)
-		parameters = append([]Value{parameter}, parameters...)
-		fb.allocationContext = &AllocationContextFacts{Value: parameter.ID, Origin: ContextPropagated}
+	var context Value
+	required := false
+	if outerContext != nil {
+		required = fb.owner.analyzer.RequiresAllocationContextAt(stmt.Token)
+		context = fb.newValue(fb.owner.module.Types.InternAllocationContext(), OwnershipCompilerTemporary, loc)
+		fb.allocationContext = &AllocationContextFacts{Value: context.ID, Origin: ContextPropagated}
 	}
 	restore := func() {
 		for id, bound := range saved {
@@ -150,8 +154,10 @@ func (fb *functionBuilder) buildDefer(stmt *ast.DeferStatement) error {
 	for _, storage := range fb.fn.Storages {
 		storagesBefore[storage.ID] = true
 	}
-	outerBlocks, outerCurrent, outerLoops, outerRecords := fb.fn.Blocks, fb.current, fb.loops, fb.fn.Loops
-	fb.fn.Blocks, fb.loops, fb.fn.Loops, fb.inDeferBody = nil, nil, nil, true
+	outerBlocks, outerCurrent, outerLoops, outerRecords, outerMatches, outerExpressions := fb.fn.Blocks, fb.current, fb.loops, fb.fn.Loops, fb.fn.Matches, fb.fn.BlockExpressions
+	fb.fn.Blocks, fb.loops, fb.fn.Loops, fb.fn.Matches, fb.fn.BlockExpressions, fb.inDeferBody = nil, nil, nil, nil, nil, true
+	outerNextLoop := fb.nextLoop
+	fb.nextLoop = 1 // the region numbers its own loop records
 	if body, ok := fb.owner.analyzer.ResolvedDeferBodyCleanupPlanOf(stmt); ok {
 		fb.bodyCleanupPlan = &body
 	}
@@ -189,11 +195,16 @@ func (fb *functionBuilder) buildDefer(stmt *ast.DeferStatement) error {
 		err = fb.verifyCleanupExitsEmitted(*fb.bodyCleanupPlan)
 	}
 	fb.bodyCleanupPlan = nil
-	region := &Region{Entry: entry.ID, Blocks: fb.fn.Blocks, Loops: fb.fn.Loops}
+	region := &Region{Entry: entry.ID, Blocks: fb.fn.Blocks, Loops: fb.fn.Loops, Matches: fb.fn.Matches, BlockExpressions: fb.fn.BlockExpressions}
+	if outerContext != nil && (required || usesValue(region.Blocks, context.ID)) {
+		operands = append([]ValueID{outerContext.Value}, operands...)
+		entry.Parameters = append([]Value{context}, entry.Parameters...)
+	}
 	if err == nil {
 		err = fb.requireIsolatedDeferBody(region, stmt, storagesBefore)
 	}
-	fb.fn.Blocks, fb.current, fb.loops, fb.fn.Loops, fb.inDeferBody = outerBlocks, outerCurrent, outerLoops, outerRecords, false
+	fb.fn.Blocks, fb.current, fb.loops, fb.fn.Loops, fb.fn.Matches, fb.fn.BlockExpressions, fb.inDeferBody = outerBlocks, outerCurrent, outerLoops, outerRecords, outerMatches, outerExpressions, false
+	fb.nextLoop = outerNextLoop
 	restore()
 	if err != nil {
 		return err
@@ -204,6 +215,28 @@ func (fb *functionBuilder) buildDefer(stmt *ast.DeferStatement) error {
 		DeferredEffects: deferredEffectFacts(plan),
 	}, Location: loc})
 	return nil
+}
+
+// usesValue reports whether an operation of blocks, or of a region nested in
+// one, takes value as an operand or edge argument.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 56, 58.
+func usesValue(blocks []*Block, value ValueID) bool {
+	for _, block := range blocks {
+		for _, op := range block.Operations {
+			if slices.Contains(op.Operands, value) {
+				return true
+			}
+			for _, successor := range op.Successors {
+				if slices.Contains(successor.Arguments, value) {
+					return true
+				}
+			}
+			if op.Region != nil && usesValue(op.Region.Blocks, value) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // requireIsolatedDeferBody names a body that reached a value or storage outside its
@@ -423,10 +456,16 @@ func (fb *functionBuilder) capturedReferent(holder *ast.Identifier) (builtValue,
 
 // verifyHolderReads keeps a holder read out of a defer capture a reference
 // holder: it is validated, dereferenced, reborrowed, copied when shared or
-// compared, and never escapes as an ordinary value (P17-41).
+// compared, and never escapes as an ordinary value (P17-41). Only a mutable
+// slice in a field of an aggregate value may be moved out.
+// Rules: rules/compiler/semantic_ir.md — § 45(12c); rules/memory/copy_move.md — § 4.
 func verifyHolderReads(types *TypeTable, fn *Function) error {
 	holders := map[ValueID]bool{}
 	storageRoots := map[ValueID]bool{}
+	// A mutable slice may be moved out of a field of an aggregate that the
+	// function holds as a value: no other Place names that aggregate.
+	valueFields := map[ValueID]bool{}
+	movable := map[ValueID]bool{}
 	// A capture of mutable storage names whatever that storage holds.
 	mutablePlace := func(value Value) {
 		if place, ok := types.Lookup(value.Type); ok && place.Kind == TypePlace && place.Mutable {
@@ -449,8 +488,12 @@ func verifyHolderReads(types *TypeTable, fn *Function) error {
 				if len(op.Results) == 1 && op.Kind != OpPlaceRead {
 					storageRoots[op.Results[0].ID] = true
 				}
+				if len(op.Results) == 1 && (op.Kind == OpPlaceValueRoot || op.Kind == OpPlaceField && valueFields[op.Operands[0]]) {
+					valueFields[op.Results[0].ID] = true
+				}
 				if op.Kind == OpPlaceRead && op.PlaceReadMode == PlaceReadHolder && len(op.Results) == 1 {
 					holders[op.Results[0].ID] = true
+					movable[op.Results[0].ID] = valueFields[op.Operands[0]]
 					// A captured value root holds only a dynamic-epoch holder;
 					// a proven holder is read from its mutable storage. A
 					// bounded view has no single referent Place, so a defer
@@ -468,12 +511,12 @@ func verifyHolderReads(types *TypeTable, fn *Function) error {
 				allowed := false
 				switch op.Kind {
 				case OpReferenceIsValid, OpReferenceDerefPlace, OpReferenceReborrowShared, OpReferenceReborrowMutable, OpReferenceCopyShared, OpReferenceCompare,
-					OpSliceLength, OpSliceFill, OpSliceIndexInBounds, OpSliceElementPlace, OpSliceReborrowShared, OpSliceReborrowMutable, OpSliceCopyShared,
+					OpSliceLength, OpSliceDataPointer, OpSliceFill, OpSliceIndexInBounds, OpSliceElementPlace, OpSliceReborrowShared, OpSliceReborrowMutable, OpSliceCopyShared,
 					OpStringViewByteLength, OpStringViewDecodeNext, OpStringViewText, OpReferenceEndBorrow:
 					allowed = true
 				}
 				for _, operand := range operationOperands(op) {
-					if holders[operand] && !allowed {
+					if holders[operand] && !allowed && !(op.Kind == OpSliceMoveMutable && movable[operand]) {
 						return fmt.Errorf("captured holder %%%d escapes through %s", operand, op.Kind)
 					}
 				}

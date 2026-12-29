@@ -112,6 +112,9 @@ func (a *Analyzer) integerInterval(expr ast.Expression) (*big.Int, *big.Int, boo
 		return nil, nil, false
 	}
 	minimum, maximum, ok := integerTypeInterval(typ)
+	if field, bitfield := a.bitfieldMember(expr); bitfield {
+		minimum, maximum, ok = field.BitfieldInterval()
+	}
 	if !ok {
 		return nil, nil, false
 	}

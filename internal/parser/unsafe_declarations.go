@@ -18,6 +18,9 @@ func (p *Parser) parseUnsafeFunctionDeclaration() *ast.FunctionDeclaration {
 	defer p.withRecoveryContext(RecoveryContextFunction)()
 	unsafeToken := p.curToken
 	p.nextToken()
+	previous := p.unsafeCallable
+	p.unsafeCallable = p.curToken.Type == lexer.FN
+	defer func() { p.unsafeCallable = previous }()
 
 	var fn *ast.FunctionDeclaration
 	switch p.curToken.Type {

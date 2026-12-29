@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-14
-- **Last updated:** 2026-11-07
+- **Last updated:** 2026-12-29 (§ 38 reference to the native representation); 2026-11-07
 - **Document revision:** 2.1
 - **Language version:** Sec 0.1
 - **Replaces:** `rules/declarations/functions_lambda.txt`
@@ -961,6 +961,8 @@ A general callable value conceptually needs enough implementation information to
 No particular pair-of-pointers representation is guaranteed by Sec source semantics.
 
 A target may represent non-capturing functions, closures, stateless callables, and other callable values differently while preserving the language contract.
+
+The current native representation is given by `rules/memory/layout.md` § 23A. Programs must not depend on it.
 
 ABI-visible callable representation is governed by `rules/platform/abi.md` and FFI rules.
 

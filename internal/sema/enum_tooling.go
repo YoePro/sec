@@ -8,6 +8,8 @@ type EnumDomainInfo struct {
 	Underlying string
 	Open       bool
 	BitWidth   int64
+	// Foreign marks an extern "C" enum, open over its C representation.
+	Foreign bool
 }
 
 // EnumDomainOf projects the canonical enum classifier, without resolving a
@@ -17,7 +19,7 @@ func EnumDomainOf(typ Type) (EnumDomainInfo, bool) {
 	if typ.Kind != EnumType || typ.Underlying == "" {
 		return EnumDomainInfo{}, false
 	}
-	return EnumDomainInfo{Underlying: typ.Underlying, Open: enumIsOpenBitDomain(typ), BitWidth: typ.BitWidth}, true
+	return EnumDomainInfo{Underlying: typ.Underlying, Open: enumIsOpen(typ), BitWidth: typ.BitWidth, Foreign: typ.ForeignABI != ""}, true
 }
 
 // EnumConversionInfo is a detached presentation of an accepted explicit

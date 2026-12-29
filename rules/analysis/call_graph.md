@@ -1353,6 +1353,8 @@ unsafe provenance:
 
 **§ 48(5)** LSP may display the target set.
 
+**§ 48(6)** The mutable statics that a call may write or mutably borrow are the union over the targets (`rules/memory/borrowing.md` § 28(8)).
+
 ---
 
 ## § 49 Open callable contract
@@ -1371,6 +1373,8 @@ open-world provenance.
 **§ 49(3)** Analysis uses the contract as the public upper bound.
 
 **§ 49(4)** An open callable contract publishes only the guarantees valid for every target it permits. Known targets do not close the set; every implementation admitted to an exported contract must satisfy it.
+
+**§ 49(5)** A call through an open contract may write every mutable static, unless the contract or a trusted fact excludes it (`rules/memory/borrowing.md` § 28(9)).
 
 ---
 

@@ -35,3 +35,21 @@ func TestFloatLiteralCanonicalBits(t *testing.T) {
 		}
 	}
 }
+
+// C's long double formats reach 2^16384; the check never evaluates more.
+// Rules: rules/platform/ffi.md — § 5.
+func TestFloatLiteralRangeOfWideFormats(t *testing.T) {
+	for _, format := range []uint16{80, 128} {
+		for text, inside := range map[string]bool{
+			"2.5": true, "2": true, "0x10g": true, "-0.0": true, "1_000.5g": true, "1.18e4932": true, "1e-5000": true,
+			"1.19e4932": false, "1e999999999": false, "NaN": false, "Inf": false,
+		} {
+			if err := CheckFloatLiteral(text, format); (err == nil) != inside {
+				t.Errorf("%s binary%d: %v", text, format, err)
+			}
+		}
+	}
+	if CheckFloatLiteral("1e39", 32) == nil || CheckFloatLiteral("1e39", 64) != nil {
+		t.Error("binary32 and binary64 keep their own range")
+	}
+}

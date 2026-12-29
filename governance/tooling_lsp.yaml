@@ -1,14 +1,13 @@
-schema_version: 1
+schema_version: 2
 area: tooling-lsp
 purpose: Language-server behavior, protocol integration, and editor actions.
 integrations:
   - id: tooling.lsp-pitfall-presentation
     area: tooling
-    status: implemented
-    integrated: "2026-10-07"
+    lifecycle:
+      integrated: "2026-10-07"
     summary: >-
-      Presents canonical optional pitfall findings and certified or explicitly
-      suggested actions using live diagnostic policy and project analysis depth.
+      Presents canonical optional pitfall findings and certified or explicitly suggested actions using live diagnostic policy and project analysis depth.
     rules:
       - rules/analysis/pitfall_analysis.md
       - rules/tooling/lsp.md
@@ -26,30 +25,35 @@ integrations:
       - internal/fixes/pitfall_test.go
       - testdata/sema/pitfall_lsp_valid.sec
     implemented:
-      - compiler-produced findings, confidence, supporting evidence and source navigation become optional A2004 diagnostics; suppressed findings and coalesced mandatory owners never produce another primary diagnostic
-      - common diagnostics.rules client choices from initialization and configuration notifications use off/info/warning/error for A2004 or suspicious.pitfall, with the existing project diagnostics.rules section overriding user fallback; mandatory owners retain their severity and identity
-      - project lsp_depth and diagnostic-rule edits are reread without restart after configuration or watched-file notifications, all queued generations are invalidated before refresh, and batched open-document diagnostics retain source routing and document versions
-      - code-action requests resolve fresh compiler findings under current text, plan, depth and policy rather than trusting stale client diagnostics; optional off withdraws optional actions while mandatory-owner guidance remains available
-      - shared compiler fix materialization admits only complete ProvenFix certificates with one matching current source expression and a reparsed exact delimiter-balanced source span; applied edits preserve parentheses and UTF-16 positions, while SuggestedEdit or unverified spans remain disabled manual guidance without an executable edit
-      - active documents receive priority within the unchanged optional search budget, preventing included core bodies from starving Interactive presentation; project and user policy do not change semantic validity or mandatory analysis
-      - analysis configuration is extracted from the large protocol file into a focused sibling with rule traceability
-    verification:
+      - id: LSP-000001
+        description: compiler-produced findings, confidence, supporting evidence and source navigation become optional A2004 diagnostics; suppressed findings and coalesced mandatory owners never produce another primary diagnostic
+      - id: LSP-000002
+        description: common diagnostics.rules client choices from initialization and configuration notifications use off/info/warning/error for A2004 or suspicious.pitfall, with the existing project diagnostics.rules section overriding user fallback; mandatory owners retain their severity and identity
+      - id: LSP-000003
+        description: project lsp_depth and diagnostic-rule edits are reread without restart after configuration or watched-file notifications, all queued generations are invalidated before refresh, and batched open-document diagnostics retain source routing and document versions
+      - id: LSP-000004
+        description: code-action requests resolve fresh compiler findings under current text, plan, depth and policy rather than trusting stale client diagnostics; optional off withdraws optional actions while mandatory-owner guidance remains available
+      - id: LSP-000005
+        description: shared compiler fix materialization admits only complete ProvenFix certificates with one matching current source expression and a reparsed exact delimiter-balanced source span; applied edits preserve parentheses and UTF-16 positions, while SuggestedEdit or unverified spans remain disabled manual guidance without an executable edit
+      - id: LSP-000006
+        description: active documents receive priority within the unchanged optional search budget, preventing included core bodies from starving Interactive presentation; project and user policy do not change semantic validity or mandatory analysis
+      - id: LSP-000007
+        description: analysis configuration is extracted from the large protocol file into a focused sibling with rule traceability
+    verifications:
       - command: go test ./... -count=1
         result: passed on 2026-10-07 after full pitfall LSP presentation integration
       - command: go vet ./...
         result: passed on 2026-10-07
       - command: go test ./cmd/lsp ./internal/sema ./internal/fixes ./internal/diagnostics -race -run 'TestPitfall(LSP|Edit|Advisory|SourcePriority)|TestDiagnosticBatch|TestParameterInsightConfiguration' -count=1
         result: passed on 2026-10-07, covering policy levels, initialization, mandatory owners, executable versus suggested actions, applied source-context rewrites, Unicode/grouping, stale diagnostics/jobs, project depth and policy refresh, source routing and admission ordering
-
+    partial: []
+    remaining: []
   - id: tooling.lsp-import-resolution
     area: tooling
-    status: partial
-    integrated: "2026-09-27"
+    lifecycle:
+      integrated: "2026-09-27"
     summary: >-
-      Resolves canonical source imports for LSP analysis through
-      standard-library, platform, and project roots so imported qualified
-      declarations reach Sema and do not produce false unknown-type or
-      unknown-member diagnostics.
+      Resolves canonical source imports for LSP analysis through standard-library, platform, and project roots so imported qualified declarations reach Sema and do not produce false unknown-type or unknown-member diagnostics.
     rules:
       - rules/projects/modules.md
       - rules/tooling/lsp.md
@@ -67,30 +71,37 @@ integrations:
       - cmd/lsp/diagnostics_batch_test.go
       - internal/diagnostics/diagnostics_test.go
     implemented:
-      - canonical logical paths are validated before editor-side filesystem discovery
-      - arbitrary existing standard-library file modules and directory modules resolve under sec/stdlib before project fallback
-      - directory modules load their complete deterministic sorted .sec source set
-      - existing platform, project-root, grouped-import, alias, qualifier-rewrite, overlay, and transitive-import behavior remains shared by diagnostics and navigation features
-      - focused coverage proves that import "net/url" supplies url.URL to Sema without false LSP diagnostics
-      - unresolved canonical imports emit mandatory S1051 modules.unresolved-import with the original spelling, exact string-literal range, and actionable import-root help
-      - individual and coalesced module diagnostics publish the same S1051 occurrence to the owning document; malformed non-canonical paths retain their parser diagnostic without a duplicate S1051
-      - "2026-12-25: the editor applies the module graph the compiler builds. Module identity, duplicate and self imports, cycles (shown at the import in the open file), internal access, uses of a module the file does not import and files for another target come from the shared Linker and project rules, and a changed dependency is seen by the next analysis. A parameter elsewhere, or a name in core, no longer hides an unimported module in the compiler or the editor (Linker.BindProgram). modules.md §§ 3, 5, 9-14; TestEditorAppliesTheModuleGraph, TestAnalyzeReportsDuplicateAndSelfImports, TestCLIReportsModuleHiddenByUnrelatedName"
+      - id: LSP-000008
+        description: canonical logical paths are validated before editor-side filesystem discovery
+      - id: LSP-000009
+        description: arbitrary existing standard-library file modules and directory modules resolve under sec/stdlib before project fallback
+      - id: LSP-000010
+        description: directory modules load their complete deterministic sorted .sec source set
+      - id: LSP-000011
+        description: existing platform, project-root, grouped-import, alias, qualifier-rewrite, overlay, and transitive-import behavior remains shared by diagnostics and navigation features
+      - id: LSP-000012
+        description: focused coverage proves that import "net/url" supplies url.URL to Sema without false LSP diagnostics
+      - id: LSP-000013
+        description: unresolved canonical imports emit mandatory S1051 modules.unresolved-import with the original spelling, exact string-literal range, and actionable import-root help
+      - id: LSP-000014
+        description: individual and coalesced module diagnostics publish the same S1051 occurrence to the owning document; malformed non-canonical paths retain their parser diagnostic without a duplicate S1051
+      - id: LSP-000015
+        description: '2026-12-25: the editor applies the module graph the compiler builds. Module identity, duplicate and self imports, cycles (shown at the import in the open file), internal access, uses of a module the file does not import and files for another target come from the shared Linker and project rules, and a changed dependency is seen by the next analysis. A parameter elsewhere, or a name in core, no longer hides an unimported module in the compiler or the editor (Linker.BindProgram). modules.md §§ 3, 5, 9-14; TestEditorAppliesTheModuleGraph, TestAnalyzeReportsDuplicateAndSelfImports, TestCLIReportsModuleHiddenByUnrelatedName'
     remaining:
-      - move import resolution into the shared compiler workspace and consume one CompilationPlan-aware canonical module graph
-    verification:
+      - id: LSP-000016
+        description: move import resolution into the shared compiler workspace and consume one CompilationPlan-aware canonical module graph
+    verifications:
       - command: go test ./cmd/lsp -run 'TestAnalyzeLoadsNestedStandardLibraryImport|TestAnalyzeLoadsFmtPackageAndTransitiveImports|TestAnalyzeLoadsUnicodePackage|TestAnalyzeGroupedPackageImportsAndShortNames|TestLSPSourceIncludePathsLoadsIOPackageFiles|TestLSPSourceIncludePathsLoadsProjectImportsFromSecProjectRoot' -count=1
         result: passed on 2026-09-27; nested stdlib, existing stdlib, platform, grouped, transitive, and project-root imports remain resolved without false diagnostics
       - command: go test ./internal/diagnostics ./internal/parser ./cmd/lsp -count=1
         result: passed on 2026-09-27; S1051 registry identity, exact import-path range, malformed-path separation, individual diagnostics, and batched publication are covered
-
+    partial: []
   - id: tooling.lsp-same-module-analysis
     area: tooling
-    status: implemented
-    integrated: "2026-08-24"
+    lifecycle:
+      integrated: "2026-08-24"
     summary: >-
-      Analyzes every recoverable sibling source declaring the active file's
-      module as one compiler-owned semantic program, including unsaved editor
-      snapshots, so declarations resolve consistently across module files.
+      Analyzes every recoverable sibling source declaring the active file's module as one compiler-owned semantic program, including unsaved editor snapshots, so declarations resolve consistently across module files.
     rules:
       - rules/projects/modules.md
       - rules/projects/projects.md
@@ -103,29 +114,37 @@ integrations:
       - cmd/lsp/main_test.go
       - internal/lsp/server/module_sources_test.go
     implemented:
-      - deterministic same-directory .sec discovery and same-module filtering
-      - "target-aware source selection (2026-10-04): sibling and imported files whose #target selects another platform are left out of the analysis, using the compiler's selection rule (OS equal, architecture equal or any) through lspserver.ProgramMatchesTarget; the active target is the document's own #target, else the unambiguous project target, else the host, so same-named declarations in platform-specific files of one module no longer collide. Tests: internal/lsp/server/source_target_test.go"
-      - active in-memory source retained while assembling sibling AST statements
-      - open sibling snapshots take precedence over their on-disk contents
-      - one Sema analysis supplies diagnostics, completion, hover, definitions, highlights, semantic tokens, and call hierarchy
-      - cross-file definition locations retain the declaring file URI and range
-      - diagnostics are published only for the requested source while sibling declarations contribute semantic facts
-      - opening, changing, saving, or closing one module document refreshes diagnostics for open sibling documents
-      - recoverable sibling parser errors retain parsed declarations, including types and bodyless function signatures; only fatal parser results are excluded, and syntax diagnostics remain owned by the sibling document
-    verification:
+      - id: LSP-000017
+        description: deterministic same-directory .sec discovery and same-module filtering
+      - id: LSP-000018
+        description: 'target-aware source selection (2026-10-04): sibling and imported files whose #target selects another platform are left out of the analysis, using the compiler''s selection rule (OS equal, architecture equal or any) through lspserver.ProgramMatchesTarget; the active target is the document''s own #target, else the unambiguous project target, else the host, so same-named declarations in platform-specific files of one module no longer collide. Tests: internal/lsp/server/source_target_test.go'
+      - id: LSP-000019
+        description: active in-memory source retained while assembling sibling AST statements
+      - id: LSP-000020
+        description: open sibling snapshots take precedence over their on-disk contents
+      - id: LSP-000021
+        description: one Sema analysis supplies diagnostics, completion, hover, definitions, highlights, semantic tokens, and call hierarchy
+      - id: LSP-000022
+        description: cross-file definition locations retain the declaring file URI and range
+      - id: LSP-000023
+        description: diagnostics are published only for the requested source while sibling declarations contribute semantic facts
+      - id: LSP-000024
+        description: opening, changing, saving, or closing one module document refreshes diagnostics for open sibling documents
+      - id: LSP-000025
+        description: recoverable sibling parser errors retain parsed declarations, including types and bodyless function signatures; only fatal parser results are excluded, and syntax diagnostics remain owned by the sibling document
+    verifications:
       - command: go test ./internal/lsp/server -count=1
         result: passed; partial unsaved sibling declarations remain visible and supersede disk contents
       - command: go test ./cmd/lsp -run 'SameModule|CoreInt|OpenSibling|DifferentModule' -count=1
         result: passed
-
+    partial: []
+    remaining: []
   - id: tooling.vscode-language-icon
     area: tooling
-    status: implemented
-    integrated: "2026-09-12"
+    lifecycle:
+      integrated: "2026-09-12"
     summary: >-
-      Packages the canonical Sec language mark with the VS Code extension and
-      registers it as the default file icon for Sec language documents in both
-      light and dark editor themes.
+      Packages the canonical Sec language mark with the VS Code extension and registers it as the default file icon for Sec language documents in both light and dark editor themes.
     rules:
       - rules/tooling/lsp.md
     code:
@@ -133,24 +152,26 @@ integrations:
       - vscode/images/sec-language.svg
       - vscode/README.md
     implemented:
-      - the language contribution maps the sec language ID, and therefore .sec and .se files, to an extension-local icon
-      - light and dark theme entries use the same opaque blue-and-white canonical mark, which has sufficient contrast in both themes
-      - the icon is stored inside the extension root so VS Code packaging includes it without depending on the manual site tree
-    verification:
+      - id: LSP-000026
+        description: the language contribution maps the sec language ID, and therefore .sec and .se files, to an extension-local icon
+      - id: LSP-000027
+        description: light and dark theme entries use the same opaque blue-and-white canonical mark, which has sufficient contrast in both themes
+      - id: LSP-000028
+        description: the icon is stored inside the extension root so VS Code packaging includes it without depending on the manual site tree
+    verifications:
       - command: npm --prefix vscode run compile
         result: passed
       - command: node manifest and asset validation plus npm pack --dry-run --json
         result: passed; both language-icon paths resolve to the packaged SVG and the dry-run package file list contains images/sec-language.svg
-
+    partial: []
+    remaining: []
   - id: tooling.lsp-type-definition-navigation
     area: tooling-lsp
-    status: partial
-    integrated: "2026-10-03"
-    revised: "2026-10-29"
+    lifecycle:
+      integrated: "2026-10-03"
+      revised: "2026-10-29"
     summary: >-
-      Implements the initial textDocument/typeDefinition protocol surface as a
-      thin projection of Sema-resolved binding and expression types plus their
-      source declaration provenance, without an LSP-owned name or type resolver.
+      Implements the initial textDocument/typeDefinition protocol surface as a thin projection of Sema-resolved binding and expression types plus their source declaration provenance, without an LSP-owned name or type resolver.
     rules:
       - rules/tooling/lsp.md
       - rules/foundations/names_scopes_visibility.md
@@ -180,19 +201,30 @@ integrations:
       - testdata/lsp/generic_type_navigation/use.sec
       - testdata/lsp/generic_type_navigation/unresolved_invalid.sec
     implemented:
-      - initialize advertises typeDefinitionProvider and textDocument/typeDefinition returns ordinary LSP locations
-      - the request is classified as read-only analysis so formatting priority does not reorder it across document synchronization
-      - local and parameter bindings navigate through ResolvedBindingAt to their exact nominal source type declaration
-      - member expressions and callable result expressions navigate through ResolvedTypeOf rather than token spelling
-      - direct and explicitly selected component type references use Sema-bound nominal declaration provenance without scanning the exposed type table
-      - same-module declarations in another source file retain the declaring URI and exact token range
-      - compiler-known scalar types without a source declaration return no fabricated location
-      - "Type-component navigation completed 2026-10-28: parser TypeReference.NameToken retains the final real nominal identifier across qualification, ref/container nesting and expression-derived conversion/constructor references. Sema binds that token to its nominal declaration and exposes one readonly source-provenance query; LSP prioritizes an explicitly selected type component without a spelling lookup or wrapper/element guess. Actual imported catalog fixtures cover generic constructors/arguments, Result/Option, ref/ref mut, fixed/dynamic arrays, slices, list/map/set, vector/matrix/tensor/tensor_view and nested combinations. Negative cases preserve no-target behavior for unresolved qualified types despite a same-spelled local type, module qualifiers and shape extents; whole compound bindings do not arbitrarily select an element. Generic constraints/inferred specialization facts and future shared-workspace provenance remain separate existing items."
-      - "Generic type-definition navigation completed 2026-10-29: real imported-module fixtures cover each conjunct of function/type generic constraints, specialized interface/type arguments, nested and constrained generic structs, explicit generic call arguments, inferred/explicit specialized nominal call results and resolved member values. Generic parameters and compound values never choose an arbitrary constraint or element type; ordinary definition still points to the real generic parameter declaration. Negative source covers an unresolved qualified constraint despite a same-spelled local type, plus invalid generic/concrete T shadowing. The regression exposed and fixed name-only fallback for generic types: ResolvedTypeDeclarationLocation now withholds generic/invalid/unresolved types and lives beside the other queries in type_navigation.go. No LSP resolver or generic inference rules were introduced."
-      - "2026-11-11: textDocument/implementation (lsp.md § 14(1)). initialize advertises implementationProvider and the request is read-only analysis. From an interface (declaration or any use resolving to it) it returns every explicitly conforming type; from an interface method, property or event requirement the implementing member of each conforming type, from Sema's InterfaceConformanceFact.Members (InterfaceImplementationsAt) in deterministic location order. Other symbols return no result. Semantic rename is implemented under tooling.lsp-rename (cmd/lsp/implementation.go; TestImplementationNavigation)."
+      - id: LSP-000029
+        description: initialize advertises typeDefinitionProvider and textDocument/typeDefinition returns ordinary LSP locations
+      - id: LSP-000030
+        description: the request is classified as read-only analysis so formatting priority does not reorder it across document synchronization
+      - id: LSP-000031
+        description: local and parameter bindings navigate through ResolvedBindingAt to their exact nominal source type declaration
+      - id: LSP-000032
+        description: member expressions and callable result expressions navigate through ResolvedTypeOf rather than token spelling
+      - id: LSP-000033
+        description: direct and explicitly selected component type references use Sema-bound nominal declaration provenance without scanning the exposed type table
+      - id: LSP-000034
+        description: same-module declarations in another source file retain the declaring URI and exact token range
+      - id: LSP-000035
+        description: compiler-known scalar types without a source declaration return no fabricated location
+      - id: LSP-000036
+        description: 'Type-component navigation completed 2026-10-28: parser TypeReference.NameToken retains the final real nominal identifier across qualification, ref/container nesting and expression-derived conversion/constructor references. Sema binds that token to its nominal declaration and exposes one readonly source-provenance query; LSP prioritizes an explicitly selected type component without a spelling lookup or wrapper/element guess. Actual imported catalog fixtures cover generic constructors/arguments, Result/Option, ref/ref mut, fixed/dynamic arrays, slices, list/map/set, vector/matrix/tensor/tensor_view and nested combinations. Negative cases preserve no-target behavior for unresolved qualified types despite a same-spelled local type, module qualifiers and shape extents; whole compound bindings do not arbitrarily select an element. Generic constraints/inferred specialization facts and future shared-workspace provenance remain separate existing items.'
+      - id: LSP-000037
+        description: 'Generic type-definition navigation completed 2026-10-29: real imported-module fixtures cover each conjunct of function/type generic constraints, specialized interface/type arguments, nested and constrained generic structs, explicit generic call arguments, inferred/explicit specialized nominal call results and resolved member values. Generic parameters and compound values never choose an arbitrary constraint or element type; ordinary definition still points to the real generic parameter declaration. Negative source covers an unresolved qualified constraint despite a same-spelled local type, plus invalid generic/concrete T shadowing. The regression exposed and fixed name-only fallback for generic types: ResolvedTypeDeclarationLocation now withholds generic/invalid/unresolved types and lives beside the other queries in type_navigation.go. No LSP resolver or generic inference rules were introduced.'
+      - id: LSP-000038
+        description: '2026-11-11: textDocument/implementation (lsp.md § 14(1)). initialize advertises implementationProvider and the request is read-only analysis. From an interface (declaration or any use resolving to it) it returns every explicitly conforming type; from an interface method, property or event requirement the implementing member of each conforming type, from Sema''s InterfaceConformanceFact.Members (InterfaceImplementationsAt) in deterministic location order. Other symbols return no result. Semantic rename is implemented under tooling.lsp-rename (cmd/lsp/implementation.go; TestImplementationNavigation).'
     remaining:
-      - integrate generated, platform-selected, dependency, and target-variant sources through the future shared workspace symbol index
-    verification:
+      - id: LSP-000039
+        description: integrate generated, platform-selected, dependency, and target-variant sources through the future shared workspace symbol index
+    verifications:
       - command: go test ./cmd/lsp -run 'TestGenericTypeDefinitionNavigation|TestGenericConstraintNavigationDoesNotGuessSameSpelledType|TestTypeDefinition|TestHoverPresentsOrderedMultipleGenericConstraints' -count=1 -timeout=120s; go vet ./internal/sema ./cmd/lsp
         result: passed on 2026-10-29 (12.267s), followed by the final imported-module generic navigation selection (5.121s) including both type-declaration constraint conjuncts. Exact URI/ranges, explicit/inferred specialization, ordinary generic declaration navigation and no-target guards pass. The invalid-shadow regression failed before the guard by selecting the unrelated concrete T. Remaining 3 to 2.
       - command: go test ./internal/sema -count=1 -timeout=180s
@@ -207,15 +239,13 @@ integrations:
         result: passed on 2026-10-28; tooling.lsp-type-definition-navigation remaining 4 to 3, tooling_lsp.yaml remaining 27 to 26
       - command: go test ./cmd/lsp -run 'TestTypeDefinition' -count=1
         result: passed on 2026-10-03 for protocol advertisement/dispatch, local bindings, parameters, members, call results, direct type references, same-module cross-file navigation, and source-less builtins
-
+    partial: []
   - id: tooling.lsp-type-member-completion
     area: tooling
-    status: implemented
-    integrated: "2026-08-29"
+    lifecycle:
+      integrated: "2026-08-29"
     summary: >-
-      Completes type-qualified aggregate member discovery so enum namespaces
-      expose every declared enum member and union namespaces expose every
-      declared variant while preserving the language's static/instance split.
+      Completes type-qualified aggregate member discovery so enum namespaces expose every declared enum member and union namespaces expose every declared variant while preserving the language's static/instance split.
     rules:
       - rules/tooling/lsp.md
       - rules/declarations/enums.md
@@ -228,26 +258,34 @@ integrations:
       - testdata/module_siblings/completion.sec
       - testdata/module_siblings/completion_types.sec
     implemented:
-      - Method. completion returns all compiler-resolved enum members with EnumMember kind and the owning enum as detail
-      - union type completion returns payload-less, single-payload, and struct-like declared variants from Sema type facts
-      - stored struct and register fields remain instance-only while legal static properties, methods, storage, and compiler-known members remain type-qualified
-      - enum members and union variants are no longer incorrectly offered on value receivers
-      - prefix filtering and deterministic completion sorting remain shared with ordinary member completion
-      - nested selectors inside Result constructors and calls resolve by the exact active-file dot token before sibling assembly
-      - recovered active source and disk or unsaved sibling declarations retain compiler-owned enum, union, and struct completion
-    verification:
+      - id: LSP-000040
+        description: Method. completion returns all compiler-resolved enum members with EnumMember kind and the owning enum as detail
+      - id: LSP-000041
+        description: union type completion returns payload-less, single-payload, and struct-like declared variants from Sema type facts
+      - id: LSP-000042
+        description: stored struct and register fields remain instance-only while legal static properties, methods, storage, and compiler-known members remain type-qualified
+      - id: LSP-000043
+        description: enum members and union variants are no longer incorrectly offered on value receivers
+      - id: LSP-000044
+        description: prefix filtering and deterministic completion sorting remain shared with ordinary member completion
+      - id: LSP-000045
+        description: nested selectors inside Result constructors and calls resolve by the exact active-file dot token before sibling assembly
+      - id: LSP-000046
+        description: recovered active source and disk or unsaved sibling declarations retain compiler-owned enum, union, and struct completion
+    verifications:
       - command: go test ./cmd/lsp -run 'TestCompletion(ReturnsEnumMembersAndUnionVariantsAfterTypeDot|SeparatesStaticAndInstanceMembers|ReturnsStructMembersAfterDot)' -count=1
         result: passed
       - command: go test ./cmd/lsp -run 'TestCompletion|TestFindSelector' -count=1
         result: passed, including nested same-module members and recovered active declarations
       - command: go test ./...
         result: passed
-
+    partial: []
+    remaining: []
   - id: tooling.lsp-module-diagnostic-scheduling
     area: tooling
-    status: implemented
-    integrated: "2026-09-08"
-    revised: "2026-12-08"
+    lifecycle:
+      integrated: "2026-09-08"
+      revised: "2026-12-08"
     summary: Coalesces diagnostics by module and compiler-resolved plan identity, including compilation view, logical Target/Variant, source parameters, metadata, allocation capabilities and analysis depth. Publication revalidates plan inputs and the analysis epoch before committing diagnostics and dependency closures together. Configuration changes invalidate old dependency universes immediately; existing cancellation, source-version and generation guards remain in force.
     rules:
       - rules/tooling/lsp.md
@@ -311,18 +349,28 @@ integrations:
       - testdata/lsp/diagnostic_plans/production.sec
       - testdata/lsp/diagnostic_plans/z_example_test.sec
     implemented:
-      - open, change, save, close and configuration refresh use a debounced module job without blocking the protocol loop on diagnostic analysis
-      - one Sema pass per directory/module routes errors and warnings to all open source documents while keeping parser recovery suppression source-local
-      - jobs run serially and generation checks reject obsolete queued jobs before analysis and obsolete results before publication
-      - changes to any captured open document invalidate publication, and diagnostics include the captured document version
-      - shutdown and transport EOF stop pending jobs and prevent later diagnostic publication
-      - foreign modules remain separate and unsaved overlays remain authoritative
-      - "per-target batching (2026-10-04): the batch key is directory, module, and the document's effective target (its `#target` or the manifest/host target), so open platform files of one module for different targets get separate Sema runs; previously the module was assembled for the first document's target and every other platform file in the group silently received no semantic diagnostics (for example `let mode := ...` followed by `mode = ...` in file.linux.any.sec while file.freebsd.any.sec was open) (TestDiagnosticBatchAnalyzesEachPlatformFileForItsTarget)"
-      - Shared immutable compiler snapshots now serve ordinary, expected-value and subject completion alongside hover, navigation and semantic tokens; active-document roots retain analyzed AST identities, recovery text has a separate content identity, and completion reads recorded types without fallback inference. Cache tests verify cross-feature reuse, dependency-epoch invalidation and concurrent read leases.
-      - "Cooperative running compiler-analysis cancellation completed 2026-11-27: AnalyzeContext polls declaration, statement/expression and block work and producer boundaries, unwinds abandoned compiler work through a private boundary, preserves real compiler panics and returns the original context error with no source diagnostic or completed analysis. Module and cross-target diagnostic jobs cancel obsolete active contexts on refresh/close/shutdown, retain generation publication guards and discard whole partial batches. Shared analysis-cache leases and target-flight waits are cancellable independently; failed/cancelled producers install no successful or negative entry and live readers can retry. Protocol queue-to-worker handoff registers active requests atomically with dequeue, so $/cancelRequest cannot be lost in the transition; changed open/import/configuration/target inputs withdraw running snapshots before ordered mutation waits on worker locks. Foreground queries, test discovery, rename and proof-checked code actions propagate the same request context through overlays without fingerprinting cancellation as a semantic input. RequestCancelled and ContentModified remain distinct, replies commit against protocol cancellation, every worker cleans its request record before completion, and abandoned work cannot publish an empty success. No new worker pool, alternate Sema engine or semantic budget/cancellation conflation is introduced."
-      - complete CompilationPlan-aware dependency invalidation and scheduling
+      - id: LSP-000047
+        description: open, change, save, close and configuration refresh use a debounced module job without blocking the protocol loop on diagnostic analysis
+      - id: LSP-000048
+        description: one Sema pass per directory/module routes errors and warnings to all open source documents while keeping parser recovery suppression source-local
+      - id: LSP-000049
+        description: jobs run serially and generation checks reject obsolete queued jobs before analysis and obsolete results before publication
+      - id: LSP-000050
+        description: changes to any captured open document invalidate publication, and diagnostics include the captured document version
+      - id: LSP-000051
+        description: shutdown and transport EOF stop pending jobs and prevent later diagnostic publication
+      - id: LSP-000052
+        description: foreign modules remain separate and unsaved overlays remain authoritative
+      - id: LSP-000053
+        description: 'per-target batching (2026-10-04): the batch key is directory, module, and the document''s effective target (its `#target` or the manifest/host target), so open platform files of one module for different targets get separate Sema runs; previously the module was assembled for the first document''s target and every other platform file in the group silently received no semantic diagnostics (for example `let mode := ...` followed by `mode = ...` in file.linux.any.sec while file.freebsd.any.sec was open) (TestDiagnosticBatchAnalyzesEachPlatformFileForItsTarget)'
+      - id: LSP-000054
+        description: Shared immutable compiler snapshots now serve ordinary, expected-value and subject completion alongside hover, navigation and semantic tokens; active-document roots retain analyzed AST identities, recovery text has a separate content identity, and completion reads recorded types without fallback inference. Cache tests verify cross-feature reuse, dependency-epoch invalidation and concurrent read leases.
+      - id: LSP-000055
+        description: 'Cooperative running compiler-analysis cancellation completed 2026-11-27: AnalyzeContext polls declaration, statement/expression and block work and producer boundaries, unwinds abandoned compiler work through a private boundary, preserves real compiler panics and returns the original context error with no source diagnostic or completed analysis. Module and cross-target diagnostic jobs cancel obsolete active contexts on refresh/close/shutdown, retain generation publication guards and discard whole partial batches. Shared analysis-cache leases and target-flight waits are cancellable independently; failed/cancelled producers install no successful or negative entry and live readers can retry. Protocol queue-to-worker handoff registers active requests atomically with dequeue, so $/cancelRequest cannot be lost in the transition; changed open/import/configuration/target inputs withdraw running snapshots before ordered mutation waits on worker locks. Foreground queries, test discovery, rename and proof-checked code actions propagate the same request context through overlays without fingerprinting cancellation as a semantic input. RequestCancelled and ContentModified remain distinct, replies commit against protocol cancellation, every worker cleans its request record before completion, and abandoned work cannot publish an empty success. No new worker pool, alternate Sema engine or semantic budget/cancellation conflation is introduced.'
+      - id: LSP-000056
+        description: complete CompilationPlan-aware dependency invalidation and scheduling
     remaining: []
-    verification:
+    verifications:
       - command: go vet -p 4 ./cmd/lsp
         result: Passed on 2026-12-08; rulebook traceability also passed (1.370s).
       - command: go test -race -p 4 ./cmd/lsp -run 'TestDiagnosticPlan|TestDiagnosticPublication|TestDiagnosticBatchSeparatesCompilationViews|TestModuleDiagnosticsCoalesceAndRejectObsoleteJobs|TestAnalysisCancellationRunningModuleJob' -count=1 -timeout=240s
@@ -355,15 +403,13 @@ integrations:
         result: passed
       - command: temporary stdio protocol probe against rebuilt bin/lsp-sec
         result: 27 HTTP file opens plus 20 rapid changes produced 27 versioned publications in 0.75 seconds including debounce; shutdown and exit succeeded with empty stderr
-
+    partial: []
   - id: tooling.lsp-semantic-token-name-collisions
     area: tooling
-    status: implemented
-    integrated: "2026-09-09"
+    lifecycle:
+      integrated: "2026-09-09"
     summary: >-
-      Gives declaration locations a compiler-owned, position-exact semantic
-      token classification so an associated binding cannot be colored as an
-      unrelated same-named type from the module-wide lexical fallback map.
+      Gives declaration locations a compiler-owned, position-exact semantic token classification so an associated binding cannot be colored as an unrelated same-named type from the module-wide lexical fallback map.
     rules:
       - rules/tooling/lsp.md
       - rules/declarations/static.md
@@ -373,25 +419,24 @@ integrations:
     tests:
       - cmd/lsp/main_test.go
     implemented:
-      - Sema symbol declaration tokens override same-spelled type and function fallback classifications
-      - immutable associated let declarations remain readonly variables even when their names collide with nominal types
-      - implicit instance-member declarations retain property classification
-    verification:
+      - id: LSP-000057
+        description: Sema symbol declaration tokens override same-spelled type and function fallback classifications
+      - id: LSP-000058
+        description: immutable associated let declarations remain readonly variables even when their names collide with nominal types
+      - id: LSP-000059
+        description: implicit instance-member declarations retain property classification
+    verifications:
       - command: go test ./cmd/lsp -run 'TestSemanticTokens(PreferAssociatedLetDeclarationOverSameNamedType|ClassifyImmutableBindingsAsReadonlyVariables)' -count=1
         result: passed
-
+    partial: []
+    remaining: []
   - id: tooling.lsp-try-result-hover
     area: tooling
-    status: implemented
-    integrated: "2026-08-14"
-    revised: "2026-10-26"
+    lifecycle:
+      integrated: "2026-08-14"
+      revised: "2026-10-26"
     summary: >-
-      Makes hover at try and its operand explain the callable's declared
-      carrier, the value produced on success, and the exact failure-handling
-      path, and preserves the explicit error contract of fallible property
-      setters in property hover and completion. This keeps ordinary absence in
-      Option distinct from typed failure in Result and makes bodyless
-      propagation and try-required property writes visible to the user.
+      Makes hover at try and its operand explain the callable's declared carrier, the value produced on success, and the exact failure-handling path, and preserves the explicit error contract of fallible property setters in property hover and completion. This keeps ordinary absence in Option distinct from typed failure in Result and makes bodyless propagation and try-required property writes visible to the user.
     rules:
       - rules/errors/errorhandling.md
       - rules/tooling/lsp.md
@@ -411,22 +456,36 @@ integrations:
       - cmd/lsp/hover_try_panic_test.go
       - internal/sema/try_remaining_panics_test.go
     implemented:
-      - hover on a resolved Result try keyword shows the exact protected Result[T, E] carrier and the T produced by the try expression
-      - hover on the protected root callable shows the same compiler-owned try facts while nested argument tokens retain their ordinary hover
-      - bodyless Result propagation shows the exact propagated E, enclosing Result[U, E] target, and enclosing-return consumption path
-      - local Result handlers are distinguished from bodyless propagation and show the resolved error channel, exhaustive or partial handler coverage, handler count, and local consumption path
-      - bodyless Option propagation shows Some(T) as the success path, None as ordinary propagated absence, the exact enclosing Option target, and enclosing-return consumption without Result error vocabulary
-      - local Option recovery consumes ResolvedTryPlanOf and shows source-ordered None handlers, guarded status, recovery flow, exhaustive or partial coverage, handler count, local consumption, and the exact Option target for any residual None propagation
-      - property hover and completion consume Sema's resolved accessor contract; fallible setters show try set, their exact declared error type, and the explicit try requirement while ordinary setters remain infallible
-      - all displayed try semantics come from ResolvedTryOf, ResolvedTryPlanOf, and ResolvedTypeOf rather than an LSP-owned Result model
-      - focused hover tests cover Result and Option propagation at both the keyword and operand, exhaustive local Result handling, and exhaustive plus guarded-partial local Option recovery
-      - extend focused hover coverage to additional partial Result handler combinations, fallible operations, invalid try operands, and mismatched enclosing error types
-      - focused source-fixture coverage exercises single/multiple partial variant handlers, guarded catch-all and guarded-plus-variant partial handlers, exhaustive fallback, partial error-root widening, arithmetic checks, indexing and narrowing conversions at the keyword and protected operation; nested arguments retain ordinary hover
-      - invalid operands, incompatible Result/Option channels, partial handlers without a compatible return channel, and invalid recovery values publish no valid-looking try-flow hover; completed handler plans are required, incompatible Result propagation retains no resolved propagation fact, and valid neighboring tries remain visible
-      - try handler/failure-set presentation and assertion hover have focused sibling files; hover reuses compiler-owned facts and contains no second error-handling engine
-      - "remaining panic effect (2026-10-26): Sema publishes ResolvedTryRemainingPanicsOf, the call-graph panic effects and panicking call sites the protected expression introduced that the try does not convert (handler bodies excluded, converted failures filtered against the final graph); try hover lists them with callee, line and canonical panic reason names and stays silent when none remain"
+      - id: LSP-000060
+        description: hover on a resolved Result try keyword shows the exact protected Result[T, E] carrier and the T produced by the try expression
+      - id: LSP-000061
+        description: hover on the protected root callable shows the same compiler-owned try facts while nested argument tokens retain their ordinary hover
+      - id: LSP-000062
+        description: bodyless Result propagation shows the exact propagated E, enclosing Result[U, E] target, and enclosing-return consumption path
+      - id: LSP-000063
+        description: local Result handlers are distinguished from bodyless propagation and show the resolved error channel, exhaustive or partial handler coverage, handler count, and local consumption path
+      - id: LSP-000064
+        description: bodyless Option propagation shows Some(T) as the success path, None as ordinary propagated absence, the exact enclosing Option target, and enclosing-return consumption without Result error vocabulary
+      - id: LSP-000065
+        description: local Option recovery consumes ResolvedTryPlanOf and shows source-ordered None handlers, guarded status, recovery flow, exhaustive or partial coverage, handler count, local consumption, and the exact Option target for any residual None propagation
+      - id: LSP-000066
+        description: property hover and completion consume Sema's resolved accessor contract; fallible setters show try set, their exact declared error type, and the explicit try requirement while ordinary setters remain infallible
+      - id: LSP-000067
+        description: all displayed try semantics come from ResolvedTryOf, ResolvedTryPlanOf, and ResolvedTypeOf rather than an LSP-owned Result model
+      - id: LSP-000068
+        description: focused hover tests cover Result and Option propagation at both the keyword and operand, exhaustive local Result handling, and exhaustive plus guarded-partial local Option recovery
+      - id: LSP-000069
+        description: extend focused hover coverage to additional partial Result handler combinations, fallible operations, invalid try operands, and mismatched enclosing error types
+      - id: LSP-000070
+        description: focused source-fixture coverage exercises single/multiple partial variant handlers, guarded catch-all and guarded-plus-variant partial handlers, exhaustive fallback, partial error-root widening, arithmetic checks, indexing and narrowing conversions at the keyword and protected operation; nested arguments retain ordinary hover
+      - id: LSP-000071
+        description: invalid operands, incompatible Result/Option channels, partial handlers without a compatible return channel, and invalid recovery values publish no valid-looking try-flow hover; completed handler plans are required, incompatible Result propagation retains no resolved propagation fact, and valid neighboring tries remain visible
+      - id: LSP-000072
+        description: try handler/failure-set presentation and assertion hover have focused sibling files; hover reuses compiler-owned facts and contains no second error-handling engine
+      - id: LSP-000073
+        description: 'remaining panic effect (2026-10-26): Sema publishes ResolvedTryRemainingPanicsOf, the call-graph panic effects and panicking call sites the protected expression introduced that the try does not convert (handler bodies excluded, converted failures filtered against the final graph); try hover lists them with callee, line and canonical panic reason names and stays silent when none remain'
     remaining: []
-    verification:
+    verifications:
       - command: go test ./internal/sema ./cmd/lsp ./internal/lsp/...
         result: passed on 2026-10-26 with TestResolvedTryRemainingPanics and TestTryHoverShowsRemainingPanicEffect
       - command: go vet ./internal/sema ./cmd/lsp
@@ -445,14 +504,15 @@ integrations:
         result: passed on 2026-10-03; declaration/use hover and member completion retain the exact fallible setter contract
       - command: go test ./cmd/lsp -count=1
         result: passed
-    reconciliation:
-      - the migrated legacy statement that Option cannot propagate with try was superseded by errorhandling revision 2; rules/errors/errorhandling.md §§ 9 and 12.2 permit Option try
-
+    reconciliations:
+      - kind: general
+        description: the migrated legacy statement that Option cannot propagate with try was superseded by errorhandling revision 2; rules/errors/errorhandling.md §§ 9 and 12.2 permit Option try
+    partial: []
   - id: tooling.lsp-responsiveness
     area: tooling-lsp
-    status: partial
-    integrated: "2026-10-02"
-    revised: "2026-12-08"
+    lifecycle:
+      integrated: "2026-10-02"
+      revised: "2026-12-08"
     summary: Completion, rename, diagnostics and active-plan conformance lenses reuse the content-identified shared compiler analysis. Core, imported and sibling source parsing now uses a bounded content-and-path cache with detached ASTs, including comments, recovery nodes and large integer literals. Semantic reuse of unchanged modules across edited document versions remains open.
     rules:
       - rules/tooling/lsp.md
@@ -483,24 +543,40 @@ integrations:
       - cmd/lsp/source_parse_cache_test.go
       - testdata/lsp/source_parse_cache/syntax.sec
     implemented:
-      - "loop-header definition snapshots removed (2026-11-09, definition_journal.go, TestDefinitionJournalRestoresReplayWrites): a loop-body replay journals the definition keys it writes and restores them, nested replays included, instead of copying the whole definitionTokens map at each loop header; `sec check sec/stdlib/net/http/methods.sec` peak RSS 587 MB -> 542 MB, 1.62 s -> 1.47 s, identical diagnostics"
-      - the builtin type table is built once and shared read-only for lookups (builtinType), while each Analyzer still receives its own mutable copy; compiler-known member lookup previously rebuilt the whole table for every member expression, which dominated CPU and garbage collection
-      - hover and semantic-token requests on sec/stdlib/net/url/url.sec dropped from about 0.6 s to about 0.12 s each, and module diagnostics from about 1.2 s to about 0.72 s including the 600 ms debounce
-      - LSP diagnostic messages no longer repeat the primary location; a related location stays in the text and is attached as relatedInformation
-      - the diagnostic debounce after document changes is 300 ms (reduced from 600 ms on 2026-10-03), so module diagnostics on url.sec arrive after about 0.42 s
-      - "related-location columns (fixed 2026-10-03): semaDiagnosticWithSources converts a diagnostic's related location to UTF-16 with the related file's own text through sourceTextForToken, preferring the current document, then an unsaved open document from the overlay, then disk; an unreadable related file keeps the scalar column instead of dropping the link (TestRelatedLocationUsesRelatedFileUTF16Columns)"
-      - "formatting priority (2026-10-03): a reader goroutine feeds protocol messages into a request queue (cmd/lsp/request_queue.go); textDocument/formatting and willSaveWaitUntil move ahead of read-only analysis requests still waiting in the queue but never ahead of a document-synchronization notification or any other message, so format-on-save is delayed at most by the request already running and always formats the latest edited text (TestFormattingOvertakesOnlyQueuedAnalysisRequests, TestServerRunAnswersQueuedRequestsUntilEOF; race-detector clean)"
-      - "stale-request backlog fix (2026-10-13): the server ignored $/cancelRequest and answered every queued analysis request with a full re-analysis, so a typing burst on sec/stdlib/net/http/header.sec (10 edits, each followed by semanticTokens, inlayHint, codeLens, documentHighlight, codeAction and hover) took about 64 s to answer its last request, which presents as a locked server. The request queue now answers a queued request the client cancelled with RequestCancelled (-32800) and an analysis request whose document already has a later queued didChange or didClose with ContentModified (-32801); cancellations for requests no longer queued are dropped, so nothing accumulates (TestRequestQueueDropsCancelledAndSupersededRequests)"
-      - "shared document analysis (2026-10-13, cmd/lsp/analysis_cache.go): hover, inlay hints, semantic tokens, document highlight, definition, references, type definition, signature help, call hierarchy and unit code actions reuse one prepared program and analyzer per document text and overlay presence within an epoch; every message that is not a read-only analysis request advances the epoch, and the cache is enabled only inside the server loop (TestAnalysisCacheSharesOneAnalysisPerEpoch; race-detector clean). The same burst now finishes in about 4.5 s, and semantic tokens after a hover on the same version take about 0.04 s instead of about 1.4 s"
-      - "threaded request handling (2026-10-13, cmd/lsp/concurrency.go): the server loop still reads, dequeues and handles document synchronization, formatting and every other non-analysis message in order, while read-only analysis requests run on a bounded worker pool (NumCPU/2, clamped to 2..4) with back-pressure on the loop; settings and workspace fields are guarded by an RWMutex (workers shared, initialize/configuration/workspace/watched-file/shutdown messages exclusive), lazily created shared stores are created before workers start, the analysis cache locks each entry from its analysis until its user releases it (one analysis per document state even under concurrent requests, one user per analyzer), worker panics answer -32603 instead of ending the server, and the loop waits for its workers before returning (TestServerAnswersConcurrentRequestsExactlyOnce, race-detector clean over three runs). The typing burst on header.sec now finishes in about 3.4 s"
-      - "Quadratic text builders removed (2026-11-06): ast.ArrayLiteral.String and parser.parseUnit concatenated strings in loops, which made each analysis that typed the generated Unicode table literals allocate ~15 GB. Both use strings.Builder now. One LSP analysis of sec/stdlib/net/http/methods.sec (with core) went from 3.5 s to 2.07 s and core parsing from 0.22 s to 0.14 s. BenchmarkAnalyzeStdlibDocument (cmd/lsp/analysis_performance_test.go) reproduces the measurement: 3.6 GB and 8.2 M allocations per analysis remain. The profile shows ~1.5 GB per analysis from copySymbols. It runs ~3,200 copies of ~224 entries, of which 95% are global symbols of 2,072 bytes each."
-      - "One semantic analysis per document state (2026-11-06, step 1 of the responsiveness plan): the request analysis cache is content-identified. Its identity is the document text, a fingerprint of every open document's text (possible imports) and the selected targets, the effective analysis depth, and an epoch that advances only for state outside that identity (configuration, workspace folders, watched files on disk, initialization, commands). Document synchronization no longer discards cached analyses. A diagnostics group with a single open document shares the same entry, including its import and semantic errors and pitfall priority, so diagnostics, hover, semantic tokens and the other requests analyze one document state once. Multi-document groups keep their joint analysis, so cross-file diagnostics see one consistent set of versions. Closing a document drops its entry. Tests: TestDiagnosticsAndRequestsShareOneAnalysis (identity, reuse, invalidation, equality with independent analysis, multi-document groups) plus the existing diagnostic batch tests."
-      - "Layered scope tables (2026-11-06, step 2 of the responsiveness plan): Analyzer.symbols and completionSymbols are a symbolTable (internal/sema/symbol_table.go), a chain of layers instead of a map. Entering a branch, loop, switch case, test, function, accessor, match arm, try handler, defer or lambda body opens a child layer instead of copying every visible symbol; leaving restores the parent and discards the child's writes and removals, so the observable behavior of the former copies is kept. A lambda hides enclosing locals in its layer instead of copying all module-level symbols. A loop-header snapshot forks the current layer (snapshot and continuing analysis each get a child). Chains deeper than 48 layers are flattened. copySymbols is gone. BenchmarkAnalyzeStdlibDocument went from 3.62 GB and 2.07 s to 1.94 GB and 1.70 s per analysis. Tests: TestSymbolTableLayersBehaveLikeScopeCopies, TestSymbolTableDepthIsBounded, and the internal/sema, internal/ir/semantic and internal/lowering/secmlir suites unchanged and green."
-      - "lsp-shared-analysis-for-all-requests (split 2026-12-06 from reuse of parsed core and unchanged module sources, owner decision): completion, rename and code lenses use the content-identified shared analysis cache (analysis_cache.go) instead of analyzing afresh, with the same identity and invalidation rules as diagnostics and hover"
-      - "lsp-source-parse-cache (split 2026-12-06 from reuse of parsed core and unchanged module sources, owner decision): content-keyed parse cache for core and imported module sources across requests and document versions; post-parse AST mutation (qualifyImportedModule renaming, provenance marking) must work on a clone or become non-mutating so a cached AST is never changed; equivalence test against fresh parsing"
+      - id: LSP-000074
+        description: 'loop-header definition snapshots removed (2026-11-09, definition_journal.go, TestDefinitionJournalRestoresReplayWrites): a loop-body replay journals the definition keys it writes and restores them, nested replays included, instead of copying the whole definitionTokens map at each loop header; `sec check sec/stdlib/net/http/methods.sec` peak RSS 587 MB -> 542 MB, 1.62 s -> 1.47 s, identical diagnostics'
+      - id: LSP-000075
+        description: the builtin type table is built once and shared read-only for lookups (builtinType), while each Analyzer still receives its own mutable copy; compiler-known member lookup previously rebuilt the whole table for every member expression, which dominated CPU and garbage collection
+      - id: LSP-000076
+        description: hover and semantic-token requests on sec/stdlib/net/url/url.sec dropped from about 0.6 s to about 0.12 s each, and module diagnostics from about 1.2 s to about 0.72 s including the 600 ms debounce
+      - id: LSP-000077
+        description: LSP diagnostic messages no longer repeat the primary location; a related location stays in the text and is attached as relatedInformation
+      - id: LSP-000078
+        description: the diagnostic debounce after document changes is 300 ms (reduced from 600 ms on 2026-10-03), so module diagnostics on url.sec arrive after about 0.42 s
+      - id: LSP-000079
+        description: 'related-location columns (fixed 2026-10-03): semaDiagnosticWithSources converts a diagnostic''s related location to UTF-16 with the related file''s own text through sourceTextForToken, preferring the current document, then an unsaved open document from the overlay, then disk; an unreadable related file keeps the scalar column instead of dropping the link (TestRelatedLocationUsesRelatedFileUTF16Columns)'
+      - id: LSP-000080
+        description: 'formatting priority (2026-10-03): a reader goroutine feeds protocol messages into a request queue (cmd/lsp/request_queue.go); textDocument/formatting and willSaveWaitUntil move ahead of read-only analysis requests still waiting in the queue but never ahead of a document-synchronization notification or any other message, so format-on-save is delayed at most by the request already running and always formats the latest edited text (TestFormattingOvertakesOnlyQueuedAnalysisRequests, TestServerRunAnswersQueuedRequestsUntilEOF; race-detector clean)'
+      - id: LSP-000081
+        description: 'stale-request backlog fix (2026-10-13): the server ignored $/cancelRequest and answered every queued analysis request with a full re-analysis, so a typing burst on sec/stdlib/net/http/header.sec (10 edits, each followed by semanticTokens, inlayHint, codeLens, documentHighlight, codeAction and hover) took about 64 s to answer its last request, which presents as a locked server. The request queue now answers a queued request the client cancelled with RequestCancelled (-32800) and an analysis request whose document already has a later queued didChange or didClose with ContentModified (-32801); cancellations for requests no longer queued are dropped, so nothing accumulates (TestRequestQueueDropsCancelledAndSupersededRequests)'
+      - id: LSP-000082
+        description: 'shared document analysis (2026-10-13, cmd/lsp/analysis_cache.go): hover, inlay hints, semantic tokens, document highlight, definition, references, type definition, signature help, call hierarchy and unit code actions reuse one prepared program and analyzer per document text and overlay presence within an epoch; every message that is not a read-only analysis request advances the epoch, and the cache is enabled only inside the server loop (TestAnalysisCacheSharesOneAnalysisPerEpoch; race-detector clean). The same burst now finishes in about 4.5 s, and semantic tokens after a hover on the same version take about 0.04 s instead of about 1.4 s'
+      - id: LSP-000083
+        description: 'threaded request handling (2026-10-13, cmd/lsp/concurrency.go): the server loop still reads, dequeues and handles document synchronization, formatting and every other non-analysis message in order, while read-only analysis requests run on a bounded worker pool (NumCPU/2, clamped to 2..4) with back-pressure on the loop; settings and workspace fields are guarded by an RWMutex (workers shared, initialize/configuration/workspace/watched-file/shutdown messages exclusive), lazily created shared stores are created before workers start, the analysis cache locks each entry from its analysis until its user releases it (one analysis per document state even under concurrent requests, one user per analyzer), worker panics answer -32603 instead of ending the server, and the loop waits for its workers before returning (TestServerAnswersConcurrentRequestsExactlyOnce, race-detector clean over three runs). The typing burst on header.sec now finishes in about 3.4 s'
+      - id: LSP-000084
+        description: 'Quadratic text builders removed (2026-11-06): ast.ArrayLiteral.String and parser.parseUnit concatenated strings in loops, which made each analysis that typed the generated Unicode table literals allocate ~15 GB. Both use strings.Builder now. One LSP analysis of sec/stdlib/net/http/methods.sec (with core) went from 3.5 s to 2.07 s and core parsing from 0.22 s to 0.14 s. BenchmarkAnalyzeStdlibDocument (cmd/lsp/analysis_performance_test.go) reproduces the measurement: 3.6 GB and 8.2 M allocations per analysis remain. The profile shows ~1.5 GB per analysis from copySymbols. It runs ~3,200 copies of ~224 entries, of which 95% are global symbols of 2,072 bytes each.'
+      - id: LSP-000085
+        description: 'One semantic analysis per document state (2026-11-06, step 1 of the responsiveness plan): the request analysis cache is content-identified. Its identity is the document text, a fingerprint of every open document''s text (possible imports) and the selected targets, the effective analysis depth, and an epoch that advances only for state outside that identity (configuration, workspace folders, watched files on disk, initialization, commands). Document synchronization no longer discards cached analyses. A diagnostics group with a single open document shares the same entry, including its import and semantic errors and pitfall priority, so diagnostics, hover, semantic tokens and the other requests analyze one document state once. Multi-document groups keep their joint analysis, so cross-file diagnostics see one consistent set of versions. Closing a document drops its entry. Tests: TestDiagnosticsAndRequestsShareOneAnalysis (identity, reuse, invalidation, equality with independent analysis, multi-document groups) plus the existing diagnostic batch tests.'
+      - id: LSP-000086
+        description: 'Layered scope tables (2026-11-06, step 2 of the responsiveness plan): Analyzer.symbols and completionSymbols are a symbolTable (internal/sema/symbol_table.go), a chain of layers instead of a map. Entering a branch, loop, switch case, test, function, accessor, match arm, try handler, defer or lambda body opens a child layer instead of copying every visible symbol; leaving restores the parent and discards the child''s writes and removals, so the observable behavior of the former copies is kept. A lambda hides enclosing locals in its layer instead of copying all module-level symbols. A loop-header snapshot forks the current layer (snapshot and continuing analysis each get a child). Chains deeper than 48 layers are flattened. copySymbols is gone. BenchmarkAnalyzeStdlibDocument went from 3.62 GB and 2.07 s to 1.94 GB and 1.70 s per analysis. Tests: TestSymbolTableLayersBehaveLikeScopeCopies, TestSymbolTableDepthIsBounded, and the internal/sema, internal/ir/semantic and internal/lowering/secmlir suites unchanged and green.'
+      - id: LSP-000087
+        description: 'lsp-shared-analysis-for-all-requests (split 2026-12-06 from reuse of parsed core and unchanged module sources, owner decision): completion, rename and code lenses use the content-identified shared analysis cache (analysis_cache.go) instead of analyzing afresh, with the same identity and invalidation rules as diagnostics and hover'
+      - id: LSP-000088
+        description: 'lsp-source-parse-cache (split 2026-12-06 from reuse of parsed core and unchanged module sources, owner decision): content-keyed parse cache for core and imported module sources across requests and document versions; post-parse AST mutation (qualifyImportedModule renaming, provenance marking) must work on a clone or become non-mutating so a cached AST is never changed; equivalence test against fresh parsing'
     remaining:
-      - "lsp-unchanged-module-analysis-reuse (split 2026-12-06 from reuse of parsed core and unchanged module sources, owner decision): reuse the semantic analysis of core and unchanged imported modules across document versions (module summaries or a cached analyzed module surface) instead of re-analyzing them for every new version of the edited document"
-    verification:
+      - id: LSP-000089
+        description: 'lsp-unchanged-module-analysis-reuse (split 2026-12-06 from reuse of parsed core and unchanged module sources, owner decision): reuse the semantic analysis of core and unchanged imported modules across document versions (module summaries or a cached analyzed module surface) instead of re-analyzing them for every new version of the edited document'
+    verifications:
       - command: go vet -p 4 ./internal/lsp/server ./cmd/lsp
         result: Passed on 2026-12-08; traceability also passed (0.520s).
       - command: go test -p 4 ./internal/lsp/server -run '^$' -bench '^BenchmarkSourceParseCache$' -benchmem -benchtime=100x
@@ -525,17 +601,14 @@ integrations:
         result: measured on 2026-10-02 after the change; per-request latency about 0.12 s, formatting 0.004 s
       - command: go test ./internal/sema ./cmd/lsp -count=1
         result: passed on 2026-10-02
-
+    partial: []
   - id: tooling.lsp-rename
     area: tooling-lsp
-    status: partial
-    integrated: "2026-10-03"
-    revised: "2026-12-26"
+    lifecycle:
+      integrated: "2026-10-03"
+      revised: "2026-12-26"
     summary: >-
-      Implements semantic textDocument/prepareRename and textDocument/rename
-      over the Sema-resolved reference model used by find-references, with
-      prepare-rename rejections, name validation, visibility preservation,
-      multi-file workspace edits, and re-analysis safety.
+      Implements semantic textDocument/prepareRename and textDocument/rename over the Sema-resolved reference model used by find-references, with prepare-rename rejections, name validation, visibility preservation, multi-file workspace edits, and re-analysis safety.
     rules:
       - rules/tooling/lsp.md
       - rules/foundations/names_scopes_visibility.md
@@ -546,25 +619,34 @@ integrations:
       - cmd/lsp/rename_test.go
       - cmd/lsp/rename_imports_test.go
     implemented:
-      - initialize advertises renameProvider with prepareProvider
-      - prepare-rename resolves the exact symbol through Sema and rejects non-identifiers and keywords, positions without exactly one declaration, compiler-known members, and declarations in read-only trusted core sources other than the edited document
-      - rename edits exactly the tokens Sema binds to the declaration across every source file of the analyzed program, leaving equal spellings bound to other declarations untouched, as one multi-file workspace edit the client can preview
-      - the new name must be exactly one identifier, not reserved by the language, and keep the visibility prefix (leading underscores) of the old name
-      - the renamed program is re-analyzed and the rename is rejected when it would introduce an error such as a collision, forbidden shadowing, or a confusable name
-      - "2026-12-25: rename resolves names through the shared Linker, tracked with frontend.modules (declarations.yaml); TestNavigationFollowsModuleIdentity"
-      - "Import bindings and module directories (closed 2026-12-26; modules.md §§ 3-4, 9-11, 23, lsp.md §§ 6.6, 15): renaming an alias or a default qualifier changes only the file's local binding, with every use in types, calls and interpolated strings, and adds an alias when the import has none. workspace/willRenameFiles updates the module declarations and import paths of a moved module directory and the modules below it, and keeps each importer's qualifier through an alias. Both are checked by analyzing the result (cmd/lsp/rename_imports.go, rename_files.go; TestRenameImportBinding, TestRenameModuleDirectory)."
+      - id: LSP-000090
+        description: initialize advertises renameProvider with prepareProvider
+      - id: LSP-000091
+        description: prepare-rename resolves the exact symbol through Sema and rejects non-identifiers and keywords, positions without exactly one declaration, compiler-known members, and declarations in read-only trusted core sources other than the edited document
+      - id: LSP-000092
+        description: rename edits exactly the tokens Sema binds to the declaration across every source file of the analyzed program, leaving equal spellings bound to other declarations untouched, as one multi-file workspace edit the client can preview
+      - id: LSP-000093
+        description: the new name must be exactly one identifier, not reserved by the language, and keep the visibility prefix (leading underscores) of the old name
+      - id: LSP-000094
+        description: the renamed program is re-analyzed and the rename is rejected when it would introduce an error such as a collision, forbidden shadowing, or a confusable name
+      - id: LSP-000095
+        description: '2026-12-25: rename resolves names through the shared Linker, tracked with frontend.modules (declarations.yaml); TestNavigationFollowsModuleIdentity'
+      - id: LSP-000096
+        description: 'Import bindings and module directories (closed 2026-12-26; modules.md §§ 3-4, 9-11, 23, lsp.md §§ 6.6, 15): renaming an alias or a default qualifier changes only the file''s local binding, with every use in types, calls and interpolated strings, and adds an alias when the import has none. workspace/willRenameFiles updates the module declarations and import paths of a moved module directory and the modules below it, and keeps each importer''s qualifier through an alias. Both are checked by analyzing the result (cmd/lsp/rename_imports.go, rename_files.go; TestRenameImportBinding, TestRenameModuleDirectory).'
     remaining:
-      - update documentation-comment links where supported; blocked on MD-145 defining symbol-link syntax and resolution (lsp.md §15(2), lexical_structure.md §5.4)
-      - honor generated and dependency read-only sources once the shared workspace index exposes them
-    verification:
+      - id: LSP-000097
+        description: update documentation-comment links where supported; blocked on MD-145 defining symbol-link syntax and resolution (lsp.md §15(2), lexical_structure.md §5.4)
+      - id: LSP-000098
+        description: honor generated and dependency read-only sources once the shared workspace index exposes them
+    verifications:
       - command: go test ./cmd/lsp -run 'TestRename' -count=1
         result: passed on 2026-10-03 for parameter and function renames with untouched equal spellings, prepare-rename rejections of keywords, compiler-known members, and non-identifiers, invalid, keyword, reserved, visibility-changing, and colliding names, and a two-file module rename
-
+    partial: []
   - id: tooling.lsp-workspace-symbol
     area: tooling-lsp
-    status: partial
-    integrated: "2026-10-03"
-    revised: "2026-12-08"
+    lifecycle:
+      integrated: "2026-10-03"
+      revised: "2026-12-08"
     summary: Workspace and document symbols consume the same compiler-owned, protocol-neutral declaration index in internal/compiler/workspace. Canonical parser outlines supply source declaration categories, containment, visibility and exact token boundaries; LSP only projects coordinates and protocol kinds and applies query/context filtering. Content-keyed detached summaries preserve unsaved snapshots and lazy declaration identities without a second name resolver. Generated/dependency provenance remains pending with its existing item.
     rules:
       - rules/tooling/lsp.md
@@ -599,23 +681,38 @@ integrations:
       - internal/compiler/workspace/cache_test.go
       - cmd/lsp/workspace_declaration_index_test.go
     implemented:
-      - initialize advertises workspaceSymbolProvider and workspace-folder change notifications; roots come from workspaceFolders, rootUri, or rootPath and follow workspace/didChangeWorkspaceFolders
-      - workspace/symbol answers SymbolInformation at the exact declaration name for types, structs, unions, enums, interfaces, functions, units, module-scope variables, methods, properties, events, struct fields, and enum and union members of every workspace source and open document, including unopened files; impl members are contained by the implemented type, top-level declarations by their module
-      - document symbols now also list struct-type fields and enum and union members of type declarations, which workspace symbols reuse
-      - case-insensitive subsequence matching ranked exact, prefix, substring, then scattered, with deterministic name, container, file, and line ordering and a 2000-result bound
-      - module-internal (_) names are offered only while an open document belongs to their module and private (__) names only while their own file is open
-      - read-only trusted core declarations rank after workspace declarations and are marked "core (read-only)" in the container
-      - Per-source summaries are owned by compiler workspace.DeclarationIndex and reused by document/workspace requests. Exact source content and SHA-256 replace stat-only freshness checks, including equal-size/equal-timestamp disk edits. Returned entries, outlines and nested token spans are detached; obsolete invalidation cannot evict a newer fingerprint. Project source membership is still rechecked independently of this syntax inventory.
-      - hidden directories, testdata fixtures, and node_modules are not workspace source
-      - workspace/symbol is a deferrable read-only request that formatting may overtake
-      - workspace-symbol resolve
-      - workspaceSymbolProvider.resolveProvider advertises workspaceSymbol/resolve; clients advertising workspace.symbol.resolveSupport for location.range receive URI-only WorkspaceSymbol items with versioned source fingerprints and declaration entry identities; other clients retain complete SymbolInformation replies
-      - workspaceSymbol/resolve preserves exact overload and member locations, UTF-16 ranges, core containers and round-trip data; validates actual source content and current workspace/editor-context visibility; stale content returns ContentModified, malformed or inaccessible items return InvalidParams; resolves one selected cached file without semantic re-analysis or workspace traversal and participates in the read-only request queue
-      - "Project-governed workspace sources (2026-11-04): shared project.DiscoverSourceScope resolves editor subfolders to the manifest ProjectRoot, with standalone and umbrella-folder support. Canonical SourceLocation facts exclude root output/metadata storage and direct cmd/internal marker files; nested ordinary bin directories remain valid. Invalid or forbidden nested manifests cannot authorize fallback roots. Query and lazy resolve share source membership, rediscover manifest changes per request and preserve explicit open-document inclusion. Regression coverage includes protocol query, unopened sibling modules, overlapping roots, multiple projects, reserved locations, manifest invalidation/repair/removal and cached resolve rejection."
-      - move the summaries into the shared compiler workspace index (rules/tooling/lsp.md "Shared compiler workspace")
+      - id: LSP-000099
+        description: initialize advertises workspaceSymbolProvider and workspace-folder change notifications; roots come from workspaceFolders, rootUri, or rootPath and follow workspace/didChangeWorkspaceFolders
+      - id: LSP-000100
+        description: workspace/symbol answers SymbolInformation at the exact declaration name for types, structs, unions, enums, interfaces, functions, units, module-scope variables, methods, properties, events, struct fields, and enum and union members of every workspace source and open document, including unopened files; impl members are contained by the implemented type, top-level declarations by their module
+      - id: LSP-000101
+        description: document symbols now also list struct-type fields and enum and union members of type declarations, which workspace symbols reuse
+      - id: LSP-000102
+        description: case-insensitive subsequence matching ranked exact, prefix, substring, then scattered, with deterministic name, container, file, and line ordering and a 2000-result bound
+      - id: LSP-000103
+        description: module-internal (_) names are offered only while an open document belongs to their module and private (__) names only while their own file is open
+      - id: LSP-000104
+        description: read-only trusted core declarations rank after workspace declarations and are marked "core (read-only)" in the container
+      - id: LSP-000105
+        description: Per-source summaries are owned by compiler workspace.DeclarationIndex and reused by document/workspace requests. Exact source content and SHA-256 replace stat-only freshness checks, including equal-size/equal-timestamp disk edits. Returned entries, outlines and nested token spans are detached; obsolete invalidation cannot evict a newer fingerprint. Project source membership is still rechecked independently of this syntax inventory.
+      - id: LSP-000106
+        description: hidden directories, testdata fixtures, and node_modules are not workspace source
+      - id: LSP-000107
+        description: workspace/symbol is a deferrable read-only request that formatting may overtake
+      - id: LSP-000108
+        description: workspace-symbol resolve
+      - id: LSP-000109
+        description: workspaceSymbolProvider.resolveProvider advertises workspaceSymbol/resolve; clients advertising workspace.symbol.resolveSupport for location.range receive URI-only WorkspaceSymbol items with versioned source fingerprints and declaration entry identities; other clients retain complete SymbolInformation replies
+      - id: LSP-000110
+        description: workspaceSymbol/resolve preserves exact overload and member locations, UTF-16 ranges, core containers and round-trip data; validates actual source content and current workspace/editor-context visibility; stale content returns ContentModified, malformed or inaccessible items return InvalidParams; resolves one selected cached file without semantic re-analysis or workspace traversal and participates in the read-only request queue
+      - id: LSP-000111
+        description: 'Project-governed workspace sources (2026-11-04): shared project.DiscoverSourceScope resolves editor subfolders to the manifest ProjectRoot, with standalone and umbrella-folder support. Canonical SourceLocation facts exclude root output/metadata storage and direct cmd/internal marker files; nested ordinary bin directories remain valid. Invalid or forbidden nested manifests cannot authorize fallback roots. Query and lazy resolve share source membership, rediscover manifest changes per request and preserve explicit open-document inclusion. Regression coverage includes protocol query, unopened sibling modules, overlapping roots, multiple projects, reserved locations, manifest invalidation/repair/removal and cached resolve rejection.'
+      - id: LSP-000112
+        description: move the summaries into the shared compiler workspace index (rules/tooling/lsp.md "Shared compiler workspace")
     remaining:
-      - generated and dependency read-only provenance once the shared compiler workspace exposes it
-    verification:
+      - id: LSP-000113
+        description: generated and dependency read-only provenance once the shared compiler workspace exposes it
+    verifications:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./cmd/lsp -run ^TestStaticMemberTooling$ -count=1 -timeout=180s
         result: Passed on 2026-12-08 (58.792s). Repaired the stale valid fixture handler from int to ref int under events.md section 10(1). The previously failing test now reaches and passes all hover, static/instance semantic-token, references and document-outline assertions. No compiler semantic change. Supporting compiler DeclarationIndexStaticOutlineAndRecovery (0.005s) and CST RebaseTrailingCommasEqualFreshParse (0.281s) tests also pass; checklist counts unchanged.
       - command: go test -p 4 ./cmd/lsp -run ^TestStaticMemberTooling$ -count=1; go test -p 4 -overlay "$OLD_SYMBOLS_OVERLAY" ./cmd/lsp -run ^TestStaticMemberTooling$ -count=1
@@ -648,16 +745,13 @@ integrations:
         result: passed on 2026-10-14; capability negotiation, older-client compatibility, lazy resolve and repeated resolve, exact overload/member ranges, UTF-16, core containers, content changes, source deletion, malformed payloads, workspace removal, visibility and open-only sources
       - command: go test ./cmd/lsp -run 'TestWorkspaceSymbols|TestWorkspaceRoots|TestDocumentSymbols' -count=1
         result: passed on 2026-10-03 for open and unopened files with testdata excluded and cache refresh on change, case-insensitive ranked ordering, module-internal and private visibility from open documents, core marking, and workspace-folder changes
-
+    partial: []
   - id: tooling.lsp-missing-comma-quick-fix
     area: tooling-lsp
-    status: implemented
-    integrated: "2026-10-03"
+    lifecycle:
+      integrated: "2026-10-03"
     summary: >-
-      Offers "Insert missing ','" for P2002 missing-comma diagnostics whose
-      repair the parser proved between later-line struct fields, parameters,
-      call arguments, and array elements, inserting the comma after the previous
-      item exactly as the opt-in formatter Language Correction.
+      Offers "Insert missing ','" for P2002 missing-comma diagnostics whose repair the parser proved between later-line struct fields, parameters, call arguments, and array elements, inserting the comma after the previous item exactly as the opt-in formatter Language Correction.
     rules:
       - rules/tooling/lsp.md
       - rules/compiler/parser_recovery.md
@@ -671,23 +765,24 @@ integrations:
       - internal/parser/separator_recovery_test.go
       - internal/formatter/missing_separator_corrections_test.go
     implemented:
-      - parser recovery events carry the After token of a proven missing-comma repair, and P2002 carries help naming the item kind
-      - textDocument/codeAction offers one quickfix per proven repair whose diagnostic range matches, inserting ',' before any trailing comment
-      - same-line adjacency produces no quick fix
-    verification:
+      - id: LSP-000114
+        description: parser recovery events carry the After token of a proven missing-comma repair, and P2002 carries help naming the item kind
+      - id: LSP-000115
+        description: textDocument/codeAction offers one quickfix per proven repair whose diagnostic range matches, inserting ',' before any trailing comment
+      - id: LSP-000116
+        description: same-line adjacency produces no quick fix
+    verifications:
       - command: go test ./cmd/lsp -run MissingSeparator -count=1
         result: passed on 2026-10-03 for a comment-trailed struct field and a multiline array element, with re-analysis free of P2002, and no fix for same-line adjacency
-
+    partial: []
+    remaining: []
   - id: tooling.lsp-expected-type-member-completion
     area: tooling-lsp
-    status: implemented
-    integrated: "2026-10-03"
-    revised: "2026-10-26"
+    lifecycle:
+      integrated: "2026-10-03"
+      revised: "2026-10-26"
     summary: >-
-      Member completion written directly as a returned value offers only members
-      whose value type matches the expected return type, including property
-      getters whose expected type is the property type (user decision
-      2026-10-03: only, not merely ranked first).
+      Member completion written directly as a returned value offers only members whose value type matches the expected return type, including property getters whose expected type is the property type (user decision 2026-10-03: only, not merely ranked first).
     rules:
       - rules/tooling/lsp.md
       - rules/declarations/unions.md
@@ -704,22 +799,36 @@ integrations:
       - cmd/lsp/state_test_completion_test.go
       - testdata/lsp/state_test_completion/context.sec.in
     implemented:
-      - property getter bodies supply the property's declared Sema type as the expected return type, alongside function and method bodies
-      - "`return receiver.` member completion filters fields, properties, events, compiler-known members, static symbols, enum members, and union variants by their type, and methods by any overload's return type"
-      - the receiver of a selector chain is located over identifiers, dots, and balanced call and index groups, so `return self.inner.` is also a return-value position
-      - inside a property getter the property itself is not offered on self, since returning it would recurse
-      - member completion outside a direct return value stays unfiltered
-      - "comparison operands (2026-10-03): the right operand of == or != completes only the left operand's type, with qualified enum members, bool literals, and visible symbols and functions of that type, and `== receiver.` filters members by that type"
-      - "switch case items (2026-10-03): `case` in a subject switch offers the subject type's values and omits enum members already named by another case"
-      - "match arm patterns (2026-10-03): a new arm line offers the subject's uncovered qualified enum members, bare union and Option variants, or Ok and Err for a Result, followed by `_`; arms with guards do not count as covering"
-      - the in-progress case or arm line is blanked and a comparison gets a placeholder operand so the enclosing construct parses; identifier subjects fall back to their resolved Sema binding
-      - "`is` state tests offering the subject's variants"
-      - is/is not completion uses shared analyzed subject types to offer only union variants, Option Some/None and Result Ok/Err, with prefix filtering, valid one-owner qualifiers and deterministic ordering; supports member and call subjects, stored/returned booleans, incomplete if/while headers, grouped tests, negation, Unicode and CRLF positions without introducing payload bindings or wildcards
-      - a focused state_test_completion.go recovers only the unfinished variant and consumes shared cached compiler analysis; unknown/non-union subjects and mismatched owners yield no guessed variants, and lexical tokens distinguish tests from strings, comments, payload bindings and contextual members named is
-      - "expected value positions (2026-10-26): a selector written directly as the value of a typed let (binding type), an assignment (target binding type), a call argument (parameter type of the resolved call or the only overload of that arity; ref and variadic parameters excluded), a struct literal field (declared field type) or a match arm value (Sema's match type or the agreeing other arm types) completes only members of that type; untyped lets and selectors nested in larger expressions stay unfiltered"
-      - "assignability (2026-10-26): every expected-type filter asks Sema's ValueAssignable (canInitialize for typed values) instead of comparing type names, so the one-way concrete-error-to-error widening, references, unit quantities and Sema's contextual conversions follow the compiler exactly"
+      - id: LSP-000117
+        description: property getter bodies supply the property's declared Sema type as the expected return type, alongside function and method bodies
+      - id: LSP-000118
+        description: '`return receiver.` member completion filters fields, properties, events, compiler-known members, static symbols, enum members, and union variants by their type, and methods by any overload''s return type'
+      - id: LSP-000119
+        description: the receiver of a selector chain is located over identifiers, dots, and balanced call and index groups, so `return self.inner.` is also a return-value position
+      - id: LSP-000120
+        description: inside a property getter the property itself is not offered on self, since returning it would recurse
+      - id: LSP-000121
+        description: member completion outside a direct return value stays unfiltered
+      - id: LSP-000122
+        description: 'comparison operands (2026-10-03): the right operand of == or != completes only the left operand''s type, with qualified enum members, bool literals, and visible symbols and functions of that type, and `== receiver.` filters members by that type'
+      - id: LSP-000123
+        description: 'switch case items (2026-10-03): `case` in a subject switch offers the subject type''s values and omits enum members already named by another case'
+      - id: LSP-000124
+        description: 'match arm patterns (2026-10-03): a new arm line offers the subject''s uncovered qualified enum members, bare union and Option variants, or Ok and Err for a Result, followed by `_`; arms with guards do not count as covering'
+      - id: LSP-000125
+        description: the in-progress case or arm line is blanked and a comparison gets a placeholder operand so the enclosing construct parses; identifier subjects fall back to their resolved Sema binding
+      - id: LSP-000126
+        description: '`is` state tests offering the subject''s variants'
+      - id: LSP-000127
+        description: is/is not completion uses shared analyzed subject types to offer only union variants, Option Some/None and Result Ok/Err, with prefix filtering, valid one-owner qualifiers and deterministic ordering; supports member and call subjects, stored/returned booleans, incomplete if/while headers, grouped tests, negation, Unicode and CRLF positions without introducing payload bindings or wildcards
+      - id: LSP-000128
+        description: a focused state_test_completion.go recovers only the unfinished variant and consumes shared cached compiler analysis; unknown/non-union subjects and mismatched owners yield no guessed variants, and lexical tokens distinguish tests from strings, comments, payload bindings and contextual members named is
+      - id: LSP-000129
+        description: 'expected value positions (2026-10-26): a selector written directly as the value of a typed let (binding type), an assignment (target binding type), a call argument (parameter type of the resolved call or the only overload of that arity; ref and variadic parameters excluded), a struct literal field (declared field type) or a match arm value (Sema''s match type or the agreeing other arm types) completes only members of that type; untyped lets and selectors nested in larger expressions stay unfiltered'
+      - id: LSP-000130
+        description: 'assignability (2026-10-26): every expected-type filter asks Sema''s ValueAssignable (canInitialize for typed values) instead of comparing type names, so the one-way concrete-error-to-error widening, references, unit quantities and Sema''s contextual conversions follow the compiler exactly'
     remaining: []
-    verification:
+    verifications:
       - command: go test ./cmd/lsp ./internal/sema ./internal/lsp/...
         result: passed on 2026-10-26 with TestMemberCompletionUsesExpectedValueTypes and TestExpectedTypeCompletionFollowsSemaAssignability; TestCompletionKeepsNamedStringOptionFlowAndEnumMembers now targets its intended untyped `let n := value.` site (the first `value.` is a typed uint let, which correctly filters)
       - command: go vet ./cmd/lsp ./internal/sema
@@ -734,18 +843,17 @@ integrations:
         result: passed on 2026-10-03 for a FileMode getter offering only FileMode fields and methods without the getter's own property, an unfiltered non-return selector, and a string method return
       - command: go test ./cmd/lsp -run 'Comparison|SwitchCaseCompletion|MatchArmCompletion|BlankLineOutside' -count=1
         result: passed on 2026-10-03 for == and != self. operands, an uncovered switch case, union, Option, and Result match arms, and unchanged global completion on a blank line outside match
-    reconciliation:
-      - "the former remaining item named widening, Option/Result wrapping, generic instantiation and interface satisfaction; Sec has no implicit typed scalar widening (types.md typed scalar identity, typecompatibility matrix) and no implicit Some/Ok wrapping (Sema rejects `let x: Option[int] := y`), so the LSP offers exactly what Sema's assignability accepts and invents no further relation"
-
+    reconciliations:
+      - kind: general
+        description: "the former remaining item named widening, Option/Result wrapping, generic instantiation and interface satisfaction; Sec has no implicit typed scalar widening (types.md typed scalar identity, typecompatibility matrix) and no implicit Some/Ok wrapping (Sema rejects `let x: Option[int] := y`), so the LSP offers exactly what Sema's assignability accepts and invents no further relation"
+    partial: []
   - id: tooling.lsp-inlay-hints
     area: tooling-lsp
-    status: implemented
-    integrated: "2026-10-04"
-    revised: "2026-12-06"
+    lifecycle:
+      integrated: "2026-10-04"
+      revised: "2026-12-06"
     summary: >-
-      Implements textDocument/inlayHint from Sema facts with individually
-      configurable inferred-type and parameter-name categories, the first slice
-      of the rulebook's inlay-hint catalogue.
+      Implements textDocument/inlayHint from Sema facts with individually configurable inferred-type and parameter-name categories, the first slice of the rulebook's inlay-hint catalogue.
     rules:
       - rules/tooling/lsp.md
       - rules/types/default_values.md
@@ -783,26 +891,44 @@ integrations:
       - testdata/lsp/move_hints/invalid.sec
       - testdata/lsp/move_hints/sibling.sec
     implemented:
-      - "Overload, unit conversion, contract, allocation and target hints (2026-11-26; lsp.md § 17(7b)): overload(T1, T2) for a name with several declarations, A→B ×factor (+offset) from UnitConversionPlanOf, checks range/in/kind from ResolvedNamedContractConversionOf (conversions are not resolved calls, so this runs before call resolution), `allocates` only for a callee whose allocation fact is may-allocate, and the @target/@when attributes of the selected declaration; each under its own sec.inlayHints setting (overloads, units, contracts, allocation, targets), default on, VS Code settings added. Test: TestInlayCallFactHints."
-      - "Generic instantiation and error-type hints (2026-11-26; lsp.md § 17(7a)): `[T1, T2]` after the callee of an inferred generic call from Sema's substitution in the template's declared order (sec.inlayHints.generics), and `↑ E` / `↑ None` / `↑ test fails: E` after a propagating try from ResolvedTryOf (sec.inlayHints.errors); explicit type arguments, handled try and unresolved facts get none; both default on, configurable through initializationOptions/didChangeConfiguration and the VS Code settings, resolved through inlayHint/resolve. Test: TestInlayGenericAndErrorHints."
-      - initialize advertises inlayHintProvider; textDocument/inlayHint is a deferrable read-only request
-      - "inferred-type hints `: T` after a let without a declared type, from the resolved binding, omitted when a struct literal, new, or same-named conversion call already spells the type"
-      - parameter-name hints `name:` before the arguments of Sema-resolved calls with two or more arguments, excluding self, stopping at variadic parameters and spread arguments, and omitted where the argument's final name equals the parameter name
-      - hints are limited to the requested range and to the active file
-      - sec.inlayHints.types and sec.inlayHints.parameters (default on) arrive through initializationOptions and workspace/didChangeConfiguration; the VS Code extension contributes both settings and synchronizes the sec section
-      - "ownership hints (sec.inlayHints.ownership, default on, 2026-10-04): `ref`/`ref mut` before a plain place passed to a reference parameter (implicit call-site borrow, borrowing.md § 15.2), `moves if selected` after a by-value match payload binding whose resolved action is a move (on the binding, never the subject), and `copy` for semantic copies of plain places at by-value arguments, let initializers, and match bindings; explicit `<-`/`ref`, temporaries, existing references, and trivial copies get no hint"
-      - types of for-loop, pattern, and Option-if bindings
-      - inferred scoped-binding hints consume shared declaration or navigation binding identities for loop bindings, match whole payloads, positive Option-if bindings and plain Err(name) handlers; preserve exact borrow types and distinguish repeated names in different scopes without a second typing engine
-      - scoped-binding hints share the Types setting, active-file and requested-range filtering, sorting and deduplication; discard bindings and unresolved or rejected binding forms receive no guessed type hint; shallow field-pattern and borrowed-subject support remain frontend.match-v2 work in control_flow.yaml
-      - resolved defaults of omitted defaultable struct fields through DefaultValueOf
-      - sec.inlayHints.defaults independently controls default-value previews at source struct literal closing braces; validated final-field plans distinguish actual default sources from explicit and spread fields, and shared Sema rendering consumes the stored DefaultValueOf result without a second selection engine or source edits
-      - default previews cover explicit type, range, membership, enum, recursive struct and array defaults; nested literals remain distinct, lexical closing-brace scanning ignores comments and strings, synthetic/invalid constructions have no hint, and labels are bounded to eight fields and 160 Unicode scalars while retaining active-file/range filtering
-      - inlayHint/resolve advertises resolveProvider and enriches stable label parts with Markdown tooltips and exact resolved type or selected parameter declaration locations, including imported types; built-in, unresolved and compound types without one physical declaration remain unlinked
-      - client resolveSupport independently negotiates tooltip, label.tooltip and label.location; unsupported lazy properties are supplied eagerly, while resolve regenerates current compiler facts, rejects malformed, forged, disabled or stale items, replaces client decorations, preserves display fields and uses the read-only queue with queued-edit/close supersession
-      - "Implicit move hints (2026-11-04): move before canonical reusable sources transferred by terminal returns and owning construction (nested struct, Option/Result, union and array paths, including partial Places), from ResolvedTransferPlanOf. Accepted receiver consumption, including Result.Ok()/Err(), publishes detached per-call ResolvedReceiverMoveOf facts at Sema commit; LSP does not guess from names or types. Explicit markers, copy-only returns, fresh values, ordinary methods and rejected receiver operations receive no redundant or false move hints. Ownership category, active-file/range, UTF-16/CRLF, source snapshot, protocol listing and resolve behavior use existing shared paths. Receiver queries detach Places and reset on reanalysis; no new ownership semantics, lowering operations or editor-specific ownership engine."
-      - "copy-semantic-removal-lsp completed 2026-12-06 (owner decision; lsp.md § 17(3)-(4)): the `copy` inlay hints at by-value arguments, let initializers and match bindings and the semantic-copy case of ownership operation hover are removed, superseding the `copy` part of the 2026-10-04 ownership-hints entry; trivial copies stay unannotated. Test: TestInlayHintsShowNoCopyHints."
+      - id: LSP-000131
+        description: 'Overload, unit conversion, contract, allocation and target hints (2026-11-26; lsp.md § 17(7b)): overload(T1, T2) for a name with several declarations, A→B ×factor (+offset) from UnitConversionPlanOf, checks range/in/kind from ResolvedNamedContractConversionOf (conversions are not resolved calls, so this runs before call resolution), `allocates` only for a callee whose allocation fact is may-allocate, and the @target/@when attributes of the selected declaration; each under its own sec.inlayHints setting (overloads, units, contracts, allocation, targets), default on, VS Code settings added. Test: TestInlayCallFactHints.'
+      - id: LSP-000132
+        description: 'Generic instantiation and error-type hints (2026-11-26; lsp.md § 17(7a)): `[T1, T2]` after the callee of an inferred generic call from Sema''s substitution in the template''s declared order (sec.inlayHints.generics), and `↑ E` / `↑ None` / `↑ test fails: E` after a propagating try from ResolvedTryOf (sec.inlayHints.errors); explicit type arguments, handled try and unresolved facts get none; both default on, configurable through initializationOptions/didChangeConfiguration and the VS Code settings, resolved through inlayHint/resolve. Test: TestInlayGenericAndErrorHints.'
+      - id: LSP-000133
+        description: initialize advertises inlayHintProvider; textDocument/inlayHint is a deferrable read-only request
+      - id: LSP-000134
+        description: 'inferred-type hints `: T` after a let without a declared type, from the resolved binding, omitted when a struct literal, new, or same-named conversion call already spells the type'
+      - id: LSP-000135
+        description: parameter-name hints `name:` before the arguments of Sema-resolved calls with two or more arguments, excluding self, stopping at variadic parameters and spread arguments, and omitted where the argument's final name equals the parameter name
+      - id: LSP-000136
+        description: hints are limited to the requested range and to the active file
+      - id: LSP-000137
+        description: sec.inlayHints.types and sec.inlayHints.parameters (default on) arrive through initializationOptions and workspace/didChangeConfiguration; the VS Code extension contributes both settings and synchronizes the sec section
+      - id: LSP-000138
+        description: 'ownership hints (sec.inlayHints.ownership, default on, 2026-10-04): `ref`/`ref mut` before a plain place passed to a reference parameter (implicit call-site borrow, borrowing.md § 15.2), `moves if selected` after a by-value match payload binding whose resolved action is a move (on the binding, never the subject), and `copy` for semantic copies of plain places at by-value arguments, let initializers, and match bindings; explicit `<-`/`ref`, temporaries, existing references, and trivial copies get no hint'
+      - id: LSP-000139
+        description: types of for-loop, pattern, and Option-if bindings
+      - id: LSP-000140
+        description: inferred scoped-binding hints consume shared declaration or navigation binding identities for loop bindings, match whole payloads, positive Option-if bindings and plain Err(name) handlers; preserve exact borrow types and distinguish repeated names in different scopes without a second typing engine
+      - id: LSP-000141
+        description: scoped-binding hints share the Types setting, active-file and requested-range filtering, sorting and deduplication; discard bindings and unresolved or rejected binding forms receive no guessed type hint; shallow field-pattern and borrowed-subject support remain frontend.match-v2 work in control_flow.yaml
+      - id: LSP-000142
+        description: resolved defaults of omitted defaultable struct fields through DefaultValueOf
+      - id: LSP-000143
+        description: sec.inlayHints.defaults independently controls default-value previews at source struct literal closing braces; validated final-field plans distinguish actual default sources from explicit and spread fields, and shared Sema rendering consumes the stored DefaultValueOf result without a second selection engine or source edits
+      - id: LSP-000144
+        description: default previews cover explicit type, range, membership, enum, recursive struct and array defaults; nested literals remain distinct, lexical closing-brace scanning ignores comments and strings, synthetic/invalid constructions have no hint, and labels are bounded to eight fields and 160 Unicode scalars while retaining active-file/range filtering
+      - id: LSP-000145
+        description: inlayHint/resolve advertises resolveProvider and enriches stable label parts with Markdown tooltips and exact resolved type or selected parameter declaration locations, including imported types; built-in, unresolved and compound types without one physical declaration remain unlinked
+      - id: LSP-000146
+        description: client resolveSupport independently negotiates tooltip, label.tooltip and label.location; unsupported lazy properties are supplied eagerly, while resolve regenerates current compiler facts, rejects malformed, forged, disabled or stale items, replaces client decorations, preserves display fields and uses the read-only queue with queued-edit/close supersession
+      - id: LSP-000147
+        description: 'Implicit move hints (2026-11-04): move before canonical reusable sources transferred by terminal returns and owning construction (nested struct, Option/Result, union and array paths, including partial Places), from ResolvedTransferPlanOf. Accepted receiver consumption, including Result.Ok()/Err(), publishes detached per-call ResolvedReceiverMoveOf facts at Sema commit; LSP does not guess from names or types. Explicit markers, copy-only returns, fresh values, ordinary methods and rejected receiver operations receive no redundant or false move hints. Ownership category, active-file/range, UTF-16/CRLF, source snapshot, protocol listing and resolve behavior use existing shared paths. Receiver queries detach Places and reset on reanalysis; no new ownership semantics, lowering operations or editor-specific ownership engine.'
+      - id: LSP-000148
+        description: 'copy-semantic-removal-lsp completed 2026-12-06 (owner decision; lsp.md § 17(3)-(4)): the `copy` inlay hints at by-value arguments, let initializers and match bindings and the semantic-copy case of ownership operation hover are removed, superseding the `copy` part of the 2026-10-04 ownership-hints entry; trivial copies stay unannotated. Test: TestInlayHintsShowNoCopyHints.'
     remaining: []
-    verification:
+    verifications:
       - command: go test -p 4 ./internal/sema ./internal/ir/semantic -count=1 -timeout=180s; go test -p 4 -race ./cmd/lsp ./internal/sema -run 'Inlay|ReceiverMove|ResultProjection|ConsumingResult|TerminalReturn|TransferPlan|TransferDestination' -count=1 -timeout=180s; go vet -p 4 ./internal/sema ./cmd/lsp
         result: "Passed 2026-11-04 with disk GOCACHE/GOTMPDIR. Full Sema 20.736s and Semantic IR 7.358s; inlay/ownership race suites LSP 152.712s and Sema 1.604s; vet clean. New source/protocol tests cover terminal construction and partial Places, consuming Result projections, explicit/fresh/copy/ordinary/rejected suppression, detached/reset facts, ownership setting, exact range, active siblings, Unicode UTF-16, CRLF, resolve tooltip/identity and stale snapshots. yamlstatus check: 0 problems in 45 fragments; canonical fragment; git diff --check clean. Whole point closed: inlay-hints remaining 3 to 2, tooling_lsp.yaml 22 to 21; no replacement remaining or MD."
       - command: go test -race ./cmd/lsp -run 'InlayHint|CodeLensResolve|RequestQueue|Superseded|ServerAnswersConcurrentRequestsExactlyOnce' -count=1 -timeout=180s
@@ -835,12 +961,12 @@ integrations:
         result: passed on 2026-10-04 for inferred let types, omitted hints for struct literals, declared types, single-argument calls, and same-named arguments, range restriction, and per-category settings
       - command: go test ./cmd/lsp -run 'InlayHints' -count=1
         result: passed on 2026-10-04 for moves-if-selected on a move-only union payload binding without a hint on a trivially copied binding, implicit ref and ref mut call-site borrows, no hint for explicit ref or existing references, and the ownership setting
-
+    partial: []
   - id: tooling.lsp-interface-conformance-lens
     area: tooling-lsp
-    status: implemented
-    integrated: "2026-10-04"
-    revised: "2026-11-05"
+    lifecycle:
+      integrated: "2026-10-04"
+      revised: "2026-11-05"
     summary: Interface and implementing-type lenses and whole-program sec analyse consume compiler-owned conformance facts across module platform sources and configured project variants. CLI verbose and JSON reports retain exact module/declaration identities, missing implementations, proof states and registered member diagnostics; explicit target and analysis/function scopes remain respected.
     rules:
       - rules/tooling/lsp.md
@@ -882,20 +1008,32 @@ integrations:
       - testdata/tooling/analyse_conformance/empty/empty.sec
       - testdata/tooling/analyse_conformance/sec.toml
     implemented:
-      - initialize advertises codeLensProvider; textDocument/codeLens is a deferrable read-only request
-      - per interface, the implementing types and the S1106/S1107 conformance failures of each target are summarized as a conforming lens or a failing lens naming targets, members, and targets without an implementation
-      - the lens command sec.showLocations (VS Code peek references) lists failing implementation members or the implementing types
-      - an unresolved parameter type in an interface requirement is kept as an invalid type and neither the requirement nor an implementation with unresolved types reports a conformance cascade
-      - Conformance lenses consume compiler-owned InterfaceConformances snapshots keyed by exact interface declaration identity, including member names and validity states; no local Implements scan or diagnostic-text inference remains, and unresolved conformance is not presented as valid.
-      - codeLens/resolve so the cross-target analysis runs lazily and off the request path
-      - textDocument/codeLens lists source interface ranges and round-trip data without target loading or Sema analysis; codeLensProvider.resolveProvider advertises codeLens/resolve, which computes the existing conformance report lazily on the bounded read-only worker pool
-      - resolve validates exact interface name/range and active source content, ignores client-supplied commands, rejects changed/closed snapshots before and after analysis, reuses current module-source cache keys, and supports queued cancellation, queued edit/close supersession and formatting priority without introducing a second conformance engine
-      - one conformance analysis per distinct selected target within a module snapshot; concurrent lens resolves with the same source key share one in-flight computation and immutable report, while failed computations publish no partial result and are not retained as successful cache entries
-      - Implementing-type lenses use exact compiler-owned module/type identities across selected targets, show concrete interface names and interface-qualified failures, and report missing declarations per interface instead of allowing another valid conformance to mask absence. Lazy enumeration includes source type candidates; resolving types without explicit Sema conformance yields no command. Interface and type views share the existing target analysis, immutable cache and bounded worker pool.
-      - Conformance presentation caching follows shared per-target source/import/configuration/epoch fingerprints (2026-11-04). Completed Sema snapshots are shared with multi-target diagnostics, bounded and detached; failed work cannot be reported as successful conformance. Source preparation still runs per request, so the earlier 1.9s cold / 10ms cached measurement is historical and is not asserted for this implementation.
-      - "Cross-target sec analyse report completed (2026-11-05): whole-program default/all analysis reuses ordinary compiler preparation and one Sema analysis per distinct selected physical target, including owning Project Target Variants. Verbose output and additive JSON conformance rows expose type/module, concrete interface, target, proof state, declaration spans and member diagnostic IDs/messages/spans. Missing declarations and Unproven facts never become successful conformance, even for equal type spellings in different modules. Explicit target or directed-file selection limits the matrix; individual families and function focus retain scope. S1106/S1107 remain canonical error diagnostics with rejection exit 3; unrelated invalid semantics still stop at the ordinary validation gate. Clean human output stays silent."
+      - id: LSP-000149
+        description: initialize advertises codeLensProvider; textDocument/codeLens is a deferrable read-only request
+      - id: LSP-000150
+        description: per interface, the implementing types and the S1106/S1107 conformance failures of each target are summarized as a conforming lens or a failing lens naming targets, members, and targets without an implementation
+      - id: LSP-000151
+        description: the lens command sec.showLocations (VS Code peek references) lists failing implementation members or the implementing types
+      - id: LSP-000152
+        description: an unresolved parameter type in an interface requirement is kept as an invalid type and neither the requirement nor an implementation with unresolved types reports a conformance cascade
+      - id: LSP-000153
+        description: Conformance lenses consume compiler-owned InterfaceConformances snapshots keyed by exact interface declaration identity, including member names and validity states; no local Implements scan or diagnostic-text inference remains, and unresolved conformance is not presented as valid.
+      - id: LSP-000154
+        description: codeLens/resolve so the cross-target analysis runs lazily and off the request path
+      - id: LSP-000155
+        description: textDocument/codeLens lists source interface ranges and round-trip data without target loading or Sema analysis; codeLensProvider.resolveProvider advertises codeLens/resolve, which computes the existing conformance report lazily on the bounded read-only worker pool
+      - id: LSP-000156
+        description: resolve validates exact interface name/range and active source content, ignores client-supplied commands, rejects changed/closed snapshots before and after analysis, reuses current module-source cache keys, and supports queued cancellation, queued edit/close supersession and formatting priority without introducing a second conformance engine
+      - id: LSP-000157
+        description: one conformance analysis per distinct selected target within a module snapshot; concurrent lens resolves with the same source key share one in-flight computation and immutable report, while failed computations publish no partial result and are not retained as successful cache entries
+      - id: LSP-000158
+        description: Implementing-type lenses use exact compiler-owned module/type identities across selected targets, show concrete interface names and interface-qualified failures, and report missing declarations per interface instead of allowing another valid conformance to mask absence. Lazy enumeration includes source type candidates; resolving types without explicit Sema conformance yields no command. Interface and type views share the existing target analysis, immutable cache and bounded worker pool.
+      - id: LSP-000159
+        description: Conformance presentation caching follows shared per-target source/import/configuration/epoch fingerprints (2026-11-04). Completed Sema snapshots are shared with multi-target diagnostics, bounded and detached; failed work cannot be reported as successful conformance. Source preparation still runs per request, so the earlier 1.9s cold / 10ms cached measurement is historical and is not asserted for this implementation.
+      - id: LSP-000160
+        description: 'Cross-target sec analyse report completed (2026-11-05): whole-program default/all analysis reuses ordinary compiler preparation and one Sema analysis per distinct selected physical target, including owning Project Target Variants. Verbose output and additive JSON conformance rows expose type/module, concrete interface, target, proof state, declaration spans and member diagnostic IDs/messages/spans. Missing declarations and Unproven facts never become successful conformance, even for equal type spellings in different modules. Explicit target or directed-file selection limits the matrix; individual families and function focus retain scope. S1106/S1107 remain canonical error diagnostics with rejection exit 3; unrelated invalid semantics still stop at the ordinary validation gate. Clean human output stays silent.'
     remaining: []
-    verification:
+    verifications:
       - command: go test -p 4 ./cmd/lsp -run TestInterfaceConformanceLens\|TestTypeConformanceLens -count=1 -timeout=120s
         result: Passed 2026-11-05 (3.292s); existing interface and type lens behavior unchanged. go vet ./cmd/compiler also passed.
       - command: go test -p 4 ./cmd/compiler -run TestAnalyse -count=1 -timeout=180s
@@ -924,12 +1062,12 @@ integrations:
         result: passed on 2026-10-10 with compiler-owned conformance snapshots instead of LSP inference from Implements or diagnostic text; same-name-prefix and unresolved-requirement regressions covered
       - command: go test ./cmd/lsp -run InterfaceConformanceLens -count=1
         result: passed on 2026-10-04 for a module with linux and windows implementations, conforming on both and failing on windows only with the failing location
-
+    partial: []
   - id: tooling.lsp-multi-target-diagnostics
     area: tooling-lsp
-    status: implemented
-    integrated: "2026-10-04"
-    revised: "2026-11-23"
+    lifecycle:
+      integrated: "2026-10-04"
+      revised: "2026-11-23"
     summary: Publishes target-qualified diagnostics and read-only target-comparison status for current saved or unsaved snapshots. Debounced edit/dependency refreshes use shared target analyses, one running comparison and one latest pending version per document; supersession, close and shutdown prevent stale publication. Logical targets and output variants remain distinct even on the same platform.
     rules:
       - rules/tooling/lsp.md
@@ -963,16 +1101,24 @@ integrations:
       - testdata/lsp/shared_target_analysis/native_edited.sec
       - testdata/lsp/shared_target_analysis/value_changed.sec
     implemented:
-      - "project variants and active selection (2026-10-08): diagnostics retain logical-target/output-variant identity for distinct scalar plans and duplicate platforms; target switches and watched project changes invalidate and recompute background comparisons; the canonical target selection implementation is owned by frontend.target-sized-integer-semantics in governance/types.yaml"
-      - publication merges them with the active diagnostics; every-target diagnostics are unchanged, some-target diagnostics state "applies to N of M targets", and diagnostics absent on the active target are added prefixed with their targets
-      - stdlib/os file.sec analyzes on 18 targets in about 1.9 s off the request path
-      - "Dedicated VS Code target status/comparison view (2026-11-18; lsp.md sections 23.1-23.2): SEC Target Comparison in Explorer shows each compiler-provided logical target/output variant, platform/width tooltip, active comparison target, error/warning counts and expandable source-navigable diagnostics. Existing target selection and refresh actions are exposed in the view. New read-only sec/targetStatus projects stored compiler comparisons and canonical target options without running another analysis or selecting a target; standard document parameters enable queued-change/close supersession and formatting priority. Absent, partial, edited or closed snapshots and changed target sets cannot become successful zero-error rows. The client immediately clears obsolete rows and rejects late responses by generation, document URI and version. A current empty diagnostic list is distinguished from unavailable; no positive all-analysis or lowering proof is inferred. Headless client, real compiler-backed protocol, snapshot and race regressions cover these behaviors; manual VS Code GUI inspection was not performed."
-      - "While-typing comparison completed 2026-11-23 (lsp.md §§23.1–23.2): didOpen/didChange/didSave and source-dependency invalidation feed one debounced cross-target scheduler using immutable editor text and dependency overlays and the existing bounded shared per-target Sema snapshots. Each document has at most one running comparison and one latest pending version; obsolete timer callbacks do no analysis, running old generations cannot publish, and a pending edit observes its own debounce before the worker picks it up. Close and shutdown withdraw queued work and supersede running results. Target status and merged diagnostics expose only the current completed comparison, including unsaved text; source-backed tests cover burst coalescing, unchanged dependent text after an imported unsaved edit, serialized work, close/shutdown, and current publication versions. VS Code clears stale rows and refreshes on compiler diagnostics; its headless regression renders a new unsaved-version result. Parsing and per-target Sema still run for changed input; incremental parsing remains separately owned, and no per-keystroke synchronous comparison is introduced."
-      - Target-independent documents are compared on open/save and after a pause in typing; target-specific documents retain ordinary active-target diagnostics.
-      - Results are stored for one captured document-text hash and dependency generation, invalidated immediately by changed source/dependencies or close, and can describe a completed unsaved editor snapshot.
-      - "Shared per-target Sema snapshots (2026-11-04): background diagnostics and interface/type conformance lenses use analysisForTarget for one computation per matching prepared active-document/source/import closure and effective target. Snapshots retain detached errors, warnings and compiler conformance facts; no mutable Analyzer is shared. Immutable serialized snapshots are bounded to 32 entries and 8 MiB; concurrent matching requests coalesce, failures release waiters and are never cached as successful empty results. Fingerprints include prepared AST/token locations, import errors, scalar plan, manifest snapshot, explicit selection and server epoch. The lens presentation key follows the same fingerprint, including imported source and configuration changes. Source preparation remains per request; while-typing scheduling now uses the same shared snapshots. Incremental parsing stays separately owned."
+      - id: LSP-000161
+        description: 'project variants and active selection (2026-10-08): diagnostics retain logical-target/output-variant identity for distinct scalar plans and duplicate platforms; target switches and watched project changes invalidate and recompute background comparisons; the canonical target selection implementation is owned by frontend.target-sized-integer-semantics in governance/types.yaml'
+      - id: LSP-000162
+        description: publication merges them with the active diagnostics; every-target diagnostics are unchanged, some-target diagnostics state "applies to N of M targets", and diagnostics absent on the active target are added prefixed with their targets
+      - id: LSP-000163
+        description: stdlib/os file.sec analyzes on 18 targets in about 1.9 s off the request path
+      - id: LSP-000164
+        description: 'Dedicated VS Code target status/comparison view (2026-11-18; lsp.md sections 23.1-23.2): SEC Target Comparison in Explorer shows each compiler-provided logical target/output variant, platform/width tooltip, active comparison target, error/warning counts and expandable source-navigable diagnostics. Existing target selection and refresh actions are exposed in the view. New read-only sec/targetStatus projects stored compiler comparisons and canonical target options without running another analysis or selecting a target; standard document parameters enable queued-change/close supersession and formatting priority. Absent, partial, edited or closed snapshots and changed target sets cannot become successful zero-error rows. The client immediately clears obsolete rows and rejects late responses by generation, document URI and version. A current empty diagnostic list is distinguished from unavailable; no positive all-analysis or lowering proof is inferred. Headless client, real compiler-backed protocol, snapshot and race regressions cover these behaviors; manual VS Code GUI inspection was not performed.'
+      - id: LSP-000165
+        description: 'While-typing comparison completed 2026-11-23 (lsp.md §§23.1–23.2): didOpen/didChange/didSave and source-dependency invalidation feed one debounced cross-target scheduler using immutable editor text and dependency overlays and the existing bounded shared per-target Sema snapshots. Each document has at most one running comparison and one latest pending version; obsolete timer callbacks do no analysis, running old generations cannot publish, and a pending edit observes its own debounce before the worker picks it up. Close and shutdown withdraw queued work and supersede running results. Target status and merged diagnostics expose only the current completed comparison, including unsaved text; source-backed tests cover burst coalescing, unchanged dependent text after an imported unsaved edit, serialized work, close/shutdown, and current publication versions. VS Code clears stale rows and refreshes on compiler diagnostics; its headless regression renders a new unsaved-version result. Parsing and per-target Sema still run for changed input; incremental parsing remains separately owned, and no per-keystroke synchronous comparison is introduced.'
+      - id: LSP-000166
+        description: Target-independent documents are compared on open/save and after a pause in typing; target-specific documents retain ordinary active-target diagnostics.
+      - id: LSP-000167
+        description: Results are stored for one captured document-text hash and dependency generation, invalidated immediately by changed source/dependencies or close, and can describe a completed unsaved editor snapshot.
+      - id: LSP-000168
+        description: 'Shared per-target Sema snapshots (2026-11-04): background diagnostics and interface/type conformance lenses use analysisForTarget for one computation per matching prepared active-document/source/import closure and effective target. Snapshots retain detached errors, warnings and compiler conformance facts; no mutable Analyzer is shared. Immutable serialized snapshots are bounded to 32 entries and 8 MiB; concurrent matching requests coalesce, failures release waiters and are never cached as successful empty results. Fingerprints include prepared AST/token locations, import errors, scalar plan, manifest snapshot, explicit selection and server epoch. The lens presentation key follows the same fingerprint, including imported source and configuration changes. Source preparation remains per request; while-typing scheduling now uses the same shared snapshots. Incremental parsing stays separately owned.'
     remaining: []
-    verification:
+    verifications:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/lsp -run "CrossTargetTyping|CrossTargetDiagnostics|TargetStatus|ModuleDiagnosticsCoalesce" -count=1 -timeout=150s; go vet ./cmd/lsp; go test ./internal/traceability -count=1
         result: "Passed 2026-11-23: focused race suite 109.634s, vet clean, traceability 0.241s. Covers real unsaved-source/dependency comparisons, obsolete callbacks, one running/latest pending request, current version publication, close/shutdown withdrawal, target-status invariants and active module diagnostic supersession."
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./cmd/lsp -count=1 -timeout=240s; go test -race -p 4 ./cmd/lsp -run "CrossTargetTyping|CrossTarget|TargetStatus|SharedTargetAnalysis|ModuleDiagnosticsCoalesce|TargetSelection" -count=1 -timeout=180s
@@ -987,16 +1133,13 @@ integrations:
         result: "Passed 2026-11-04 using disk GOCACHE/GOTMPDIR: broad target/conformance/lazy-resolve race suite 66.008s; final new snapshot/selection/budget/failure race suite 25.478s; normal new suite 4.606s; vet clean. Real consumers run Sema exactly once per target in either request order and concurrently. Coverage includes width-dependent diagnostics, detached nested facts, import and platform source edits on disk/in overlays, manifest and explicit selection/epoch changes, presentation invalidation, coalescing, entry/byte/oversize limits, panic/error waiter release and retry. Remaining 3 to 2 for this ID, tooling_lsp.yaml 21 to 20; no replacement remaining or MD."
       - command: go test ./cmd/lsp -run CrossTargetDiagnostics -count=1
         result: passed on 2026-10-04 for a shared file calling a method that only the linux platform file provides, reported as windows-only with applicability, and no cross-target pass for a
-
+    partial: []
   - id: tooling.lsp-binding-name-collisions
     area: tooling
-    status: implemented
-    integrated: "2026-10-09"
+    lifecycle:
+      integrated: "2026-10-09"
     summary: >-
-      Hover and completion present locals and parameters from the binding Sema
-      resolved or declared at the exact position instead of the module-wide name
-      table, which keeps one entry per name across all functions and sibling
-      files.
+      Hover and completion present locals and parameters from the binding Sema resolved or declared at the exact position instead of the module-wide name table, which keeps one entry per name across all functions and sibling files.
     rules:
       - rules/tooling/lsp.md
       - rules/foundations/names_scopes_visibility.md
@@ -1007,17 +1150,19 @@ integrations:
     tests:
       - cmd/lsp/hover_binding_scope_test.go
     implemented:
-      - "hover on a parameter or local, at its declaration or a use, presents the binding from Sema's ResolvedBindingAt or the new ResolvedBindingDeclaredAt; Fields(value: string) in sec/stdlib/str/split.sec was hovered as value: rune because the overloaded method AppendRepeat(value: rune, ...) in builder.sec was the last binding named value analyzed in the module"
-      - identifier and expected-type completion select, per name, the binding of the completed file declared closest before the cursor in the enclosing function through the new ResolvedBindingDeclarations, and skip name-table locals from other files; the current parameter value was previously not offered at all in a module whose sibling file declared another value
+      - id: LSP-000169
+        description: 'hover on a parameter or local, at its declaration or a use, presents the binding from Sema''s ResolvedBindingAt or the new ResolvedBindingDeclaredAt; Fields(value: string) in sec/stdlib/str/split.sec was hovered as value: rune because the overloaded method AppendRepeat(value: rune, ...) in builder.sec was the last binding named value analyzed in the module'
+      - id: LSP-000170
+        description: identifier and expected-type completion select, per name, the binding of the completed file declared closest before the cursor in the enclosing function through the new ResolvedBindingDeclarations, and skip name-table locals from other files; the current parameter value was previously not offered at all in a module whose sibling file declared another value
     remaining: []
-    verification:
+    verifications:
       - command: go test ./cmd/lsp ./internal/sema -count=1
         result: passed on 2026-10-09; both regression tests fail without the fix
-
+    partial: []
   - id: tooling.lsp-compiler-known-friendly-names
     area: tooling-lsp-user-facing-symbol-presentation
-    status: implemented
-    revised: "2026-10-29"
+    lifecycle:
+      revised: "2026-10-29"
     summary: Compiler-known friendly presentation is implemented across shared display facts, ordinary hover/completion/signature documentation and synthetic definition/editor navigation. Public names, concrete receiver labels and resolved signatures replace visible implementation IDs; stable identities remain internal/transport facts. Bounded receiver/context caches preserve exact generated content, readable missing-fact states avoid invented signatures, and core visibility, read-only behavior, semantic lookup and stable diagnostic codes are retained.
     rules:
       - rules/tooling/lsp.md
@@ -1047,16 +1192,20 @@ integrations:
       - internal/sema/compiler_known_synthetic_display_test.go
       - testdata/tooling/compiler_known_display/fences.sec
     implemented:
-      - "Shared presentation facts (2026-10-28): CompilerKnownDisplayFacts and DisplayFacts() on canonical member/function/value registry records provide source Name, receiver-qualified Label, readable Kind, concrete Receiver, Signature and ResultType. Uses existing receiver-instantiated signature metadata and canonical names instead of an ID-to-label inventory; descriptive receiver patterns never become concrete type labels. Missing names/types/signatures remain explicit readable fallbacks, contextual len/fill arity is not fabricated as zero arguments, known unsafe property signatures keep unsafe, and queries preserve IDs, visibility/effects and instance metadata. User-facing naming contract is normative under compiler_known_members.md LSP and indexed in language-rulebook-status.md. Tests cover actual CKM/CKF/CKV catalogs, nominal/nested receivers, internal values, missing/transport-only records and unchanged semantic metadata. Ordinary LSP renderer and synthetic editor migration remain the two separately tracked remaining items."
-      - "Ordinary presentation completed 2026-10-29: hover, member completion documentation, atomic.Fence completion and existing RawPtr signature-help documentation/labels consume canonical DisplayFacts. Receiver-qualified labels and concrete signatures replace visible CKM/CKF/CKV identities. Missing signatures remain explicit rather than fabricated; unavailable source names are omitted from completion. Secondary registry prose cannot leak transport placeholders; stable diagnostic codes remain intact. The shared renderer retains result, authority, effects, documentation, target availability, unsafe context and caller obligations. The member-completion projection was extracted from main.go into compiler_known_completion.go. Source-backed and catalog/fallback tests cover instantiated properties/methods, map/list receivers, trusted temporal values, interface requirements, shaped types, cancellation, ThreadLocal and RawPtr. Synthetic definition text/URIs remain the separate navigation point; no source naming, lookup or visibility changes."
-      - "Synthetic definition/editor navigation completed 2026-10-29: generated text and URI basenames use canonical friendly member/receiver labels and concrete signatures, with explicit unavailable fallbacks and no visible CKM/CKF/CKV placeholders. Stable identity remains in transport query data; receiver/signature/resolved-documentation digests isolate contexts in the bounded cache. Editor URI escaping/query-order normalization preserves the exact cached instance; cold or evicted instances cannot fall back to generic or other receiver text. Public legacy ID-only recovery remains compatible, while cold private function/value requests require authorized Sema navigation. Shared prose sanitation retains stable diagnostic codes. Atomic fence presentation now qualifies Fence with atomic rather than its MemoryOrder argument, preserving established order in documentation and context isolation. The VS Code provider keeps the friendly basename and opaque query through its existing read-only content request. Normative Synthetic definitions text and rulebook-status index are synchronized. Source and registry tests cover friendly paths/text, same-label distinct IDs, receiver/context isolation, malformed requests, cold core restrictions, real fence order contexts, signature locations and retained synthetic/read-only warnings."
+      - id: LSP-000171
+        description: 'Shared presentation facts (2026-10-28): CompilerKnownDisplayFacts and DisplayFacts() on canonical member/function/value registry records provide source Name, receiver-qualified Label, readable Kind, concrete Receiver, Signature and ResultType. Uses existing receiver-instantiated signature metadata and canonical names instead of an ID-to-label inventory; descriptive receiver patterns never become concrete type labels. Missing names/types/signatures remain explicit readable fallbacks, contextual len/fill arity is not fabricated as zero arguments, known unsafe property signatures keep unsafe, and queries preserve IDs, visibility/effects and instance metadata. User-facing naming contract is normative under compiler_known_members.md LSP and indexed in language-rulebook-status.md. Tests cover actual CKM/CKF/CKV catalogs, nominal/nested receivers, internal values, missing/transport-only records and unchanged semantic metadata. Ordinary LSP renderer and synthetic editor migration remain the two separately tracked remaining items.'
+      - id: LSP-000172
+        description: 'Ordinary presentation completed 2026-10-29: hover, member completion documentation, atomic.Fence completion and existing RawPtr signature-help documentation/labels consume canonical DisplayFacts. Receiver-qualified labels and concrete signatures replace visible CKM/CKF/CKV identities. Missing signatures remain explicit rather than fabricated; unavailable source names are omitted from completion. Secondary registry prose cannot leak transport placeholders; stable diagnostic codes remain intact. The shared renderer retains result, authority, effects, documentation, target availability, unsafe context and caller obligations. The member-completion projection was extracted from main.go into compiler_known_completion.go. Source-backed and catalog/fallback tests cover instantiated properties/methods, map/list receivers, trusted temporal values, interface requirements, shaped types, cancellation, ThreadLocal and RawPtr. Synthetic definition text/URIs remain the separate navigation point; no source naming, lookup or visibility changes.'
+      - id: LSP-000173
+        description: 'Synthetic definition/editor navigation completed 2026-10-29: generated text and URI basenames use canonical friendly member/receiver labels and concrete signatures, with explicit unavailable fallbacks and no visible CKM/CKF/CKV placeholders. Stable identity remains in transport query data; receiver/signature/resolved-documentation digests isolate contexts in the bounded cache. Editor URI escaping/query-order normalization preserves the exact cached instance; cold or evicted instances cannot fall back to generic or other receiver text. Public legacy ID-only recovery remains compatible, while cold private function/value requests require authorized Sema navigation. Shared prose sanitation retains stable diagnostic codes. Atomic fence presentation now qualifies Fence with atomic rather than its MemoryOrder argument, preserving established order in documentation and context isolation. The VS Code provider keeps the friendly basename and opaque query through its existing read-only content request. Normative Synthetic definitions text and rulebook-status index are synchronized. Source and registry tests cover friendly paths/text, same-label distinct IDs, receiver/context isolation, malformed requests, cold core restrictions, real fence order contexts, signature locations and retained synthetic/read-only warnings.'
     remaining: []
-    required_tests:
-      - Hover, completion and signature documentation show public names with resolved generic receiver types and do not display raw compiler-known IDs in ordinary UI.
-      - Synthetic definitions, navigation labels and editor-visible document names use friendly names while internal lookup and receiver-instance identity remain correct.
-      - Properties, methods, functions and value intrinsics cover CKM/CKF/CKV identities; aliases and unavailable display facts never fall back to raw IDs or guessed semantics.
-      - No semantic lookup, source naming, diagnostic identity, visibility or read-only behavior changes as a side effect of presentation.
-    verification:
+    specification:
+      required_tests:
+        - description: Hover, completion and signature documentation show public names with resolved generic receiver types and do not display raw compiler-known IDs in ordinary UI.
+        - description: Synthetic definitions, navigation labels and editor-visible document names use friendly names while internal lookup and receiver-instance identity remain correct.
+        - description: Properties, methods, functions and value intrinsics cover CKM/CKF/CKV identities; aliases and unavailable display facts never fall back to raw IDs or guessed semantics.
+        - description: No semantic lookup, source naming, diagnostic identity, visibility or read-only behavior changes as a side effect of presentation.
+    verifications:
       - command: go test ./cmd/lsp -run "CompilerKnown|Completion|RawPointer|RawPtr|SignatureHelp|Synthetic|Friendly|TemporalIntrinsic|CompilerInterfaceRequirement|AtomicFence|UnitMetadata" -count=1 -timeout=180s; go test ./internal/sema -count=1; go vet ./cmd/lsp ./internal/sema; (cd vscode && ./node_modules/.bin/tsc --noEmit -p ./)
         result: "passed 2026-10-29: focused LSP regressions 50.8s, full Sema 17.1s, vet and extension typecheck passed. Final whole point closed, owner remaining 1 to 0 and partial to implemented; global remaining 2422 to 2421, checklist partial stays 55."
       - command: go vet ./cmd/lsp; go run ./cmd/yamlstatus check; go run ./cmd/yamlstatus fmt -check governance/tooling_lsp.yaml; git diff --check
@@ -1067,18 +1216,13 @@ integrations:
         result: passed 2026-10-28 for the complete shared-display-facts point; full suites 17.7s/3.6s/1.6s and focused LSP 12.8s. Additional fallback/nominal/unsafe tests passed on targeted rerun. Remaining 3 to 2 under this ID and 29 to 28 in tooling_lsp.yaml, with no replacement remaining item. Editor-facing renderer/title migration is not claimed.
       - command: go run ./cmd/yamlstatus check
         result: planned work recorded on 2026-10-28 after source inspection confirmed raw member.ID in compilerKnownMemberHover, ID-based synthetic URI basenames and IDs in existing synthetic-definition expectations; no implementation claim
-
+    partial: []
   - id: tooling.lsp-hover-depth-and-responsiveness
     area: tooling-lsp
-    status: implemented
-    integrated: "2026-12-03"
+    lifecycle:
+      integrated: "2026-12-03"
     summary: >-
-      Hover detail follows the project's lsp_depth (owner decision 2026-12-03):
-      interactive presents no call-graph or effect section, standard a short
-      counted summary and deep every fact with repeated reasons grouped; a
-      declaration hover shows only its own overload; and ordinary hovers no
-      longer wait on whole-workspace reanalysis after a save or on repeated
-      per-request source scans.
+      Hover detail follows the project's lsp_depth (owner decision 2026-12-03): interactive presents no call-graph or effect section, standard a short counted summary and deep every fact with repeated reasons grouped; a declaration hover shows only its own overload; and ordinary hovers no longer wait on whole-workspace reanalysis after a save or on repeated per-request source scans.
     rules:
       - rules/tooling/lsp.md
     code:
@@ -1098,24 +1242,56 @@ integrations:
       - cmd/lsp/hover_responsiveness_test.go
       - cmd/lsp/hover_depth_test_helper_test.go
     implemented:
-      - "Hover depth policy (2026-12-03, lsp.md § 33(4a)): callGraphHoverSuffix takes the depth resolved from the nearest manifest snapshot (unsaved edits included); interactive returns before any call-graph or effect work, standard renders callGraphHoverSummary (call counts, reachability, recursion and one counted line each for allocation, panic, effects and blocking; unknown facts stay marked unknown), deep renders the full section. Tests: TestHoverDepthPolicy; detail tests run at deep through withDeepHover."
-      - "Duplicate grouping (2026-12-03): identical unknown-allocation reasons collapse to one line with (×n) through countedLines, and panic causes are grouped per callee and call path with each Called-from line shown once and file names shortened to their base name. Tests: TestCountedLines, TestPanicHoverShowsAllCauses."
-      - "Declared overload only (2026-12-03): a hover on a function declaration or a resolved call shows the one overload the compiler resolved at that position (declaredOverloads); an unresolved or ambiguous position keeps the whole set."
-      - "Save no longer discards analysis (2026-12-03): workspace/didChangeWatchedFiles invalidates the analysis epoch only for manifest changes, created or deleted files, files that are not open, or open files whose disk text differs from the editor snapshot (watchedFilesAffectAnalysis); a plain save of an open document keeps its cached analysis and does not re-run diagnostics for every open document. Malformed parameters still invalidate. Test: TestWatchedFilesAffectAnalysis."
-      - "Per-request source scans cached (2026-12-03): a bounded physical-line index (LF, CRLF, CR) replaces strings.Split on every diagnostic token lookup; AST node and expression walks are cached per program and statement count with capacity-capped results; duration hover computes the hovered range once. Cached hover on the measured project fell from about 200 ms to about 65 ms. Test: TestPhysicalLineIndex."
+      - id: LSP-000174
+        description: 'Hover depth policy (2026-12-03, lsp.md § 33(4a)): callGraphHoverSuffix takes the depth resolved from the nearest manifest snapshot (unsaved edits included); interactive returns before any call-graph or effect work, standard renders callGraphHoverSummary (call counts, reachability, recursion and one counted line each for allocation, panic, effects and blocking; unknown facts stay marked unknown), deep renders the full section. Tests: TestHoverDepthPolicy; detail tests run at deep through withDeepHover.'
+      - id: LSP-000175
+        description: 'Duplicate grouping (2026-12-03): identical unknown-allocation reasons collapse to one line with (×n) through countedLines, and panic causes are grouped per callee and call path with each Called-from line shown once and file names shortened to their base name. Tests: TestCountedLines, TestPanicHoverShowsAllCauses.'
+      - id: LSP-000176
+        description: 'Declared overload only (2026-12-03): a hover on a function declaration or a resolved call shows the one overload the compiler resolved at that position (declaredOverloads); an unresolved or ambiguous position keeps the whole set.'
+      - id: LSP-000177
+        description: 'Save no longer discards analysis (2026-12-03): workspace/didChangeWatchedFiles invalidates the analysis epoch only for manifest changes, created or deleted files, files that are not open, or open files whose disk text differs from the editor snapshot (watchedFilesAffectAnalysis); a plain save of an open document keeps its cached analysis and does not re-run diagnostics for every open document. Malformed parameters still invalidate. Test: TestWatchedFilesAffectAnalysis.'
+      - id: LSP-000178
+        description: 'Per-request source scans cached (2026-12-03): a bounded physical-line index (LF, CRLF, CR) replaces strings.Split on every diagnostic token lookup; AST node and expression walks are cached per program and statement count with capacity-capped results; duration hover computes the hovered range once. Cached hover on the measured project fell from about 200 ms to about 65 ms. Test: TestPhysicalLineIndex.'
     remaining: []
-    verification:
+    verifications:
       - command: go vet ./cmd/lsp; go test ./cmd/lsp -run 'CallGraph|Panic|Allocation|Effect|Blocking|Arena|Overload|FunctionHover|Execution|Contract|HoverDepth|CountedLines|PhysicalLineIndex|WatchedFilesAffect' -count=1
         result: "passed 2026-12-03: affected detail subset 627s with the 20 detail tests at deep through withDeepHover; one expectation updated to base file names (TestPanicHoverShowsAllCauses) and rerun passed; new depth, grouping, line-index and watched-file tests pass; vet and traceability pass. Whole point added and closed: remaining 0 to 0, implemented +5."
-
+    partial: []
   - id: tooling.lsp-analysis-selection
-    status: planned
     summary: >-
-      User-selectable LSP analyses: the user chooses which analyses run and
-      which facts the LSP presents, so editor information is not more than
-      needed (owner decision 2026-11-17: Sec 0.3).
+      User-selectable LSP analyses: the user chooses which analyses run and which facts the LSP presents, so editor information is not more than needed (owner decision 2026-11-17: Sec 0.3).
     rules:
       - rules/tooling/lsp.md
     implemented: []
     remaining:
-      - "Deferred to Sec 0.3 (owner decision 2026-11-17): make the analyses the LSP runs and presents user-selectable (which analyses run, and NeedToKnow versus OptionalInsight presentation per analysis); mandatory compiler diagnostics stay on. Related per-analysis configuration items in analysis.yaml (closure, stack, ISR, data-race, deadlock NeedToKnow/OptionalInsight presentation) belong to this vertical. Not to be scheduled before 0.3."
+      - id: LSP-000179
+        description: 'Deferred to Sec 0.3 (owner decision 2026-11-17): make the analyses the LSP runs and presents user-selectable (which analyses run, and NeedToKnow versus OptionalInsight presentation per analysis); mandatory compiler diagnostics stay on. Related per-analysis configuration items in analysis.yaml (closure, stack, ISR, data-race, deadlock NeedToKnow/OptionalInsight presentation) belong to this vertical. Not to be scheduled before 0.3.'
+    partial: []
+  - id: tooling.lsp-embedded-mlir
+    area: embedded-mlir-editor-support
+    lifecycle:
+      revised: "2026-12-29"
+    repository:
+      baseline:
+        reference: 666435d7a80d2d578c3e1816d67bc035960e072f
+    summary: >-
+      Sec LSP signature/scope, delegated MLIR tooling and mapped cross-boundary editor behavior.
+    rules:
+      - rules/tooling/lsp.md
+      - rules/tooling/diagnostics.md
+      - rules/foundations/names_scopes_visibility.md
+      - rules/memory/unsafe.md
+      - rules/corrections/applied/MD-052-embedded-mlir-correction-20261229-20261229.md
+    implemented:
+      - id: LSP-000180
+        description: 'MD052-000902 closed (2026-12-29): a parameter of a function with an MLIR body is followed into the text. internal/mlirbody lists the SSA values of the text and says which are bound there; strings and comments hold none. Definition, references, highlights, prepare-rename and rename work from the declaration and from the value, and a rename writes the MLIR spelling of the new name (§ 56.3(1)). When the body binds the name again, or a custom form may do so, no use is claimed and the rename is declined; so is a new name that the body already uses. Tests: TestValues, FuzzValues, TestMLIRBodyTooling, TestMLIRParameterReferences, TestMLIRParameterRenameDeclined.'
+    remaining:
+      - id: LSP-000181
+        description: 'MD052-000901: Expose Sec callable signature/unsafe state and dialect dependency; delegate MLIR syntax, completion/hover and source-aware diagnostics to supported MLIR infrastructure, without requiring that tooling for compilation.'
+    specification:
+      required_tests:
+        - description: "MD-052 T13: available and unavailable dialect tooling, completion and hover, exact diagnostics, binding-aware rename preserving comments and distinct SSA names."
+    verifications:
+      - command: go test ./internal/mlirbody; go test ./cmd/lsp -run '^(TestMLIRBodyTooling|TestMLIRParameterReferences|TestMLIRParameterRenameDeclined)$'
+        result: passed 2026-12-29
+    partial: []

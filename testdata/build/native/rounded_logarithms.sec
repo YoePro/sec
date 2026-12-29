@@ -1,0 +1,95 @@
+// Constant conversions through a logarithm or exponential, rounded once to a
+// decimal, a fixed scale or a binary float. Each wrong value has its own status.
+// Rules: rules/types/units.md §§ 22.5(1)-(3), 30(4)-(5).
+module main
+
+unit watt physical
+impl <watt> {
+    Dimension: [mass^1, length^2, time^-3]
+    Kind: UnitKind.Power
+}
+unit kilowatt physical
+impl <kilowatt> {
+    Dimension: [mass^1, length^2, time^-3]
+    Kind: UnitKind.Power
+    Scale: 1000
+}
+unit dBmw ratio
+impl <dBmw> {
+    Dimension: []
+    Kind: UnitKind.Ratio
+    Transform: UnitTransform.Logarithmic
+    LogBase: 10
+    LogFactor: 10
+    Reference: 0.001<watt>
+}
+unit dBwatt ratio
+impl <dBwatt> {
+    Dimension: []
+    Kind: UnitKind.Ratio
+    Transform: UnitTransform.Logarithmic
+    LogBase: 10
+    LogFactor: 10
+    Reference: 1<watt>
+}
+unit bitratio ratio
+impl <bitratio> {
+    Dimension: []
+    Kind: UnitKind.Ratio
+    Transform: UnitTransform.Logarithmic
+    LogBase: 2
+    LogFactor: 1
+}
+unit nibbleratio ratio
+impl <nibbleratio> {
+    Dimension: []
+    Kind: UnitKind.Ratio
+    Transform: UnitTransform.Logarithmic
+    LogBase: 16
+    LogFactor: 1
+}
+unit kelvin physical
+impl <kelvin> {
+    Dimension: [thermodynamic_temperature^1]
+    Kind: UnitKind.ThermodynamicTemperature
+    Origin: UnitOrigin.AbsoluteZero
+}
+unit celsius physical
+impl <celsius> {
+    Dimension: [thermodynamic_temperature^1]
+    Kind: UnitKind.ThermodynamicTemperature
+    Transform: UnitTransform.Affine
+    Scale: 1
+    Offset: 273.15
+    Origin: UnitOrigin.AbsoluteZero
+}
+
+type Shown decimal scale 2
+
+fn main() int {
+    let level := decimal<dBwatt>(2<watt>, RoundingMode.NearestEven)
+    if level != 3.010299956639811952<dBwatt> {
+        return 1
+    }
+    let above := decimal<dBwatt>(2<watt>, RoundingMode.Ceil)
+    if above != 3.010299956639811953<dBwatt> {
+        return 2
+    }
+    let power := float64<watt>(5<dBwatt>, RoundingMode.NearestEven)
+    if power != 3.1622776601683795<watt> {
+        return 3
+    }
+    let narrow := float32<dBwatt>(2<watt>, RoundingMode.Ceil)
+    if narrow <= 3.0102999<dBwatt> {
+        return 4
+    }
+    let exact := decimal<watt>(20<dBwatt>, RoundingMode.Floor)
+    if exact != 100<watt> {
+        return 5
+    }
+    let shown := Shown(decimal(level), RoundingMode.Floor)
+    if decimal(shown) != 3.01 {
+        return 6
+    }
+    return 0
+}

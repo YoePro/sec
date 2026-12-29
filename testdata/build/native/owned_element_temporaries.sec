@@ -1,0 +1,87 @@
+// A field below an array element of a value nobody owns is read in place; the
+// whole value ends with its full expression (rules/memory/destruction.md § 8(7)).
+module main
+
+@noCopy
+type Res struct {
+    id: int,
+    log: RawPtr[int],
+}
+
+impl Res {
+    free {
+        unsafe {
+            self.log.Write(self.log.Read() * 10 + self.id)
+        }
+    }
+}
+
+fn poke(at: RawPtr[int]) void {
+    unsafe {
+        at.Write(0)
+    }
+}
+
+fn peek(at: RawPtr[int]) int {
+    unsafe {
+        return at.Read()
+    }
+}
+
+fn pair(at: RawPtr[int]) Res[2] {
+    return [Res{id: 1, log: at}, Res{id: 2, log: at}]
+}
+
+type Box struct {
+    items: Res[],
+}
+
+fn make(at: RawPtr[int]) Result[Box, CollectionError] {
+    let mut items: Res[] := []
+    try items.Append(Res{id: 1, log: at})
+    try items.Append(Res{id: 2, log: at})
+    return Ok(Box{items: <-items})
+}
+
+fn plain(at: RawPtr[int]) Box {
+    let box := try make(at) {
+        Err(_) => return Box{items: []}
+    }
+    return box
+}
+
+type Rack struct {
+    boxes: Res[2],
+}
+
+fn rack(at: RawPtr[int]) Rack {
+    return Rack{boxes: [Res{id: 3, log: at}, Res{id: 4, log: at}]}
+}
+
+// The value outlives the rest of its expression and ends before the next statement.
+fn checks(at: RawPtr[int], runtime: uint) int {
+    if pair(at)[1].id != 2 || peek(at) != 0 {
+        return 1
+    }
+    if peek(at) != 21 {
+        return 4
+    }
+    poke(at)
+    let second := plain(at).items[runtime].id
+    if second != 2 || peek(at) != 21 {
+        return 2
+    }
+    poke(at)
+    let sum := rack(at).boxes[0].id * 10 + rack(at).boxes[runtime].id
+    if sum != 34 || peek(at) != 4343 {
+        return 3
+    }
+    return 0
+}
+
+fn main() int {
+    let mut log := 0
+    unsafe {
+        return checks(log.Ptr, 1)
+    }
+}

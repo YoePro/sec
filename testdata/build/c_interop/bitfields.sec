@@ -1,0 +1,93 @@
+module main
+
+// Every type here has its C declaration in bitfields.c; both compilers must
+// agree on which bits hold each member and on transport (ffi.md § 20).
+
+extern "C" type Flags struct {
+    enabled: c::uint bit[1],
+    mode:    c::uint bit[3],
+    _:       c::uint bit[4],
+    level:   c::int bit[5],
+}
+extern "C" type Mixed struct {
+    lead: c::uchar,
+    low:  c::uint bit[5],
+    on:   c::bool bit[1],
+    wide: c::long_long bit[40],
+    _:    c::uint bit[0],
+    next: c::ushort bit[9],
+    tail: c::uchar,
+}
+extern "C" type Large struct {
+    first: c::ulong_long bit[33],
+    whole: c::ulong_long bit[64],
+    real:  c::double,
+}
+extern "C" type Tight struct pack(1) {
+    lead: c::uchar,
+    a:    c::uint bit[13],
+    b:    c::uint bit[12],
+    tail: c::int,
+}
+extern "C" type Word union {
+    nibble: c::uint bit[4],
+    signed: c::int bit[6],
+    whole:  c::uint,
+}
+extern "C" type Real struct {
+    value: c::float,
+    kind:  c::uint bit[2],
+}
+
+extern "C" fn FlagsNext(f: Flags) Flags
+extern "C" fn MixedNext(m: Mixed) Mixed
+extern "C" fn LargeNext(l: Large) Large
+extern "C" fn TightNext(t: Tight) Tight
+extern "C" fn WordNext(w: Word) Word
+extern "C" fn RealNext(r: Real) Real
+extern "C" fn MixedSet(m: ref mut Mixed) void
+extern "C" fn Sizes(flags: uint, mixed: uint, large: uint, tight: uint, word: uint, real: uint) c::int
+extern "C" fn Check(f: ref Flags, m: ref Mixed, t: ref Tight) c::int
+
+fn main() int {
+    let f := FlagsNext(Flags { enabled: 1, mode: 5, level: -16 })
+    if f.enabled != 0 || f.mode != 6 || f.level != 15 {
+        return 1
+    }
+    let mut m := MixedNext(Mixed { lead: 200, low: 30, on: false, wide: -549755813888, next: 510, tail: 9 })
+    if m.lead != 201 || m.low != 31 || !bool(m.on) || m.wide != -549755813887 || m.next != 511 || m.tail != 10 {
+        return 2
+    }
+    let l := LargeNext(Large { first: 8589934590, whole: 18446744073709551614, real: 1.5 })
+    if l.first != 8589934591 || l.whole != 18446744073709551615 || l.real != 3.0 {
+        return 3
+    }
+    let t := TightNext(Tight { lead: 1, a: 8190, b: 4094, tail: -7 })
+    if t.lead != 2 || t.a != 8191 || t.b != 4095 || t.tail != -6 {
+        return 4
+    }
+    let w := WordNext(Word { nibble: 9 })
+    if w.nibble != 10 || w.signed != 10 {
+        return 5
+    }
+    let r := RealNext(Real { value: 0.5, kind: 2 })
+    if r.value != 1.0 || r.kind != 3 {
+        return 6
+    }
+    MixedSet(ref mut m)
+    if m.low != 1 || bool(m.on) || m.wide != -2 || m.next != 3 || m.lead != 201 {
+        return 7
+    }
+    m.wide = 77
+    m.on = true
+    m.next = 300
+    let mut g := f
+    g.level = -1
+    if Check(ref g, ref m, ref t) != 0 {
+        return 8
+    }
+    if Sizes(Flags.SizeOf, Mixed.SizeOf, Large.SizeOf, Tight.SizeOf, Word.SizeOf, Real.SizeOf) != 0 {
+        return 9
+    }
+    return 0
+}

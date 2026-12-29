@@ -77,3 +77,51 @@ func (fb *functionBuilder) lowerSliceHolderReborrow(expr *ast.RefExpression, hol
 	result, err := fb.reborrowWholeSlice(value, metadata, expr.Mutable, plan.Facts, location(expr.Token))
 	return result, true, err
 }
+
+// moveMutableSliceField moves a mutable slice out of a field of an aggregate
+// the function holds as a value: the exclusive holder obligation passes to the
+// result, and Sema makes the field unavailable. It reports false when expr is
+// not such a move.
+// Rules: rules/memory/copy_move.md — § 4; rules/memory/borrowing.md — §§ 12-14;
+// rules/mlir/packages/sec-mlir-dialect_package16.md — §§ 39-41.
+func (fb *functionBuilder) moveMutableSliceField(expr ast.Expression) (builtValue, bool, error) {
+	if plan, planned := fb.owner.analyzer.ResolvedTransferPlanOf(expr); planned && plan.Action != sema.TransferMove {
+		return builtValue{}, false, nil
+	} else if use, used := fb.owner.referenceUseOf(expr); !planned && !(used && use.Kind == sema.ReferenceUseReturn) {
+		return builtValue{}, false, nil
+	}
+	root, steps := referencePath(expr)
+	if root == nil || len(steps) == 0 {
+		return builtValue{}, false, nil
+	}
+	for _, step := range steps {
+		if _, field := step.(*ast.MemberExpression); !field {
+			return builtValue{}, false, nil
+		}
+	}
+	fact, ok := fb.owner.analyzer.ResolvedBindingOf(root)
+	if !ok {
+		return builtValue{}, false, nil
+	}
+	aggregate, ok := fb.bindings[fact.ID]
+	if !ok || aggregate.storage != 0 || aggregate.capture != 0 || aggregate.referent != 0 || fb.isOwnedStorage(fact.ID) {
+		return builtValue{}, false, nil
+	}
+	if typ, _ := fb.owner.module.Types.Lookup(aggregate.typ); typ.Kind != TypeStruct {
+		return builtValue{}, false, nil
+	}
+	held, metadata, contained, err := fb.readContainedHolder(expr)
+	if !contained || err != nil {
+		return builtValue{}, contained, err
+	}
+	if typ, _ := fb.owner.module.Types.Lookup(held.typ); typ.Kind != TypeMutableSlice {
+		return builtValue{}, false, nil
+	}
+	loc := location(expressionToken(expr))
+	transferred := cloneReferenceMetadata(metadata)
+	transferred.SourceBorrow = transferred.Borrow
+	value := fb.newValue(held.typ, OwnershipMutableReference, loc)
+	fb.emit(Operation{Kind: OpSliceMoveMutable, Operands: []ValueID{held.id}, Results: []Value{value}, Reference: transferred, Location: loc})
+	fb.recordReference(value.ID, transferred)
+	return builtValue{id: value.ID, typ: held.typ}, true, nil
+}

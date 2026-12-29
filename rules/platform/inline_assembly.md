@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-09-03
-- **Last updated:** 2026-09-03
+- **Last updated:** 2026-12-29 (MLIR bodies and LLVM IR in asm); 2026-09-03
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Repository baseline reviewed:** `998d8d1`
@@ -2855,3 +2855,14 @@ completion, or blocking semantics from instruction mnemonics;
 a specific future GPU/SIMD machine-vector operand model;
 a particular `#target`/`@target` scope syntax.
 ```
+
+---
+
+## 156. MLIR function bodies and LLVM IR in assembly
+
+An MLIR function body (`rules/memory/unsafe.md` § 56) is a distinct source
+construct and is not inline assembly; §§ 4–5 concern assembly and do not forbid
+it. Direct LLVM IR is allowed nowhere except, by owner direction, inside
+`asm { ... }`. That form (selection, delimiters, operands, clobbers, result,
+ownership and effect contracts, verification and lowering) is not yet specified,
+so no raw LLVM IR grammar exists today. Target assembly is unchanged.

@@ -80,6 +80,10 @@ func (a *Analyzer) selectFunctionValue(expr ast.Expression, name *ast.Identifier
 	if len(function.GenericSubstitution) > 0 && !a.summaryPass {
 		a.functionValueInstances[expr] = function
 	}
+	if !a.summaryPass {
+		a.namedFunctionTargets[expr] = function
+		a.expressionTypes[expr] = functionTypeFromFunction(function)
+	}
 	a.recordGenericInstantiation(function, name.Token)
 	a.recordNamedCallableIdentity(expr, function)
 }

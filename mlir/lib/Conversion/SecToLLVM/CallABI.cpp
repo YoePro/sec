@@ -49,12 +49,15 @@ constexpr StringLiteral referenceName = "sec.abi.call_plan";
 // the source value of each physical input for diagnostics and debug maps.
 constexpr StringLiteral loweredName = "sec.abi.lowered_inputs";
 
-bool isInterfaceCallee(func::FuncOp function) { return function->hasAttr("sec.interface_callee"); }
+// A declaration whose calls take the code address from a dispatch table or a
+// function value (Interfaces.cpp).
+bool isDispatchedCallee(func::FuncOp function) { return function->hasAttr("sec.dispatched_callee"); }
 
-// The callee of a call through a C function pointer or a dispatch table: the
+// The callee of a call through a C function pointer, a dispatch table or a
+// function value: the
 // code address is its first input and no parameter of the signature.
 bool isPointerCallee(func::FuncOp function) {
-  if (isInterfaceCallee(function))
+  if (isDispatchedCallee(function))
     return true;
   auto marked = function->getAttrOfType<BoolAttr>("sec.c_pointer_callee");
   return marked && marked.getValue();
@@ -174,7 +177,7 @@ FailureOr<Transport> transportOf(func::FuncOp function, const CallPlan &plan, Ta
     out.inputs.push_back({input, std::nullopt, std::nullopt, true, {input}});
   for (auto [index, value] : llvm::enumerate(plan.parameters)) {
     // The plan of a slot counts from the object, not from the code address.
-    size_t position = value.operand + isInterfaceCallee(function);
+    size_t position = value.operand + isDispatchedCallee(function);
     if (position >= out.inputs.size())
       return function.emitError() << "call ABI plan maps parameter " << index << " to a missing input";
     Input &input = out.inputs[position];
@@ -587,7 +590,7 @@ struct BindForeignSymbolsPass final : sec::impl::SecBindForeignSymbolsBase<BindF
     bool failed = false;
     for (func::FuncOp function : llvm::make_early_inc_range(module.getOps<func::FuncOp>())) {
       auto external = function->getAttrOfType<BoolAttr>("sec.extern");
-      if (!isInterfaceCallee(function) && (!external || !external.getValue() || !function.isExternal()))
+      if (!isDispatchedCallee(function) && (!external || !external.getValue() || !function.isExternal()))
         continue;
       if (isPointerCallee(function)) {
         failed |= mlir::failed(callThroughPointer(module, symbols, function));

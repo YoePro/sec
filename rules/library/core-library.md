@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-27
-- **Last updated:** 2026-12-28 (§§ 1.2–1.4, 3, 5.1–5.3, 7.1: `string.IsEmpty` property, `len` result and receivers, numeric member spellings); 2026-12-13 (P20 primitive float member semantics; MD-150 surface retained); 2026-11-28 (MD-150 float member shapes, named/unit/constrained floats and numeric Unit, §§ 9.3–9.4); 2026-11-27 (MD-109 static string materialization and allocation contract); 2026-11-23 (required byte radix formatting, § 8.4)
+- **Last updated:** 2026-12-29 (§§ 1.1–1.2 MLIR bodies, § 29 private string slice helper); 2026-12-28 (§§ 1.2–1.4, 3, 5.1–5.3, 7.1: `string.IsEmpty` property, `len` result and receivers, numeric member spellings); 2026-12-13 (P20 primitive float member semantics; MD-150 surface retained); 2026-11-28 (MD-150 float member shapes, named/unit/constrained floats and numeric Unit, §§ 9.3–9.4); 2026-11-27 (MD-109 static string materialization and allocation contract); 2026-11-23 (required byte radix formatting, § 8.4)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/library/core-library.md`
@@ -110,8 +110,8 @@ The implementation is compiler-defined.
 
 Representation-sensitive physical implementation alone does not require
 compiler-owned semantic identity. A small private `__...` helper in privileged
-core source may contain direct MLIR/LLVM where the supported low-level syntax
-and contracts permit it.
+core source may have an MLIR body (`rules/memory/unsafe.md` § 56). This is the
+ordinary MLIR function body available to every project, not a Core privilege.
 
 ## 1.2 Core-owned functionality
 
@@ -144,8 +144,8 @@ module-internal/private visibility rules.
 
 
 Core may also keep narrow representation-sensitive behavior in private
-`__...` helpers. Such a helper may use a direct MLIR/LLVM body when ordinary Sec
-cannot express the operation, while the public checked operation remains
+`__...` helpers. Such a helper may use an MLIR body (`rules/memory/unsafe.md` § 56) when
+ordinary Sec cannot express the operation, while the public checked operation remains
 ordinary core code. Low-level implementation does not exempt the helper from
 ownership, lifetime, effect, unsafe, target, or cleanup validation.
 
@@ -923,6 +923,9 @@ impl T {
     fn IsEven() bool
     fn IsOdd() bool
 
+    property IsPositive: bool { get }
+    property IsNegative: bool { get }
+
     fn CountOnes() uint
     fn CountZeros() uint
     fn LeadingZeros() uint
@@ -937,6 +940,11 @@ impl T {
 
 The actual declarations are generated or instantiated for every signed integer
 type.
+
+`IsPositive` and `IsNegative` are read-only properties that compare the value
+with zero; zero is neither. Every type that carries a sign has them: the signed
+integers, the floats (§ 9.3) and the decimals (§ 10.2), and any signed type
+added later. Unsigned integers do not. Owner decision (2026-12-29).
 
 `Abs()` is fallible because the smallest signed value may not have a positive
 representation in the same type.
@@ -1127,6 +1135,8 @@ impl T {
     property IsNaN: bool { get }
     property IsNormal: bool { get }
     property IsSubnormal: bool { get }
+    property IsPositive: bool { get }
+    property IsNegative: bool { get }
     property Floor: T { get }
     property Ceiling: T { get }
     property Truncate: T { get }
@@ -1142,6 +1152,7 @@ impl T {
 
 The canonical source forms are `value.Abs`, `value.IsFinite`,
 `value.IsInfinite`, `value.IsNaN`, `value.IsNormal`, `value.IsSubnormal`,
+`value.IsPositive`, `value.IsNegative`,
 `value.Floor`, `value.Ceiling`, `value.Truncate` and `value.Round`; the former
 zero-argument call spellings are superseded and diagnosed, with no second
 public API (MD-150 § 3(2)).
@@ -1157,6 +1168,9 @@ binary format, independently of whether a member is a property or a method:
   minimum exceeds the maximum. A NaN value with valid bounds yields `Ok(NaN)`.
 - `IsFinite`, `IsInfinite`, `IsNaN`, `IsNormal` and `IsSubnormal` are total
   format-based classification properties.
+- `IsPositive` is `value > 0` and `IsNegative` is `value < 0` in ordinary
+  floating comparison: both are false for NaN and for either signed zero, and
+  the infinities follow their sign. They are not a test of the sign bit.
 - `Floor` rounds toward negative infinity, `Ceiling` toward positive infinity,
   `Truncate` toward zero and `Round` to the nearest integral value with ties
   to even. These properties do not select a dynamic rounding environment.
@@ -3029,3 +3043,26 @@ impl BuildInfo {
 **28(3)** `VersionUserDefined`, `SourceRevision` and `DirtySourceStatus` are `Option` values: `None` means absent, never an empty string or `false`. The two source facts are `None` unless their collection was explicitly requested and the fact is available; they are resolved before evaluation and supplied as explicit compiler inputs (`projects.md` § 33(4)). No metadata configuration syntax is introduced.
 
 **28(4)** `BuildInfo.Current()` is a pure compiler-known operation returning one internally consistent snapshot of the selected `CompilationPlan` (`rules/compiler/compiler_known_members.md` § 113B).
+
+---
+
+## 29. Private owned-string slice helper
+
+The private helper of `sec/core/string.sec` is an actual source-file-private unsafe
+function with the resolved signature
+
+```sec
+unsafe fn __StringSliceUnchecked(value: string, start: uint, end: uint) string
+```
+
+whose body is MLIR (`rules/memory/unsafe.md` § 56). The signature above is its
+contract, not a bodyless declaration. The caller establishes
+`start <= end <= value.SizeOf` and UTF-8 scalar boundaries at both byte endpoints
+(§§ 1.5, 5.7). The helper neither validates, allocates nor scans; the result
+represents the byte range `[start, end)` as an owned `string`, not a `StringView`,
+with established backing storage and lifetime, including after the source string
+is destroyed or moved. Sharing a bare address does not satisfy this contract.
+Callers use the ordinary explicit unsafe invocation, and public APIs stay safe.
+Required tests cover file-private scope, unsafe calls only after checked
+boundaries, empty, full and non-ASCII ranges, lifetime and cleanup, no
+allocation and native behavior.

@@ -1,0 +1,47 @@
+module main
+
+// int and uint have the size of a pointer. int128 and uint128 are the C types
+// __int128 and unsigned __int128, which this target's C ABI defines.
+// Rules: rules/platform/ffi.md § 9; rules/platform/abi.md § 19.
+
+extern "C" type Wide struct {
+    tag: c::int,
+    total: int128,
+    count: uint,
+}
+
+extern "C" fn NextInt(value: int) int
+extern "C" fn NextUint(value: uint) uint
+extern "C" fn NextWide(value: int128) int128
+extern "C" fn NextUnsignedWide(first: c::int, value: uint128, last: c::int) uint128
+extern "C" fn AddWide(total: ref mut int128, value: int128) void
+extern "C" fn NextRecord(value: Wide) Wide
+extern "C" fn Late(a: int, b: int, c: int, d: int, e: int, wide: int128, last: int) int128
+
+fn main() int {
+    if NextInt(-5) != -4 {
+        return 1
+    }
+    if NextUint(18446744073709551614) != 18446744073709551615 {
+        return 2
+    }
+    if NextWide(-170141183460469231731687303715884105728) != -170141183460469231731687303715884105727 {
+        return 3
+    }
+    if NextUnsignedWide(3, 340282366920938463463374607431768211400, 4) != 340282366920938463463374607431768211407 {
+        return 4
+    }
+    let mut total: int128 := 18446744073709551616
+    AddWide(ref mut total, 5)
+    if total != 18446744073709551621 {
+        return 5
+    }
+    let record := NextRecord(Wide{ tag: 7, total: -18446744073709551617, count: 9 })
+    if record.tag != 8 || record.total != -18446744073709551616 || record.count != 10 {
+        return 6
+    }
+    if Late(1, 2, 3, 4, 5, 36893488147419103232, 6) != 36893488147419103253 {
+        return 7
+    }
+    return 0
+}

@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-02
-- Last updated: 2026-11-30 (§§ 4(4)-(5), 51(1), 53(1), 54(1), 55(2) unsafe block expression, MD-157); 2026-10-18
+- Last updated: 2026-12-29 (§ 56 embedded MLIR function bodies; § 27(2) foreign transfer); 2026-11-30 (§§ 4(4)-(5), 51(1), 53(1), 54(1), 55(2) unsafe block expression, MD-157); 2026-10-18
 - Document revision: 2.1
 - Sec language version: 0.1.1
 - Canonical path: `rules/memory/unsafe.md`
@@ -581,6 +581,8 @@ address-space/platform compatibility
 
 § 27(4) Failure/non-commit behavior must be defined by the foreign wrapper contract.
 
+§ 27(5) The contract is carried by the owning Sec wrapper and its explicit unsafe boundary (`rules/platform/ffi.md` §§ 35–36, 58). Sec 0.1.1 has no separate compiler-readable foreign-ownership annotation or metadata payload, and a programmer assumption is never treated as a compiler-proven fact.
+
 ---
 
 ## § 28 Unsafe and borrowing
@@ -1073,3 +1075,204 @@ unsafe extern "system" fn rawSysCall(number: int, argument1: uint64) int64
 § 55(9) Unsafe does not legalize null/dangling/alias/lifetime/data-race/target violations that the compiler can prove.
 
 § 55(10) Unsafe is not a general backend-UB switch and requires no mandatory Sec runtime.
+
+---
+
+## § 56 Embedded MLIR function bodies
+
+### § 56.1 Purpose
+
+**§ 56.1(1)** Sec permits native functions whose implementation is written in MLIR.
+It is an explicit, unsafe escape hatch for operations Sec does not otherwise
+support, including operations of third-party dialects. Core is one consumer, not
+the only one.
+
+**§ 56.1(2)** The single compilation path is unchanged: Sec, Semantic IR, MLIR (the Sec
+dialect and standard or external dialects), LLVM dialect, LLVM IR, native code.
+An embedded body is not an alternate pipeline, and writing MLIR creates no
+compiler-known operation. Raw LLVM IR is not a function body form
+(`rules/platform/inline_assembly.md` § 5).
+
+### § 56.2 Source form
+
+```sec
+unsafe fn Add(a: int32, b: int32) int32 mlir {
+    %result = arith.addi %a, %b : i32
+    func.return %result : i32
+}
+```
+
+The example shows syntax and binding only. Raw integer addition does not
+implement Sec checked arithmetic, and a safe wrapper that promises it must
+establish it.
+
+**§ 56.2(1)** The complete Sec signature is normative. The compiler builds the MLIR
+callable and entry arguments and resolves identity, symbol, return
+representation and ABI. The programmer writes only the body; a second function
+header or an embedded module that replaces the compiler-owned callable is not a
+body.
+
+**§ 56.2(2)** The contextual word `mlir` introduces the body directly after the
+complete signature, including a legal execution-requirement suffix
+(`rules/foundations/grammar.md` § 32). It is not a hard keyword, attribute,
+expression or function type. The form applies to native functions and methods,
+including generic ones. It does not extend extern declarations, lambdas,
+properties, lifecycle declarations or nested blocks. Sec and MLIR statements
+never mix inside one body.
+
+**§ 56.2(3)** Every hand-written MLIR body is unsafe, whatever it contains. The explicit
+`unsafe fn` (or unsafe method form) is mandatory; omitting `unsafe` is an error,
+not an implicit reclassification. The `mlir` marker is the unsafe boundary of
+the whole body. It does not make the ordinary body of an `unsafe fn` an implicit
+unsafe context. Callers satisfy the ordinary unsafe-call rules, and a safe
+wrapper may discharge the obligations and call the function inside `unsafe`.
+
+**§ 56.2(4)** The form is available to ordinary projects and to Core. Neither the marker
+nor module loading grants Core privilege, file-private access, intrinsic
+authority or permission to redefine compiler-known members. MLIR is low-level
+power, not a sandbox: deliberately bypassing a language guarantee physically is
+the author's responsibility.
+
+### § 56.3 Function boundary and names
+
+**§ 56.3(1)** The signature is written once, in Sec. Each source parameter is an MLIR entry
+SSA value of the same name (`a` is `%a`); a method's implicit receiver is
+`%self`. A legal source name that needs another spelling in MLIR gets a
+deterministic, non-colliding encoding that keeps the source identity: a character
+outside ASCII is written as its hexadecimal code point between two `$`, so
+`höjd` is `%h$F6$jd`.
+
+**§ 56.3(2)** One source parameter is one semantic value, not a list of ABI components.
+Hidden ABI, allocation-context and lifetime values belong to the compiler and
+never displace or redefine a source parameter name.
+
+**§ 56.3(3)** A normal return is `func.return` with exactly the result type of the
+signature; no implicit cast exists. A `void` function returns with an operandless
+`func.return`. Non-returning control flow follows the callable contract and IR
+verification, never a fabricated value, and a normal return cannot bypass
+cleanup (§ 56.7).
+
+**§ 56.3(4)** Ordinary scope, name resolution and visibility apply. MLIR may work at
+representation level on values the function can reach, including its inputs and
+accessible callables and symbols; it adds no ambient source scope. MLIR SSA names
+follow MLIR region scoping and declare nothing in Sec.
+
+**§ 56.3(5)** The Sec dialect provides a semantic call that resolves a visible Sec callable,
+overload, specialization, argument modes, result, execution requirements and ABI
+under the ordinary model and keeps its identity and transitive effects. The
+author needs no mangled name.
+
+**§ 56.3(6)** Physical MLIR calls remain possible. Their ABI, safety, effects, ownership
+and symbol accessibility are the author's responsibility; they are not verified
+Sec calls, grant no extra visibility and imply no stable symbol-name ABI.
+
+### § 56.4 Representation and generics
+
+**§ 56.4(1)** At the callable boundary the compiler's canonical semantic MLIR
+representation applies, using standard types where they suffice. The body may
+enter the physical representation explicitly.
+
+**§ 56.4(2)** The Sec dialect owns representation transitions, including reconstructing
+semantic values from physical ones; the compiler supplies layout and ABI. A
+bitcast or address calculation alone establishes no semantic validity, nominal
+identity, contract, UTF-8 validity, ownership, borrow right or backing lifetime.
+Invalid or proven-broken transitions are refused; unverifiable conditions are
+the unsafe author's proof obligation.
+
+**§ 56.4(3)** The semantic interface is stable under the language-version contract. No
+physical MLIR type, layout, operation encoding, representation ABI or internal
+symbol format is stable across compiler versions or targets. Incompatibility is
+diagnosed where identifiable and obsolete physical IR is never silently
+reinterpreted.
+
+**§ 56.4(4)** A generic native function may have an MLIR body. Ordinary generic checking
+and monomorphization apply, the Sec dialect binds generic parameters, and each
+concrete specialization passes verification and lowering. There is no text
+substitution, preprocessor or macro language, and no default representation is
+invented.
+
+**§ 56.4(5)** The exact Sec-dialect operations, types, attributes, verifiers and version
+envelopes are specified in the dialect and lowering books before they are
+implemented, preferring existing operations. No second ownership model, type
+registry, ABI or layout system exists.
+
+### § 56.5 Target selection
+
+**§ 56.5(1)** Target knowledge comes only from the selected CompilationPlan and its
+canonical platform, layout and ABI facts. The host is never substituted.
+
+**§ 56.5(2)** Needed target facts are exposed through typed Sec-dialect operations and
+types. Value queries resolve at compile time and type or layout queries use the
+canonical type and layout mechanisms. A missing required fact is diagnosed.
+
+**§ 56.5(3)** A body supports compile-time target-conditioned selection. The unselected
+alternative is syntactically valid MLIR but need not be semantically or
+lowering-valid for the active target; selection happens before target-specific
+checks and lowering. A runtime conditional later optimized away does not satisfy
+this.
+
+**§ 56.5(4)** The typed target-query and early-selection representation is defined by the
+implementation package, with structural verification separate from
+selected-target checks. It adds no preprocessor and no new Sec conditional.
+
+### § 56.6 Ownership, borrowing and lifetime
+
+**§ 56.6(1)** Sema and the caller's Semantic IR own transfer, borrowing, availability,
+returned provenance and lifetime analysis. The body receives exactly the
+signature's obligations and the caller's verified facts and waives none of them.
+
+**§ 56.6(2)** Semantic Sec-dialect operations record ownership transitions, borrow origins
+and authority, destruction and state changes wherever obligations stay tracked.
+The compiler verifies every obligation it has facts for and rejects static
+violations. Copying bits or an address grants no ownership or access right.
+
+**§ 56.6(3)** Unverifiable physical operations are the author's responsibility. Missing
+information is unknown, never proof of no aliasing, write, escape, invalidation,
+leak or double destruction.
+
+**§ 56.6(4)** A physical reference or pointer keeps its original lifetime limits. Shared
+authority permits no forbidden write and exclusive authority is not duplicated.
+No conversion prolongs an allocation, storage lifetime or Arena epoch, and only
+a source-permitted reference with a valid origin returns across the boundary. A
+caller treats a returned reference as one that may refer to any argument, or to
+the receiver, that carries a reference.
+
+### § 56.7 Effects, destruction and exits
+
+**§ 56.7(1)** The ordinary effect model applies (`rules/analysis/effect_analysis.md`).
+Unavailable facts mean unknown effects and targets with their existing
+consequences; no purity, `@noAlloc`, `@noPanic`, `@noReentry`, non-aliasing or
+safe mutation is inferred.
+
+**§ 56.7(2)** Operations are not removed or reordered on unsubstantiated facts. A trusted
+external dialect's definitions, effects and passes are part of the selected
+compiler environment and their correctness is the provider's responsibility.
+`unsafe` disables no mandatory check or verification.
+
+**§ 56.7(3)** The compiler generates cleanup for known owned parameters and known semantic
+resources the body creates, never destroying again what was transferred into the
+result or already consumed. Every normal return performs scope cleanup in the
+ordinary order, including conditional availability across joins.
+
+**§ 56.7(4)** Resources created and handled only physically are the programmer's
+responsibility unless transferred to semantic cleanup through a supported
+boundary. Physical code must not invalidate compiler cleanup facts without a
+tracked transition. Panic, abnormal termination and non-returning paths keep the
+existing policy; no new unwind guarantee exists.
+
+**§ 56.7(5)** Compile-time evaluation is not expanded: an embedded body does not authorize
+host execution or arbitrary target or foreign effects at compile time, and no
+compile-time JIT exists (`rules/compiler/compile_time_evaluation.md` § 23).
+
+### § 56.8 Required tests
+
+**§ 56.8(1)** Tests cover: valid unsafe function, method, `void` and generic forms; missing
+`unsafe`; `mlir` as an ordinary identifier; rejected extern and other body
+forms; nested braces, regions, quoted braces and comments with recovery and
+precise spans; exact parameter and receiver binding and result shape;
+visibility, overloads and unsafe callers; representation transitions and invalid
+layouts; generic specializations; several target plans with early selection;
+ownership, cleanup order and borrowed returns; unknown effects; built-in and
+external dialects; all verification levels; native execution on the one path;
+payload preservation, rename and tooling absence; no compile-time execution; and
+rejection of raw LLVM IR outside `asm`.

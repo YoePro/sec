@@ -108,6 +108,9 @@ func (b *builder) attachCallABIs() error {
 		if err := b.appendCallABI(model, modelError, fn, &record, fn.Location); err != nil {
 			return err
 		}
+		if fn.CallableSlot != 0 && record.Missing != "" {
+			return &UnsupportedFeatureError{Feature: "call through " + fn.Name + " without a resolved call ABI (" + record.Missing + ")", Package: b.maxPackage, Location: fn.Location}
+		}
 		if fn.InterfaceSlot != nil && record.Missing != "" {
 			// Only its plan tells how to call through a table entry.
 			return &UnsupportedFeatureError{Feature: "interface dispatch of " + fn.Name + " without a resolved call ABI (" + record.Missing + ")", Package: b.maxPackage, Location: fn.Location}
@@ -240,7 +243,14 @@ func (b *builder) planCallABI(model *abi.Model, fn *Function, record *CallABIRec
 			continue
 		}
 		argument, err := value(parameter.Value.Type, parameter.Reference, true)
-		if fn.InterfaceSlot != nil && index == hiddenParameterCount(fn) {
+		if fn.CallableSlot != 0 && index == hiddenParameterCount(fn) {
+			// The target receives the environment, not the function value.
+			environment, failed := b.environmentType()
+			if failed != nil {
+				return failed
+			}
+			argument, err = value(environment, nil, true)
+		} else if fn.InterfaceSlot != nil && index == hiddenParameterCount(fn) {
 			argument, err = b.interfaceObjectRequest(parameter)
 		}
 		if err != nil {
@@ -443,10 +453,10 @@ func verifyCallABIRecord(module *Module, fn *Function, record CallABIRecord, lay
 		if record.Operands[ordinal] != operand {
 			return fmt.Errorf("parameter %d maps to operand %d instead of %d", ordinal, record.Operands[ordinal], operand)
 		}
-		if fn.InterfaceSlot != nil && operand == hiddenParameterCount(fn) {
+		if dispatched(fn) && operand == hiddenParameterCount(fn) {
 			// The implementation takes the object's address, not the view.
 			if info, err := spec.Parameters[ordinal].Info.Snapshot(); err != nil || info.Kind != abi.Direct || len(info.Parts) != 1 {
-				return fmt.Errorf("the receiver of an interface slot is one address")
+				return fmt.Errorf("the first operand of a dispatched call is one address")
 			}
 			continue
 		}

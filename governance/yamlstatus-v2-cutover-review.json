@@ -1,0 +1,1408 @@
+{
+  "schema_version": 1,
+  "kind": "governance-v2-cutover-review",
+  "state": "ready-for-owner-live-write-review",
+  "production_migrated": false,
+  "target_schema_version": 2,
+  "default_target_version": "0.1.1",
+  "production_git_reference": "666435d7a80d2d578c3e1816d67bc035960e072f",
+  "recovery_baseline": {
+    "kind": "isolated-local-git-repository",
+    "reference": "911f9c193cc68f41cc5f58902226308d39f559b5",
+    "main_checkout_index_and_commits_unchanged": true
+  },
+  "source_snapshot_id": "af2611ae515e9e39758960121b25f7a12f57988093c02224116fe38ec09bc9e2",
+  "index_source_sha256": "29201e982726517e8a9a1a299a2f8b1ebfb55bdcb69a71e69f70e9bbb603c934",
+  "index_candidate_sha256": "ea3a45bc62f6447871d876b07e3f2fd2e269f19b4cd78c0323f328fb480ad284",
+  "full_report_sha256": "eba79b23f25b98a456747008fe2deaa5e25c83e301e85b1dd624cc40299a27a8",
+  "full_report_regeneration": "YAMLSTATUS_V2_BIN --update -dir governance -json > MIGRATION_PREVIEW",
+  "totals": {
+    "all": {
+      "before": {
+        "integrations": 360,
+        "implemented": 5787,
+        "partial": 62,
+        "remaining": 1356,
+        "points": 7205,
+        "verifications": 3551
+      },
+      "after": {
+        "integrations": 360,
+        "implemented": 5787,
+        "partial": 62,
+        "remaining": 1356,
+        "points": 7205,
+        "verifications": 3551
+      }
+    },
+    "compiler": {
+      "before": {
+        "integrations": 351,
+        "implemented": 5757,
+        "partial": 62,
+        "remaining": 1319,
+        "points": 7138,
+        "verifications": 3536
+      },
+      "after": {
+        "integrations": 351,
+        "implemented": 5757,
+        "partial": 62,
+        "remaining": 1319,
+        "points": 7138,
+        "verifications": 3536
+      }
+    },
+    "library": {
+      "before": {
+        "integrations": 9,
+        "implemented": 30,
+        "partial": 0,
+        "remaining": 37,
+        "points": 67,
+        "verifications": 15
+      },
+      "after": {
+        "integrations": 9,
+        "implemented": 30,
+        "partial": 0,
+        "remaining": 37,
+        "points": 67,
+        "verifications": 15
+      }
+    }
+  },
+  "diagnostic_count": 0,
+  "point_mapping_count": 7205,
+  "point_mapping_sha256": "4f05449426bba5ef0c8b3ebd25f2bb3dfb03e5ae4da3b589147b19c455123e43",
+  "coverage": {
+    "source_totals_available": true,
+    "input_set_complete": true,
+    "physical_inventory_checked": true,
+    "source_syntax_checked": true,
+    "point_identity_mapped": true,
+    "candidate_schema_valid": true,
+    "candidate_integrity_valid": true,
+    "field_record_accounting": true,
+    "installed_check": false
+  },
+  "isolated_rehearsal": {
+    "committed": true,
+    "installed_validation": true,
+    "retained_backups": true,
+    "second_run_noop": true,
+    "statistics": true,
+    "exact_target_0_1_1": true,
+    "cumulative_0_1_1": true,
+    "selection": true,
+    "independent_comparison": {
+      "files": 46,
+      "owners": 360,
+      "point_mappings": 7205,
+      "compared_value_nodes": 92879,
+      "redacted_original_hashes_checked": 4,
+      "result": "pass"
+    }
+  },
+  "tests": {
+    "normal": {
+      "cmd/yamlstatus": "3.525s PASS",
+      "internal/governance": "5.908s PASS"
+    },
+    "race": {
+      "cmd/yamlstatus": "27.848s PASS",
+      "internal/governance": "28.171s PASS"
+    },
+    "vet": "PASS"
+  },
+  "files": [
+    {
+      "file": "allocation.yaml",
+      "scope": "compiler",
+      "prefix": "ALLOC",
+      "source_sha256": "c67745a22967c016b008c52184fa723761dd30a1ba218c0c2298d9924be0401a",
+      "candidate_sha256": "78c9ccd8b965b690732535fe8c4c43cb16107dcccc35eccc88ade40dd787a406",
+      "first_id": "ALLOC-000001",
+      "last_id": "ALLOC-000114",
+      "next_point_id": "115",
+      "counts": {
+        "before": {
+          "integrations": 6,
+          "implemented": 108,
+          "partial": 1,
+          "remaining": 5,
+          "points": 114,
+          "verifications": 85
+        },
+        "after": {
+          "integrations": 6,
+          "implemented": 108,
+          "partial": 1,
+          "remaining": 5,
+          "points": 114,
+          "verifications": 85
+        }
+      }
+    },
+    {
+      "file": "analysis.yaml",
+      "scope": "compiler",
+      "prefix": "ANALYSIS",
+      "source_sha256": "b1e6246feac64ef01c3242f3f7f17eba341f84060bcdd2e6eb29104e9f83980f",
+      "candidate_sha256": "091f6835850054a74a42aa7a45faa44888857d376817800ec0b7d71a68cf9ab6",
+      "first_id": "ANALYSIS-000001",
+      "last_id": "ANALYSIS-000774",
+      "next_point_id": "775",
+      "counts": {
+        "before": {
+          "integrations": 28,
+          "implemented": 473,
+          "partial": 4,
+          "remaining": 297,
+          "points": 774,
+          "verifications": 385
+        },
+        "after": {
+          "integrations": 28,
+          "implemented": 473,
+          "partial": 4,
+          "remaining": 297,
+          "points": 774,
+          "verifications": 385
+        }
+      }
+    },
+    {
+      "file": "ast.yaml",
+      "scope": "compiler",
+      "prefix": "AST",
+      "source_sha256": "0b344f9cf6ac73d047a1a17c13cde088e9681b8495cda847c03715e699c61f00",
+      "candidate_sha256": "ce87265c46fb1e2ed3d58c230649bdc45b9b034e5fa6a14db6cfdd33182f8958",
+      "first_id": null,
+      "last_id": null,
+      "next_point_id": "1",
+      "counts": {
+        "before": {
+          "integrations": 0,
+          "implemented": 0,
+          "partial": 0,
+          "remaining": 0,
+          "points": 0,
+          "verifications": 0
+        },
+        "after": {
+          "integrations": 0,
+          "implemented": 0,
+          "partial": 0,
+          "remaining": 0,
+          "points": 0,
+          "verifications": 0
+        }
+      }
+    },
+    {
+      "file": "attributes.yaml",
+      "scope": "compiler",
+      "prefix": "ATTR",
+      "source_sha256": "a45358cc7791c5ca7af3ce98c38fc934a2e16af0c4beb737c41feb596dbdd5a6",
+      "candidate_sha256": "4805b3af6183f7b96448b96a17c5c21d79421f70ed82c1978305372b8187b81f",
+      "first_id": "ATTR-000001",
+      "last_id": "ATTR-000034",
+      "next_point_id": "35",
+      "counts": {
+        "before": {
+          "integrations": 1,
+          "implemented": 28,
+          "partial": 2,
+          "remaining": 4,
+          "points": 34,
+          "verifications": 18
+        },
+        "after": {
+          "integrations": 1,
+          "implemented": 28,
+          "partial": 2,
+          "remaining": 4,
+          "points": 34,
+          "verifications": 18
+        }
+      }
+    },
+    {
+      "file": "collections.yaml",
+      "scope": "compiler",
+      "prefix": "COLL",
+      "source_sha256": "a3c5ec35dc40376225efbb09a0845b5c07b2225ec17a1af6115fbd21c2b84695",
+      "candidate_sha256": "9ff8f635759188a9473f74c9e94f305dfaccd24b43b6305f9b96cf0e1f61cf10",
+      "first_id": "COLL-000001",
+      "last_id": "COLL-000170",
+      "next_point_id": "171",
+      "counts": {
+        "before": {
+          "integrations": 10,
+          "implemented": 140,
+          "partial": 3,
+          "remaining": 27,
+          "points": 170,
+          "verifications": 62
+        },
+        "after": {
+          "integrations": 10,
+          "implemented": 140,
+          "partial": 3,
+          "remaining": 27,
+          "points": 170,
+          "verifications": 62
+        }
+      }
+    },
+    {
+      "file": "compiler.yaml",
+      "scope": "compiler",
+      "prefix": "COMP",
+      "source_sha256": "653d64dd22b242d6714bbf578e19eaa41189f75f937491e0f097d816f93e6662",
+      "candidate_sha256": "acc321b3faa97e9ccd317db1ff7bf2a8e3c7d74fd969d2a8feaedc1ca0769c3b",
+      "first_id": "COMP-000001",
+      "last_id": "COMP-000273",
+      "next_point_id": "274",
+      "counts": {
+        "before": {
+          "integrations": 10,
+          "implemented": 153,
+          "partial": 5,
+          "remaining": 115,
+          "points": 273,
+          "verifications": 79
+        },
+        "after": {
+          "integrations": 10,
+          "implemented": 153,
+          "partial": 5,
+          "remaining": 115,
+          "points": 273,
+          "verifications": 79
+        }
+      }
+    },
+    {
+      "file": "concurrency_atomics.yaml",
+      "scope": "compiler",
+      "prefix": "ATOM",
+      "source_sha256": "b12ccd639bba78d06de5e2721e49aa5c9404d44db59dc5f4f930525ab2da78da",
+      "candidate_sha256": "a778389e94770d3b471974dc3ff1b2689e5b766febbd1ba2eb4830f17d331a1f",
+      "first_id": "ATOM-000001",
+      "last_id": "ATOM-000042",
+      "next_point_id": "43",
+      "counts": {
+        "before": {
+          "integrations": 6,
+          "implemented": 35,
+          "partial": 2,
+          "remaining": 5,
+          "points": 42,
+          "verifications": 60
+        },
+        "after": {
+          "integrations": 6,
+          "implemented": 35,
+          "partial": 2,
+          "remaining": 5,
+          "points": 42,
+          "verifications": 60
+        }
+      }
+    },
+    {
+      "file": "concurrency_await.yaml",
+      "scope": "compiler",
+      "prefix": "AWAIT",
+      "source_sha256": "9dc23b0d3c9f73c3be88d0665b07eb1eebc1056889fec1a1d37a20ed2a52fac5",
+      "candidate_sha256": "427554c9e013b5be514d008feb14c2da40c6d650b01ccabc050af8516e859954",
+      "first_id": "AWAIT-000001",
+      "last_id": "AWAIT-000021",
+      "next_point_id": "22",
+      "counts": {
+        "before": {
+          "integrations": 1,
+          "implemented": 11,
+          "partial": 0,
+          "remaining": 10,
+          "points": 21,
+          "verifications": 5
+        },
+        "after": {
+          "integrations": 1,
+          "implemented": 11,
+          "partial": 0,
+          "remaining": 10,
+          "points": 21,
+          "verifications": 5
+        }
+      }
+    },
+    {
+      "file": "concurrency_blocking.yaml",
+      "scope": "compiler",
+      "prefix": "BLOCK",
+      "source_sha256": "663f560a473fd45a31deff3202b469cb68b70457be4edd7780113f9b60a1f3d0",
+      "candidate_sha256": "82675301b049eacb24cfe8440e01fce14928bf5d482ef564731cdccc7b2a1436",
+      "first_id": "BLOCK-000001",
+      "last_id": "BLOCK-000013",
+      "next_point_id": "14",
+      "counts": {
+        "before": {
+          "integrations": 2,
+          "implemented": 4,
+          "partial": 0,
+          "remaining": 9,
+          "points": 13,
+          "verifications": 5
+        },
+        "after": {
+          "integrations": 2,
+          "implemented": 4,
+          "partial": 0,
+          "remaining": 9,
+          "points": 13,
+          "verifications": 5
+        }
+      }
+    },
+    {
+      "file": "concurrency_channels.yaml",
+      "scope": "compiler",
+      "prefix": "CHAN",
+      "source_sha256": "3a1a2d9dcac423b66fa51c9fca6575213d48da072c7f0f851e3fce58521c5972",
+      "candidate_sha256": "bfb91193c6c73feba9c1d7ed5cb0b996aba987c4d24fd65870e42126b71a3861",
+      "first_id": "CHAN-000001",
+      "last_id": "CHAN-000035",
+      "next_point_id": "36",
+      "counts": {
+        "before": {
+          "integrations": 1,
+          "implemented": 17,
+          "partial": 0,
+          "remaining": 18,
+          "points": 35,
+          "verifications": 19
+        },
+        "after": {
+          "integrations": 1,
+          "implemented": 17,
+          "partial": 0,
+          "remaining": 18,
+          "points": 35,
+          "verifications": 19
+        }
+      }
+    },
+    {
+      "file": "concurrency_cancellation.yaml",
+      "scope": "compiler",
+      "prefix": "CANCEL",
+      "source_sha256": "d92c48913a1a56a2c38562070c38be9298f5422ed6a63884d1b76c78d1205114",
+      "candidate_sha256": "b9a30023b5fdfb236fbef694c6761efe4cb22bc78a828375973ee21f2f728b4b",
+      "first_id": "CANCEL-000001",
+      "last_id": "CANCEL-000038",
+      "next_point_id": "39",
+      "counts": {
+        "before": {
+          "integrations": 5,
+          "implemented": 23,
+          "partial": 0,
+          "remaining": 15,
+          "points": 38,
+          "verifications": 37
+        },
+        "after": {
+          "integrations": 5,
+          "implemented": 23,
+          "partial": 0,
+          "remaining": 15,
+          "points": 38,
+          "verifications": 37
+        }
+      }
+    },
+    {
+      "file": "concurrency_events.yaml",
+      "scope": "compiler",
+      "prefix": "EVENT",
+      "source_sha256": "b49d17252bf9613fe396487d3ad4b853a0cdfde0d45f1a5d84d67d0a511228ea",
+      "candidate_sha256": "db0f234d3ddca9834b1bceacecda108408d11453b91fab5cd4dc761bbdd1b415",
+      "first_id": "EVENT-000001",
+      "last_id": "EVENT-000025",
+      "next_point_id": "26",
+      "counts": {
+        "before": {
+          "integrations": 1,
+          "implemented": 13,
+          "partial": 0,
+          "remaining": 12,
+          "points": 25,
+          "verifications": 2
+        },
+        "after": {
+          "integrations": 1,
+          "implemented": 13,
+          "partial": 0,
+          "remaining": 12,
+          "points": 25,
+          "verifications": 2
+        }
+      }
+    },
+    {
+      "file": "concurrency_ipc.yaml",
+      "scope": "compiler",
+      "prefix": "IPC",
+      "source_sha256": "60e515c47e162e00a667d86c2cb95b207683fe90903b28aaac988cffc2a9a20b",
+      "candidate_sha256": "84aa5ae69adde82866b8edf2f1bf48738c7383fa5d8370b2c8f0413cd27000a0",
+      "first_id": "IPC-000001",
+      "last_id": "IPC-000088",
+      "next_point_id": "89",
+      "counts": {
+        "before": {
+          "integrations": 1,
+          "implemented": 6,
+          "partial": 0,
+          "remaining": 82,
+          "points": 88,
+          "verifications": 19
+        },
+        "after": {
+          "integrations": 1,
+          "implemented": 6,
+          "partial": 0,
+          "remaining": 82,
+          "points": 88,
+          "verifications": 19
+        }
+      }
+    },
+    {
+      "file": "concurrency_memory_model.yaml",
+      "scope": "compiler",
+      "prefix": "CMEM",
+      "source_sha256": "4031a7825099ada99d35bea0e7ae674ddd83b1d3147a7c9349c65f5655455099",
+      "candidate_sha256": "667645955278a49bbfd20f427bb1eac50e1a7a0e9e29ba2421fbf3bd64d428a1",
+      "first_id": "CMEM-000001",
+      "last_id": "CMEM-000007",
+      "next_point_id": "8",
+      "counts": {
+        "before": {
+          "integrations": 1,
+          "implemented": 3,
+          "partial": 0,
+          "remaining": 4,
+          "points": 7,
+          "verifications": 12
+        },
+        "after": {
+          "integrations": 1,
+          "implemented": 3,
+          "partial": 0,
+          "remaining": 4,
+          "points": 7,
+          "verifications": 12
+        }
+      }
+    },
+    {
+      "file": "concurrency_model.yaml",
+      "scope": "compiler",
+      "prefix": "CONC",
+      "source_sha256": "79a52404d9331a6acf3b1327c6167a3a9e6a3b1bf239090bfcda9aa823632d9d",
+      "candidate_sha256": "ee0b98e3f3aef975e9b5c94ff4d6facbff6963c97c2628560ea699b22cfebbe5",
+      "first_id": "CONC-000001",
+      "last_id": "CONC-000028",
+      "next_point_id": "29",
+      "counts": {
+        "before": {
+          "integrations": 2,
+          "implemented": 12,
+          "partial": 0,
+          "remaining": 16,
+          "points": 28,
+          "verifications": 4
+        },
+        "after": {
+          "integrations": 2,
+          "implemented": 12,
+          "partial": 0,
+          "remaining": 16,
+          "points": 28,
+          "verifications": 4
+        }
+      }
+    },
+    {
+      "file": "concurrency_mutex.yaml",
+      "scope": "compiler",
+      "prefix": "MUTEX",
+      "source_sha256": "b1c036a835b24da6c80d9507ccfd3b813ba1d9625d7590e944571bbafc1c4fa1",
+      "candidate_sha256": "614a1ce61ae38452d6c030953a0960bda447a3cb1509f718863d0fcd59bcb699",
+      "first_id": "MUTEX-000001",
+      "last_id": "MUTEX-000020",
+      "next_point_id": "21",
+      "counts": {
+        "before": {
+          "integrations": 3,
+          "implemented": 10,
+          "partial": 1,
+          "remaining": 9,
+          "points": 20,
+          "verifications": 27
+        },
+        "after": {
+          "integrations": 3,
+          "implemented": 10,
+          "partial": 1,
+          "remaining": 9,
+          "points": 20,
+          "verifications": 27
+        }
+      }
+    },
+    {
+      "file": "concurrency_process.yaml",
+      "scope": "compiler",
+      "prefix": "PROC",
+      "source_sha256": "a5ba8d612da0abedbcfaf8462fee5c716ff3dcf972d799705b889d0cbc2f39df",
+      "candidate_sha256": "d11e02c84000b93e866887057c8756430f6399fc2832e4aaad67e4cf9b891ac9",
+      "first_id": "PROC-000001",
+      "last_id": "PROC-000062",
+      "next_point_id": "63",
+      "counts": {
+        "before": {
+          "integrations": 1,
+          "implemented": 8,
+          "partial": 1,
+          "remaining": 53,
+          "points": 62,
+          "verifications": 4
+        },
+        "after": {
+          "integrations": 1,
+          "implemented": 8,
+          "partial": 1,
+          "remaining": 53,
+          "points": 62,
+          "verifications": 4
+        }
+      }
+    },
+    {
+      "file": "concurrency_scheduling.yaml",
+      "scope": "compiler",
+      "prefix": "SCHED",
+      "source_sha256": "4b00661f5dbe7fb67d0cd3ed102790b61debc4582c176179c3252a1f0dc82939",
+      "candidate_sha256": "b2d561198b5607208bae58bc1c224baee923a14083a6cdbb064d205fdd91c883",
+      "first_id": "SCHED-000001",
+      "last_id": "SCHED-000026",
+      "next_point_id": "27",
+      "counts": {
+        "before": {
+          "integrations": 1,
+          "implemented": 20,
+          "partial": 0,
+          "remaining": 6,
+          "points": 26,
+          "verifications": 32
+        },
+        "after": {
+          "integrations": 1,
+          "implemented": 20,
+          "partial": 0,
+          "remaining": 6,
+          "points": 26,
+          "verifications": 32
+        }
+      }
+    },
+    {
+      "file": "concurrency_select.yaml",
+      "scope": "compiler",
+      "prefix": "SELECT",
+      "source_sha256": "fa3fb501d62f1ee6d0b12f11ebdb59e426e4210108c1d933b29a8075aafadd98",
+      "candidate_sha256": "bb673421d432180cdb38404e156c1ef4c413875fff8909a388159ba149774c7b",
+      "first_id": "SELECT-000001",
+      "last_id": "SELECT-000022",
+      "next_point_id": "23",
+      "counts": {
+        "before": {
+          "integrations": 1,
+          "implemented": 14,
+          "partial": 1,
+          "remaining": 7,
+          "points": 22,
+          "verifications": 22
+        },
+        "after": {
+          "integrations": 1,
+          "implemented": 14,
+          "partial": 1,
+          "remaining": 7,
+          "points": 22,
+          "verifications": 22
+        }
+      }
+    },
+    {
+      "file": "concurrency_spawn.yaml",
+      "scope": "compiler",
+      "prefix": "SPAWN",
+      "source_sha256": "b12c60d574f28794e8cd7b3b2dca7bddd56bd493ae7a264d9f178bf96c6f0b35",
+      "candidate_sha256": "b6ee023155fabfebad00c257551a92783c61494c5b6b11b48f0c2102711eef77",
+      "first_id": "SPAWN-000001",
+      "last_id": "SPAWN-000024",
+      "next_point_id": "25",
+      "counts": {
+        "before": {
+          "integrations": 1,
+          "implemented": 7,
+          "partial": 0,
+          "remaining": 17,
+          "points": 24,
+          "verifications": 5
+        },
+        "after": {
+          "integrations": 1,
+          "implemented": 7,
+          "partial": 0,
+          "remaining": 17,
+          "points": 24,
+          "verifications": 5
+        }
+      }
+    },
+    {
+      "file": "concurrency_structured.yaml",
+      "scope": "compiler",
+      "prefix": "STRUCTCONC",
+      "source_sha256": "c56e4c53450788f74baa0bb057282b76db51b3b08620c05206ddd0bbf23c7ce9",
+      "candidate_sha256": "74c310a383acaacacf199e3aaa57b08c25c4029b0748c151abecec319ae6aea2",
+      "first_id": null,
+      "last_id": null,
+      "next_point_id": "1",
+      "counts": {
+        "before": {
+          "integrations": 0,
+          "implemented": 0,
+          "partial": 0,
+          "remaining": 0,
+          "points": 0,
+          "verifications": 0
+        },
+        "after": {
+          "integrations": 0,
+          "implemented": 0,
+          "partial": 0,
+          "remaining": 0,
+          "points": 0,
+          "verifications": 0
+        }
+      }
+    },
+    {
+      "file": "concurrency_task.yaml",
+      "scope": "compiler",
+      "prefix": "TASK",
+      "source_sha256": "b6b0b03dc4842fc04e7fd029460677e73fe7e21eeb0f26a781efa2b02e82819e",
+      "candidate_sha256": "cab4894584e59ddaa715c1dcb7e03035b795e54363e4882286683f7055e22f9e",
+      "first_id": "TASK-000001",
+      "last_id": "TASK-000037",
+      "next_point_id": "38",
+      "counts": {
+        "before": {
+          "integrations": 1,
+          "implemented": 24,
+          "partial": 0,
+          "remaining": 13,
+          "points": 37,
+          "verifications": 33
+        },
+        "after": {
+          "integrations": 1,
+          "implemented": 24,
+          "partial": 0,
+          "remaining": 13,
+          "points": 37,
+          "verifications": 33
+        }
+      }
+    },
+    {
+      "file": "concurrency_thread.yaml",
+      "scope": "compiler",
+      "prefix": "THREAD",
+      "source_sha256": "9ce0e3e65e4d2ce27bfb2112e8c2a9f142801f399faa5b8443e809bb994892c7",
+      "candidate_sha256": "0cfbcf9a915e1143478cba08abc80a194781ad532964b5d887907ccef819af80",
+      "first_id": "THREAD-000001",
+      "last_id": "THREAD-000038",
+      "next_point_id": "39",
+      "counts": {
+        "before": {
+          "integrations": 1,
+          "implemented": 21,
+          "partial": 0,
+          "remaining": 17,
+          "points": 38,
+          "verifications": 54
+        },
+        "after": {
+          "integrations": 1,
+          "implemented": 21,
+          "partial": 0,
+          "remaining": 17,
+          "points": 38,
+          "verifications": 54
+        }
+      }
+    },
+    {
+      "file": "concurrency_thread_local.yaml",
+      "scope": "compiler",
+      "prefix": "TLS",
+      "source_sha256": "7d9fe2b50c5b671a3b3ae7fd46b42aa39c036e6e7bf52574682b2440fc8b8368",
+      "candidate_sha256": "acdb29d9b42ba3665e0fffe2ead272b628717a1bec137806998e2190b293076d",
+      "first_id": "TLS-000001",
+      "last_id": "TLS-000033",
+      "next_point_id": "34",
+      "counts": {
+        "before": {
+          "integrations": 1,
+          "implemented": 14,
+          "partial": 0,
+          "remaining": 19,
+          "points": 33,
+          "verifications": 17
+        },
+        "after": {
+          "integrations": 1,
+          "implemented": 14,
+          "partial": 0,
+          "remaining": 19,
+          "points": 33,
+          "verifications": 17
+        }
+      }
+    },
+    {
+      "file": "control_flow.yaml",
+      "scope": "compiler",
+      "prefix": "CF",
+      "source_sha256": "3bcfad0e2c7fb52da910098de8c238a7f549f58c92e53197434a9072e33ae7a4",
+      "candidate_sha256": "d3607f57eb365dc238fac9fc9c159a4357ae6722cf96ea4198acf2cce8ad2edb",
+      "first_id": "CF-000001",
+      "last_id": "CF-000421",
+      "next_point_id": "422",
+      "counts": {
+        "before": {
+          "integrations": 15,
+          "implemented": 421,
+          "partial": 0,
+          "remaining": 0,
+          "points": 421,
+          "verifications": 176
+        },
+        "after": {
+          "integrations": 15,
+          "implemented": 421,
+          "partial": 0,
+          "remaining": 0,
+          "points": 421,
+          "verifications": 176
+        }
+      }
+    },
+    {
+      "file": "core.yaml",
+      "scope": "compiler",
+      "prefix": "CORE",
+      "source_sha256": "ff9dea4068e0940206c2b149d593c070a179bec0c98d8b8f1ce1ded052ecb787",
+      "candidate_sha256": "c5d0be69055f7ef9ed361dbcdc5b01a508507aa0e33aec492a17fb4ae3ea4624",
+      "first_id": "CORE-000001",
+      "last_id": "CORE-000087",
+      "next_point_id": "88",
+      "counts": {
+        "before": {
+          "integrations": 4,
+          "implemented": 79,
+          "partial": 1,
+          "remaining": 7,
+          "points": 87,
+          "verifications": 60
+        },
+        "after": {
+          "integrations": 4,
+          "implemented": 79,
+          "partial": 1,
+          "remaining": 7,
+          "points": 87,
+          "verifications": 60
+        }
+      }
+    },
+    {
+      "file": "declarations.yaml",
+      "scope": "compiler",
+      "prefix": "DECL",
+      "source_sha256": "41fb2cf296a5e5fbec34af95835404c6f6cbffacc2708805aef021d57299a5d6",
+      "candidate_sha256": "28e8aabe9003bcf79003c165ddcedede3e4e7af5a735d4edb68177f818b304f3",
+      "first_id": "DECL-000001",
+      "last_id": "DECL-000670",
+      "next_point_id": "671",
+      "counts": {
+        "before": {
+          "integrations": 25,
+          "implemented": 650,
+          "partial": 0,
+          "remaining": 20,
+          "points": 670,
+          "verifications": 286
+        },
+        "after": {
+          "integrations": 25,
+          "implemented": 650,
+          "partial": 0,
+          "remaining": 20,
+          "points": 670,
+          "verifications": 286
+        }
+      }
+    },
+    {
+      "file": "errors.yaml",
+      "scope": "compiler",
+      "prefix": "ERR",
+      "source_sha256": "596775b5529466cc3f352fe0dfdfa4b2a8971209c8d7a7957b7565133f429b7c",
+      "candidate_sha256": "36671634a87f9b36a5c036c2af626b5b537cd0cd02dbc48884ba28ace12b0969",
+      "first_id": "ERR-000001",
+      "last_id": "ERR-000218",
+      "next_point_id": "219",
+      "counts": {
+        "before": {
+          "integrations": 8,
+          "implemented": 186,
+          "partial": 8,
+          "remaining": 24,
+          "points": 218,
+          "verifications": 87
+        },
+        "after": {
+          "integrations": 8,
+          "implemented": 186,
+          "partial": 8,
+          "remaining": 24,
+          "points": 218,
+          "verifications": 87
+        }
+      }
+    },
+    {
+      "file": "errors_diagnostics.yaml",
+      "scope": "compiler",
+      "prefix": "DIAG",
+      "source_sha256": "b992d2724cea4999cf872d0158da3fe57dac106aead94b089ac43004b8a519a9",
+      "candidate_sha256": "1c396521d40fdae2adabd62329c7baa920fc2f2f61153c5959637a24ad20c3a7",
+      "first_id": "DIAG-000001",
+      "last_id": "DIAG-000099",
+      "next_point_id": "100",
+      "counts": {
+        "before": {
+          "integrations": 4,
+          "implemented": 88,
+          "partial": 4,
+          "remaining": 7,
+          "points": 99,
+          "verifications": 58
+        },
+        "after": {
+          "integrations": 4,
+          "implemented": 88,
+          "partial": 4,
+          "remaining": 7,
+          "points": 99,
+          "verifications": 58
+        }
+      }
+    },
+    {
+      "file": "ffi.yaml",
+      "scope": "compiler",
+      "prefix": "FFI",
+      "source_sha256": "1e551482706317179a4ccb062f027c09d3445f0c2a4146801d7ebc14355dd155",
+      "candidate_sha256": "4fcca49b7e9b1422ba5263e3e8b789c9273db1b4d76468e8ef3063f5f669d4bb",
+      "first_id": "FFI-000001",
+      "last_id": "FFI-000067",
+      "next_point_id": "68",
+      "counts": {
+        "before": {
+          "integrations": 1,
+          "implemented": 53,
+          "partial": 2,
+          "remaining": 12,
+          "points": 67,
+          "verifications": 16
+        },
+        "after": {
+          "integrations": 1,
+          "implemented": 53,
+          "partial": 2,
+          "remaining": 12,
+          "points": 67,
+          "verifications": 16
+        }
+      }
+    },
+    {
+      "file": "formatting.yaml",
+      "scope": "compiler",
+      "prefix": "FMT",
+      "source_sha256": "e18a19c521f3d3eb0d7a2ff4c778872f3a77cd3113a681cc562df200650a6e8d",
+      "candidate_sha256": "193639f711b1614ca933bd37bdb728a049cd2cf11b7e2996a2b0dd1548378d39",
+      "first_id": "FMT-000001",
+      "last_id": "FMT-000214",
+      "next_point_id": "215",
+      "counts": {
+        "before": {
+          "integrations": 12,
+          "implemented": 214,
+          "partial": 0,
+          "remaining": 0,
+          "points": 214,
+          "verifications": 79
+        },
+        "after": {
+          "integrations": 12,
+          "implemented": 214,
+          "partial": 0,
+          "remaining": 0,
+          "points": 214,
+          "verifications": 79
+        }
+      }
+    },
+    {
+      "file": "generics.yaml",
+      "scope": "compiler",
+      "prefix": "GEN",
+      "source_sha256": "38dd692ba68c09da4f18ad0b6109b8b27f58cf5267cb73bba23049d641c00af2",
+      "candidate_sha256": "a7ab344f2df65126ca4659319db2566cb9c3b20186a93955f569eabb160ddee3",
+      "first_id": "GEN-000001",
+      "last_id": "GEN-000168",
+      "next_point_id": "169",
+      "counts": {
+        "before": {
+          "integrations": 7,
+          "implemented": 149,
+          "partial": 1,
+          "remaining": 18,
+          "points": 168,
+          "verifications": 75
+        },
+        "after": {
+          "integrations": 7,
+          "implemented": 149,
+          "partial": 1,
+          "remaining": 18,
+          "points": 168,
+          "verifications": 75
+        }
+      }
+    },
+    {
+      "file": "governance.yaml",
+      "scope": "compiler",
+      "prefix": "GOV",
+      "source_sha256": "3d5b31d5720c6c99e77cc2bec81a383aa8d664c5228ca741133f22943ab6333c",
+      "candidate_sha256": "1b3e3a3fef9ae30521ea59ac3fb400f857b788295a52eff311c2d32931649c91",
+      "first_id": "GOV-000001",
+      "last_id": "GOV-000118",
+      "next_point_id": "119",
+      "counts": {
+        "before": {
+          "integrations": 22,
+          "implemented": 109,
+          "partial": 0,
+          "remaining": 9,
+          "points": 118,
+          "verifications": 79
+        },
+        "after": {
+          "integrations": 22,
+          "implemented": 109,
+          "partial": 0,
+          "remaining": 9,
+          "points": 118,
+          "verifications": 79
+        }
+      }
+    },
+    {
+      "file": "lexer.yaml",
+      "scope": "compiler",
+      "prefix": "LEX",
+      "source_sha256": "1fc0fca1c2ee497e4990bb23653b508dacd7597818f466e1dbd481c9e85a1b86",
+      "candidate_sha256": "75ea6ce06305a324a559d58f19f18af4802e465171c5f052e57220772a1f5f8c",
+      "first_id": "LEX-000001",
+      "last_id": "LEX-000128",
+      "next_point_id": "129",
+      "counts": {
+        "before": {
+          "integrations": 1,
+          "implemented": 123,
+          "partial": 3,
+          "remaining": 2,
+          "points": 128,
+          "verifications": 51
+        },
+        "after": {
+          "integrations": 1,
+          "implemented": 123,
+          "partial": 3,
+          "remaining": 2,
+          "points": 128,
+          "verifications": 51
+        }
+      }
+    },
+    {
+      "file": "lifetime.yaml",
+      "scope": "compiler",
+      "prefix": "LIFE",
+      "source_sha256": "aa388d4784db1f400c5affe927427c1718ddb09290da658dc9a124f08b5e6123",
+      "candidate_sha256": "ba6f835e76a9d31f53c91fd22248675a3faa7ea9d580a15393a89b326735f133",
+      "first_id": "LIFE-000001",
+      "last_id": "LIFE-000267",
+      "next_point_id": "268",
+      "counts": {
+        "before": {
+          "integrations": 7,
+          "implemented": 259,
+          "partial": 0,
+          "remaining": 8,
+          "points": 267,
+          "verifications": 54
+        },
+        "after": {
+          "integrations": 7,
+          "implemented": 259,
+          "partial": 0,
+          "remaining": 8,
+          "points": 267,
+          "verifications": 54
+        }
+      }
+    },
+    {
+      "file": "lowering.yaml",
+      "scope": "compiler",
+      "prefix": "LOWER",
+      "source_sha256": "ad913666555457e23813e0bbb5b6726dd3771ae1409b9441bde657723c604506",
+      "candidate_sha256": "58653b6c1022e103b0ea70435ac1fcfae0ae83ad3de9956c17e0e8b1f8341ced",
+      "first_id": "LOWER-000001",
+      "last_id": "LOWER-000868",
+      "next_point_id": "869",
+      "counts": {
+        "before": {
+          "integrations": 30,
+          "implemented": 823,
+          "partial": 4,
+          "remaining": 41,
+          "points": 868,
+          "verifications": 600
+        },
+        "after": {
+          "integrations": 30,
+          "implemented": 823,
+          "partial": 4,
+          "remaining": 41,
+          "points": 868,
+          "verifications": 600
+        }
+      }
+    },
+    {
+      "file": "memory.yaml",
+      "scope": "compiler",
+      "prefix": "MEM",
+      "source_sha256": "766e499b38047121c9d9158f10049b7088bb5b5840203517920cc902826b1b35",
+      "candidate_sha256": "d2d5541de1dfc77907f11a3b42eb3d9b784e8d41e95431145fe44a54c2f1fe33",
+      "first_id": "MEM-000001",
+      "last_id": "MEM-000468",
+      "next_point_id": "469",
+      "counts": {
+        "before": {
+          "integrations": 57,
+          "implemented": 332,
+          "partial": 5,
+          "remaining": 131,
+          "points": 468,
+          "verifications": 103
+        },
+        "after": {
+          "integrations": 57,
+          "implemented": 332,
+          "partial": 5,
+          "remaining": 131,
+          "points": 468,
+          "verifications": 103
+        }
+      }
+    },
+    {
+      "file": "parser.yaml",
+      "scope": "compiler",
+      "prefix": "PARSE",
+      "source_sha256": "74c9564613b15a79e1fd191c66b1e89b11362c4349c9dae7577444a612a5fb80",
+      "candidate_sha256": "2fbcb90f30868af08686f499c185bae1f1e4561d67b9554350fb74b1cae7b631",
+      "first_id": "PARSE-000001",
+      "last_id": "PARSE-000138",
+      "next_point_id": "139",
+      "counts": {
+        "before": {
+          "integrations": 5,
+          "implemented": 138,
+          "partial": 0,
+          "remaining": 0,
+          "points": 138,
+          "verifications": 104
+        },
+        "after": {
+          "integrations": 5,
+          "implemented": 138,
+          "partial": 0,
+          "remaining": 0,
+          "points": 138,
+          "verifications": 104
+        }
+      }
+    },
+    {
+      "file": "platform.yaml",
+      "scope": "compiler",
+      "prefix": "PLAT",
+      "source_sha256": "080df7c547f1ee964f7ce3ee5bfbafca0f44cb1c341c59d1207c2473ecbd74b2",
+      "candidate_sha256": "d10d3f17e6ae1b7ee53ba102a8d68fffbc278708c95fc4f57af43bcdb38e4723",
+      "first_id": "PLAT-000001",
+      "last_id": "PLAT-000303",
+      "next_point_id": "304",
+      "counts": {
+        "before": {
+          "integrations": 8,
+          "implemented": 61,
+          "partial": 5,
+          "remaining": 237,
+          "points": 303,
+          "verifications": 43
+        },
+        "after": {
+          "integrations": 8,
+          "implemented": 61,
+          "partial": 5,
+          "remaining": 237,
+          "points": 303,
+          "verifications": 43
+        }
+      }
+    },
+    {
+      "file": "sema.yaml",
+      "scope": "compiler",
+      "prefix": "SEMA",
+      "source_sha256": "01b140295b2490867d431aad20691b1b8ee1cd150f640f1ecb33b98d4f0c7a0d",
+      "candidate_sha256": "f5c48e896a6573b590e07e1425590813df5e41930a61f0763c207c8446d29698",
+      "first_id": "SEMA-000001",
+      "last_id": "SEMA-000089",
+      "next_point_id": "90",
+      "counts": {
+        "before": {
+          "integrations": 6,
+          "implemented": 86,
+          "partial": 0,
+          "remaining": 3,
+          "points": 89,
+          "verifications": 32
+        },
+        "after": {
+          "integrations": 6,
+          "implemented": 86,
+          "partial": 0,
+          "remaining": 3,
+          "points": 89,
+          "verifications": 32
+        }
+      }
+    },
+    {
+      "file": "stdlib.yaml",
+      "scope": "library",
+      "prefix": "STDLIB",
+      "source_sha256": "155057ad0e28f491762dcebfeb68839ebd84d737dbd40d74b618b5cb68aca323",
+      "candidate_sha256": "a5b8f8baf5f3a1dfbe50835f1ad2323791cb3743d7281c3413983939b16e1834",
+      "first_id": "STDLIB-000001",
+      "last_id": "STDLIB-000067",
+      "next_point_id": "68",
+      "counts": {
+        "before": {
+          "integrations": 9,
+          "implemented": 30,
+          "partial": 0,
+          "remaining": 37,
+          "points": 67,
+          "verifications": 15
+        },
+        "after": {
+          "integrations": 9,
+          "implemented": 30,
+          "partial": 0,
+          "remaining": 37,
+          "points": 67,
+          "verifications": 15
+        }
+      }
+    },
+    {
+      "file": "testing.yaml",
+      "scope": "compiler",
+      "prefix": "TEST",
+      "source_sha256": "d84ceb761e58616a6d8414082885e8e762a0e290e6a266c5cf786b002843452e",
+      "candidate_sha256": "c610361308385e718c67728cdec989fbdedb30f3b2b87c4ab2d7f13f71b96785",
+      "first_id": "TEST-000001",
+      "last_id": "TEST-000091",
+      "next_point_id": "92",
+      "counts": {
+        "before": {
+          "integrations": 2,
+          "implemented": 80,
+          "partial": 4,
+          "remaining": 7,
+          "points": 91,
+          "verifications": 60
+        },
+        "after": {
+          "integrations": 2,
+          "implemented": 80,
+          "partial": 4,
+          "remaining": 7,
+          "points": 91,
+          "verifications": 60
+        }
+      }
+    },
+    {
+      "file": "tooling.yaml",
+      "scope": "compiler",
+      "prefix": "TOOL",
+      "source_sha256": "c7bf7e20488d447c2aaf43b7ff69a3ebebb005702823b8461d607f7f68edaa85",
+      "candidate_sha256": "46aedb17888a4ff3204bfc007ed02ddfea98a7fee73cc3056f941985e04dc69d",
+      "first_id": "TOOL-000001",
+      "last_id": "TOOL-000100",
+      "next_point_id": "101",
+      "counts": {
+        "before": {
+          "integrations": 11,
+          "implemented": 88,
+          "partial": 1,
+          "remaining": 11,
+          "points": 100,
+          "verifications": 137
+        },
+        "after": {
+          "integrations": 11,
+          "implemented": 88,
+          "partial": 1,
+          "remaining": 11,
+          "points": 100,
+          "verifications": 137
+        }
+      }
+    },
+    {
+      "file": "tooling_lsp.yaml",
+      "scope": "compiler",
+      "prefix": "LSP",
+      "source_sha256": "b6120b52df326569a81c2650df1c600c1342fc51f96f3c85df72d37665a1d47e",
+      "candidate_sha256": "965b0d4d7ef5ef02dfbd494e17c724a21fca0eacfaa4397f9bc0e9471b8bd7b9",
+      "first_id": "LSP-000001",
+      "last_id": "LSP-000181",
+      "next_point_id": "182",
+      "counts": {
+        "before": {
+          "integrations": 22,
+          "implemented": 173,
+          "partial": 0,
+          "remaining": 8,
+          "points": 181,
+          "verifications": 127
+        },
+        "after": {
+          "integrations": 22,
+          "implemented": 173,
+          "partial": 0,
+          "remaining": 8,
+          "points": 181,
+          "verifications": 127
+        }
+      }
+    },
+    {
+      "file": "tooling_projects.yaml",
+      "scope": "compiler",
+      "prefix": "PROJ",
+      "source_sha256": "fc81faaa0c5272576c49086f9f1fdd7d6f3ea653f8549ea9e326180b9b3a362f",
+      "candidate_sha256": "4eb8686458cbfffe15d2485abc64b30cb8bb4d6956e785f65dfb1e6a37286715",
+      "first_id": "PROJ-000001",
+      "last_id": "PROJ-000088",
+      "next_point_id": "89",
+      "counts": {
+        "before": {
+          "integrations": 7,
+          "implemented": 81,
+          "partial": 1,
+          "remaining": 6,
+          "points": 88,
+          "verifications": 84
+        },
+        "after": {
+          "integrations": 7,
+          "implemented": 81,
+          "partial": 1,
+          "remaining": 6,
+          "points": 88,
+          "verifications": 84
+        }
+      }
+    },
+    {
+      "file": "types.yaml",
+      "scope": "compiler",
+      "prefix": "TYPE",
+      "source_sha256": "662f85a703d60fffdb6ed058d6fbfc73dbb76413977307b0b4eac298e4a183bc",
+      "candidate_sha256": "321da3c9bcf6d248462f36308b67af372329ce8412dc7eb588edf40f953bf7ad",
+      "first_id": "TYPE-000001",
+      "last_id": "TYPE-000431",
+      "next_point_id": "432",
+      "counts": {
+        "before": {
+          "integrations": 12,
+          "implemented": 420,
+          "partial": 3,
+          "remaining": 8,
+          "points": 431,
+          "verifications": 239
+        },
+        "after": {
+          "integrations": 12,
+          "implemented": 420,
+          "partial": 3,
+          "remaining": 8,
+          "points": 431,
+          "verifications": 239
+        }
+      }
+    }
+  ]
+}

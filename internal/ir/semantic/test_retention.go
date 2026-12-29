@@ -2,8 +2,9 @@ package semantic
 
 // RetainReachable removes from a set of modules built for one artifact every
 // function that the root functions cannot reach. Reachability follows the
-// function references of the built IR itself — call.direct and call.foreign
-// callees in function bodies and cleanup regions — so the pruned modules
+// function references of the built IR itself — the function every operation in
+// a body or cleanup region names, the declaration of a function value's type and
+// the targets of the interface tables a body uses — so the pruned modules
 // reference only functions they still define or declare. Custom `free`
 // functions of destruction plans stay roots, because destruction plans are
 // referenced by name rather than by call. A declaration of a function defined
@@ -18,10 +19,11 @@ package semantic
 //   - rules/compiler/linking.md — §§ 34–35 (reachability from explicit roots)
 func RetainReachable(modules []*Module, root func(*Function) bool) {
 	definitions := map[FunctionID]*Function{}
+	owners := map[FunctionID]*Module{}
 	for _, module := range modules {
 		for _, function := range module.Functions {
 			if !function.Imported {
-				definitions[function.ID] = function
+				definitions[function.ID], owners[function.ID] = function, module
 			}
 		}
 	}
@@ -33,10 +35,31 @@ func RetainReachable(modules []*Module, root func(*Function) bool) {
 			pending = append(pending, id)
 		}
 	}
+	tables := map[*InterfaceTable]bool{}
+	var reachTable func(*Module, InterfaceTableID)
+	reachTable = func(module *Module, id InterfaceTableID) {
+		if id == 0 || int(id) > len(module.InterfaceTables) || tables[module.InterfaceTables[id-1]] {
+			return
+		}
+		table := module.InterfaceTables[id-1]
+		tables[table] = true
+		for _, target := range table.Slots {
+			reach(target)
+		}
+		for _, parent := range table.Parents {
+			reachTable(module, parent)
+		}
+	}
 	for _, module := range modules {
 		for _, function := range module.Functions {
 			if !function.Imported && root(function) {
 				reach(function.ID)
+			}
+		}
+		// The slots of an interface are declarations without code.
+		for _, definition := range module.Interfaces {
+			for _, slot := range definition.Slots {
+				reach(slot.Callee)
 			}
 		}
 		for _, plan := range module.DestructionPlans {
@@ -52,7 +75,19 @@ func RetainReachable(modules []*Module, root func(*Function) bool) {
 		if function == nil {
 			continue
 		}
-		forEachCallee(function.Blocks, reach)
+		module := owners[id]
+		_ = eachOperation(function.Blocks, func(operation *Operation) error {
+			reach(operation.Callee)
+			reachTable(module, operation.InterfaceTable)
+			if operation.Kind == OpCallableFunction || operation.Kind == OpCallableClosure {
+				for _, value := range operation.Results {
+					if typ, ok := module.Types.Lookup(value.Type); ok {
+						reach(FunctionID(callableSlotPrefix + typ.Identity))
+					}
+				}
+			}
+			return nil
+		})
 	}
 	for _, module := range modules {
 		kept := module.Functions[:0]
@@ -65,6 +100,7 @@ func RetainReachable(modules []*Module, root func(*Function) bool) {
 			module.Functions[index] = nil
 		}
 		module.Functions = kept
+		module.retainInterfaceTables(tables)
 		module.retainCallABIs()
 	}
 }
@@ -98,18 +134,29 @@ func (m *Module) retainCallABIs() {
 	}
 }
 
-// forEachCallee reports the callee of every call in blocks, including the
-// blocks of nested cleanup regions.
-// Rules: rules/tooling/testing.md — § 28.7.
-func forEachCallee(blocks []*Block, visit func(FunctionID)) {
-	for _, block := range blocks {
-		for _, operation := range block.Operations {
-			if operation.Kind == OpDirectCall || operation.Kind == OpForeignCall {
-				visit(operation.Callee)
-			}
-			if operation.Region != nil {
-				forEachCallee(operation.Region.Blocks, visit)
-			}
+// retainInterfaceTables drops the dispatch tables no remaining function uses and
+// numbers the others anew.
+// Rules: rules/tooling/testing.md — § 28.7; rules/declarations/interfaces.md — § 7.2.
+func (m *Module) retainInterfaceTables(used map[*InterfaceTable]bool) {
+	renumbered := map[InterfaceTableID]InterfaceTableID{}
+	var kept []*InterfaceTable
+	for _, table := range m.InterfaceTables {
+		if used[table] {
+			kept = append(kept, table)
+			renumbered[table.ID] = InterfaceTableID(len(kept))
 		}
+	}
+	m.InterfaceTables = kept
+	for _, table := range kept {
+		table.ID = renumbered[table.ID]
+		for index, parent := range table.Parents {
+			table.Parents[index] = renumbered[parent]
+		}
+	}
+	for _, function := range m.Functions {
+		_ = eachOperation(function.Blocks, func(op *Operation) error {
+			op.InterfaceTable = renumbered[op.InterfaceTable]
+			return nil
+		})
 	}
 }

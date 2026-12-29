@@ -47,6 +47,12 @@ func (x *cteExecutor) structLiteral(literal *ast.StructLiteral) (DefaultConstant
 		x.fail(cteImplementationGap, literal.Token, "struct literal %s has no complete construction plan the compile-time evaluator can execute", literal.String())
 		return DefaultConstant{}, false
 	}
+	if plan.StructType.ForeignUnion {
+		// Reading another member than the stored one depends on the target's
+		// bytes, which compile-time values do not have.
+		x.fail(cteForbiddenEffect, literal.Token, "the C union %s has no compile-time value", typeDisplayName(plan.StructType))
+		return DefaultConstant{}, false
+	}
 	entries := make([]DefaultConstant, len(plan.Entries))
 	for index, entry := range plan.Entries {
 		value, ok := x.eval(entry.Expression)

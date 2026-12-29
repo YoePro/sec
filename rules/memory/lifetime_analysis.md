@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-29
-- **Last updated:** 2026-10-27 (MD-117 pack-carried references, § 14.1(4))
+- **Last updated:** 2026-12-29 (§§ 13.3, 16.4, 23.2 foreign lifetime baseline); 2026-10-27 (MD-117 pack-carried references, § 14.1(4))
 - **Document revision:** 2.1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/memory/lifetime_analysis.md`
@@ -400,6 +400,8 @@ Consume(<-value)
 
 **§ 13.3(2)** An opaque or imported function must not be assumed non-retaining merely because no body is available locally.
 
+**§ 13.3(3)** An extern `ref` or `ref mut` parameter is always call-bounded in Sec 0.1.1; retention or returned derivation is expressed only by a Sec wrapper.
+
 ### § 13.4 Consuming parameters
 
 **§ 13.4(1)** A `->` parameter transfers ownership according to ownership/copy-move rules and therefore ends the caller's source value lifetime when the consuming call commits.
@@ -531,6 +533,8 @@ capture(ref mut value)
 **§ 16.4(1)** Function/callable types and summaries must preserve lifetime-relevant retention and returned-reference relationships required for safe indirect calls.
 
 **§ 16.4(2)** Erasing lifetime-relevant callable metadata at an indirect call boundary is unsound and forbidden for safe calls.
+
+**§ 16.4(3)** No extern declaration carries a retention fact beyond the call-bounded contract; such summaries are never inferred for foreign code.
 
 ---
 
@@ -698,7 +702,7 @@ does not end it when the generation remains stable.
 
 ### § 23.2 FFI contracts
 
-**§ 23.2(1)** Foreign APIs require explicit compiler-visible lifetime/retention contracts for safe wrappers.
+**§ 23.2(1)** A safe wrapper states a foreign lifetime or retention contract through Sec ownership and reference semantics. Sec 0.1.1 has no foreign lifetime annotation or trusted metadata payload, so the compiler reads no such contract (`rules/platform/ffi.md` § 58).
 
 **§ 23.2(2)** Relevant distinctions include call-bounded borrow, retained pointer, returned owned pointer, returned borrow from input, static foreign storage, next-call validity, explicit-release validity, callback retention, and thread-local foreign storage.
 

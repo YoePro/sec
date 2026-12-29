@@ -48,7 +48,14 @@ LogicalResult verifyArithmetic(ModuleOp module, StringRef key, DictionaryAttr re
     return fail() << "has a negative size or an alignment that is not a positive power of two";
   if (stride != int64_t(llvm::alignTo(uint64_t(size), uint64_t(align))))
     return fail() << "has stride " << stride << ", not AlignUp(size " << size << ", align " << align << ")";
-  if (auto offsets = record.getAs<ArrayAttr>("field_offsets")) {
+  auto placement = record.getAs<StringAttr>("placement");
+  if (placement && placement.getValue() == "overlap") {
+    // The members of a C union share the storage (dialect v25 § 11).
+    if (auto sizes = record.getAs<ArrayAttr>("field_sizes"))
+      for (auto [index, item] : llvm::enumerate(sizes))
+        if (int64_t member = cast<IntegerAttr>(item).getInt(); member < 0 || member > size)
+          return fail() << "has member " << index << " of " << member << " bytes in a union of " << size;
+  } else if (auto offsets = record.getAs<ArrayAttr>("field_offsets")) {
     int64_t previous = 0;
     for (Attribute item : offsets) {
       int64_t offset = cast<IntegerAttr>(item).getInt();

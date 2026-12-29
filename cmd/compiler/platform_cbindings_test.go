@@ -86,6 +86,18 @@ modules = ["c/linux/glibc/amd64"]
 	if code != 0 || json.Unmarshal([]byte(out), &shown) != nil || len(shown.FileSHA) != 64 || shown.Package.ID != "sec.hosted-c" || len(shown.Package.Environments) != 1 {
 		t.Fatalf("show = %d %s", code, out)
 	}
+	if code, out := runCBindings(t, "validate", "--file", file, "--variant", "linux-amd64", "--json"); code != 2 || !strings.Contains(out, "c-bindings.missing-module") {
+		t.Fatalf("validate without the selected modules = %d %s", code, out)
+	}
+	for _, module := range []string{"c/common", "c/linux/glibc/amd64"} {
+		directory := filepath.Join(root, "sec", "platform", filepath.FromSlash(module))
+		if err := os.MkdirAll(directory, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(directory, "module.sec"), []byte("module "+filepath.Base(module)+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if code, out := runCBindings(t, "validate", "--file", file, "--variant", "linux-amd64", "--json"); code != 0 || !strings.Contains(out, `"scope": "variant"`) || !strings.Contains(out, `"environment": "linux-amd64-glibc"`) {
 		t.Fatalf("variant validate = %d %s", code, out)
 	}

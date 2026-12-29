@@ -51,6 +51,11 @@ def Sec_DynamicArrayLenIntOp : Sec_DynamicArrayObserveOp<"dynamic_array.len_int"
     "Observe the runtime length as int under the proven representability rule">;
 def Sec_DynamicArrayCapacityInternalOp : Sec_DynamicArrayObserveOp<"dynamic_array.capacity_internal",
     "Observe the compiler/core-internal capacity; never ordinary member lookup">;
+// Schema 25: the unsafe `.Ptr` of the owner, the address of its first element.
+// It reads no element; of an empty array it is unspecified and never readable
+// (sec_mlir_dialect_v25.md section 16).
+def Sec_DynamicArrayDataPtrOp : Sec_DynamicArrayObserveOp<"dynamic_array.data_ptr",
+    "Address of the first element as a raw pointer">;
 // Sections 63-67: descriptor-state tests of the growth protocol.
 def Sec_DynamicArrayHasBackingOp : Sec_DynamicArrayObserveOp<"dynamic_array.has_backing",
     "Test whether the owner has an established backing domain">;

@@ -31,7 +31,7 @@ func (a *Analyzer) validateCVariadicDeclaration(function Function, declaration *
 // cVariadicArgumentProblem says why one value cannot be an extra argument of
 // a C variadic call, or is empty.
 // Rules: rules/platform/ffi.md — § 27; rules/platform/abi.md — § 24.
-func cVariadicArgumentProblem(typ Type) (problem, help string) {
+func (a *Analyzer) cVariadicArgumentProblem(typ Type) (problem, help string) {
 	switch {
 	case isForeignCScalar(typ), isNullablePointerType(typ):
 		return "", ""
@@ -40,7 +40,7 @@ func cVariadicArgumentProblem(typ Type) (problem, help string) {
 	case typ.Kind == IntType, typ.Kind == UintType, typ.Kind == FloatType, typ.Kind == BoolType, typ.Kind == CharType, typ.Kind == RuneType, typ.Kind == DecimalType, typ.Kind == EnumType:
 		return "a Sec scalar has no C type of its own", "Convert it explicitly to the C type the callee reads, for example c::int(value) or c::double(value)."
 	}
-	verdict := foreignTypeLegality(typ, foreignParameterByValue)
+	verdict := a.foreignTypeLegality(typ, foreignParameterByValue)
 	if verdict.legal {
 		return "the type has no variadic classification in the active C ABI model", "Pass a c:: scalar or a RawPtr[T]."
 	}
@@ -69,7 +69,7 @@ func (a *Analyzer) acceptCVariadicArguments(function Function, arguments []ast.E
 		case typ.Kind == InvalidType:
 			return function, false
 		default:
-			problem, help = cVariadicArgumentProblem(typ)
+			problem, help = a.cVariadicArgumentProblem(typ)
 		}
 		if problem != "" {
 			if report {

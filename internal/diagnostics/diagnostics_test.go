@@ -27,6 +27,7 @@ func TestKnownDiagnosticSeverities(t *testing.T) {
 		LexerUnterminatedInterpolatedString:           SeverityError,
 		LexerInvalidSourceCharacter:                   SeverityError,
 		LexerUnescapedInterpolationClosingBrace:       SeverityError,
+		LexerUnterminatedMLIRBody:                     SeverityError,
 		ParserSyntaxError:                             SeverityError,
 		MissingModuleDeclaration:                      SeverityError,
 		DuplicateModuleDeclaration:                    SeverityError,
@@ -80,6 +81,7 @@ func TestKnownDiagnosticSeverities(t *testing.T) {
 		IllegalForeignType:                            SeverityError,
 		ForeignFunctionPointerMayBeNull:               SeverityError,
 		InvalidForeignCallback:                        SeverityError,
+		IncompleteForeignType:                         SeverityError,
 		InvalidDereferenceOperand:                     SeverityError,
 		InitializerFieldNotSet:                        SeverityError,
 		NullOutsideUnsafe:                             SeverityError,
@@ -238,6 +240,7 @@ func TestParserRecoveryDiagnosticsAreRegistered(t *testing.T) {
 		ParserRemovedUppercaseForeignQualifier,
 		ParserInvalidHardwareDeclaration,
 		ParserMutFnInImpl,
+		ParserMLIRBodyPlacement,
 	}
 	for _, id := range ids {
 		definition, ok := Lookup(id)

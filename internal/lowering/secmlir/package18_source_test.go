@@ -37,9 +37,7 @@ func buildPackage18Source(t *testing.T, source string, arch string, width uint16
 // owner, move into another owner, consuming parameter, Result and Option
 // return ownership, a union payload, a struct field owner, Len, IsEmpty,
 // len(...), index read and replacement, ref values[..], ref mut values[..] and
-// Append. The rows whose operation has no schema-14 form stop at named
-// boundaries instead of an unresolved call: unsafe Ptr (P18-25) and
-// ToString (P23).
+// Append. `.Ptr` belongs to schema 25 (TestSequencePointers) and ToString to P23.
 //
 // Rules:
 //   - rules/mlir/packages/sec-mlir-dialect_package18.md — § 131
@@ -78,16 +76,6 @@ func TestPackage18SourceEndToEnd(t *testing.T) {
 			verify.Stdin = bytes.NewReader(output)
 			if result, err := verify.CombinedOutput(); err != nil {
 				t.Fatalf("%v\n%s", err, result)
-			}
-		})
-	}
-	for name, test := range map[string]struct{ body, want string }{
-		"unsafe Ptr": {"fn F() RawPtr[byte] {\n    let mut values: byte[]\n    unsafe {\n        return values.Ptr\n    }\n}", "raw pointer to dynamic-array backing (P18-25 raw-pointer boundary)"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			module, err := buildPackage18Source(t, "module main\n\n"+test.body+"\n", "amd64", 64)
-			if module != nil || err == nil || !strings.Contains(err.Error(), test.want) {
-				t.Fatalf("want named boundary %q, got %v", test.want, err)
 			}
 		})
 	}
@@ -151,16 +139,6 @@ func TestPackage18NestingAndBoundaries(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("nesting/by-value transfer lacks %q (§§ 104–105)", want)
 		}
-	}
-	for name, test := range map[string]struct{ body, want string }{
-		"unsafe Ptr (§ 107)": {"fn F() RawPtr[int] {\n    let mut values: int[]\n    unsafe {\n        return values.Ptr\n    }\n}", "raw pointer to dynamic-array backing"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			module, err := buildPackage18Source(t, "module main\n\n"+test.body+"\n", "amd64", 64)
-			if module != nil || err == nil || !strings.Contains(err.Error(), test.want) {
-				t.Fatalf("want named boundary %q and no partial module, got module=%t err=%v", test.want, module != nil, err)
-			}
-		})
 	}
 	zero := "module main\n\ntype Unit struct {\n}\n\nfn F() Result[uint, CollectionError] {\n    let mut values: Unit[]\n    try values.Append(Unit {})\n    try values.Append(Unit {})\n    return Ok(values.Len)\n}\n"
 	path := t.TempDir() + "/zero.sec"

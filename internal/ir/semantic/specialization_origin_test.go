@@ -151,12 +151,11 @@ func TestSpecializationCountIsStructural(t *testing.T) {
 // rules/compiler/generics_lowering.md — § 8.
 func TestSpecializationFailureTrace(t *testing.T) {
 	source := `module main
-fn Twice(n: int) int {
-    return n * 2
-}
+let mut Cell := 1
+fn Where() ref int { return ref Cell }
 fn Inner[T](v: T) T {
-    let g: fn(int) int := Twice
-    discard g(2)
+    let g: fn() ref int := Where
+    discard *g()
     return <-v
 }
 fn Outer[T](v: T) T {
@@ -172,7 +171,7 @@ fn main() int {
 		if !errors.As(err, &trace) {
 			t.Fatalf("no trace: %v", err)
 		}
-		if want := []string{"Outer[int] (origin.sec:14:12)", "Inner[int] (origin.sec:11:12)"}; !reflect.DeepEqual(trace.Trace, want) {
+		if want := []string{"Outer[int] (origin.sec:13:12)", "Inner[int] (origin.sec:10:12)"}; !reflect.DeepEqual(trace.Trace, want) {
 			t.Fatalf("trace %q, want %q", trace.Trace, want)
 		}
 	}

@@ -49,10 +49,13 @@ struct FloatLayout {
 
 FloatLayout layoutOf(FloatType type, MLIRContext *context) {
   unsigned width = type.getWidth();
-  unsigned mantissa = width == 32 ? 23 : 52;
+  // f80 stores the leading one, which belongs to neither field.
+  unsigned mantissa = type.getFPMantissaWidth() - 1;
   APInt fraction = APInt::getLowBitsSet(width, mantissa);
   APInt sign = APInt::getSignMask(width);
   APInt exponent = ~(sign | fraction);
+  if (type.isF80())
+    exponent.clearBit(mantissa);
   return {IntegerType::get(context, width), sign, exponent, fraction, mantissa};
 }
 
@@ -89,7 +92,8 @@ Value withSignOf(OpBuilder &builder, Location loc, const FloatLayout &layout,
 Value lowerRound(OpBuilder &builder, Location loc, FloatType type,
                  StringRef kind, Value value) {
   FloatLayout layout = layoutOf(type, builder.getContext());
-  IntegerType i64 = builder.getI64Type();
+  // A rounded wide float may need more than 63 bits.
+  IntegerType whole = builder.getIntegerType(sec::isWideFloat(type) ? 128 : 64);
   Value zero = floatConstant(builder, loc, type, APFloat::getZero(type.getFloatSemantics()));
   APFloat limit(type.getFloatSemantics(), 1);
   limit = scalbn(limit, layout.mantissaBits, APFloat::rmNearestTiesToEven);
@@ -97,18 +101,18 @@ Value lowerRound(OpBuilder &builder, Location loc, FloatType type,
   Value fractional = arith::CmpFOp::create(builder, loc, arith::CmpFPredicate::OLT,
                                            magnitude, floatConstant(builder, loc, type, limit));
   Value guarded = arith::SelectOp::create(builder, loc, fractional, value, zero);
-  Value integer = arith::FPToSIOp::create(builder, loc, i64, guarded);
+  Value integer = arith::FPToSIOp::create(builder, loc, whole, guarded);
   Value truncated = arith::SIToFPOp::create(builder, loc, type, integer);
-  auto i64Constant = [&](int64_t number) {
-    return integerConstant(builder, loc, i64, APInt(64, number, true));
+  auto wholeConstant = [&](int64_t number) {
+    return integerConstant(builder, loc, whole, APInt(whole.getWidth(), number, true));
   };
-  Value adjustment = i64Constant(0);
+  Value adjustment = wholeConstant(0);
   if (kind == "floor") {
     Value below = arith::CmpFOp::create(builder, loc, arith::CmpFPredicate::OLT, guarded, truncated);
-    adjustment = arith::SelectOp::create(builder, loc, below, i64Constant(-1), adjustment);
+    adjustment = arith::SelectOp::create(builder, loc, below, wholeConstant(-1), adjustment);
   } else if (kind == "ceiling") {
     Value above = arith::CmpFOp::create(builder, loc, arith::CmpFPredicate::OGT, guarded, truncated);
-    adjustment = arith::SelectOp::create(builder, loc, above, i64Constant(1), adjustment);
+    adjustment = arith::SelectOp::create(builder, loc, above, wholeConstant(1), adjustment);
   } else if (kind == "nearest-even") {
     // x - trunc(x) is exact here; ties go to the even neighbour.
     Value distance = withSignOf(builder, loc, layout,
@@ -118,11 +122,11 @@ Value lowerRound(OpBuilder &builder, Location loc, FloatType type,
     Value tie = arith::CmpFOp::create(builder, loc, arith::CmpFPredicate::OEQ, distance, half);
     Value odd = arith::CmpIOp::create(
         builder, loc, arith::CmpIPredicate::ne,
-        arith::AndIOp::create(builder, loc, integer, i64Constant(1)), i64Constant(0));
+        arith::AndIOp::create(builder, loc, integer, wholeConstant(1)), wholeConstant(0));
     Value away = arith::OrIOp::create(builder, loc, beyond,
                                       arith::AndIOp::create(builder, loc, tie, odd));
     Value negative = arith::CmpFOp::create(builder, loc, arith::CmpFPredicate::OLT, guarded, zero);
-    Value step = arith::SelectOp::create(builder, loc, negative, i64Constant(-1), i64Constant(1));
+    Value step = arith::SelectOp::create(builder, loc, negative, wholeConstant(-1), wholeConstant(1));
     adjustment = arith::SelectOp::create(builder, loc, away, step, adjustment);
   } else if (kind == "nearest-away" || kind == "away-from-zero") {
     // MD-047 RoundingMode.NearestAwayFromZero rounds a tie away from zero;
@@ -138,7 +142,7 @@ Value lowerRound(OpBuilder &builder, Location loc, FloatType type,
       away = arith::CmpFOp::create(builder, loc, arith::CmpFPredicate::OGT, distance, zero);
     }
     Value negative = arith::CmpFOp::create(builder, loc, arith::CmpFPredicate::OLT, guarded, zero);
-    Value step = arith::SelectOp::create(builder, loc, negative, i64Constant(-1), i64Constant(1));
+    Value step = arith::SelectOp::create(builder, loc, negative, wholeConstant(-1), wholeConstant(1));
     adjustment = arith::SelectOp::create(builder, loc, away, step, adjustment);
   }
   Value rounded = arith::SIToFPOp::create(
@@ -209,7 +213,7 @@ std::optional<APFloat> propertyValue(FloatType type, StringRef kind) {
 Type namedFloatCarrier(Type type) {
   while (auto named = dyn_cast<sec::NamedType>(type))
     type = named.getBase();
-  return isa<Float32Type, Float64Type>(type) ? type : Type();
+  return sec::isBinaryFloat(type) ? type : Type();
 }
 
 void bridgeNamedFloats(Operation *operation, IRRewriter &rewriter) {
@@ -262,7 +266,7 @@ struct LowerFloatsPass : sec::impl::SecLowerFloatsBase<LowerFloatsPass> {
       bridgeNamedFloats(operation, rewriter);
       Type scalar = operation->getNumOperands() ? operation->getOperand(0).getType()
                                                  : operation->getResult(0).getType();
-      if (!isa<Float32Type, Float64Type>(scalar)) {
+      if (!sec::isBinaryFloat(scalar)) {
         operation->emitError()
             << "[unsupported-lowering] " << operation->getName()
             << " requires resolved binary32/binary64 scalar layout before float lowering";
@@ -273,8 +277,8 @@ struct LowerFloatsPass : sec::impl::SecLowerFloatsBase<LowerFloatsPass> {
       Location loc = operation->getLoc();
       if (auto constant = dyn_cast<sec::ConstFloatOp>(operation)) {
         auto type = dyn_cast<FloatType>(constant.getResult().getType());
-        auto bits = constant.getBitsAttr();
-        if (!type || !bits) {
+        std::optional<llvm::APInt> bits = type ? constant.canonicalBits(type) : std::nullopt;
+        if (!bits) {
           constant.emitError() << "the Sec MLIR -> LLVM track does not lower "
                                   "'sec.const.float' without a resolved "
                                   "format and canonical bit pattern yet";
@@ -283,9 +287,7 @@ struct LowerFloatsPass : sec::impl::SecLowerFloatsBase<LowerFloatsPass> {
         }
         // The exact canonical pattern from the frontend; never reparse the
         // lexeme here (P20 § 76).
-        llvm::APInt pattern(type.getWidth(),
-                            static_cast<uint64_t>(bits.getInt()));
-        llvm::APFloat value(type.getFloatSemantics(), pattern);
+        llvm::APFloat value(type.getFloatSemantics(), *bits);
         rewriter.replaceOpWithNewOp<arith::ConstantOp>(
             constant, type, rewriter.getFloatAttr(type, value));
         continue;

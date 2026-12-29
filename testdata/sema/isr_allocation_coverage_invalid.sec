@@ -1,6 +1,9 @@
 module main
 
-fn ClosureLeaf() void { let work := fn() void {} }
+fn ClosureLeaf() void {
+    let limit := 1
+    let work := capture(limit) fn() void { discard limit }
+}
 fn Forward() void { ClosureLeaf() }
 fn RecursiveA() void { RecursiveB() }
 fn RecursiveB() void {
@@ -19,7 +22,10 @@ fn AllocatingWorker() void { let arena := Arena.WithCapacity(64u) }
 extern "Sec" fn Trusted() void
 
 @isr
-fn DirectClosure() void { let work := fn() void {} }
+fn DirectClosure() void {
+    let limit := 1
+    let work := capture(limit) fn() void { discard limit }
+}
 @interrupt(vector: 3)
 fn BoundRoot() void { Forward() }
 @interruptSafe

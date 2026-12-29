@@ -17,7 +17,7 @@ import (
 var floatCoreMethods = map[string]int{"Min": 1, "Max": 1, "Clamp": 2}
 
 // floatCoreProperties lists the MD-150 read-only instance properties.
-var floatCoreProperties = []string{"Abs", "IsFinite", "IsInfinite", "IsNaN", "IsNormal", "IsSubnormal", "Floor", "Ceiling", "Truncate", "Round"}
+var floatCoreProperties = []string{"Abs", "IsFinite", "IsInfinite", "IsNaN", "IsNormal", "IsSubnormal", "IsPositive", "IsNegative", "Floor", "Ceiling", "Truncate", "Round"}
 
 // floatCoreValueProperty reports a property producing a value of the
 // receiver's type (not a classification).

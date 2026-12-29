@@ -24,8 +24,11 @@ const (
 )
 
 type PlaceProjection struct {
-	Kind          PlaceProjectionKind
-	Name          string
+	Kind PlaceProjectionKind
+	Name string
+	// Overlapping marks a member of a C union: every other member of the same
+	// union is the same storage (rules/platform/ffi.md § 18).
+	Overlapping   bool `json:",omitempty"`
 	ConstantIndex *big.Int
 	DynamicIndex  bool
 	// DynamicIndexID identifies the evaluated runtime index expression of a
@@ -374,6 +377,9 @@ func singleOriginPlaceRelationship(left, right Place) PlaceRelationship {
 		switch leftProjection.Kind {
 		case PlaceField:
 			if leftProjection.Name != rightProjection.Name {
+				if leftProjection.Overlapping || rightProjection.Overlapping {
+					return PlacePotentiallyOverlapping
+				}
 				return PlaceDisjoint
 			}
 		case PlaceProperty:
@@ -572,7 +578,7 @@ func (a *Analyzer) resolvePlacePath(expr ast.Expression) (Place, bool) {
 		}
 		objectType = mutexGuardMemberOwner(objectType)
 		if property, ok := a.placeProperty(objectType, expr.Property.Value); ok {
-			base = appendPlaceProjection(base, PlaceProjection{Kind: PlaceProperty, Name: expr.Property.Value, touched: touchedFields(property), Token: expr.Property.Token})
+			base = appendPlaceProjection(base, PlaceProjection{Kind: PlaceProperty, Name: expr.Property.Value, Overlapping: objectType.ForeignUnion, touched: touchedFields(property), Token: expr.Property.Token})
 			base.Type = property.Type
 			// rules/declarations/properties.md §8; rules/memory/borrowing.md §7:
 			// an accessor cannot grant more authority than its receiver.
@@ -589,7 +595,7 @@ func (a *Analyzer) resolvePlacePath(expr ast.Expression) (Place, bool) {
 				base.CustomFreeOwner = objectType.Name
 				base.CustomFreeOwnerPlace = base.String()
 			}
-			base = appendPlaceProjection(base, PlaceProjection{Kind: PlaceField, Name: expr.Property.Value, Token: expr.Property.Token})
+			base = appendPlaceProjection(base, PlaceProjection{Kind: PlaceField, Name: expr.Property.Value, Overlapping: objectType.ForeignUnion, Token: expr.Property.Token})
 			base.Type = fieldType
 			// Field declarations do not carry independent mutability. Preserve the
 			// authority of the root or dereferenced access path: an immutable root

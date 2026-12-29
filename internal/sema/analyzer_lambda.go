@@ -198,6 +198,9 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 			continue
 		}
 		a.assigned[param.Name.Value] = true
+		if !param.Variadic {
+			a.recordReferenceParameterFacts(lambdaParameter(param, params[i]))
+		}
 	}
 
 	endExposure := a.exposeConstantWrites(expr.Parameters, expr.Body)

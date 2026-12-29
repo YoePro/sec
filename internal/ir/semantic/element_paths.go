@@ -72,6 +72,9 @@ func (fb *functionBuilder) valueRoot(expr ast.Expression) bool {
 // Rules: rules/collections/collections.md — §§ 8.1-8.3;
 // rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 40-43, 74-79.
 func (fb *functionBuilder) elementChainPlace(expr ast.Expression) (builtValue, error) {
+	if place, fresh := fb.owner.analyzer.TemporaryElementRootOf(expr); fresh {
+		return fb.temporaryPathPlace(expr, place)
+	}
 	switch step := fb.pathStep(expr).(type) {
 	case *ast.Identifier:
 		if fb.owningStatic(step) {
@@ -114,12 +117,31 @@ func (fb *functionBuilder) elementChainPlace(expr ast.Expression) (builtValue, e
 	return builtValue{}, fb.unsupported("element path below a non-binding root", expressionToken(expr))
 }
 
+// freshElementRoot reports whether a path passes through an array element of a
+// fresh owned value, which lives to the end of its full expression.
+// Rules: rules/memory/destruction.md — § 8(7).
+func (fb *functionBuilder) freshElementRoot(expr ast.Expression) bool {
+	for {
+		if _, fresh := fb.owner.analyzer.TemporaryElementRootOf(expr); fresh {
+			return true
+		}
+		switch step := expr.(type) {
+		case *ast.MemberExpression:
+			expr = step.Object
+		case *ast.IndexExpression:
+			expr = step.Left
+		default:
+			return false
+		}
+	}
+}
+
 // readBelowElement reads a trivially copyable field below an owned element
 // (`bags[i].id`) through its Place, so the element is neither moved nor
 // copied. A trivially copyable element keeps its whole-value read.
 // Rules: rules/collections/collections.md — § 8.1; rules/memory/copy_move.md — §§ 3-5.
 func (fb *functionBuilder) readBelowElement(expr *ast.MemberExpression, typeID TypeID) (builtValue, bool, error) {
-	if !belowElement(expr.Object) || !fb.owner.lowersOwnership() || !fb.valueRoot(expr.Object) {
+	if !fb.owner.lowersOwnership() || !fb.freshElementRoot(expr.Object) && (!belowElement(expr.Object) || !fb.valueRoot(expr.Object)) {
 		return builtValue{}, false, nil
 	}
 	object, typed := fb.owner.analyzer.ResolvedTypeOf(expr.Object)

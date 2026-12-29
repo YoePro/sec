@@ -1,6 +1,8 @@
 package semantic
 
 import (
+	"strings"
+
 	"sec/internal/ast"
 	"sec/internal/lexer"
 	"sec/internal/sema"
@@ -20,10 +22,6 @@ func (fb *functionBuilder) declareAllocationContext(decl *ast.FunctionDeclaratio
 		return "", nil
 	}
 	token := decl.Name.Token
-	if resolved.CustomFree {
-		// Destruction runs a free with its value and nothing else.
-		return "", fb.unsupported("custom free requiring an allocation context", token)
-	}
 	// The native track's early string admission adds a context only where
 	// one exists; elsewhere a function keeps its pre-P19 shape and a runtime
 	// materialization in it stops at its own named boundary.
@@ -50,12 +48,17 @@ func (fb *functionBuilder) declareAllocationContext(decl *ast.FunctionDeclaratio
 		}
 		return "", fb.unsupported("exported function requiring an allocation context (needs a wrapper or Sec-aware ABI contract, P19 § 64)", token)
 	}
-	context := b.module.Types.InternAllocationContext()
-	value := fb.newValue(context, OwnershipCompilerTemporary, location(token))
-	fb.fn.Parameters = append(fb.fn.Parameters, Parameter{Name: "$context", Value: value, HiddenAllocationContext: true, Location: location(token)})
+	fb.receiveAllocationContext(location(token))
+	return "", nil
+}
+
+// receiveAllocationContext gives the function its hidden context parameter.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 56-58.
+func (fb *functionBuilder) receiveAllocationContext(loc Location) {
+	value := fb.newValue(fb.owner.module.Types.InternAllocationContext(), OwnershipCompilerTemporary, loc)
+	fb.fn.Parameters = append(fb.fn.Parameters, Parameter{Name: "$context", Value: value, HiddenAllocationContext: true, Location: loc})
 	fb.fn.RequiresAllocationContext = true
 	fb.allocationContext = &AllocationContextFacts{Value: value.ID, Origin: ContextPropagated}
-	return "", nil
 }
 
 // takesAllocationContext reports that function has (and its callers pass)
@@ -79,8 +82,7 @@ func (b *builder) takesAllocationContext(function sema.Function) bool {
 // produceTargetAllocationContext creates the target-provided context of an
 // entry root from its resolved profile (§ 60).
 // Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 53, 60, 119.
-func (fb *functionBuilder) produceTargetAllocationContext(profile string, decl *ast.FunctionDeclaration) {
-	loc := location(decl.Name.Token)
+func (fb *functionBuilder) produceTargetAllocationContext(profile string, loc Location) {
 	context := fb.owner.module.Types.InternAllocationContext()
 	value := fb.newValue(context, OwnershipCompilerTemporary, loc)
 	facts := &AllocationContextFacts{Value: value.ID, Origin: ContextTarget, OriginPlan: "target-provided:" + profile}
@@ -108,6 +110,14 @@ func (fb *functionBuilder) forwardAllocationContext(op *Operation, callee sema.F
 	if slot := fb.owner.interfaceSlotFunction(op.Callee); slot != nil {
 		// The slot decides, whatever implementation the view reaches.
 		takes = slot.RequiresAllocationContext
+	} else if strings.HasPrefix(string(op.Callee), callableSlotPrefix) {
+		takes = true
+		if fb.allocationContext == nil {
+			// Sema gives a context to every function whose call may need one
+			// (allocation.md § 6(4a)); no target of this call does.
+			fb.passAbsentContext(op, token)
+			return nil
+		}
 	} else {
 		takes = fb.owner.takesAllocationContext(callee)
 	}
@@ -122,6 +132,13 @@ func (fb *functionBuilder) forwardAllocationContext(op *Operation, callee sema.F
 	if fb.allocationContext == nil {
 		return fb.unsupported("call to a function requiring an allocation context from a caller without one", token)
 	}
+	fb.passAllocationContext(op)
+	return nil
+}
+
+// passAllocationContext makes the active context the first operand of a call.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 56, 58, 108.
+func (fb *functionBuilder) passAllocationContext(op *Operation) {
 	facts := *fb.allocationContext
 	op.Operands = append([]ValueID{facts.Value}, op.Operands...)
 	op.ArgumentActions = append([]ArgumentAction{ArgumentAllocationContext}, op.ArgumentActions...)
@@ -129,5 +146,4 @@ func (fb *functionBuilder) forwardAllocationContext(op *Operation, callee sema.F
 		op.PreservedArenas[index]++
 	}
 	op.AllocationContext = &facts
-	return nil
 }

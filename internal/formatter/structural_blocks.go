@@ -85,6 +85,8 @@ func structuralBlockEdits(text string, parsed cst.ParsedDocument) []formatterRep
 		switch node := statement.(type) {
 		case *ast.TypeDeclStatement:
 			switch {
+			case node.StructType != nil && node.StructType.Bodyless:
+				// `extern "C" type Name struct`: the next brace is not its own.
 			case node.StructType != nil:
 				expand(node.Token, true)
 				trailingStructComma(node.Token)

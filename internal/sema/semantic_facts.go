@@ -556,7 +556,9 @@ type ResolvedAssertion struct {
 	Column     int
 	Function   string
 	Proven     bool
-	Refinement ResolvedConditionFact
+	// AlwaysFails is the literal `assert false`: nothing after it is reached.
+	AlwaysFails bool
+	Refinement  ResolvedConditionFact
 }
 
 // ResolvedExplicitPanic is the immutable frontend fact for one canonical
@@ -1142,6 +1144,8 @@ type ResolvedPropertyAccess struct {
 // by rules/declarations/struct.md section 4 and the P13 Semantic IR amendment,
 // rules/mlir/semantic-ir/sec_semantic_ir_struct_v1.md sections 1-2.
 type ResolvedStructFieldMetadata struct {
+	// ForeignUnion marks a member of a C union (rules/platform/ffi.md § 18).
+	ForeignUnion  bool
 	OwnerTypeName string
 	FieldID       uint32
 	Field         StructField
@@ -1433,7 +1437,7 @@ func (a *Analyzer) ResolvedStructFieldAt(definition lexer.Token) (ResolvedStruct
 				continue
 			}
 			field.Tags = cloneStructTags(field.Tags)
-			return ResolvedStructFieldMetadata{OwnerTypeName: typeDisplayName(owner), FieldID: uint32(fieldID), Field: field}, true
+			return ResolvedStructFieldMetadata{OwnerTypeName: typeDisplayName(owner), FieldID: uint32(fieldID), Field: field, ForeignUnion: owner.ForeignUnion}, true
 		}
 	}
 	return ResolvedStructFieldMetadata{}, false

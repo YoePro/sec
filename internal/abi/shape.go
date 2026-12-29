@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"math/big"
+	"slices"
 	"strings"
 
 	"sec/internal/layout"
@@ -29,12 +30,25 @@ type leaf struct {
 // Rules: rules/platform/abi.md — §§6,15; package25 §15.
 type shape struct {
 	size, align uint64
+	// memberAlign is align without a struct's own minAlign, which the Arm
+	// conventions leave out when they place an argument.
+	memberAlign uint64
 	// scalar is set when the value is one scalar and not an aggregate; signed
 	// tells how a narrow integer is extended.
 	scalar, signed, floating bool
 	// variant marks overlapping alternatives, never a homogeneous aggregate.
 	variant bool
-	leaves  []leaf
+	// overlapping marks a value that is or holds a C union, whose members all
+	// appear among the leaves.
+	overlapping bool
+	// bitfields marks a value that is or holds a struct with C bitfields, and
+	// occupied that one of them has a width above zero.
+	// bitfieldCount counts the named ones and bitfieldBase is the size of the
+	// base type of the last; their bytes appear as integer leaves, bitfieldBytes
+	// of them.
+	bitfields, occupied                        bool
+	bitfieldCount, bitfieldBase, bitfieldBytes uint64
+	leaves                                     []leaf
 	// identity is the canonical structural spelling without source names.
 	identity string
 	// native names the Sec-only representation family of the value or of a
@@ -42,6 +56,9 @@ type shape struct {
 	native string
 	// wide is the largest integer width in bits.
 	wide uint64
+	// x87 holds the merged classes of a value of at most two eightbytes with an
+	// x87 member (extended.go).
+	x87 [2]eightbyteClass
 }
 
 // IncompleteRepresentationError reports a value without a complete resolved
@@ -71,6 +88,7 @@ func (model *Model) shapeOf(id layout.LayoutID) (shape, error) {
 		return shape{}, fmt.Errorf("%s exceeds the transportable extent", resolved.TypeIdentity)
 	}
 	result := shape{size: resolved.SizeBytes.Uint64(), align: resolved.AlignBytes.Uint64()}
+	result.memberAlign = memberAlignment(model.layouts, resolved)
 	var text strings.Builder
 	if err := model.walk(&result, &text, resolved, 0, nil, result.size <= expandedShapeBytes, 0); err != nil {
 		return shape{}, err
@@ -79,9 +97,32 @@ func (model *Model) shapeOf(id layout.LayoutID) (shape, error) {
 		result.scalar, result.floating = true, result.leaves[0].floating
 		result.signed = model.signedScalar(resolved)
 	}
+	if result.extended() && result.size == 2*eightbyte {
+		result.x87 = model.eightbytes(resolved, 0)
+	}
 	digest := sha256.Sum256([]byte(text.String()))
 	result.identity = fmt.Sprintf("s%d/a%d/%s", result.size, result.align, hex.EncodeToString(digest[:12]))
+	if result.memberAlign != result.align {
+		result.identity += fmt.Sprintf("/m%d", result.memberAlign)
+	}
 	return result, nil
+}
+
+// memberAlignment is the alignment of a value without the minAlign of the
+// struct itself; one inside it, on a field or its type, still counts.
+// Rules: rules/platform/abi.md — § 15.
+func memberAlignment(layouts *layout.Resolver, resolved layout.ResolvedLayout) uint64 {
+	for resolved.Kind == layout.LayoutNamed {
+		next, ok := layouts.Layout(resolved.Carrier)
+		if !ok {
+			break
+		}
+		resolved = next
+	}
+	if resolved.MemberAlign != nil && resolved.MemberAlign.IsUint64() {
+		return resolved.MemberAlign.Uint64()
+	}
+	return resolved.AlignBytes.Uint64()
 }
 
 // carriesScalar reports whether the value itself is a scalar: a named,
@@ -151,6 +192,10 @@ func (model *Model) walk(result *shape, text *strings.Builder, resolved layout.R
 				return fmt.Errorf("%s field %d has no resolved offset", resolved.TypeIdentity, index)
 			}
 			fmt.Fprintf(text, ";%s:", field.Offset)
+			if field.Bitfield != nil {
+				model.walkBitfield(result, text, *field.Bitfield, next.SizeBytes.Uint64(), base+field.Offset.Uint64(), append(append([]uint32(nil), path...), uint32(index)), expand)
+				continue
+			}
 			if err := model.walk(result, text, next, base+field.Offset.Uint64(), append(append([]uint32(nil), path...), uint32(index)), expand, depth+1); err != nil {
 				return err
 			}
@@ -205,6 +250,12 @@ func (model *Model) walk(result *shape, text *strings.Builder, resolved layout.R
 		}
 		return nil
 	case layout.LayoutStruct:
+		result.overlapping = result.overlapping || resolved.Overlapping
+		result.bitfields = result.bitfields || resolved.Bitfields
+		result.occupied = result.occupied || resolved.OccupiedBitfields
+		if resolved.Bitfields {
+			fmt.Fprintf(text, "bits%t", resolved.OccupiedBitfields)
+		}
 		return fields()
 	case layout.LayoutDescriptor:
 		if resolved.Descriptor != "rawptr" && resolved.Descriptor != "c-function" {
@@ -265,20 +316,54 @@ func (model *Model) walk(result *shape, text *strings.Builder, resolved layout.R
 	return fmt.Errorf("%s has representation kind %q without an ABI view", resolved.TypeIdentity, resolved.Kind)
 }
 
+// walkBitfield adds a C bitfield: the bytes it stores, for itself and the
+// bitfields that share them, are integers whatever its base type is.
+// Rules: rules/platform/abi.md — §§15,20; rules/platform/ffi.md — § 20.
+func (model *Model) walkBitfield(result *shape, text *strings.Builder, field layout.ResolvedBitfield, size, base uint64, path []uint32, expand bool) {
+	fmt.Fprintf(text, "b%d+%d/%d", field.FirstBit, field.Width, field.BaseBytes)
+	result.bitfieldCount++
+	result.bitfieldBase = uint64(field.BaseBytes)
+	result.wide = max(result.wide, 8)
+	for index := uint64(0); expand && index < size; index++ {
+		result.bitfieldBytes++
+		result.leaves = append(result.leaves, leaf{offset: base + index, size: 1, path: path})
+	}
+}
+
+// hasFloating reports a value with a floating member.
+// Rules: rules/platform/abi.md — § 15.
+func (value shape) hasFloating() bool {
+	return slices.ContainsFunc(value.leaves, func(member leaf) bool { return member.floating })
+}
+
+// singleBitfield reports a value whose only member is one C bitfield of a base
+// type as large as the value.
+// Rules: rules/platform/abi.md — § 15.
+func (value shape) singleBitfield() bool {
+	return value.bitfieldCount == 1 && value.bitfieldBytes == uint64(len(value.leaves)) && value.bitfieldBase == value.size
+}
+
 // homogeneous returns the member size and count of a homogeneous floating
 // aggregate of at most four members.
 // Rules: rules/platform/abi.md — §15 homogeneous aggregates; package25 §15.
 func (value shape) homogeneous() (size uint64, count int, ok bool) {
-	if value.variant || value.scalar || len(value.leaves) == 0 || len(value.leaves) > 4 {
+	if value.variant || value.scalar || value.occupied || len(value.leaves) == 0 || len(value.leaves) > 4 && !value.overlapping {
 		return 0, 0, false
 	}
 	size = value.leaves[0].size
 	for index, member := range value.leaves {
-		if !member.floating || member.size != size || member.offset != uint64(index)*size {
+		if !member.floating || member.size != size || member.offset%size != 0 {
 			return 0, 0, false
 		}
+		// Members follow each other without a gap, except that a member of a C
+		// union may start again at storage another member already covered.
+		position := member.offset / size
+		if position > uint64(count) || !value.overlapping && position != uint64(index) {
+			return 0, 0, false
+		}
+		count = max(count, int(position)+1)
 	}
-	return size, len(value.leaves), value.size == size*uint64(len(value.leaves))
+	return size, count, count <= 4 && value.size == size*uint64(count)
 }
 
 // path returns the stored-field path of the first leaf at or after a part.

@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "kind": "governance-v2-installed-cutover",
+  "state": "installed-verified-owner-accepted",
+  "target_schema_version": 2,
+  "default_target_version": "0.1.1",
+  "authorization": "Owner explicitly requested an exact bak/ backup, the live switch, and restoration if it fails.",
+  "backup": {
+    "path": "bak/governance-v2-20261229T223228Z",
+    "files": 436,
+    "manifest_sha256": "96db44048e8746d77defb0aacee0f0c4128df8976de38e8271691044a259f6ea",
+    "isolated_git_reference": "307f775fca84b9cfd9d26d3783e510258b926109",
+    "restore_preview": "python3 bak/governance-v2-20261229T223228Z/restore.py",
+    "raw_recovery_data_git_ignored": true,
+    "retained_yaml_directory": "bak/governance-v2-20261229T223228Z/retained-yaml/governance"
+  },
+  "production_git_reference": "666435d7a80d2d578c3e1816d67bc035960e072f",
+  "reviewed_source_snapshot": "0952d973a5d0d9aa432bbf77ad0b22c39aef350ada83c88bfc92227c801c7db1",
+  "publication": {
+    "committed": true,
+    "rolled_back": false,
+    "commit_uncertain": false,
+    "cleanup_pending": false,
+    "recovery_required": false
+  },
+  "migration_totals": {
+    "all": {
+      "before": {
+        "integrations": 360,
+        "implemented": 5800,
+        "partial": 60,
+        "remaining": 1349,
+        "points": 7209,
+        "verifications": 3552
+      },
+      "after": {
+        "integrations": 360,
+        "implemented": 5800,
+        "partial": 60,
+        "remaining": 1349,
+        "points": 7209,
+        "verifications": 3552
+      }
+    },
+    "compiler": {
+      "before": {
+        "integrations": 351,
+        "implemented": 5770,
+        "partial": 60,
+        "remaining": 1312,
+        "points": 7142,
+        "verifications": 3537
+      },
+      "after": {
+        "integrations": 351,
+        "implemented": 5770,
+        "partial": 60,
+        "remaining": 1312,
+        "points": 7142,
+        "verifications": 3537
+      }
+    },
+    "library": {
+      "before": {
+        "integrations": 9,
+        "implemented": 30,
+        "partial": 0,
+        "remaining": 37,
+        "points": 67,
+        "verifications": 15
+      },
+      "after": {
+        "integrations": 9,
+        "implemented": 30,
+        "partial": 0,
+        "remaining": 37,
+        "points": 67,
+        "verifications": 15
+      }
+    }
+  },
+  "files": 46,
+  "point_mappings": 7209,
+  "independent_semantic_comparison": {
+    "files": 46,
+    "owners": 360,
+    "point_mappings": 7209,
+    "compared_value_nodes": 92899,
+    "redacted_original_hashes_checked": 4,
+    "result": "pass"
+  },
+  "all_47_documents_explicit_schema_2": true,
+  "second_migration_noop": true,
+  "query_checks": [
+    "workspace integrity",
+    "per-file JSON statistics",
+    "exact target 0.1.1 with all scopes",
+    "cumulative through 0.1.1",
+    "integration selection",
+    "ready sequential selection",
+    "decision blockers"
+  ],
+  "post_cutover_compatibility_fix": "Preserve optional SemVer version metadata already present on decision records; no decision source data changed.",
+  "tests": {
+    "normal": {
+      "cmd/yamlstatus": "1.881s PASS",
+      "internal/governance": "3.832s PASS"
+    },
+    "race": {
+      "cmd/yamlstatus": "17.324s PASS",
+      "internal/governance": "18.684s PASS"
+    },
+    "vet": "PASS"
+  },
+  "post_migration_bookkeeping": {
+    "note": "Migration fidelity was checked before these separately verified point transitions. No point IDs are added or removed.",
+    "completed_points": [
+      "GOV-000108",
+      "GOV-000109",
+      "GOV-000110",
+      "GOV-000111",
+      "GOV-000112",
+      "GOV-000117"
+    ],
+    "governance_remaining_before": 9,
+    "governance_remaining_after": 3
+  },
+  "converter_removed": false,
+  "final_owner_acceptance_received": true,
+  "restore_rehearsal": {
+    "result": "pass",
+    "restored_original_files": 436,
+    "removed_recorded_created_files": 3,
+    "unrelated_file_preserved": true,
+    "production_restored": false
+  },
+  "final_checks": {
+    "integrity": "pass",
+    "decision_blockers": "pass",
+    "formatting": "unchanged",
+    "all_other_45_fragments_match_reconciled_candidates": true,
+    "index_counter_values_unchanged": true,
+    "exact_backup_files_verified": 436,
+    "six_controlled_point_transitions_verified": true
+  },
+  "cleanup_status": "paused for imminent owner push; previously tested converter code and tests retained intact",
+  "remaining_cleanup_points": [
+    "GOV-000116",
+    "GOV-000118"
+  ]
+}

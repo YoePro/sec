@@ -10,7 +10,8 @@ import (
 	"sec/internal/lexer"
 )
 
-const stackSummarySchema = 1
+// Schema 2 adds the trusted contracts behind a summary (ffi.md § 57.3).
+const stackSummarySchema = 2
 const maxStackArchiveBytes = 4 << 20
 const maxStackArchiveEntries = 4096
 
@@ -64,6 +65,7 @@ type persistedStackSummary struct {
 	Contributors  []persistedStackFrame
 	UnknownCauses []StackCauseStep
 	UnknownPaths  []persistedStackPath
+	Trust         []StackTrustDependency `json:",omitempty"`
 }
 
 type stackSummaryArchive struct {
@@ -87,7 +89,7 @@ func (store *StackSummaryStore) MarshalStackSummaries(dependencies map[StackSumm
 			return nil
 		}
 		entry := persistedStackSummary{Scope: scope, Dependencies: deps, OwnFrame: persistStackBound(own), Maximum: persistStackBound(maximum), MaximumCause: cause,
-			KnownPrefix: persistStackFrames(evidence.KnownPrefix), Contributors: persistStackFrames(evidence.Contributors), UnknownCauses: evidence.UnknownCauses}
+			KnownPrefix: persistStackFrames(evidence.KnownPrefix), Contributors: persistStackFrames(evidence.Contributors), UnknownCauses: evidence.UnknownCauses, Trust: evidence.Trust}
 		for _, path := range evidence.UnknownPaths {
 			entry.UnknownPaths = append(entry.UnknownPaths, persistedStackPath{persistStackFrames(path.Frames), path.Boundary})
 		}
@@ -285,7 +287,10 @@ func restoreStackEntry(entry persistedStackSummary) (StackBound, StackBound, Sta
 	if err != nil {
 		return StackBound{}, StackBound{}, StackEvidence{}, err
 	}
-	evidence := StackEvidence{KnownPrefix: frames(entry.KnownPrefix), Contributors: frames(entry.Contributors), UnknownCauses: entry.UnknownCauses}
+	evidence := StackEvidence{KnownPrefix: frames(entry.KnownPrefix), Contributors: frames(entry.Contributors), UnknownCauses: entry.UnknownCauses, Trust: entry.Trust}
+	for _, trust := range entry.Trust {
+		valid = valid && trust.valid()
+	}
 	checkCauses(entry.MaximumCause)
 	checkCauses(entry.UnknownCauses)
 	for _, path := range entry.UnknownPaths {

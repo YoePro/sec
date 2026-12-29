@@ -1,0 +1,68 @@
+module main
+
+// C bitfields as values, through a borrow, in arrays, copies and unions
+// (ffi.md § 20). Exit 0.
+
+extern "C" type Flags struct {
+    lead:    c::uchar,
+    enabled: c::uint bit[1],
+    mode:    c::uint bit[3],
+    _:       c::uint bit[4],
+    level:   c::int bit[5],
+    on:      c::bool bit[1],
+    wide:    c::long_long bit[40],
+    neg:     c::long_long bit[64],
+    tail:    c::uchar,
+}
+
+extern "C" type Mix union {
+    low: c::uint bit[5],
+    all: c::uint,
+}
+
+fn Step(f: ref mut Flags, value: c::uint) void {
+    if value <= 7 {
+        f.mode = value
+    }
+    f.level = -16
+    f.neg = c::long_long.Min
+}
+
+fn main() int {
+    let mut f := Flags { lead: 9, enabled: 1, mode: 5, level: -3, on: true, wide: -549755813888, neg: -1, tail: 7 }
+    if f.mode != 5 || f.level != -3 || f.enabled != 1 || !bool(f.on) || f.wide != -549755813888 || f.neg != -1 || f.tail != 7 || f.lead != 9 {
+        return 1
+    }
+    Step(ref mut f, 6)
+    if f.mode != 6 || f.level != -16 || f.enabled != 1 || f.neg != c::long_long.Min || f.wide != -549755813888 {
+        return 2
+    }
+    let g := Flags { f..., on: false, level: 15 }
+    if bool(g.on) || g.mode != 6 || g.level != 15 || g.neg != c::long_long.Min {
+        return 3
+    }
+    f.on = g.on
+    f.mode = g.mode
+    if f == g {
+        return 4
+    }
+    f.level = g.level
+    if f != g {
+        return 5
+    }
+    let mut m := Mix { low: 21 }
+    if m.all != 21 {
+        return 6
+    }
+    m.all = 4294967295
+    m.low = 0
+    if m.all != 4294967264 || m.low != 0 {
+        return 7
+    }
+    let mut items: Flags[2] := [f, g]
+    items[1].level = -1
+    if items[1].level != -1 || items[0].level != 15 || Flags.SizeOf != 24 {
+        return 8
+    }
+    return 0
+}

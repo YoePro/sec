@@ -31,7 +31,7 @@ func applyLSPCBindingPlan(analyzer *sema.Analyzer, program *ast.Program, sourceP
 	if plan == nil {
 		return
 	}
-	surface := sema.CBindingSurface{Identity: plan.Identity(), Files: map[string]sema.CBindingLayer{}}
+	surface := sema.CBindingSurface{Identity: plan.Identity(), Fingerprint: plan.Resolution.Fingerprint, Files: map[string]sema.CBindingLayer{}}
 	for _, file := range plan.Files {
 		layer := sema.CBindingEnvironment
 		if file.Layer == cbindingplan.Common {

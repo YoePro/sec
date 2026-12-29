@@ -1,20 +1,16 @@
-schema_version: 1
+schema_version: 2
 area: testing
 purpose: Language and compiler testing infrastructure, conformance evidence, and test-tooling status.
 integrations:
   - id: tooling.language-testing
     area: language-testing-and-tooling
-    status: partial
-    revised: "2026-12-05"
-    repository_baseline: 814a584
+    lifecycle:
+      revised: "2026-12-05"
+    repository:
+      baseline:
+        reference: 814a584
     summary: >-
-      Implements the canonical Sec 0.1 source testing model: *_test.sec source
-      selection, top-level test declarations, compiler-known testing operations,
-      same-module white-box tests, project tests/ integration modules,
-      TestCompilationPlan, static harness generation, subtests, structured test
-      outcomes, sec test execution, execution-provider integration, and
-      compiler- owned LSP/editor test discovery. Benchmarking and fuzzing are
-      future design areas and are not part of this integration.
+      Implements the canonical Sec 0.1 source testing model: *_test.sec source selection, top-level test declarations, compiler-known testing operations, same-module white-box tests, project tests/ integration modules, TestCompilationPlan, static harness generation, subtests, structured test outcomes, sec test execution, execution-provider integration, and compiler- owned LSP/editor test discovery. Benchmarking and fuzzing are future design areas and are not part of this integration.
     rules:
       - rules/tooling/testing.md
       - rules/foundations/grammar.md
@@ -130,91 +126,157 @@ integrations:
       - internal/sema/interrupt_entry_calls_test.go
       - internal/sema/try_assignment_flow_test.go
     implemented:
-      - "Standard-library import spelling synchronized (verified 2026-11-10): rules/projects/modules.md § 8 and projects.md § 16(2) use direct canonical logical paths such as `import \"io\"` and `import \"net/http\"`; no source-visible std/ prefix remains in either rulebook"
-      - contextual top-level `test "name" { ... }` recognition retains a distinct ast.TestDeclaration with its source name and ordinary Sec body while `test` remains an identifier outside the declaration shape
-      - declaration-shaped nested tests are diagnosed with P2011 and recovered without losing later statements in the enclosing body
-      - malformed top-level test headers retain an explicitly invalid ast.TestDeclaration and recover their body across missing names, forbidden parameters, and forbidden return types with stable P2020; ordinary function-name and call positions keep `test` as an identifier
-      - Sema enforces the *_test.sec filename, non-empty top-level test names, and unique module-plus-name identities through stable S1030-S1032 diagnostics without registering tests as ordinary callable functions
-      - Sema retains valid top-level tests in source order with a structured, compiler-owned module-plus-path TestIdentity and source location; read-only queries do not expose mutable identity-path storage or depend on generated function names and linker symbols
-      - Sema analyzes ordinary test-body statements in isolated invocation-local scopes, accepts bare return, and rejects return values with stable S1033 without creating an ordinary Function declaration or callable source name
-      - compiler-known testing.Expect and testing.Require resolve only in direct test context with one bool condition and an optional string message; S1034-S1036 cover context and argument errors, and resolved operations retain their owning test without modeling testing as an imported module
-      - compiler-known testing.Log resolves in direct test context with exactly one string message, records a non-terminal testing operation fact, and reports invalid arguments through stable S1037
-      - compiler-known testing.ExpectEqual and testing.RequireEqual validate two equality-comparable operands and an optional string message in direct test context, infer each operand once, retain the original expected/actual expressions in resolved Sema facts, and report invalid calls through S1042-S1043; this is frontend validation only, without execution or lowering
-      - compiler-known testing.Pass, testing.Fail, and testing.Skip now validate their zero-argument or required-string-message signatures in direct test context, retain resolved operation facts, and report invalid arguments through stable S1044; terminal flow, cleanup, and outcome behavior are not yet implemented
-      - focused parser fixtures cover retained top-level tests and nested-test recovery, and focused Sema tests cover valid and invalid test identity, testing signatures, and equality operation facts and diagnostics; `go test ./...` passes
-      - formatter projects valid top-level test-name strings onto exact CST roles, canonicalizes only their horizontal block-header trivia in the shared CST pass, uses ordinary block and testing-call formatting, preserves the exact test-name token including spacing and escapes, remains idempotent, and does not rewrite ordinary identifiers, calls, functions, or strings named test
-      - rulebook inventory and directory documentation distinguish the written source-language testing contract from rules/compiler/compiler_testing.md and its compiler-verification infrastructure
-      - "test bodies are a compiler-known try propagation boundary (2026-10-09): bodyless Result, bounds, arithmetic and failure-set try and naked try assignment of any error type are accepted in a test body and resolved with TestBoundary instead of S1093 against the test's internal void return; defer bodies, lambdas inside a test and ordinary functions keep their own boundaries, try hover names the test invocation as propagation target, and Semantic IR rejects the boundary explicitly"
-      - "first sec test command (2026-10-09, cmd/compiler/test_command.go): selects *_test.sec files from explicit files, directories and globs or, without arguments, from the project root with .sec/sec.toml; compiles each directory's test files with their white-box production module without aborting on the first failing module; discovers top-level tests from Sema ResolvedTests metadata; filters by --run regular expression; --list discovers and compiles only; reports a structured per-test model (module, name, identity, source location, status) as human lines or --json; keeps compilation failure, execution unavailable and test outcomes distinct with exit statuses 3, 4 and 1, and reports an empty selection or an unmatched filter explicitly"
-      - "test-only dependency direction (2026-10-11, testing.md §§ 25, 26.2, 40.1): every resolved name from production source to a declaration in *_test.sec source is mandatory S1145 testing.production-dependency-on-test with the test declaration as related location, reported once per use (members of a test-only type are covered by the type) while Test -> Production and Test -> Test stay valid; sec test validates the production graph of the tested directory module on its own (its production files and their own imports, no test source) before the TestCompilationPlan, so neither a test-only helper nor a test-only import can make production source compile (§ 25.3); imports are still flattened program-wide, so source-file-local import bindings remain frontend.modules work"
-      - "testing namespace completion (2026-10-11, testing.md § 11.4): inside a test body, LSP completion after `testing.` lists exactly the Sema-owned implemented testing surface (sema.TestingNamespaceMembers: Pass, Fail, Skip, Log, Expect, Require, ExpectEqual, RequireEqual, one item per overload with its signature) filtered by the typed prefix and nothing else; outside a test body testing members are not offered; Run and TestResult appear once Sema implements them (cmd/lsp/testing_completion.go, TestTestingNamespaceCompletionListsOnlyTestingMembers)"
-      - "Scoped test dependency isolation (2026-11-11): automatic recursive imports and implicit core loading exclude *_test.sec before identity validation, parsing and analysis; direct/transitive project, standard-library and platform dependencies contribute production sources only. Explicit file selections retain dependency tests and their parser/Sema failures; test-only imports remain unresolved with S1051. CLI JSON listing and name filters retain only explicitly selected tests (rules/tooling/testing.md sections 4.3-4.4, 25, 28.4)."
-      - "BUG-000034 fixed (2026-11-22; testing.md sections 4,7.1-7.4, modules.md section 6). TestDeclaration now participates in the shared statement source-token projection, preserving the test invocation source file for trusted-core and ordinary file-private function visibility. The defect reproduced before the fix: four legitimate trusted-core helper calls were rejected, and an ordinary same-file __ helper also lost access. Sema regression covers three analysis depths on 32/64-bit plans, module-internal production/test helpers across files, same-file private helpers, rejection of cross-file private helpers and untrusted core callers. The real CLI loader compiles/lists selected core tests and continues to report execution-unavailable until the separately tracked static harness/lowering exists; CLI privacy negatives and LSP diagnostics/definition navigation are covered. The existing statement-token helper was extracted from analyzer.go into statement_tokens.go with rulebook traceability; no testing privilege or visibility bypass was added."
-      - Execution-provider interface completed (2026-11-22; testing.md sections 26.4,29-31,34-37). internal/testexec defines a transport-neutral Provider Probe/Execute contract and optional capability-gated Controller for reset, interruption and debug. Every request retains the compiled test image, exact selected plan/variant and Sema-owned structured test identities; runner timeout and fail-fast policy are separate from source semantics. Run distinguishes Completed (including ordinary Failed or Skipped invocations), ExecutionUnavailable and ExecutionFailed; processor faults, unhandled panic, crash, reset, provider loss, deadline/cancellation and recovery requirements retain optional known active-test attribution. Report validation rejects foreign run/plan/test identities, missing or duplicate results, unknown states, passed/skipped invocations with recorded failures and failed children hidden by successful parents. Capability probing and execution receive detached plan/source snapshots; no host substitution, automatic retry, target transport, peripheral or source timeout is invented. Source-backed metadata tests and injected provider tests cover 32/64-bit plans, fail-fast omissions, controls, faults, partial evidence and cancellation under the race detector. This completes the provider abstraction; native execution, test harness generation, test-boundary lowering and CLI execution wiring remain their separate open items.
-      - Production Target test-source boundary completed (2026-11-23; testing.md sections 4.3,8.1,26.5 and projects.md sections 17-18,48-49). Shared project.ValidateTargetSourcesSnapshot rejects every non-test Target whose normalized project-relative source selects tests or its descendants, including the tests root itself; explicit kind=test stays valid and nested ordinary directories named tests remain ordinary. The canonical ParseManifest constructor refuses invalid resolved manifests. CLI governing-manifest validation reports registered mandatory S1145 on the source key before body analysis/emission/linking or build-counter updates, including direct files, named Target builds and sec test. LSP consumes the same snapshot validator for direct manifest diagnostics and source-only discovery; an unsaved kind=test correction clears the stale occurrence. Pure TOML-aware tests cover command/library/firmware/test/missing kinds, normalized paths, quoted/dotted/inline keys, CRLF, misleading text in comments and multiline strings and malformed syntax ownership. CLI tests prove no artifact or manifest mutation; editor publication/correction coverage is included. No test runtime, harness or source visibility relaxation is implied.
-      - "TestCompilationPlan as an explicit compilation mode (2026-11-22; testing.md §§ 3.1, 25.1, 26.1-26.2): sema.CompilationMode is a named mode (production default, test) set with SetCompilationMode; sec test runs in test mode and analyzes its test program as a TestCompilationPlan, while validateProductionGraph resolves and analyzes the tested module's production files explicitly in production mode, so test-only declarations and tests/ imports cannot make production valid. Test: TestCompilationModeAndTestOnlyImports"
-      - "project-root tests/ test-only source universe (2026-11-22; testing.md §§ 4.3, 8.1-8.4, 25.2; modules.md § 19.1): IsTestOnlySource classifies *_test.sec and every source below <project>/tests as test-only (same-directory *_test.sec selection only in test compilation was already in place); TestOnlyImportIssues rejects a tests/ import with S1145 in every production plan and from production source in a test plan, and resolves it from test-only source (Test -> Test, Test -> Production) in the CLI and in the LSP test view of test-only files. Tests: TestProjectTestsTreeIsTestOnly, TestLSPProjectTestsTreeImports"
-      - "Hosted native TestExecutionProvider (2026-12-04; testing.md §§ 29-31, 34-38): NativeProvider admits an explicitly caller-qualified hosted Linux artifact by absolute path, selected plan/variant, canonical plan fingerprint and Sema test metadata; launches it directly with a versioned bounded JSON stdin/stdout transport; validates completed pass/fail/skip and fail-fast reports through the existing coordinator; distinguishes unavailable artifacts, launch/protocol failures and crashes, retains partial observations, and reaps/kills its process group on timeout/cancellation. CompilationFailed remains a pre-provider CLI result (regression verified); ExecutionUnavailable, ExecutionFailed and Completed remain separate. Unsupported hosts are unavailable, never rebuilt for the host. Real subprocess fixture tests use canonical host target facts and compiler-owned test identities. This closes the execution-provider point only: static Sec harness/lowering, CLI execution wiring and native Sec-source execution remain explicitly unimplemented in their existing points."
-      - "Compiler-owned LSP test discovery, compilation views and Run/Debug metadata (2026-12-04; testing.md §§ 6, 8, 25-28, 39.1-39.7): sec/tests now supports file/default and same-module discovery using Sema SelectTests/ResolvedTestMetadata and the existing target-aware workspace source assembler, including unsaved/new sibling sources and UTF-16 ranges from their own text. Sema supplies white-box versus owning-project tests/ integration categories; nested directories merely named tests remain white-box. The shared analyzer factory puts test-only documents in CompilationTest while production documents retain their separate production view; discovery owns a private test analyzer even when anchored at production source. Initialization advertises the endpoint/scopes and unavailable execution/debug capabilities. Per-test and aggregate file/module Run/Debug action metadata retain structured module/path identity, source files, exact escaped per-test name filters or existing aggregate filters, resolved target OS/architecture and valid explicit logical Target/Variant context; source directives take precedence without fabricating a Variant identity. Every action is explicitly unavailable with a reason until canonical harness/lowering/CLI/debug support exists; no command or second runner is invented. Invalid compilations expose no test/actions, unopened anchors/invalid scopes are rejected, cancellation uses the existing request path, and disappearing source ranges require rediscovery. Thin-client protocol and acceptance boundaries are documented in cmd/lsp/TEST_DISCOVERY.md. Project-wide enumeration, actual execution/debugging and the VS Code test UI remain their existing separate open implementation points."
-      - "Native VS Code Test Explorer integration (2026-12-05; testing.md §§ 6, 35.3, 39.1-39.8, 46.3): extension activation registers a native TestController and SEC: Refresh Tests command, consumes only advertised sec/tests module discovery over open Sec anchors, and displays compiler-owned tests under their source files with structured identity, category, selected target and unchanged UTF-16 ranges. Closed/new/unsaved same-module siblings come from the compiler; no independent Sec parser, filename-based test detection, project source scan or target resolver is added. Source URI/module/path identities remain distinct across slash/Unicode names and separate projects; overlapping anchors deduplicate only matching metadata and selected plans. Runtime protocol validation rejects malformed/foreign identities, invalid ranges, unsupported categories, contradictory invalid compilations and missing action/selection context. Source/manifest/workspace/configuration edits, accepted canonical target selection and server lifecycle invalidate earlier discoveries immediately; debounced cancellable requests reject late source-version/target responses, and cancellation/disposal cannot republish old trees. Unavailable capabilities, invalid compilation and discovery failures never become pass/fail/skip outcomes. Current Run/Debug action reasons are visible in SEC Tests output and no enabled profile, shell/debugger launch or second runner is provided while the static harness/lowering/canonical CLI execution path remains absent. These execution dependencies stay in their existing open points; this closes the native editor discovery/UI integration only. Headless editor API tests include a real -trimpath stdio LSP exchange; generated tracked JS/maps and README are synchronized."
-      - "Test declaration plan membership, diagnostics and callable/effect facts completed (2026-12-05; testing.md §§ 3.1, 4.2, 5-6, 25-26, 33.1, 40.1-40.2, 43.1-43.2): valid *_test.sec spelling no longer admits a test declaration into the default or explicitly selected production compilation. Mandatory registered S1282 testing.declaration-outside-test-plan identifies the test keyword with a focused source range and help directing the user to sec test or production source exclusion. Existing S1030 independently rejects declarations in ordinary files, including in test mode; the filename error owns that invalid-file case instead of duplicating a plan error. Invalid declarations do not establish test-body contexts, ResolvedTestMetadata, compiler-known testing-operation facts or test callable nodes. Reusing an analyzer across Test/Production/Test modes clears stale test metadata and callable facts. Existing P2011/P2020 top-level/name/header recovery, S1031/S1032 identities and related locations, S1033 return-value diagnostics, retained non-callable identities and selected-test helper/defer/panic effects are audited and verified. Malformed recovered headers cannot register test callable facts while following ordinary functions survive. Unit fixtures now explicitly select their TestCompilationPlan instead of relying on the previous missing check; production fixture helpers retain production default. Direct compiler sema rejects an otherwise valid test file with S1282 while sec test --list admits and lists it; ordinary LSP test-document views remain valid and production-file declarations retain S1030. This closes the whole earlier Partial declaration/plan/callable-facts point only; test runtime, cleanup outcomes, static harness and lowering remain separate open work."
-      - "LT-A Semantic IR test entries (2026-12-07; testing.md §§ 9.2-9.3, 21, 33.1-33.3): semantic.BuildOptions.Tests builds each valid test body of the requested module, in source order, as an internal parameterless Function returning its uint8 outcome (Passed 0, Failed 1, Skipped 2) with explicit Function.Test metadata (compact TestId, module identity path, name, category, source location, invocation failure storage, host-side assertion table); only a TestCompilationPlan analysis may build them and production builds never do; Sema publishes ResolvedTestCleanupPlanOf keyed by test identity and records bare return as a cleanup-running invocation exit; normal completion and bare return yield Passed (or an earlier Failed) after ordinary cleanup and defers; the verifier rejects test entries without complete identity, with a LinkName/ABI/extern/import, source parameters, a non-uint8 result or missing failure storage; nothing is derived from function or symbol names; Format prints the metadata"
-      - "LT-B monotonic failure state and terminal testing operations (2026-12-07; testing.md §§ 9.5-9.6, 12-17, 21.1): Sema treats testing.Pass/Fail/Skip as terminal control flow (following code is S3001 unreachable; if/branch flow honors it) and records Pass, Fail, Skip, Require and RequireEqual as cleanup-running invocation exits; Semantic IR lowers Expect (test.event expect-failed + failure store, continue), Require (failure path: event, failure store, Failed return through cleanup.run-function), Fail, Skip (keeps an earlier Failed, retains the skip event) and Pass (keeps an earlier Failed) and Log (test.event log, no outcome change); the failure storage only ever receives constant true (verifier-checked), test.event is test-entry-only and names a known compact AssertionId whose literal message stays in host-side metadata"
-      - "LT-C test-boundary try (2026-12-07; testing.md §§ 10.1-10.3, 21.1; errorhandling.md § 41): bodyless Result, bounds, arithmetic and failure-set try propagation and residual propagation of partial handlers at a test boundary lower to a test.event unexpected-error carrying the error value (concrete error identity preserved; static error type in the host-side assertion table), destruction of an owned error, and a Failed outcome return through cleanup.run-function; Sema now publishes these propagations as cleanup-running exits of the test invocation; a failure set needs no error widening at the boundary"
-      - "LT-C2 try-assignment propagation to the test boundary (2026-12-07; testing.md §§ 10.1-10.2, 21.1; errorhandling.md §§ 23, 41): Sema records a test-boundary try assignment as a cleanup-running exit of the test invocation, and the lowered fallible element write, fallible property setter and string append forms route their failure edge through the unexpected-error path (event with the error value, owned-error destruction, Failed return) instead of an enclosing Err; the blanket Semantic IR rejection is removed"
-      - "LT-D static harness and hosted logical event transport (2026-12-07; testing.md §§ 27.3-27.4, 32, 33.1-33.4, 35.4, 36): Semantic IR test entries lower to func.func with a verified sec.test_entry {id, module, name} attribute and the uint8 outcome, test.event to the verified sec.test.event op (known kind, AssertionId >= 1, an operand only for unexpected-error, only inside a test entry); with --sec-lower-to-llvm=test-harness=true, sec-outline-test-events turns events into sink calls so their operands follow the ordinary type conversions and sec-lower-test-harness generates the platform main, which reports RunStarted(count), TestStarted/TestFinished(outcome) per entry in TestId order and RunFinished as fixed 16-byte {kind, TestId, AssertionId, payload} records written to fd 3 through libc write from a stack slot (no heap, registry, reflection or name-derived semantics); assertion events carry their compact ids and the unexpected-error record the integer error identity; the harness exits 0 and status is decided host-side (LT-E); internal/testexec.DecodeEvents decodes and rejects truncated or unknown records; mlirtoolchain.LowerSecTestHarnessToLLVM; native end-to-end test on linux/amd64"
-      - "LT-E sec test execution (2026-12-07; testing.md §§ 28.6-28.7, 29-31, 34-37): sec test builds, per compiled test module, a static harness artifact with only the selected tests (semantic.BuildOptions.TestSelection keeps TestIds stable) and its imported modules on the single native track, links it and runs it through the hosted NativeProvider, whose transport is now the fd 3 event stream decoded host-side with the artifact's compact TestIds and assertion table (internal/testexec.Assertion, Invocation.Logs); results are PASS/FAIL/SKIP with failure records (kind, source location, message, unexpected error rendered as Type.Case for integer-represented error enums), logs of failed tests and skip messages; --fail-fast closes the harness gate (fd 4, read before each test) after the first failure so no running test is interrupted and later tests and modules are NOT RUN; a crash is EXEC FAIL attributed to the running test with unstarted tests NOT RUN; targets without a provider and test modules the native track cannot build yet are UNAVAILABLE with their reason; exit status 0 success, 1 test failure, 3 compilation failure, 4 execution unavailable, 5 execution failure; the summary keeps every category and notes an all-skipped run"
-      - "LT-F sec test project source universe (2026-12-07; testing.md §§ 8.1-8.2, 28.2, 28.4-28.5; projects.md §§ 15.3-15.4, nested projects S1154): without inputs sec test selects the governing project's white-box tests of its production source modules and its tests/ integration-test modules, each test module with its own identity and harness (an integration test importing production and tests/ helper modules runs); the reserved project-root bin output directory and hidden directories (.sec) are never searched, so generated output is not a test source, while an explicit bin selection still reports S1149; nested projects stay rejected by the governing-manifest validation; dependency and standard-library tests are never added implicitly; regression TestSecTestProjectDefaultScope"
-      - "LT-G1 testing.Run and testing.TestResult in Sema (2026-12-07, split from LT-G; testing.md §§ 10.1, 11.4, 21.1, 22.2-22.6, 22.11): testing.Run(name, body) is a compiler-known operation with a runtime string name and a parameterless void lambda-literal body analyzed as a nested invocation of the same test (testing operations, try propagation, terminations and bare return act on the subtest and are cleanup-running exits of its own plan, ResolvedSubtestCleanupPlanOf; IsSubtestBody); an ordinary lambda stays outside the test context; nested subtests; the call returns the compiler-known enum testing.TestResult (Passed, Failed, Skipped; ordinals match the harness outcomes) that may be ignored, compared or annotated and exists only in a TestCompilationPlan (a production plan cannot name it, switching modes removes it); a synchronous closure call-graph edge from the test to the body; S1292 testing.invalid-run-arguments (registry, explanation) for argument count, non-string name, parameters or a result; a non-literal body is S1239 capability-unavailable; LSP completion lists Run"
-      - "LT-G2 subtest lowering (2026-12-07, split from LT-G; testing.md §§ 21, 22.4-22.8, 22.11, 33.1-33.2, 36): Semantic IR builds each testing.Run body with a literal, non-empty name as an internal subtest function (sec.subtest {site, test}) with its own monotonic failure storage, uint8 outcome and the Sema cleanup plan of the subtest invocation (Pass/Fail/Skip/Require, propagated Err and bare return end the subtest after its cleanup); trivially destructible copy captures become parameters and mutable environment fields (Sema now binds the capture name to the outer binding); the parent emits subtest-started/subtest-finished events with a compact per-test site, a Failed child marks the parent failed and a Skipped child does not, and the call yields the testing.TestResult case by identity; nested subtests nest their sites. The MLIR verifier admits the two subtest event kinds and sec.subtest functions, the outline pass reports subtest events under the root TestId, the harness writes records 5/6 (site in the AssertionId slot, outcome payload) and schedules only test entries; the host collector keeps a stack of running invocations and reports every subtest as its own invocation whose identity extends its parent's (testexec.Test.Subtests). Runtime names, duplicate siblings and CLI subtest output are LT-G3; move/borrow/cleanup captures are LT-G4"
-      - "LT-G4a subtest move captures (2026-12-07, split from LT-G4; testing.md § 22.4; lambda-functions.md §§ 16-18, 23; destruction.md §§ 6.1, 9.2): an owned capture(<-x) of a type that needs destruction is owned by the subtest invocation, since the environment never escapes the synchronous testing.Run: Sema registers it when the subtest body's root cleanup scope opens (ResolvedSubtestOwnedCapturesOf, at-function-entry activation, a capture-site action identity) and includes it in the subtest's cleanup plan; Semantic IR moves the parent local at the capture (own.move or own.move-from-place, cancelling the parent's registration; TransferSiteCapture is a lowerable whole-local move), passes it with ArgumentMove as an owned parameter, and the subtest holds it as a mutable owned environment field destroyed at every subtest exit (also Require/Skip/Fail and propagated errors) unless the body moved it out. A plain capture of a value with cleanup stays a Sema error (plain capture never consumes its source). Native execution of owned values follows the native track's P17 ownership-cleanup lowering, not this item"
-      - "LT-G3a hierarchical subtest results (2026-12-07, split from LT-G3; testing.md §§ 6.4, 22.7, 22.9, 27.5, 29.2, 31.1-31.3, 37): the provider Report lists invocations in start order (a parent before its children) with the source of the test declaration or testing.Run site (Invocation.Source); a cut run drops unfinished invocations (finalReport) and keeps fault attribution to the running test. A duplicate sibling name (e.g. one testing.Run site started twice in a loop) is detected host-side as a harness failure of the parent (failure kind duplicate-subtest at the duplicate's site): the duplicate and its descendants still run but are not reported under an ambiguous identity, and the forced failure propagates to every enclosing invocation. sec test reports each test's subtests as a tree (JSON subtests with identity path, file/line/column, status, failures, logs, skip message; text lines indented by depth as module \"test\" / \"subtest\"); summary counts stay per top-level test. Fail-fast only stops scheduling top-level tests, so a running test finishes its remaining subtests"
-      - "LT-G4b subtest borrow captures (2026-12-07, split from LT-G4; testing.md § 22.4; lambda-functions.md §§ 19-20, 23; package15.md §§ 59-60): for a testing.Run body Sema publishes the borrow taken at a ref or ref mut capture as a ResolvedReferencePlan keyed by the capture name (lexical borrow of the parent Place) and the capture holder's callee-side facts as a caller-owned reference parameter (ResolvedSubtestBorrowCaptureFactsOf); Semantic IR forms the parent's storage, value or owned-storage Place, emits ref.borrow-shared/ref.borrow-mut with those facts, passes the reference with a shared/mutable reference argument action, and the subtest function receives a reference parameter bound to the holder so *name reads and writes the parent's referent through ref.deref-place. Below the reference package (the native track, package 14) a borrow capture is an explicit unsupported boundary; native execution follows the native track's P15 reference lowering, not this item"
-      - "LT-H selection before final linking (2026-12-07; testing.md § 28.7; linking.md §§ 34-35): sec test builds the test artifact from the selected test entries only and, before compiling and linking, prunes the Semantic IR of the test module and of every transitively imported module to what the selected entries and their subtest functions reach through call.direct/call.foreign (including cleanup regions; custom free functions of destruction plans stay roots): unselected test bodies, helpers only other tests use and unused production functions leave the artifact, unused import declarations are dropped, and an imported module no retained function references is not compiled or linked at all. The same path builds every target artifact sec test produces, so a constrained target receives the same pruned set. Module-level data is not pruned by this item"
-      - "LT-I required regression matrix (2026-12-07; testing.md § 43): internal/traceability TestTestingRegressionMatrix maps each of the 74 required rows of §§ 43.1-43.7 (parser, Sema, subtest, discovery, CLI, LSP, provider), in rulebook order, to the regression tests that cover it and fails when a rulebook row is unmapped, a mapped test function does not exist or an open part does not name a remaining item here. New coverage for the matrix: TestSecTestOutcomeCombinations (all pass, one fail, all skipped with the skip note, mixed pass/skip, zero selected; text, JSON and exit status) and a no-heap-import check of the harness object in both static-harness tests (§ 36.4). TestSecTestDependencyScope passes again: target source filtering treated platform/scopedep as an operating-system directory; only an OS of the target registry now selects by OS, other platform modules are platform-common (platform_model.md § 22). Rows whose facility is still unimplemented keep their open part in LT-B2 (ExpectEqual/RequireEqual execution), LT-G3b (runtime subtest names) and LT-J/LT-K (editor Run/Debug)"
-      - "LT-B2a equality expectation execution (2026-12-07, split from LT-B2; testing.md §§ 18.1-18.6, 19.4): Sema publishes ResolvedTestingOperation.Equality, a TestingEqualityPlan whose compiler-owned expected == actual comparison carries the facts of an ordinary == (literal shaping, unit comparison, the resolved operator) over the already inferred operands; Semantic IR lowers ExpectEqual like Expect and RequireEqual like Require over that comparison, so each operand is evaluated exactly once in expected-then-actual order and compared with the canonical equality of its type (types whose ordinary == has no lowering stay at that same explicit boundary). The failure site records that the values were not equal and the compared type; the provider Failure (NotEqual, Type) and sec test report it as values are not equal (type T) plus the optional literal message, in text and JSON (notEqual, type)"
-      - "LT-B2b expected/actual value rendering (2026-12-07, split from LT-B2; testing.md §§ 18.6, 19.1-19.3, 36): an equality failure event carries the operand values its single evaluation established (captured from the comparison after widening to the common operand type) when the compared type is a compiler-known scalar of at most 64 bits: bool, signed and unsigned integers incl. target-sized and named integers, float32/float64, char, rune and integer-represented enums (TestValueFormat). sec.test.event accepts two scalar operands of one type on expect-failed/require-failed; sec-lower-test-harness writes them before the failure record as value records 22-25 (low and high halves of the zero-extended 64-bit pattern, floats by their bits, no heap). The host decodes them strictly (order, completeness, only before their failure) and renders by format: sign-extension from the value width (target-sized from the artifact pointer width), shortest float text, quoted runes, enums by semantic case (Method.GET) or Type(n); sec test prints expected X, actual Y (type T) and JSON expected/actual. Types without such a rendering keep the § 19.4 fallback. Option, Result, string and aggregate values have no lowered ordinary == yet, so equality expectations over them stop at the same boundary as ==; string values travel with LT-D2"
-      - "LT-B3a testing terminations inside block expressions (2026-12-07, split from LT-B3; testing.md §§ 12-14, 17.1, 21.1-21.2; grammar.md § 67A): testing.Pass/Fail/Skip and a failing Require/RequireEqual inside a block expression body end the whole test invocation, not the block: the return bypasses the block result channel (a block-result edge only for failure propagation the body routes to the block), and before it the termination ends, innermost level first, the temporaries each enclosing block level isolated from its body (prepared operands, full-expression temporaries, arm temporaries with one shared record of cleaned scopes), then the invocation runs its ordinary function cleanup. A block whose termination is not taken still completes with its result. Sema rejects a block body that only terminates (no result path), so every block keeps a result edge"
-      - "LT-D3 unexpected-error identity for union errors (2026-12-07, split from LT-D; testing.md §§ 10.2-10.3, 31.3, 36.1; errorhandling.md §§ 41, Sec 0.1 error kinds): at the test boundary a payload-carrying union error no longer reaches the unexpected-error event as an aggregate reported as payload 0: Semantic IR selects its variant index with one union.is-variant test per variant (each immediately guarded, the last variant the remaining case) into a uint32 block parameter that the event carries, while the error value itself is observed, not consumed, and still destroyed after the report. TestAssertion.ErrorVariants records the variant names in declaration order and sec test renders the identity as Type.Variant (ParseError.InvalidHeader). Integer-represented enum errors, including core::ArithmeticError (an integer enum in the IR), keep reporting their value; Sec 0.1 has no struct error types (errorhandling.md: simple closed enum errors and payload-bearing union errors only), so nothing remains for them. Payload values in the report are LT-D3b"
-      - "LT-D4 multi-module test plans in one harness (2026-12-07, split from LT-D; testing.md §§ 26.3, 27.4, 28.2, 28.7, 29.2, 32, 36.2; sec-mlir-dialect_package19.md § 60): sec test now compiles every test module of the run (white-box modules and tests/ integration modules) into one plan and links one static harness artifact. Each module gets semantic.BuildOptions.TestIDBase (the valid tests of the earlier modules), so compact TestIds are unique plan-wide; each test module lowers with sec-lower-test-harness runner=<symbol> to a public runner that runs its entries under the gate and returns whether all were scheduled, and a generated sec.test.harness module (no Sec functions) lowers with runners=<plan order> and test-count=<selected tests> to the main that brackets the run, so TestId order and fail-fast span the plan. Every unit exports module-independent symbols; a module imported by several units, or itself tested in the plan, is built, retained (RetainReachable over the whole plan) and linked once. A module the native track cannot build or lower, or whose required code cannot be lowered, is execution-unavailable on its own while the rest of the plan runs. Hidden inputs: a test entry is an entry root that creates its own target allocation context (P19 § 60), so no test entry has inputs; the Semantic IR verifier now rejects any test-entry parameter (also a hidden context) and the harness pass reports inputs as an invariant violation instead of a missing lowering capability"
-      - "LT-D3b payload values of unexpected union errors (2026-12-08, split from LT-D3; testing.md §§ 10.3, 19.1-19.3, 36.1): Semantic IR reports a union error at the test boundary through one union.is-variant-guarded report block per variant that joins the block destroying the observed value; the unexpected-error event of a variant with a single scalar payload carries the u32 variant index and that payload copied out of the guarded variant (copy-trivial unwrap), other variants their index only. TestAssertion.ErrorPayloads records each payloaded variant's TestValueFormat. sec.test.event accepts unexpected-error with an integer identity and one scalar payload; sec-lower-test-harness writes the payload as records 26/27 (low/high of the zero-extended 64-bit pattern) before the unexpected-error record; testexec attaches them strictly in order (rejecting payload records for a variant without payload, incomplete or missing payloads) and renders Type.Variant(value) through the shared ValueFormat (integers of any width, float, bool, char, rune, enum cases). Non-scalar payloads (structs, fields variants, strings) keep the variant identity only"
-      - "LT-J editor Run through sec test (2026-12-08, split from LT-E; testing.md §§ 27.5, 29-31, 35.3, 39.5-39.7, 46.3): the LSP advertises executionAvailable with executionCommand \"sec test --json\" and every per-test and file/module Run action is available with command, the exact canonical sec test argument list of its selection (test --json --target <os-arch> --run <anchored filter> <files>); Debug stays unavailable with its reason (LT-K). The VS Code TestController creates its Run profile only when the server advertises execution, validates that each available Run command is exactly the canonical invocation of its selection (no second runner), merges the selected tests of one test compilation (target and directory) into one sec test invocation with the union of their exact filters, saves edited sources first (sec test compiles the files on disk), runs sec directly (no shell; sec.compiler.path, else bin/sec beside the language server, else PATH; cancellation kills it) and maps the --json report: passed, failed with one TestMessage per failure record (location, expected/actual diff, unexpected-error and message text), skipped, not-run as skipped with its reason, execution-unavailable/execution-failed as errored, a test without a record (its module did not compile) as errored, logs as test output, and subtests as child items discovered during the run. Tests whose Run is unavailable are errored with the compiler's reason. Editor Run with a selected logical Target/Variant is LT-J2"
-      - "LT-B3c terminal testing operations inside defer bodies (2026-12-10; testing.md § 21.5(1)-(6), (13); §§ 43.2-43.3): Sema (inferTestingOperationCall) rejects testing.Pass/Fail/Skip/Require/RequireEqual, every overload and any arguments or condition, while analysing a defer body of the invocation it would terminate, including nested branches, loops, block expressions and `if false` branches, with the registered mandatory diagnostic S1300 testing.terminal-operation-in-defer (\"testing.<Op> cannot terminate a test invocation from its defer body\", help toward Expect/ExpectEqual). Lambdas, including testing.Run child bodies, reset the defer boundary (enterIndependentDeferScope), so a child's ordinary termination is accepted and only the child's own defers are rejected. The check is Sema-only and reaches sec test/LSP independently of native execution; Semantic IR keeps rejecting every testing operation in a defer (test_entries.go). Tests: TestTerminalTestingOperationsInDeferAreRejected, TestTestingDeferBoundaryKeepsLegalForms (Expect/ExpectEqual/Log, lambda return, child invocation), TestTerminalTestingOperationInDeferIsRegistered."
-      - "LT-D2 non-literal testing message transport (split 2026-12-07 from LT-D; testing.md §§ 11.2, 12-17, 36.1): a runtime str message of Expect/Require/Fail/Skip/Log is evaluated once and carried with its event through the provider channel (bounded, no heap in the harness); Semantic IR rejects non-literal messages explicitly until then. The same string transport carries the expected and actual values of a string equality failure (testing.md § 19.2; moved here 2026-12-07 from LT-B2b) once string == lowers (2026-12-23: 2026-12-23: a runtime message is evaluated once after the condition and travels before its event as a length record and at most 4096 bytes, four per record, without heap; a longer text is cut and shows its full size. String equality failures report quoted expected and actual values the same way. Tests: TestSecTestTransportsRuntimeTexts, TestTestEntryRuntimeTexts, TestEventCollectorAttachesRuntimeTexts, lit test-harness-texts.mlir)"
-      - "LT-G3b runtime subtest names (split 2026-12-07 from LT-G3; testing.md §§ 22.3, 22.10, 22.11, 36.1): a non-literal testing.Run name is evaluated once and transported with the subtest-started event over the string transport of LT-D2 (bounded length; needs native string values, P23), an empty runtime name fails the invocation that requested it, and a name-length or resource limit is diagnosed explicitly instead of changing the identity; Semantic IR rejects non-literal and empty names explicitly until then. With literal names nesting is static and the host stack has no fixed depth (2026-12-23: 2026-12-23: a runtime name travels with subtest-started over the LT-D2 transport and extends the invocation identity; an empty name or one above 4096 bytes fails the requesting invocation as invalid-subtest-name. Tests: TestSecTestTransportsRuntimeTexts, TestEventCollectorAttachesRuntimeTexts)"
-      - "LT-B3b Expect, ExpectEqual and Log in test defer bodies (2026-12-23; split 2026-12-07 from LT-B3; testing.md §§ 9.1, 9.5, 21.3, 21.5(7)-(13), 22.7; defer.md § 34): a test or subtest whose defers record operations receives its failure state by mutable reference from its caller, which reads it after the call and therefore after cleanup, so a failed cleanup expectation fails an invocation that completed, passed, skipped, returned or left through an error, while logs and successful expectations change no outcome. The deferred block captures the state Place; the Semantic IR verifier rejects terminal events and cleared states there. sec.subtest site 0 names the body of the test itself, and cleanup.defer_register accepts the hidden allocation context as its first capture, so runtime text works in ordinary defers too. testing.Run in a defer stays an explicit boundary, since § 21.5(5) does not authorize it. Tests: TestSecTestRecordsDeferredExpectations, TestDeferredTestRecordsDecideTheOutcomeAfterCleanup, native defer_allocates.sec, invalid-schema13-ownership-ops.mlir."
+      - id: TEST-000001
+        description: 'Standard-library import spelling synchronized (verified 2026-11-10): rules/projects/modules.md § 8 and projects.md § 16(2) use direct canonical logical paths such as `import "io"` and `import "net/http"`; no source-visible std/ prefix remains in either rulebook'
+      - id: TEST-000002
+        description: contextual top-level `test "name" { ... }` recognition retains a distinct ast.TestDeclaration with its source name and ordinary Sec body while `test` remains an identifier outside the declaration shape
+      - id: TEST-000003
+        description: declaration-shaped nested tests are diagnosed with P2011 and recovered without losing later statements in the enclosing body
+      - id: TEST-000004
+        description: malformed top-level test headers retain an explicitly invalid ast.TestDeclaration and recover their body across missing names, forbidden parameters, and forbidden return types with stable P2020; ordinary function-name and call positions keep `test` as an identifier
+      - id: TEST-000005
+        description: Sema enforces the *_test.sec filename, non-empty top-level test names, and unique module-plus-name identities through stable S1030-S1032 diagnostics without registering tests as ordinary callable functions
+      - id: TEST-000006
+        description: Sema retains valid top-level tests in source order with a structured, compiler-owned module-plus-path TestIdentity and source location; read-only queries do not expose mutable identity-path storage or depend on generated function names and linker symbols
+      - id: TEST-000007
+        description: Sema analyzes ordinary test-body statements in isolated invocation-local scopes, accepts bare return, and rejects return values with stable S1033 without creating an ordinary Function declaration or callable source name
+      - id: TEST-000008
+        description: compiler-known testing.Expect and testing.Require resolve only in direct test context with one bool condition and an optional string message; S1034-S1036 cover context and argument errors, and resolved operations retain their owning test without modeling testing as an imported module
+      - id: TEST-000009
+        description: compiler-known testing.Log resolves in direct test context with exactly one string message, records a non-terminal testing operation fact, and reports invalid arguments through stable S1037
+      - id: TEST-000010
+        description: compiler-known testing.ExpectEqual and testing.RequireEqual validate two equality-comparable operands and an optional string message in direct test context, infer each operand once, retain the original expected/actual expressions in resolved Sema facts, and report invalid calls through S1042-S1043; this is frontend validation only, without execution or lowering
+      - id: TEST-000011
+        description: compiler-known testing.Pass, testing.Fail, and testing.Skip now validate their zero-argument or required-string-message signatures in direct test context, retain resolved operation facts, and report invalid arguments through stable S1044; terminal flow, cleanup, and outcome behavior are not yet implemented
+      - id: TEST-000012
+        description: focused parser fixtures cover retained top-level tests and nested-test recovery, and focused Sema tests cover valid and invalid test identity, testing signatures, and equality operation facts and diagnostics; `go test ./...` passes
+      - id: TEST-000013
+        description: formatter projects valid top-level test-name strings onto exact CST roles, canonicalizes only their horizontal block-header trivia in the shared CST pass, uses ordinary block and testing-call formatting, preserves the exact test-name token including spacing and escapes, remains idempotent, and does not rewrite ordinary identifiers, calls, functions, or strings named test
+      - id: TEST-000014
+        description: rulebook inventory and directory documentation distinguish the written source-language testing contract from rules/compiler/compiler_testing.md and its compiler-verification infrastructure
+      - id: TEST-000015
+        description: 'test bodies are a compiler-known try propagation boundary (2026-10-09): bodyless Result, bounds, arithmetic and failure-set try and naked try assignment of any error type are accepted in a test body and resolved with TestBoundary instead of S1093 against the test''s internal void return; defer bodies, lambdas inside a test and ordinary functions keep their own boundaries, try hover names the test invocation as propagation target, and Semantic IR rejects the boundary explicitly'
+      - id: TEST-000016
+        description: 'first sec test command (2026-10-09, cmd/compiler/test_command.go): selects *_test.sec files from explicit files, directories and globs or, without arguments, from the project root with .sec/sec.toml; compiles each directory''s test files with their white-box production module without aborting on the first failing module; discovers top-level tests from Sema ResolvedTests metadata; filters by --run regular expression; --list discovers and compiles only; reports a structured per-test model (module, name, identity, source location, status) as human lines or --json; keeps compilation failure, execution unavailable and test outcomes distinct with exit statuses 3, 4 and 1, and reports an empty selection or an unmatched filter explicitly'
+      - id: TEST-000017
+        description: 'test-only dependency direction (2026-10-11, testing.md §§ 25, 26.2, 40.1): every resolved name from production source to a declaration in *_test.sec source is mandatory S1145 testing.production-dependency-on-test with the test declaration as related location, reported once per use (members of a test-only type are covered by the type) while Test -> Production and Test -> Test stay valid; sec test validates the production graph of the tested directory module on its own (its production files and their own imports, no test source) before the TestCompilationPlan, so neither a test-only helper nor a test-only import can make production source compile (§ 25.3); imports are still flattened program-wide, so source-file-local import bindings remain frontend.modules work'
+      - id: TEST-000018
+        description: 'testing namespace completion (2026-10-11, testing.md § 11.4): inside a test body, LSP completion after `testing.` lists exactly the Sema-owned implemented testing surface (sema.TestingNamespaceMembers: Pass, Fail, Skip, Log, Expect, Require, ExpectEqual, RequireEqual, one item per overload with its signature) filtered by the typed prefix and nothing else; outside a test body testing members are not offered; Run and TestResult appear once Sema implements them (cmd/lsp/testing_completion.go, TestTestingNamespaceCompletionListsOnlyTestingMembers)'
+      - id: TEST-000019
+        description: 'Scoped test dependency isolation (2026-11-11): automatic recursive imports and implicit core loading exclude *_test.sec before identity validation, parsing and analysis; direct/transitive project, standard-library and platform dependencies contribute production sources only. Explicit file selections retain dependency tests and their parser/Sema failures; test-only imports remain unresolved with S1051. CLI JSON listing and name filters retain only explicitly selected tests (rules/tooling/testing.md sections 4.3-4.4, 25, 28.4).'
+      - id: TEST-000020
+        description: 'BUG-000034 fixed (2026-11-22; testing.md sections 4,7.1-7.4, modules.md section 6). TestDeclaration now participates in the shared statement source-token projection, preserving the test invocation source file for trusted-core and ordinary file-private function visibility. The defect reproduced before the fix: four legitimate trusted-core helper calls were rejected, and an ordinary same-file __ helper also lost access. Sema regression covers three analysis depths on 32/64-bit plans, module-internal production/test helpers across files, same-file private helpers, rejection of cross-file private helpers and untrusted core callers. The real CLI loader compiles/lists selected core tests and continues to report execution-unavailable until the separately tracked static harness/lowering exists; CLI privacy negatives and LSP diagnostics/definition navigation are covered. The existing statement-token helper was extracted from analyzer.go into statement_tokens.go with rulebook traceability; no testing privilege or visibility bypass was added.'
+      - id: TEST-000021
+        description: Execution-provider interface completed (2026-11-22; testing.md sections 26.4,29-31,34-37). internal/testexec defines a transport-neutral Provider Probe/Execute contract and optional capability-gated Controller for reset, interruption and debug. Every request retains the compiled test image, exact selected plan/variant and Sema-owned structured test identities; runner timeout and fail-fast policy are separate from source semantics. Run distinguishes Completed (including ordinary Failed or Skipped invocations), ExecutionUnavailable and ExecutionFailed; processor faults, unhandled panic, crash, reset, provider loss, deadline/cancellation and recovery requirements retain optional known active-test attribution. Report validation rejects foreign run/plan/test identities, missing or duplicate results, unknown states, passed/skipped invocations with recorded failures and failed children hidden by successful parents. Capability probing and execution receive detached plan/source snapshots; no host substitution, automatic retry, target transport, peripheral or source timeout is invented. Source-backed metadata tests and injected provider tests cover 32/64-bit plans, fail-fast omissions, controls, faults, partial evidence and cancellation under the race detector. This completes the provider abstraction; native execution, test harness generation, test-boundary lowering and CLI execution wiring remain their separate open items.
+      - id: TEST-000022
+        description: Production Target test-source boundary completed (2026-11-23; testing.md sections 4.3,8.1,26.5 and projects.md sections 17-18,48-49). Shared project.ValidateTargetSourcesSnapshot rejects every non-test Target whose normalized project-relative source selects tests or its descendants, including the tests root itself; explicit kind=test stays valid and nested ordinary directories named tests remain ordinary. The canonical ParseManifest constructor refuses invalid resolved manifests. CLI governing-manifest validation reports registered mandatory S1145 on the source key before body analysis/emission/linking or build-counter updates, including direct files, named Target builds and sec test. LSP consumes the same snapshot validator for direct manifest diagnostics and source-only discovery; an unsaved kind=test correction clears the stale occurrence. Pure TOML-aware tests cover command/library/firmware/test/missing kinds, normalized paths, quoted/dotted/inline keys, CRLF, misleading text in comments and multiline strings and malformed syntax ownership. CLI tests prove no artifact or manifest mutation; editor publication/correction coverage is included. No test runtime, harness or source visibility relaxation is implied.
+      - id: TEST-000023
+        description: 'TestCompilationPlan as an explicit compilation mode (2026-11-22; testing.md §§ 3.1, 25.1, 26.1-26.2): sema.CompilationMode is a named mode (production default, test) set with SetCompilationMode; sec test runs in test mode and analyzes its test program as a TestCompilationPlan, while validateProductionGraph resolves and analyzes the tested module''s production files explicitly in production mode, so test-only declarations and tests/ imports cannot make production valid. Test: TestCompilationModeAndTestOnlyImports'
+      - id: TEST-000024
+        description: 'project-root tests/ test-only source universe (2026-11-22; testing.md §§ 4.3, 8.1-8.4, 25.2; modules.md § 19.1): IsTestOnlySource classifies *_test.sec and every source below <project>/tests as test-only (same-directory *_test.sec selection only in test compilation was already in place); TestOnlyImportIssues rejects a tests/ import with S1145 in every production plan and from production source in a test plan, and resolves it from test-only source (Test -> Test, Test -> Production) in the CLI and in the LSP test view of test-only files. Tests: TestProjectTestsTreeIsTestOnly, TestLSPProjectTestsTreeImports'
+      - id: TEST-000025
+        description: 'Hosted native TestExecutionProvider (2026-12-04; testing.md §§ 29-31, 34-38): NativeProvider admits an explicitly caller-qualified hosted Linux artifact by absolute path, selected plan/variant, canonical plan fingerprint and Sema test metadata; launches it directly with a versioned bounded JSON stdin/stdout transport; validates completed pass/fail/skip and fail-fast reports through the existing coordinator; distinguishes unavailable artifacts, launch/protocol failures and crashes, retains partial observations, and reaps/kills its process group on timeout/cancellation. CompilationFailed remains a pre-provider CLI result (regression verified); ExecutionUnavailable, ExecutionFailed and Completed remain separate. Unsupported hosts are unavailable, never rebuilt for the host. Real subprocess fixture tests use canonical host target facts and compiler-owned test identities. This closes the execution-provider point only: static Sec harness/lowering, CLI execution wiring and native Sec-source execution remain explicitly unimplemented in their existing points.'
+      - id: TEST-000026
+        description: 'Compiler-owned LSP test discovery, compilation views and Run/Debug metadata (2026-12-04; testing.md §§ 6, 8, 25-28, 39.1-39.7): sec/tests now supports file/default and same-module discovery using Sema SelectTests/ResolvedTestMetadata and the existing target-aware workspace source assembler, including unsaved/new sibling sources and UTF-16 ranges from their own text. Sema supplies white-box versus owning-project tests/ integration categories; nested directories merely named tests remain white-box. The shared analyzer factory puts test-only documents in CompilationTest while production documents retain their separate production view; discovery owns a private test analyzer even when anchored at production source. Initialization advertises the endpoint/scopes and unavailable execution/debug capabilities. Per-test and aggregate file/module Run/Debug action metadata retain structured module/path identity, source files, exact escaped per-test name filters or existing aggregate filters, resolved target OS/architecture and valid explicit logical Target/Variant context; source directives take precedence without fabricating a Variant identity. Every action is explicitly unavailable with a reason until canonical harness/lowering/CLI/debug support exists; no command or second runner is invented. Invalid compilations expose no test/actions, unopened anchors/invalid scopes are rejected, cancellation uses the existing request path, and disappearing source ranges require rediscovery. Thin-client protocol and acceptance boundaries are documented in cmd/lsp/TEST_DISCOVERY.md. Project-wide enumeration, actual execution/debugging and the VS Code test UI remain their existing separate open implementation points.'
+      - id: TEST-000027
+        description: 'Native VS Code Test Explorer integration (2026-12-05; testing.md §§ 6, 35.3, 39.1-39.8, 46.3): extension activation registers a native TestController and SEC: Refresh Tests command, consumes only advertised sec/tests module discovery over open Sec anchors, and displays compiler-owned tests under their source files with structured identity, category, selected target and unchanged UTF-16 ranges. Closed/new/unsaved same-module siblings come from the compiler; no independent Sec parser, filename-based test detection, project source scan or target resolver is added. Source URI/module/path identities remain distinct across slash/Unicode names and separate projects; overlapping anchors deduplicate only matching metadata and selected plans. Runtime protocol validation rejects malformed/foreign identities, invalid ranges, unsupported categories, contradictory invalid compilations and missing action/selection context. Source/manifest/workspace/configuration edits, accepted canonical target selection and server lifecycle invalidate earlier discoveries immediately; debounced cancellable requests reject late source-version/target responses, and cancellation/disposal cannot republish old trees. Unavailable capabilities, invalid compilation and discovery failures never become pass/fail/skip outcomes. Current Run/Debug action reasons are visible in SEC Tests output and no enabled profile, shell/debugger launch or second runner is provided while the static harness/lowering/canonical CLI execution path remains absent. These execution dependencies stay in their existing open points; this closes the native editor discovery/UI integration only. Headless editor API tests include a real -trimpath stdio LSP exchange; generated tracked JS/maps and README are synchronized.'
+      - id: TEST-000028
+        description: 'Test declaration plan membership, diagnostics and callable/effect facts completed (2026-12-05; testing.md §§ 3.1, 4.2, 5-6, 25-26, 33.1, 40.1-40.2, 43.1-43.2): valid *_test.sec spelling no longer admits a test declaration into the default or explicitly selected production compilation. Mandatory registered S1282 testing.declaration-outside-test-plan identifies the test keyword with a focused source range and help directing the user to sec test or production source exclusion. Existing S1030 independently rejects declarations in ordinary files, including in test mode; the filename error owns that invalid-file case instead of duplicating a plan error. Invalid declarations do not establish test-body contexts, ResolvedTestMetadata, compiler-known testing-operation facts or test callable nodes. Reusing an analyzer across Test/Production/Test modes clears stale test metadata and callable facts. Existing P2011/P2020 top-level/name/header recovery, S1031/S1032 identities and related locations, S1033 return-value diagnostics, retained non-callable identities and selected-test helper/defer/panic effects are audited and verified. Malformed recovered headers cannot register test callable facts while following ordinary functions survive. Unit fixtures now explicitly select their TestCompilationPlan instead of relying on the previous missing check; production fixture helpers retain production default. Direct compiler sema rejects an otherwise valid test file with S1282 while sec test --list admits and lists it; ordinary LSP test-document views remain valid and production-file declarations retain S1030. This closes the whole earlier Partial declaration/plan/callable-facts point only; test runtime, cleanup outcomes, static harness and lowering remain separate open work.'
+      - id: TEST-000029
+        description: 'LT-A Semantic IR test entries (2026-12-07; testing.md §§ 9.2-9.3, 21, 33.1-33.3): semantic.BuildOptions.Tests builds each valid test body of the requested module, in source order, as an internal parameterless Function returning its uint8 outcome (Passed 0, Failed 1, Skipped 2) with explicit Function.Test metadata (compact TestId, module identity path, name, category, source location, invocation failure storage, host-side assertion table); only a TestCompilationPlan analysis may build them and production builds never do; Sema publishes ResolvedTestCleanupPlanOf keyed by test identity and records bare return as a cleanup-running invocation exit; normal completion and bare return yield Passed (or an earlier Failed) after ordinary cleanup and defers; the verifier rejects test entries without complete identity, with a LinkName/ABI/extern/import, source parameters, a non-uint8 result or missing failure storage; nothing is derived from function or symbol names; Format prints the metadata'
+      - id: TEST-000030
+        description: 'LT-B monotonic failure state and terminal testing operations (2026-12-07; testing.md §§ 9.5-9.6, 12-17, 21.1): Sema treats testing.Pass/Fail/Skip as terminal control flow (following code is S3001 unreachable; if/branch flow honors it) and records Pass, Fail, Skip, Require and RequireEqual as cleanup-running invocation exits; Semantic IR lowers Expect (test.event expect-failed + failure store, continue), Require (failure path: event, failure store, Failed return through cleanup.run-function), Fail, Skip (keeps an earlier Failed, retains the skip event) and Pass (keeps an earlier Failed) and Log (test.event log, no outcome change); the failure storage only ever receives constant true (verifier-checked), test.event is test-entry-only and names a known compact AssertionId whose literal message stays in host-side metadata'
+      - id: TEST-000031
+        description: 'LT-C test-boundary try (2026-12-07; testing.md §§ 10.1-10.3, 21.1; errorhandling.md § 41): bodyless Result, bounds, arithmetic and failure-set try propagation and residual propagation of partial handlers at a test boundary lower to a test.event unexpected-error carrying the error value (concrete error identity preserved; static error type in the host-side assertion table), destruction of an owned error, and a Failed outcome return through cleanup.run-function; Sema now publishes these propagations as cleanup-running exits of the test invocation; a failure set needs no error widening at the boundary'
+      - id: TEST-000032
+        description: 'LT-C2 try-assignment propagation to the test boundary (2026-12-07; testing.md §§ 10.1-10.2, 21.1; errorhandling.md §§ 23, 41): Sema records a test-boundary try assignment as a cleanup-running exit of the test invocation, and the lowered fallible element write, fallible property setter and string append forms route their failure edge through the unexpected-error path (event with the error value, owned-error destruction, Failed return) instead of an enclosing Err; the blanket Semantic IR rejection is removed'
+      - id: TEST-000033
+        description: 'LT-D static harness and hosted logical event transport (2026-12-07; testing.md §§ 27.3-27.4, 32, 33.1-33.4, 35.4, 36): Semantic IR test entries lower to func.func with a verified sec.test_entry {id, module, name} attribute and the uint8 outcome, test.event to the verified sec.test.event op (known kind, AssertionId >= 1, an operand only for unexpected-error, only inside a test entry); with --sec-lower-to-llvm=test-harness=true, sec-outline-test-events turns events into sink calls so their operands follow the ordinary type conversions and sec-lower-test-harness generates the platform main, which reports RunStarted(count), TestStarted/TestFinished(outcome) per entry in TestId order and RunFinished as fixed 16-byte {kind, TestId, AssertionId, payload} records written to fd 3 through libc write from a stack slot (no heap, registry, reflection or name-derived semantics); assertion events carry their compact ids and the unexpected-error record the integer error identity; the harness exits 0 and status is decided host-side (LT-E); internal/testexec.DecodeEvents decodes and rejects truncated or unknown records; mlirtoolchain.LowerSecTestHarnessToLLVM; native end-to-end test on linux/amd64'
+      - id: TEST-000034
+        description: 'LT-E sec test execution (2026-12-07; testing.md §§ 28.6-28.7, 29-31, 34-37): sec test builds, per compiled test module, a static harness artifact with only the selected tests (semantic.BuildOptions.TestSelection keeps TestIds stable) and its imported modules on the single native track, links it and runs it through the hosted NativeProvider, whose transport is now the fd 3 event stream decoded host-side with the artifact''s compact TestIds and assertion table (internal/testexec.Assertion, Invocation.Logs); results are PASS/FAIL/SKIP with failure records (kind, source location, message, unexpected error rendered as Type.Case for integer-represented error enums), logs of failed tests and skip messages; --fail-fast closes the harness gate (fd 4, read before each test) after the first failure so no running test is interrupted and later tests and modules are NOT RUN; a crash is EXEC FAIL attributed to the running test with unstarted tests NOT RUN; targets without a provider and test modules the native track cannot build yet are UNAVAILABLE with their reason; exit status 0 success, 1 test failure, 3 compilation failure, 4 execution unavailable, 5 execution failure; the summary keeps every category and notes an all-skipped run'
+      - id: TEST-000035
+        description: 'LT-F sec test project source universe (2026-12-07; testing.md §§ 8.1-8.2, 28.2, 28.4-28.5; projects.md §§ 15.3-15.4, nested projects S1154): without inputs sec test selects the governing project''s white-box tests of its production source modules and its tests/ integration-test modules, each test module with its own identity and harness (an integration test importing production and tests/ helper modules runs); the reserved project-root bin output directory and hidden directories (.sec) are never searched, so generated output is not a test source, while an explicit bin selection still reports S1149; nested projects stay rejected by the governing-manifest validation; dependency and standard-library tests are never added implicitly; regression TestSecTestProjectDefaultScope'
+      - id: TEST-000036
+        description: 'LT-G1 testing.Run and testing.TestResult in Sema (2026-12-07, split from LT-G; testing.md §§ 10.1, 11.4, 21.1, 22.2-22.6, 22.11): testing.Run(name, body) is a compiler-known operation with a runtime string name and a parameterless void lambda-literal body analyzed as a nested invocation of the same test (testing operations, try propagation, terminations and bare return act on the subtest and are cleanup-running exits of its own plan, ResolvedSubtestCleanupPlanOf; IsSubtestBody); an ordinary lambda stays outside the test context; nested subtests; the call returns the compiler-known enum testing.TestResult (Passed, Failed, Skipped; ordinals match the harness outcomes) that may be ignored, compared or annotated and exists only in a TestCompilationPlan (a production plan cannot name it, switching modes removes it); a synchronous closure call-graph edge from the test to the body; S1292 testing.invalid-run-arguments (registry, explanation) for argument count, non-string name, parameters or a result; a non-literal body is S1239 capability-unavailable; LSP completion lists Run'
+      - id: TEST-000037
+        description: 'LT-G2 subtest lowering (2026-12-07, split from LT-G; testing.md §§ 21, 22.4-22.8, 22.11, 33.1-33.2, 36): Semantic IR builds each testing.Run body with a literal, non-empty name as an internal subtest function (sec.subtest {site, test}) with its own monotonic failure storage, uint8 outcome and the Sema cleanup plan of the subtest invocation (Pass/Fail/Skip/Require, propagated Err and bare return end the subtest after its cleanup); trivially destructible copy captures become parameters and mutable environment fields (Sema now binds the capture name to the outer binding); the parent emits subtest-started/subtest-finished events with a compact per-test site, a Failed child marks the parent failed and a Skipped child does not, and the call yields the testing.TestResult case by identity; nested subtests nest their sites. The MLIR verifier admits the two subtest event kinds and sec.subtest functions, the outline pass reports subtest events under the root TestId, the harness writes records 5/6 (site in the AssertionId slot, outcome payload) and schedules only test entries; the host collector keeps a stack of running invocations and reports every subtest as its own invocation whose identity extends its parent''s (testexec.Test.Subtests). Runtime names, duplicate siblings and CLI subtest output are LT-G3; move/borrow/cleanup captures are LT-G4'
+      - id: TEST-000038
+        description: 'LT-G4a subtest move captures (2026-12-07, split from LT-G4; testing.md § 22.4; lambda-functions.md §§ 16-18, 23; destruction.md §§ 6.1, 9.2): an owned capture(<-x) of a type that needs destruction is owned by the subtest invocation, since the environment never escapes the synchronous testing.Run: Sema registers it when the subtest body''s root cleanup scope opens (ResolvedSubtestOwnedCapturesOf, at-function-entry activation, a capture-site action identity) and includes it in the subtest''s cleanup plan; Semantic IR moves the parent local at the capture (own.move or own.move-from-place, cancelling the parent''s registration; TransferSiteCapture is a lowerable whole-local move), passes it with ArgumentMove as an owned parameter, and the subtest holds it as a mutable owned environment field destroyed at every subtest exit (also Require/Skip/Fail and propagated errors) unless the body moved it out. A plain capture of a value with cleanup stays a Sema error (plain capture never consumes its source). Native execution of owned values follows the native track''s P17 ownership-cleanup lowering, not this item'
+      - id: TEST-000039
+        description: 'LT-G3a hierarchical subtest results (2026-12-07, split from LT-G3; testing.md §§ 6.4, 22.7, 22.9, 27.5, 29.2, 31.1-31.3, 37): the provider Report lists invocations in start order (a parent before its children) with the source of the test declaration or testing.Run site (Invocation.Source); a cut run drops unfinished invocations (finalReport) and keeps fault attribution to the running test. A duplicate sibling name (e.g. one testing.Run site started twice in a loop) is detected host-side as a harness failure of the parent (failure kind duplicate-subtest at the duplicate''s site): the duplicate and its descendants still run but are not reported under an ambiguous identity, and the forced failure propagates to every enclosing invocation. sec test reports each test''s subtests as a tree (JSON subtests with identity path, file/line/column, status, failures, logs, skip message; text lines indented by depth as module "test" / "subtest"); summary counts stay per top-level test. Fail-fast only stops scheduling top-level tests, so a running test finishes its remaining subtests'
+      - id: TEST-000040
+        description: 'LT-G4b subtest borrow captures (2026-12-07, split from LT-G4; testing.md § 22.4; lambda-functions.md §§ 19-20, 23; package15.md §§ 59-60): for a testing.Run body Sema publishes the borrow taken at a ref or ref mut capture as a ResolvedReferencePlan keyed by the capture name (lexical borrow of the parent Place) and the capture holder''s callee-side facts as a caller-owned reference parameter (ResolvedSubtestBorrowCaptureFactsOf); Semantic IR forms the parent''s storage, value or owned-storage Place, emits ref.borrow-shared/ref.borrow-mut with those facts, passes the reference with a shared/mutable reference argument action, and the subtest function receives a reference parameter bound to the holder so *name reads and writes the parent''s referent through ref.deref-place. Below the reference package (the native track, package 14) a borrow capture is an explicit unsupported boundary; native execution follows the native track''s P15 reference lowering, not this item'
+      - id: TEST-000041
+        description: 'LT-H selection before final linking (2026-12-07; testing.md § 28.7; linking.md §§ 34-35): sec test builds the test artifact from the selected test entries only and, before compiling and linking, prunes the Semantic IR of the test module and of every transitively imported module to what the selected entries and their subtest functions reach through call.direct/call.foreign (including cleanup regions; custom free functions of destruction plans stay roots): unselected test bodies, helpers only other tests use and unused production functions leave the artifact, unused import declarations are dropped, and an imported module no retained function references is not compiled or linked at all. The same path builds every target artifact sec test produces, so a constrained target receives the same pruned set. Module-level data is not pruned by this item'
+      - id: TEST-000042
+        description: 'LT-I required regression matrix (2026-12-07; testing.md § 43): internal/traceability TestTestingRegressionMatrix maps each of the 74 required rows of §§ 43.1-43.7 (parser, Sema, subtest, discovery, CLI, LSP, provider), in rulebook order, to the regression tests that cover it and fails when a rulebook row is unmapped, a mapped test function does not exist or an open part does not name a remaining item here. New coverage for the matrix: TestSecTestOutcomeCombinations (all pass, one fail, all skipped with the skip note, mixed pass/skip, zero selected; text, JSON and exit status) and a no-heap-import check of the harness object in both static-harness tests (§ 36.4). TestSecTestDependencyScope passes again: target source filtering treated platform/scopedep as an operating-system directory; only an OS of the target registry now selects by OS, other platform modules are platform-common (platform_model.md § 22). Rows whose facility is still unimplemented keep their open part in LT-B2 (ExpectEqual/RequireEqual execution), LT-G3b (runtime subtest names) and LT-J/LT-K (editor Run/Debug)'
+      - id: TEST-000043
+        description: 'LT-B2a equality expectation execution (2026-12-07, split from LT-B2; testing.md §§ 18.1-18.6, 19.4): Sema publishes ResolvedTestingOperation.Equality, a TestingEqualityPlan whose compiler-owned expected == actual comparison carries the facts of an ordinary == (literal shaping, unit comparison, the resolved operator) over the already inferred operands; Semantic IR lowers ExpectEqual like Expect and RequireEqual like Require over that comparison, so each operand is evaluated exactly once in expected-then-actual order and compared with the canonical equality of its type (types whose ordinary == has no lowering stay at that same explicit boundary). The failure site records that the values were not equal and the compared type; the provider Failure (NotEqual, Type) and sec test report it as values are not equal (type T) plus the optional literal message, in text and JSON (notEqual, type)'
+      - id: TEST-000044
+        description: 'LT-B2b expected/actual value rendering (2026-12-07, split from LT-B2; testing.md §§ 18.6, 19.1-19.3, 36): an equality failure event carries the operand values its single evaluation established (captured from the comparison after widening to the common operand type) when the compared type is a compiler-known scalar of at most 64 bits: bool, signed and unsigned integers incl. target-sized and named integers, float32/float64, char, rune and integer-represented enums (TestValueFormat). sec.test.event accepts two scalar operands of one type on expect-failed/require-failed; sec-lower-test-harness writes them before the failure record as value records 22-25 (low and high halves of the zero-extended 64-bit pattern, floats by their bits, no heap). The host decodes them strictly (order, completeness, only before their failure) and renders by format: sign-extension from the value width (target-sized from the artifact pointer width), shortest float text, quoted runes, enums by semantic case (Method.GET) or Type(n); sec test prints expected X, actual Y (type T) and JSON expected/actual. Types without such a rendering keep the § 19.4 fallback. Option, Result, string and aggregate values have no lowered ordinary == yet, so equality expectations over them stop at the same boundary as ==; string values travel with LT-D2'
+      - id: TEST-000045
+        description: 'LT-B3a testing terminations inside block expressions (2026-12-07, split from LT-B3; testing.md §§ 12-14, 17.1, 21.1-21.2; grammar.md § 67A): testing.Pass/Fail/Skip and a failing Require/RequireEqual inside a block expression body end the whole test invocation, not the block: the return bypasses the block result channel (a block-result edge only for failure propagation the body routes to the block), and before it the termination ends, innermost level first, the temporaries each enclosing block level isolated from its body (prepared operands, full-expression temporaries, arm temporaries with one shared record of cleaned scopes), then the invocation runs its ordinary function cleanup. A block whose termination is not taken still completes with its result. Sema rejects a block body that only terminates (no result path), so every block keeps a result edge'
+      - id: TEST-000046
+        description: 'LT-D3 unexpected-error identity for union errors (2026-12-07, split from LT-D; testing.md §§ 10.2-10.3, 31.3, 36.1; errorhandling.md §§ 41, Sec 0.1 error kinds): at the test boundary a payload-carrying union error no longer reaches the unexpected-error event as an aggregate reported as payload 0: Semantic IR selects its variant index with one union.is-variant test per variant (each immediately guarded, the last variant the remaining case) into a uint32 block parameter that the event carries, while the error value itself is observed, not consumed, and still destroyed after the report. TestAssertion.ErrorVariants records the variant names in declaration order and sec test renders the identity as Type.Variant (ParseError.InvalidHeader). Integer-represented enum errors, including core::ArithmeticError (an integer enum in the IR), keep reporting their value; Sec 0.1 has no struct error types (errorhandling.md: simple closed enum errors and payload-bearing union errors only), so nothing remains for them. Payload values in the report are LT-D3b'
+      - id: TEST-000047
+        description: 'LT-D4 multi-module test plans in one harness (2026-12-07, split from LT-D; testing.md §§ 26.3, 27.4, 28.2, 28.7, 29.2, 32, 36.2; sec-mlir-dialect_package19.md § 60): sec test now compiles every test module of the run (white-box modules and tests/ integration modules) into one plan and links one static harness artifact. Each module gets semantic.BuildOptions.TestIDBase (the valid tests of the earlier modules), so compact TestIds are unique plan-wide; each test module lowers with sec-lower-test-harness runner=<symbol> to a public runner that runs its entries under the gate and returns whether all were scheduled, and a generated sec.test.harness module (no Sec functions) lowers with runners=<plan order> and test-count=<selected tests> to the main that brackets the run, so TestId order and fail-fast span the plan. Every unit exports module-independent symbols; a module imported by several units, or itself tested in the plan, is built, retained (RetainReachable over the whole plan) and linked once. A module the native track cannot build or lower, or whose required code cannot be lowered, is execution-unavailable on its own while the rest of the plan runs. Hidden inputs: a test entry is an entry root that creates its own target allocation context (P19 § 60), so no test entry has inputs; the Semantic IR verifier now rejects any test-entry parameter (also a hidden context) and the harness pass reports inputs as an invariant violation instead of a missing lowering capability'
+      - id: TEST-000048
+        description: 'LT-D3b payload values of unexpected union errors (2026-12-08, split from LT-D3; testing.md §§ 10.3, 19.1-19.3, 36.1): Semantic IR reports a union error at the test boundary through one union.is-variant-guarded report block per variant that joins the block destroying the observed value; the unexpected-error event of a variant with a single scalar payload carries the u32 variant index and that payload copied out of the guarded variant (copy-trivial unwrap), other variants their index only. TestAssertion.ErrorPayloads records each payloaded variant''s TestValueFormat. sec.test.event accepts unexpected-error with an integer identity and one scalar payload; sec-lower-test-harness writes the payload as records 26/27 (low/high of the zero-extended 64-bit pattern) before the unexpected-error record; testexec attaches them strictly in order (rejecting payload records for a variant without payload, incomplete or missing payloads) and renders Type.Variant(value) through the shared ValueFormat (integers of any width, float, bool, char, rune, enum cases). Non-scalar payloads (structs, fields variants, strings) keep the variant identity only'
+      - id: TEST-000049
+        description: 'LT-J editor Run through sec test (2026-12-08, split from LT-E; testing.md §§ 27.5, 29-31, 35.3, 39.5-39.7, 46.3): the LSP advertises executionAvailable with executionCommand "sec test --json" and every per-test and file/module Run action is available with command, the exact canonical sec test argument list of its selection (test --json --target <os-arch> --run <anchored filter> <files>); Debug stays unavailable with its reason (LT-K). The VS Code TestController creates its Run profile only when the server advertises execution, validates that each available Run command is exactly the canonical invocation of its selection (no second runner), merges the selected tests of one test compilation (target and directory) into one sec test invocation with the union of their exact filters, saves edited sources first (sec test compiles the files on disk), runs sec directly (no shell; sec.compiler.path, else bin/sec beside the language server, else PATH; cancellation kills it) and maps the --json report: passed, failed with one TestMessage per failure record (location, expected/actual diff, unexpected-error and message text), skipped, not-run as skipped with its reason, execution-unavailable/execution-failed as errored, a test without a record (its module did not compile) as errored, logs as test output, and subtests as child items discovered during the run. Tests whose Run is unavailable are errored with the compiler''s reason. Editor Run with a selected logical Target/Variant is LT-J2'
+      - id: TEST-000050
+        description: 'LT-B3c terminal testing operations inside defer bodies (2026-12-10; testing.md § 21.5(1)-(6), (13); §§ 43.2-43.3): Sema (inferTestingOperationCall) rejects testing.Pass/Fail/Skip/Require/RequireEqual, every overload and any arguments or condition, while analysing a defer body of the invocation it would terminate, including nested branches, loops, block expressions and `if false` branches, with the registered mandatory diagnostic S1300 testing.terminal-operation-in-defer ("testing.<Op> cannot terminate a test invocation from its defer body", help toward Expect/ExpectEqual). Lambdas, including testing.Run child bodies, reset the defer boundary (enterIndependentDeferScope), so a child''s ordinary termination is accepted and only the child''s own defers are rejected. The check is Sema-only and reaches sec test/LSP independently of native execution; Semantic IR keeps rejecting every testing operation in a defer (test_entries.go). Tests: TestTerminalTestingOperationsInDeferAreRejected, TestTestingDeferBoundaryKeepsLegalForms (Expect/ExpectEqual/Log, lambda return, child invocation), TestTerminalTestingOperationInDeferIsRegistered.'
+      - id: TEST-000051
+        description: 'LT-D2 non-literal testing message transport (split 2026-12-07 from LT-D; testing.md §§ 11.2, 12-17, 36.1): a runtime str message of Expect/Require/Fail/Skip/Log is evaluated once and carried with its event through the provider channel (bounded, no heap in the harness); Semantic IR rejects non-literal messages explicitly until then. The same string transport carries the expected and actual values of a string equality failure (testing.md § 19.2; moved here 2026-12-07 from LT-B2b) once string == lowers (2026-12-23: 2026-12-23: a runtime message is evaluated once after the condition and travels before its event as a length record and at most 4096 bytes, four per record, without heap; a longer text is cut and shows its full size. String equality failures report quoted expected and actual values the same way. Tests: TestSecTestTransportsRuntimeTexts, TestTestEntryRuntimeTexts, TestEventCollectorAttachesRuntimeTexts, lit test-harness-texts.mlir)'
+      - id: TEST-000052
+        description: 'LT-G3b runtime subtest names (split 2026-12-07 from LT-G3; testing.md §§ 22.3, 22.10, 22.11, 36.1): a non-literal testing.Run name is evaluated once and transported with the subtest-started event over the string transport of LT-D2 (bounded length; needs native string values, P23), an empty runtime name fails the invocation that requested it, and a name-length or resource limit is diagnosed explicitly instead of changing the identity; Semantic IR rejects non-literal and empty names explicitly until then. With literal names nesting is static and the host stack has no fixed depth (2026-12-23: 2026-12-23: a runtime name travels with subtest-started over the LT-D2 transport and extends the invocation identity; an empty name or one above 4096 bytes fails the requesting invocation as invalid-subtest-name. Tests: TestSecTestTransportsRuntimeTexts, TestEventCollectorAttachesRuntimeTexts)'
+      - id: TEST-000053
+        description: 'LT-B3b Expect, ExpectEqual and Log in test defer bodies (2026-12-23; split 2026-12-07 from LT-B3; testing.md §§ 9.1, 9.5, 21.3, 21.5(7)-(13), 22.7; defer.md § 34): a test or subtest whose defers record operations receives its failure state by mutable reference from its caller, which reads it after the call and therefore after cleanup, so a failed cleanup expectation fails an invocation that completed, passed, skipped, returned or left through an error, while logs and successful expectations change no outcome. The deferred block captures the state Place; the Semantic IR verifier rejects terminal events and cleared states there. sec.subtest site 0 names the body of the test itself, and cleanup.defer_register accepts the hidden allocation context as its first capture, so runtime text works in ordinary defers too. testing.Run in a defer stays an explicit boundary, since § 21.5(5) does not authorize it. Tests: TestSecTestRecordsDeferredExpectations, TestDeferredTestRecordsDecideTheOutcomeAfterCleanup, native defer_allocates.sec, invalid-schema13-ownership-ops.mlir.'
     remaining:
-      - "LT-J2 editor Run with a selected logical Target/Variant (split 2026-12-08 from LT-J; testing.md §§ 26.4, 39.5-39.7; projects.md § 20; blocked by MD-160): sec test cannot select a project Target/Variant yet, so the LSP keeps Run unavailable (with its reason, no command) while the editor has one selected instead of running another plan; once MD-160 fixes how sec test names a Target (and takes --variant), the Run command carries the selection and the editor runs it"
-      - "LT-K editor Debug of a selected test (split 2026-12-07 from LT-E; testing.md §§ 35.2, 39.7): a Debug action launches the same static harness artifact under a debugger with the selected test only; depends on compiler.debug-information-v1 for source-level stepping"
-      - "LT-F2 canonical module/path selectors for sec test (split 2026-12-07 from LT-F; testing.md §§ 28.3, 28.5; blocked by MD-160): implement the selector syntax the owner decides in MD-160 (import-path selectors, filesystem paths, Target-based or flag form), including white-box versus tests/ integration module selection and dependency-test selection; today sec test takes filesystem paths, directories, globs and --run"
-      - "MD-090 str rune-edit execution (decided 2026-11-16, rules/corrections/applied/MD-090-stdlib-str-rune-edit-positions-20261116-20261117.md; stdlib_str.md §§ 11.1-11.9 synchronized; entry removed from missing-decisions.yaml 2026-12-04): run the 56 tests in sec/stdlib/str/edit_test.sec (Insert/RemoveRange/ReplaceRange with zero-based rune indexes, no NotRuneBoundary) through sec test once the static harness above and P23 native string materialization exist; any failure is a library or compiler bug, not an open decision"
-    required_tests:
-      - "MD-161 T01: testing.Pass() directly inside a test defer -> Sema rejection."
-      - "MD-161 T02: testing.Fail(\"cleanup failed\") directly inside a test defer -> Sema rejection."
-      - "MD-161 T03: testing.Skip(\"unavailable\") directly inside a test defer -> Sema rejection."
-      - "MD-161 T04: testing.Require(false) in a defer -> Sema rejection."
-      - "MD-161 T05: testing.Require(true) in a defer -> Sema rejection, not optimized into legality."
-      - "MD-161 T06: testing.RequireEqual(1, 2) in a defer -> Sema rejection."
-      - "MD-161 T07: testing.RequireEqual(1, 1) in a defer -> Sema rejection."
-      - "MD-161 T08: Fatal requirement with optional message in a defer -> Same rejection as message-free overload."
-      - "MD-161 T09: Terminal operation nested in a conditional or loop in a defer -> Sema rejection."
-      - "MD-161 T10: Terminal operation in an active-source, runtime-unreachable branch of a defer -> Sema rejection."
-      - "MD-161 T11: Terminal operation in a block expression nested in a defer (0.1.1) -> Sema rejection; block result does not change target."
-      - "MD-161 T12: Each of the five forbidden operations in a subtest's own defer -> Sema rejection."
-      - "MD-161 T13: Otherwise legal termination in a separately established child invocation -> Ordinary child-local termination semantics; no false enclosing-defer rejection."
-      - "MD-161 T14: Ordinary function or lambda return targeting its own invocation when called from defer -> Existing legal return semantics unchanged."
-      - "MD-161 T15: Expect, ExpectEqual and Log with legal arguments in test defer -> Sema acceptance; execution according to §§ 3(1)–3(2) when supported."
-      - "MD-161 T16: Failed cleanup expectation after normal completion -> Final Failed outcome."
-      - "MD-161 T17: Failed cleanup expectation after Pass -> Final Failed outcome."
-      - "MD-161 T18: Failed cleanup expectation after Skip -> Final Failed outcome."
-      - "MD-161 T19: Failed cleanup expectation followed by log and another registered defer -> Failure recorded; log and remaining ordinary cleanup execute once in canonical order."
-      - "MD-161 T20: Successful cleanup expectations and logs after an earlier failure -> Failure preserved."
-      - "MD-161 T21: Child fails solely because of its own deferred expectation -> Child Failed; parent failure propagated under § 22.7."
-      - "MD-161 T22: Cleanup expectation with side-effecting equality operands -> Each operand evaluated exactly once in ordinary order; failure records evaluated values."
-      - "MD-161 T23: Invalid terminal operation with native execution unavailable -> Same mandatory semantic diagnostic; no backend-only acceptance."
-      - "MD-161 T24: Legal terminal operation outside defer in a test or child body -> Existing termination, cleanup and outcome semantics unchanged."
-      - "MD-161 T25: Invalid equality arguments to a non-terminal cleanup expectation -> Existing semantic equality validation applies."
-    verification:
+      - id: TEST-000054
+        description: 'LT-J2 editor Run with a selected logical Target/Variant (split 2026-12-08 from LT-J; testing.md §§ 26.4, 39.5-39.7; projects.md § 20; blocked by MD-160): sec test cannot select a project Target/Variant yet, so the LSP keeps Run unavailable (with its reason, no command) while the editor has one selected instead of running another plan; once MD-160 fixes how sec test names a Target (and takes --variant), the Run command carries the selection and the editor runs it'
+      - id: TEST-000055
+        description: 'LT-K editor Debug of a selected test (split 2026-12-07 from LT-E; testing.md §§ 35.2, 39.7): a Debug action launches the same static harness artifact under a debugger with the selected test only; depends on compiler.debug-information-v1 for source-level stepping'
+      - id: TEST-000056
+        description: 'LT-F2 canonical module/path selectors for sec test (split 2026-12-07 from LT-F; testing.md §§ 28.3, 28.5; blocked by MD-160): implement the selector syntax the owner decides in MD-160 (import-path selectors, filesystem paths, Target-based or flag form), including white-box versus tests/ integration module selection and dependency-test selection; today sec test takes filesystem paths, directories, globs and --run'
+      - id: TEST-000057
+        description: 'MD-090 str rune-edit execution (decided 2026-11-16, rules/corrections/applied/MD-090-stdlib-str-rune-edit-positions-20261116-20261117.md; stdlib_str.md §§ 11.1-11.9 synchronized; entry removed from missing-decisions.yaml 2026-12-04): run the 56 tests in sec/stdlib/str/edit_test.sec (Insert/RemoveRange/ReplaceRange with zero-based rune indexes, no NotRuneBoundary) through sec test once the static harness above and P23 native string materialization exist; any failure is a library or compiler bug, not an open decision'
+    specification:
+      required_tests:
+        - description: "MD-161 T01: testing.Pass() directly inside a test defer -> Sema rejection."
+        - description: "MD-161 T02: testing.Fail(\"cleanup failed\") directly inside a test defer -> Sema rejection."
+        - description: "MD-161 T03: testing.Skip(\"unavailable\") directly inside a test defer -> Sema rejection."
+        - description: "MD-161 T04: testing.Require(false) in a defer -> Sema rejection."
+        - description: "MD-161 T05: testing.Require(true) in a defer -> Sema rejection, not optimized into legality."
+        - description: "MD-161 T06: testing.RequireEqual(1, 2) in a defer -> Sema rejection."
+        - description: "MD-161 T07: testing.RequireEqual(1, 1) in a defer -> Sema rejection."
+        - description: "MD-161 T08: Fatal requirement with optional message in a defer -> Same rejection as message-free overload."
+        - description: "MD-161 T09: Terminal operation nested in a conditional or loop in a defer -> Sema rejection."
+        - description: "MD-161 T10: Terminal operation in an active-source, runtime-unreachable branch of a defer -> Sema rejection."
+        - description: "MD-161 T11: Terminal operation in a block expression nested in a defer (0.1.1) -> Sema rejection; block result does not change target."
+        - description: "MD-161 T12: Each of the five forbidden operations in a subtest's own defer -> Sema rejection."
+        - description: "MD-161 T13: Otherwise legal termination in a separately established child invocation -> Ordinary child-local termination semantics; no false enclosing-defer rejection."
+        - description: "MD-161 T14: Ordinary function or lambda return targeting its own invocation when called from defer -> Existing legal return semantics unchanged."
+        - description: "MD-161 T15: Expect, ExpectEqual and Log with legal arguments in test defer -> Sema acceptance; execution according to §§ 3(1)–3(2) when supported."
+        - description: "MD-161 T16: Failed cleanup expectation after normal completion -> Final Failed outcome."
+        - description: "MD-161 T17: Failed cleanup expectation after Pass -> Final Failed outcome."
+        - description: "MD-161 T18: Failed cleanup expectation after Skip -> Final Failed outcome."
+        - description: "MD-161 T19: Failed cleanup expectation followed by log and another registered defer -> Failure recorded; log and remaining ordinary cleanup execute once in canonical order."
+        - description: "MD-161 T20: Successful cleanup expectations and logs after an earlier failure -> Failure preserved."
+        - description: "MD-161 T21: Child fails solely because of its own deferred expectation -> Child Failed; parent failure propagated under § 22.7."
+        - description: "MD-161 T22: Cleanup expectation with side-effecting equality operands -> Each operand evaluated exactly once in ordinary order; failure records evaluated values."
+        - description: "MD-161 T23: Invalid terminal operation with native execution unavailable -> Same mandatory semantic diagnostic; no backend-only acceptance."
+        - description: "MD-161 T24: Legal terminal operation outside defer in a test or child body -> Existing termination, cleanup and outcome semantics unchanged."
+        - description: "MD-161 T25: Invalid equality arguments to a non-terminal cleanup expectation -> Existing semantic equality validation applies."
+      excluded:
+        - benchmark source syntax and sec benchmark semantics
+        - fuzz source syntax and sec fuzz semantics
+        - executable documentation examples
+        - general system/end-to-end process orchestration
+        - universal portable test-resource embedding
+        - explicit source-level per-test timeout syntax
+        - testing.Parallel and runner-controlled source-visible parallel scheduling
+    verifications:
       - command: systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 env GOMAXPROCS=2 GOMEMLIMIT=384MiB go run -p 1 ./cmd/compiler test --list --json sec/stdlib/str/edit_test.sec
         result: "Blocked probe 2026-12-25: compiler compilation failure (exit 3, reported by go run, whose wrapper exited 1) before test execution. S1157 rejects uses of the removed string.Slice member in the str module, including escape.sec and replace.sec. No tests were listed/executed and no library files were changed; the MD-090 execution requirement remains open. This is invalid legacy library source, not a missing MD-090 language decision."
       - command: go test ./cmd/lsp -run 'TestLSPTestDiscovery|TestLSPTestRunAction|TestLSPIntegrationTestDiscovery|TestLSPProjectTestsTree|Testing' -count=1; npm --prefix vscode run compile; SEC_MLIR_BIN=$PWD/build/sec-mlir/bin npm --prefix vscode run test:testing; npm --prefix vscode run test:target-status; go test ./internal/traceability -count=1; go run ./cmd/yamlstatus check
@@ -303,35 +365,22 @@ integrations:
         result: passed on 2026-10-11 with S1145 for a test-only function, type and static used from production, members of a test-only type covered by the type, Test -> Production accepted, and sec test failing compilation for a test-only helper and a test-only import while a production import stays valid; `sec sema sec` matches HEAD and stdlib sec test --list fails only on pre-existing library errors
       - command: go test ./internal/sema -count=1; go test ./internal/ir/semantic -count=1; go test ./internal/sema -run 'Test(TestingTerminationIsTerminalControlFlow|Testing|TestDeclaration|TestPlan)' -count=1; go test ./internal/ir/semantic -run TestTestEntr -count=1; SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test ./internal/lowering/secmlir -count=1; go test ./cmd/compiler -run 'TestPlanBoundaryCLI|SecTest|DiagnosticCatalog' -count=1; go test ./cmd/lsp -run 'TestPlanBoundaryLSP|LSPTestSelectionMatchesCLI|LSPTestDiscoveryMetadata|LSPIntegrationTestDiscovery|LSPProjectTestsTreeImports|Testing' -count=1; go test ./internal/traceability -count=1; go vet ./internal/sema ./internal/ir/semantic; go run ./cmd/yamlstatus check
         result: "Passed 2026-12-07 for LT-A/LT-B: complete Sema (35.2s), Semantic IR (9.6s) and secmlir (22.3s) suites; five focused test-entry tests and the Sema termination-flow test; LSP subsets (32.6s); traceability; vet; governance 0 problems. cmd/compiler subsets pass except TestSecTestDependencyScope (unresolved import platform/scopedep), which fails identically on a clean HEAD worktree and is pre-existing. No MLIR/LLVM lowering, harness or Sec test execution is claimed (LT-D/LT-E)."
-    corrections_applied:
-      - rules/corrections/applied/compiler-testing-cross-rulebook-correction-20260926.md
-    excluded:
-      - benchmark source syntax and sec benchmark semantics
-      - fuzz source syntax and sec fuzz semantics
-      - executable documentation examples
-      - general system/end-to-end process orchestration
-      - universal portable test-resource embedding
-      - explicit source-level per-test timeout syntax
-      - testing.Parallel and runner-controlled source-visible parallel scheduling
-
+    corrections:
+      applied:
+        - rules/corrections/applied/compiler-testing-cross-rulebook-correction-20260926.md
+    partial: []
   - id: testing.compiler-verification-v1
     area: compiler-testing-and-conformance
-    status: partial
-    integrated: null
-    revised: "2026-12-25"
-    document_revision: "1.0"
-    repository_baseline: main-reviewed-2026-09-26
+    lifecycle:
+      revised: "2026-12-25"
+    documents:
+      primary:
+        revision: "1.0"
+    repository:
+      baseline:
+        reference: main-reviewed-2026-09-26
     summary: >-
-      Implements the canonical Sec 0.1 compiler-verification model:
-      complementary unit, stage-boundary and end-to-end evidence; registered
-      structured diagnostic conformance; Semantic IR as the primary semantic
-      checkpoint; negative verifier testing; invariant-oriented lowering and
-      backend/artifact verification; executable and differential conformance;
-      required fuzzing and mutation testing; deterministic isolated tests;
-      contract-driven target/optimization/debug matrices; regression provenance
-      and corpus lifecycle; and three-layer debug-information conformance.
-      Compiler tests are evidence for canonical feature rulebooks and do not
-      become a second language specification.
+      Implements the canonical Sec 0.1 compiler-verification model: complementary unit, stage-boundary and end-to-end evidence; registered structured diagnostic conformance; Semantic IR as the primary semantic checkpoint; negative verifier testing; invariant-oriented lowering and backend/artifact verification; executable and differential conformance; required fuzzing and mutation testing; deterministic isolated tests; contract-driven target/optimization/debug matrices; regression provenance and corpus lifecycle; and three-layer debug-information conformance. Compiler tests are evidence for canonical feature rulebooks and do not become a second language specification.
     rules:
       - rules/compiler/compiler_testing.md
       - rules/tooling/testing.md
@@ -426,250 +475,111 @@ integrations:
       - internal/testsupport/implementation_mutation_test.go
       - internal/testsupport/mutation_process_linux_test.go
     implemented:
-      - id: testing.compiler-verification-v1.host-test-foundation
-        description: >-
-          Repository host-language tests already exercise parser, semantic
-          analyzer, compiler CLI and LSP implementation code; these are useful
-          local and integration foundations but are not by themselves the
-          complete canonical compiler-verification harness.
-      - id: testing.compiler-verification-v1.diagnostic-registry
-        description: >-
-          A central diagnostic registry exists with stable ID, symbolic name,
-          family, default severity, mandatory classification and retired state;
-          registered definitions are the existing canonical identity surface
-          consumed by tests.
-      - id: testing.compiler-verification-v1.diagnostic-catalog
-        description: >-
-          `sec diagnostics` and `sec diagnostics --json` expose the registered
-          catalog; catalog tests verify definition-field preservation, schema
-          reflection and registry/catalog consistency for the currently modeled
-          structures.
-      - id: testing.compiler-verification-v1.diagnostic-detail-command
-        description: >-
-          `sec diagnostics <ID>` resolves one exact registered definition and
-          renders its stable ID, symbolic name, family, default severity,
-          mandatory/configurable state and active/retired status from the same
-          registry used by the complete text and JSON catalogs; unknown IDs and
-          mixed argument forms fail explicitly.
-      - id: testing.compiler-verification-v1.parser-recovery-foundation
-        description: >-
-          Parser diagnostics and recovery already expose structured
-          compatibility information including diagnostic IDs, primary tokens,
-          expected/unexpected tokens, recovery context and recovery episodes;
-          bounded/deduplicated recovery behavior is represented in the current
-          parser implementation.
-      - id: testing.compiler-verification-v1.lsp-diagnostic-identity
-        description: >-
-          LSP semantic diagnostics already expose the compiler diagnostic ID as
-          the LSP diagnostic code, providing an existing cross-interface
-          identity foundation.
-      - id: testing.compiler-verification-v1.semantic-ir-verifier-foundation
-        description: >-
-          Existing compiler governance records a Semantic IR and dedicated
-          verifier as an implemented compiler-pipeline foundation. The new
-          rulebook requires this foundation to gain systematic positive,
-          negative, fuzz and mutation evidence.
-      - id: testing.compiler-verification-v1.negative-verifier-suite
-        description: >-
-          Add deliberately invalid Semantic IR/Sec MLIR/verifier fixtures and
-          ensure verifier failures are controlled and invariant-specific.
-      - id: testing.compiler-verification-v1.survivor-review
-        description: >-
-          Track killed, survived, equivalent, unbuildable, timeout and
-          infrastructure mutation outcomes and require explicit review of
-          non-equivalent survivors.
-      - id: testing.compiler-verification-v1.verifier-fuzzing
-        description: >-
-          Add structure-aware verifier fuzzing, including mutation of
-          otherwise-valid IR to violate one invariant at a time.
-      - id: testing.compiler-verification-v1.semantic-ir-assertions
-        description: >-
-          Add structured Semantic IR assertions for ownership, Place identity,
-          availability, cleanup, effects, specialization identity and provenance
-          rather than relying only on implementation text dumps.
-      - id: testing.compiler-verification-v1.flake-classification
-        description: >-
-          Add canonical intermittent-failure classification where retry may
-          diagnose but never convert an observed failure into an ordinary pass;
-          keep quarantine distinct from skip and from passing evidence.
-      - id: testing.compiler-verification-v1.path-enforcement
-        description: >-
-          Add test metadata capable of requiring a canonical lowering/backend
-          path and forbidding fallback so legacy success cannot certify an
-          unused replacement path.
-      - id: testing.compiler-verification-v1.regression-provenance
-        description: >-
-          Add stable regression provenance, failure-predicate preservation,
-          practical reduction, pre-fix failure evidence where possible and
-          traceable retirement.
-      - id: testing.compiler-verification-v1.corpus-roles
-        description: >-
-          Separate curated conformance, curated regression, generated/property,
-          fuzz exploration and external corpus roles with reproducible promotion
-          of failures.
-      - id: testing.compiler-verification-v1.external-provenance
-        description: >-
-          Record or constrain material LLVM, linker, debugger, emulator,
-          hardware/runtime provider and external-corpus versions; model
-          intentional version variation as an explicit matrix dimension.
-      - id: testing.compiler-verification-v1.canonical-harness
-        description: >-
-          Implement a shared compiler-test harness model with stable case
-          identity, independent fixture/oracle representation,
-          exact/required/forbidden assertions, independent case selection,
-          failure artifacts and fail-closed metadata validation.
-      - id: testing.compiler-verification-v1.contract-matrix-engine
-        description: >-
-          Add deterministic inspectable contract-driven matrix expansion over
-          relevant Target, Variant, ABI, optimization, debug,
-          implementation-path and capability classes without requiring a full
-          Cartesian product.
-      - id: testing.compiler-verification-v1.metadata-schema
-        description: >-
-          Define strict persistent compiler-test metadata schema/version
-          behavior once a cross-version harness format is introduced; unknown
-          fields/versions must fail closed rather than weaken old expectations.
-      - id: testing.compiler-verification-v1.obligation-evidence-graph
-        description: >-
-          Implement machine-readable traceability from canonical
-          feature/integration obligations to sufficient tests and required
-          concrete matrix executions.
-      - id: testing.compiler-verification-v1.test-isolation
-        description: >-
-          Add canonical per-test temporary/output isolation, explicit resource
-          locks, sharding semantics, randomized-order/repeat modes and
-          reproducible seed/input capture.
-      - id: testing.compiler-verification-v1.harness-self-tests
-        description: >-
-          Add direct fail-closed self-tests for expectation parsing, matrix
-          selection, marker resolution, outcome classification, timeouts,
-          artifact comparison, skip/quarantine handling and other pass/fail
-          machinery.
-      - id: testing.compiler-verification-v1.generated-metamorphic-testing
-        description: >-
-          Add verified program generators and explicit invariant-backed
-          metamorphic transformations for deeper semantic/differential compiler
-          testing.
-      - id: testing.compiler-verification-v1.plan-isolation
-        description: >-
-          Add multi-Variant and cross-compilation tests that verify target-plan,
-          artifact, diagnostic and relevant cache isolation and detect
-          compiler-host leakage.
-      - id: testing.compiler-verification-v1.fault-injection
-        description: >-
-          Verified deterministic fault-injection infrastructure (2026-12-25;
-          compiler_testing.md sections 26, 53-54): RunFaultInjection runs an
-          independently checked control, locates the selected domain/site and
-          one-based occurrence, then replays its exact hook prefix and injects
-          once. Scoped adapters support allocation, process, IPC, I/O, resource,
-          mapping, peer and other failures without source-language APIs or
-          ambient host failures. Independent structured oracles check outcomes
-          and rollback/cleanup facts; missing hooks, trace drift, ignored hook
-          errors, panics, cancellation, incomplete observations and vacuous or
-          mutable expectations cannot silently certify a pass. Bounded traces
-          and detached actual evidence support replay and diagnosis. Self-tests
-          exercise every domain and deliberate injector/observer/oracle faults.
-          Real linker-driver tests use an actual subprocess double for partial
-          output refusal and a selected process-start failure, verifying old
-          output preservation and staging cleanup; a wrong rollback oracle is
-          rejected. Native Sec allocator/IPC feature-specific failure semantics
-          remain with their feature owners; this closes shared infrastructure,
-          not unimplemented runtime support.
-      - id: testing.compiler-verification-v1.target-matrix-foundation
-        description: >-
-          Completed shared matrix selection foundation (2026-12-25;
-          compiler_testing.md sections 44-54): PlanCompilerSelection exposes
-          every selected and excluded semantic case, its fixture/contract,
-          concrete Target/Variant/ABI cells, relevant dimensions, capability
-          prerequisites, obligations and reasons as versioned JSON output and
-          readable text. RunCompilerSuite and RequireCompilerSuitePass use the
-          same selection authority over the existing contract-driven matrix
-          engine; readiness is never execution evidence. Case exclusions retain
-          outstanding requirements instead of marking them inapplicable or
-          passed. Deterministic ordering, detached metadata and whole-plan
-          bounds are verified, including malformed excluded cases and invalid
-          selectors. Real parser/Sema observations for LP64, LLP64 and 32-bit
-          target plans feed the existing obligation evidence graph with
-          independent C long range/location expectations. A deliberately
-          substituted 64-bit plan and a missing target observation cannot
-          certify the obligation. Existing evidence states retain blocked,
-          not-applicable, not-run, failed, passed and quarantined distinctions.
-          This closes the shared foundation, not every feature-specific matrix
-          or unavailable native target/debug implementation.
-      - id: testing.compiler-verification-v1.regression-practice
-        description: >-
-          Completed shared regression lifecycle integration (2026-12-25;
-          compiler_testing.md sections 53-54,60,62-66,68-70): curated regression
-          identities and provenance bind to current ordinary suite cases,
-          repository-relative preserved fixtures, canonical oracles and concrete
-          obligation/matrix evidence. PlanCompilerRegressionSelection selects
-          historical regressions without renaming them or dropping ordinary
-          controls. AuditCompilerRegressions requires the preserved input to
-          have actual passing evidence; missing/quarantined runs and unrelated
-          green cases cannot be replaced by historical AfterFix text.
-          AuditCompilerRegressionRetirement retains all previously affected
-          obligations and validates replacement case membership and actual
-          current-suite evidence, exposing missing coverage instead of accepting
-          replacement names alone. Existing predicate-preserving reduction and
-          corpus lifecycle are reused. BUG-000070 exercises the unified path
-          with real parser/Sema checks, valid controls and three analysis
-          depths; faithful reduction remains 1490 to 249 bytes in 56 attempts.
-          Unit tests reject fixture/oracle/identity drift, unknown obligations,
-          fabricated or unexecuted replacements and dropped retirement scope. No
-          actual regression is retired, historical ID changed or legacy
-          corpus-wide migration claimed.
+      - id: TEST-000058
+        description: Repository host-language tests already exercise parser, semantic analyzer, compiler CLI and LSP implementation code; these are useful local and integration foundations but are not by themselves the complete canonical compiler-verification harness.
+        legacy_id: testing.compiler-verification-v1.host-test-foundation
+      - id: TEST-000059
+        description: A central diagnostic registry exists with stable ID, symbolic name, family, default severity, mandatory classification and retired state; registered definitions are the existing canonical identity surface consumed by tests.
+        legacy_id: testing.compiler-verification-v1.diagnostic-registry
+      - id: TEST-000060
+        description: '`sec diagnostics` and `sec diagnostics --json` expose the registered catalog; catalog tests verify definition-field preservation, schema reflection and registry/catalog consistency for the currently modeled structures.'
+        legacy_id: testing.compiler-verification-v1.diagnostic-catalog
+      - id: TEST-000061
+        description: '`sec diagnostics <ID>` resolves one exact registered definition and renders its stable ID, symbolic name, family, default severity, mandatory/configurable state and active/retired status from the same registry used by the complete text and JSON catalogs; unknown IDs and mixed argument forms fail explicitly.'
+        legacy_id: testing.compiler-verification-v1.diagnostic-detail-command
+      - id: TEST-000062
+        description: Parser diagnostics and recovery already expose structured compatibility information including diagnostic IDs, primary tokens, expected/unexpected tokens, recovery context and recovery episodes; bounded/deduplicated recovery behavior is represented in the current parser implementation.
+        legacy_id: testing.compiler-verification-v1.parser-recovery-foundation
+      - id: TEST-000063
+        description: LSP semantic diagnostics already expose the compiler diagnostic ID as the LSP diagnostic code, providing an existing cross-interface identity foundation.
+        legacy_id: testing.compiler-verification-v1.lsp-diagnostic-identity
+      - id: TEST-000064
+        description: Existing compiler governance records a Semantic IR and dedicated verifier as an implemented compiler-pipeline foundation. The new rulebook requires this foundation to gain systematic positive, negative, fuzz and mutation evidence.
+        legacy_id: testing.compiler-verification-v1.semantic-ir-verifier-foundation
+      - id: TEST-000065
+        description: Add deliberately invalid Semantic IR/Sec MLIR/verifier fixtures and ensure verifier failures are controlled and invariant-specific.
+        legacy_id: testing.compiler-verification-v1.negative-verifier-suite
+      - id: TEST-000066
+        description: Track killed, survived, equivalent, unbuildable, timeout and infrastructure mutation outcomes and require explicit review of non-equivalent survivors.
+        legacy_id: testing.compiler-verification-v1.survivor-review
+      - id: TEST-000067
+        description: Add structure-aware verifier fuzzing, including mutation of otherwise-valid IR to violate one invariant at a time.
+        legacy_id: testing.compiler-verification-v1.verifier-fuzzing
+      - id: TEST-000068
+        description: Add structured Semantic IR assertions for ownership, Place identity, availability, cleanup, effects, specialization identity and provenance rather than relying only on implementation text dumps.
+        legacy_id: testing.compiler-verification-v1.semantic-ir-assertions
+      - id: TEST-000069
+        description: Add canonical intermittent-failure classification where retry may diagnose but never convert an observed failure into an ordinary pass; keep quarantine distinct from skip and from passing evidence.
+        legacy_id: testing.compiler-verification-v1.flake-classification
+      - id: TEST-000070
+        description: Add test metadata capable of requiring a canonical lowering/backend path and forbidding fallback so legacy success cannot certify an unused replacement path.
+        legacy_id: testing.compiler-verification-v1.path-enforcement
+      - id: TEST-000071
+        description: Add stable regression provenance, failure-predicate preservation, practical reduction, pre-fix failure evidence where possible and traceable retirement.
+        legacy_id: testing.compiler-verification-v1.regression-provenance
+      - id: TEST-000072
+        description: Separate curated conformance, curated regression, generated/property, fuzz exploration and external corpus roles with reproducible promotion of failures.
+        legacy_id: testing.compiler-verification-v1.corpus-roles
+      - id: TEST-000073
+        description: Record or constrain material LLVM, linker, debugger, emulator, hardware/runtime provider and external-corpus versions; model intentional version variation as an explicit matrix dimension.
+        legacy_id: testing.compiler-verification-v1.external-provenance
+      - id: TEST-000074
+        description: Implement a shared compiler-test harness model with stable case identity, independent fixture/oracle representation, exact/required/forbidden assertions, independent case selection, failure artifacts and fail-closed metadata validation.
+        legacy_id: testing.compiler-verification-v1.canonical-harness
+      - id: TEST-000075
+        description: Add deterministic inspectable contract-driven matrix expansion over relevant Target, Variant, ABI, optimization, debug, implementation-path and capability classes without requiring a full Cartesian product.
+        legacy_id: testing.compiler-verification-v1.contract-matrix-engine
+      - id: TEST-000076
+        description: Define strict persistent compiler-test metadata schema/version behavior once a cross-version harness format is introduced; unknown fields/versions must fail closed rather than weaken old expectations.
+        legacy_id: testing.compiler-verification-v1.metadata-schema
+      - id: TEST-000077
+        description: Implement machine-readable traceability from canonical feature/integration obligations to sufficient tests and required concrete matrix executions.
+        legacy_id: testing.compiler-verification-v1.obligation-evidence-graph
+      - id: TEST-000078
+        description: Add canonical per-test temporary/output isolation, explicit resource locks, sharding semantics, randomized-order/repeat modes and reproducible seed/input capture.
+        legacy_id: testing.compiler-verification-v1.test-isolation
+      - id: TEST-000079
+        description: Add direct fail-closed self-tests for expectation parsing, matrix selection, marker resolution, outcome classification, timeouts, artifact comparison, skip/quarantine handling and other pass/fail machinery.
+        legacy_id: testing.compiler-verification-v1.harness-self-tests
+      - id: TEST-000080
+        description: Add verified program generators and explicit invariant-backed metamorphic transformations for deeper semantic/differential compiler testing.
+        legacy_id: testing.compiler-verification-v1.generated-metamorphic-testing
+      - id: TEST-000081
+        description: Add multi-Variant and cross-compilation tests that verify target-plan, artifact, diagnostic and relevant cache isolation and detect compiler-host leakage.
+        legacy_id: testing.compiler-verification-v1.plan-isolation
+      - id: TEST-000082
+        description: 'Verified deterministic fault-injection infrastructure (2026-12-25; compiler_testing.md sections 26, 53-54): RunFaultInjection runs an independently checked control, locates the selected domain/site and one-based occurrence, then replays its exact hook prefix and injects once. Scoped adapters support allocation, process, IPC, I/O, resource, mapping, peer and other failures without source-language APIs or ambient host failures. Independent structured oracles check outcomes and rollback/cleanup facts; missing hooks, trace drift, ignored hook errors, panics, cancellation, incomplete observations and vacuous or mutable expectations cannot silently certify a pass. Bounded traces and detached actual evidence support replay and diagnosis. Self-tests exercise every domain and deliberate injector/observer/oracle faults. Real linker-driver tests use an actual subprocess double for partial output refusal and a selected process-start failure, verifying old output preservation and staging cleanup; a wrong rollback oracle is rejected. Native Sec allocator/IPC feature-specific failure semantics remain with their feature owners; this closes shared infrastructure, not unimplemented runtime support.'
+        legacy_id: testing.compiler-verification-v1.fault-injection
+      - id: TEST-000083
+        description: 'Completed shared matrix selection foundation (2026-12-25; compiler_testing.md sections 44-54): PlanCompilerSelection exposes every selected and excluded semantic case, its fixture/contract, concrete Target/Variant/ABI cells, relevant dimensions, capability prerequisites, obligations and reasons as versioned JSON output and readable text. RunCompilerSuite and RequireCompilerSuitePass use the same selection authority over the existing contract-driven matrix engine; readiness is never execution evidence. Case exclusions retain outstanding requirements instead of marking them inapplicable or passed. Deterministic ordering, detached metadata and whole-plan bounds are verified, including malformed excluded cases and invalid selectors. Real parser/Sema observations for LP64, LLP64 and 32-bit target plans feed the existing obligation evidence graph with independent C long range/location expectations. A deliberately substituted 64-bit plan and a missing target observation cannot certify the obligation. Existing evidence states retain blocked, not-applicable, not-run, failed, passed and quarantined distinctions. This closes the shared foundation, not every feature-specific matrix or unavailable native target/debug implementation.'
+        legacy_id: testing.compiler-verification-v1.target-matrix-foundation
+      - id: TEST-000084
+        description: 'Completed shared regression lifecycle integration (2026-12-25; compiler_testing.md sections 53-54,60,62-66,68-70): curated regression identities and provenance bind to current ordinary suite cases, repository-relative preserved fixtures, canonical oracles and concrete obligation/matrix evidence. PlanCompilerRegressionSelection selects historical regressions without renaming them or dropping ordinary controls. AuditCompilerRegressions requires the preserved input to have actual passing evidence; missing/quarantined runs and unrelated green cases cannot be replaced by historical AfterFix text. AuditCompilerRegressionRetirement retains all previously affected obligations and validates replacement case membership and actual current-suite evidence, exposing missing coverage instead of accepting replacement names alone. Existing predicate-preserving reduction and corpus lifecycle are reused. BUG-000070 exercises the unified path with real parser/Sema checks, valid controls and three analysis depths; faithful reduction remains 1490 to 249 bytes in 56 attempts. Unit tests reject fixture/oracle/identity drift, unknown obligations, fabricated or unexecuted replacements and dropped retirement scope. No actual regression is retired, historical ID changed or legacy corpus-wide migration claimed.'
+        legacy_id: testing.compiler-verification-v1.regression-practice
     partial:
-      - id: testing.compiler-verification-v1.structured-diagnostics-migration
-        description: >-
-          Diagnostic conformance is only partially migrated: many compiler paths
-          still use legacy/raw diagnostic forms, and the current catalog
-          explicitly reports incomplete coverage. Full conformance requires
-          every emitted primary diagnostic to use the canonical
-          registry/occurrence model.
-      - id: testing.compiler-verification-v1.stage-local-coverage
-        description: >-
-          Parser, Sema and compiler tests exist, but there is not yet one
-          canonical evidence model tying every normative compiler obligation to
-          stage-local and downstream tests with sufficient-evidence auditing.
-      - id: testing.compiler-verification-v1.debug-test-foundation
-        description: >-
-          debug_information.md defines the required structural, physical-format
-          and debugger-integration evidence, but the common debugger-driving and
-          normalized Sec-observation harness required here is not yet
-          implemented.
-      - id: testing.compiler-verification-v1.mutation-testing
-        description: >-
-          An isolated Linux Go-overlay runner now freezes implementation, tests
-          and fixtures, requires a passing baseline and attributes a detected
-          mutation to a named test and assertion. Three real mutants are
-          detected in layout padding, empty link-artifact publication and
-          Semantic IR verifier admission. Bounded execution, tool provenance,
-          survivor review and inconclusive outcomes are covered by self-tests.
-          Required campaign breadth remains for ownership, borrowing,
-          types/generics, effects, cleanup, atomics, physical ABI,
-          target-capability and further transactional logic; the initial
-          campaign does not complete soundness-critical mutation coverage.
+      - id: TEST-000085
+        description: 'Diagnostic conformance is only partially migrated: many compiler paths still use legacy/raw diagnostic forms, and the current catalog explicitly reports incomplete coverage. Full conformance requires every emitted primary diagnostic to use the canonical registry/occurrence model.'
+        legacy_id: testing.compiler-verification-v1.structured-diagnostics-migration
+      - id: TEST-000086
+        description: Parser, Sema and compiler tests exist, but there is not yet one canonical evidence model tying every normative compiler obligation to stage-local and downstream tests with sufficient-evidence auditing.
+        legacy_id: testing.compiler-verification-v1.stage-local-coverage
+      - id: TEST-000087
+        description: debug_information.md defines the required structural, physical-format and debugger-integration evidence, but the common debugger-driving and normalized Sec-observation harness required here is not yet implemented.
+        legacy_id: testing.compiler-verification-v1.debug-test-foundation
+      - id: TEST-000088
+        description: An isolated Linux Go-overlay runner now freezes implementation, tests and fixtures, requires a passing baseline and attributes a detected mutation to a named test and assertion. Three real mutants are detected in layout padding, empty link-artifact publication and Semantic IR verifier admission. Bounded execution, tool provenance, survivor review and inconclusive outcomes are covered by self-tests. Required campaign breadth remains for ownership, borrowing, types/generics, effects, cleanup, atomics, physical ABI, target-capability and further transactional logic; the initial campaign does not complete soundness-critical mutation coverage.
+        legacy_id: testing.compiler-verification-v1.mutation-testing
     remaining:
-      - id: testing.compiler-verification-v1.debugger-harness
-        description: >-
-          Implement normalized debugger-driving tests for LineTables and Full,
-          optimized variable availability, generic/logical frame identities,
-          observational safety, artifact/source correlation and negative debug
-          capabilities.
-      - id: testing.compiler-verification-v1.debug-semantic-equivalence
-        description: >-
-          Add representative execution comparison across None, LineTables and
-          Full with relevant optimization classes to prove debug configuration
-          does not change Sec program semantics.
-      - id: testing.compiler-verification-v1.incremental-differential-hook
-        description: >-
-          Own the generic cold-versus-incremental differential, matrix, fuzzing,
-          mutation, fault-injection, race, and regression infrastructure.
-          Concrete dependency, invalidation, cache-validity, publication,
-          history-independence, and feature-specific evidence obligations are
-          owned by rules/compiler/incremental_compilation.md and
-          compiler.incremental-compilation-v1.
-    verification:
+      - id: TEST-000089
+        description: Implement normalized debugger-driving tests for LineTables and Full, optimized variable availability, generic/logical frame identities, observational safety, artifact/source correlation and negative debug capabilities.
+        legacy_id: testing.compiler-verification-v1.debugger-harness
+      - id: TEST-000090
+        description: Add representative execution comparison across None, LineTables and Full with relevant optimization classes to prove debug configuration does not change Sec program semantics.
+        legacy_id: testing.compiler-verification-v1.debug-semantic-equivalence
+      - id: TEST-000091
+        description: Own the generic cold-versus-incremental differential, matrix, fuzzing, mutation, fault-injection, race, and regression infrastructure. Concrete dependency, invalidation, cache-validity, publication, history-independence, and feature-specific evidence obligations are owned by rules/compiler/incremental_compilation.md and compiler.incremental-compilation-v1.
+        legacy_id: testing.compiler-verification-v1.incremental-differential-hook
+    verifications:
       - command: SEC_MUTATION_CAMPAIGN=1 go test -p 1 ./internal/testsupport -run ^TestImplementationMutationCampaign$ -count=1 -v; SEC_GO_MUTATION_SELFTEST=1 go test -race -p 1 ./internal/testsupport -count=1; go vet -p 1 ./internal/testsupport
         result: "PASS: three real production mutants killed with passing baselines (65.130s); full race/self-tests 17.830s, final focused race/cancellation 2.613s, final vet passed. Isolated snapshot/overlay; no shared production edits. Mutation-testing remains Partial pending critical-area breadth. testing.yaml Remaining 8 to 7, Partial 3 to 4, implemented 80 unchanged; no whole point closed."
       - command: systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 env GOMAXPROCS=2 GOMEMLIMIT=384MiB go test -race -p 1 ./internal/testsupport -count=1; go test -race -p 1 ./internal/sema -run '^TestReferenceStore(Lifetimes|RegressionReduction|RegressionSuite)$' -count=1 -v; go vet -p 1 ./internal/testsupport ./internal/sema
@@ -702,36 +612,39 @@ integrations:
         result: "passed 2026-12-06: complete testsupport (0.133s) and Semantic IR (10.857s) packages, including configured native verifier seed replay. Structured typed checkpoints cover ownership transfer/replacement, Place/reference provenance, cleanup responsibility, availability, effects, source location and generic specialization. Mutation review distinguishes all six outcomes, requires baseline/relevant-failure evidence, preserves reviewed survivor gaps, rejects malformed/empty/duplicate/inconclusive records and is tested with a deliberately weakened assertion adapter. No source test harness or general soundness-critical mutation campaigns claimed."
       - command: go test ./cmd/compiler -run DiagnosticCatalog -count=1
         result: passed on 2026-09-27; complete text/JSON catalog consistency, per-ID registry detail, unknown-ID rejection, and argument-shape rejection are covered
-    identified_bugs:
-      - id: testing.compiler-verification-v1.bug.diagnostic-prefix-drift
-        severity: medium
-        description: >-
-          rules/tooling/diagnostics.md allocates lexical/tokenization
-          diagnostics under the P1xxx range, but internal/diagnostics currently
-          publishes lexer diagnostics as L1001-L1020. Stable published IDs must
-          not be casually renumbered, so the diagnostics owner must explicitly
-          reconcile the written allocation policy with the existing registry
-          before claiming complete diagnostic conformance.
-        evidence:
-          - rules/tooling/diagnostics.md
-          - internal/diagnostics/diagnostics.go
-        owner: errors_diagnostics
-    excluded:
-      - source-language fuzz declarations or sec fuzz command semantics
-      - source-level mutation-testing APIs
-      - a mandatory host programming language or unit-test framework
-      - one mandatory fuzzing engine or debugger
-      - one universal compiler-test metadata file format before such a format is needed
-      - global correctness thresholds expressed only as test count, line coverage or mutation score
-      - duplication of feature-specific semantic implementation backlogs
-      - ordinary CI execution-history storage in governance
-      - Compiler fuzzing implementation is deferred to a later roadmap phase by owner decision 2026-12-06; testing.compiler-verification-v1.compiler-fuzzing is outside the current work list, not implemented. Rulebook requirements remain future obligations.
-    corrections_applied:
-      - rules/corrections/applied/compiler-testing-cross-rulebook-correction-20260926.md
-      - rules/corrections/applied/incremental-compilation-cross-rulebook-correction-20260928.md
-    governance_reconciliation:
-      - testing.compiler-verification-v1 is merged beside tooling.language-testing without transferring source-language test semantics
-      - governance/index.yaml assigns testing.yaml ownership of compiler-testing infrastructure and conformance evidence
-      - feature-specific evidence gaps remain in their existing semantic-owner fragments and are cross-linked rather than duplicated here
-      - compiler.debug-information-v1 treats this integration as the active owner of shared debugger-driving and harness infrastructure
-      - rules/compiler/incremental_compilation.md and compiler.incremental-compilation-v1 own concrete incremental semantics and feature-specific evidence obligations while generic differential-test infrastructure remains owned here
+    audit:
+      findings:
+        - id: testing.compiler-verification-v1.bug.diagnostic-prefix-drift
+          severity: medium
+          description: >-
+            rules/tooling/diagnostics.md allocates lexical/tokenization diagnostics under the P1xxx range, but internal/diagnostics currently publishes lexer diagnostics as L1001-L1020. Stable published IDs must not be casually renumbered, so the diagnostics owner must explicitly reconcile the written allocation policy with the existing registry before claiming complete diagnostic conformance.
+          evidence:
+            - rules/tooling/diagnostics.md
+            - internal/diagnostics/diagnostics.go
+          owner: errors_diagnostics
+    specification:
+      excluded:
+        - source-language fuzz declarations or sec fuzz command semantics
+        - source-level mutation-testing APIs
+        - a mandatory host programming language or unit-test framework
+        - one mandatory fuzzing engine or debugger
+        - one universal compiler-test metadata file format before such a format is needed
+        - global correctness thresholds expressed only as test count, line coverage or mutation score
+        - duplication of feature-specific semantic implementation backlogs
+        - ordinary CI execution-history storage in governance
+        - Compiler fuzzing implementation is deferred to a later roadmap phase by owner decision 2026-12-06; testing.compiler-verification-v1.compiler-fuzzing is outside the current work list, not implemented. Rulebook requirements remain future obligations.
+    corrections:
+      applied:
+        - rules/corrections/applied/compiler-testing-cross-rulebook-correction-20260926.md
+        - rules/corrections/applied/incremental-compilation-cross-rulebook-correction-20260928.md
+    reconciliations:
+      - kind: governance
+        description: testing.compiler-verification-v1 is merged beside tooling.language-testing without transferring source-language test semantics
+      - kind: governance
+        description: governance/index.yaml assigns testing.yaml ownership of compiler-testing infrastructure and conformance evidence
+      - kind: governance
+        description: feature-specific evidence gaps remain in their existing semantic-owner fragments and are cross-linked rather than duplicated here
+      - kind: governance
+        description: compiler.debug-information-v1 treats this integration as the active owner of shared debugger-driving and harness infrastructure
+      - kind: governance
+        description: rules/compiler/incremental_compilation.md and compiler.incremental-compilation-v1 own concrete incremental semantics and feature-specific evidence obligations while generic differential-test infrastructure remains owned here

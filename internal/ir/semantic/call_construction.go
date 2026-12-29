@@ -124,6 +124,10 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 		return fb.buildCPointerCall(call, function)
 	}
 	resolved, ok := fb.owner.analyzer.ResolvedCallTarget(call)
+	callable, throughValue := fb.functionValueCall(call)
+	if throughValue {
+		resolved.Function, ok = sema.CallableSignatureOf(callable), true
+	}
 	if !ok {
 		own, value, handled, err := fb.genericToString(call)
 		if handled || err != nil {
@@ -195,6 +199,14 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 		if slot, resolved.Function, view, viewAction, err = fb.interfaceCallTarget(call, resolved.Function); err != nil {
 			return builtValue{}, err
 		}
+	} else if throughValue {
+		// The callable type's declaration is the callee; lowering calls the
+		// code address in the value (lambda-functions.md § 38).
+		var err error
+		if slot, view, err = fb.functionValueCallee(call, callable); err != nil {
+			return builtValue{}, err
+		}
+		viewAction = ArgumentCopyTrivial
 	} else if err := fb.constraintCall(call, &resolved); err != nil {
 		return builtValue{}, err
 	}
@@ -226,7 +238,7 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 	}
 	if resolved.Function.Initializer {
 		// Demanded above.
-	} else if throughView {
+	} else if throughView || throughValue {
 		callee = slot
 	} else if !isGenericInstance(resolved.Function) {
 		if err := fb.owner.declareImportedCallee(resolved.Function, call.Token); err != nil {
@@ -251,7 +263,7 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 	}
 	args := make([]ValueID, 0, len(call.Arguments)+1)
 	actions := make([]ArgumentAction, 0, len(call.Arguments)+1)
-	if throughView {
+	if throughView || throughValue {
 		args, actions = append(args, view.id), append(actions, viewAction)
 	} else if instance, hardware := fb.hardwareReceiverArgument(call); instanceMethod && hardware {
 		// MD-077 § 12(2): a member called on a hardware instance runs its

@@ -130,7 +130,7 @@ bool isScalarPointee(Type type) {
     return true;
   if (isa<EnumType, RegisterType>(type))
     return true;
-  return isa<IntType, UIntType, sec::FloatType, IntegerType, Float32Type, Float64Type, RawPtrType>(type);
+  return isa<IntType, UIntType, sec::FloatType, IntegerType, RawPtrType>(type) || isBinaryFloat(type);
 }
 
 // The value of a raw access is the pointee type, or its resolved carrier.
@@ -408,6 +408,18 @@ LogicalResult RawPtrNullOp::verify() {
   return success();
 }
 
+LogicalResult RawPtrViewOp::verify() {
+  auto module = getOperation()->getParentOfType<ModuleOp>();
+  auto version = module ? module->getAttrOfType<IntegerAttr>("sec.dialect_version") : IntegerAttr{};
+  if (!version || version.getInt() < 25)
+    return emitOpError("requires schema 25");
+  auto source = dyn_cast<RawPtrType>(getPointer().getType());
+  auto result = dyn_cast<RawPtrType>(getResult().getType());
+  if (!source || !result || isa<NoneType>(source.getElementType()) == isa<NoneType>(result.getElementType()))
+    return emitOpError("changes between !sec.raw_ptr<none> and a !sec.raw_ptr with a pointee");
+  return success();
+}
+
 LogicalResult RawPtrFromPlaceOp::verify() {
   if (failed(requireRawPointerSchema(*this)))
     return failure();
@@ -418,8 +430,8 @@ LogicalResult RawPtrFromPlaceOp::verify() {
   auto array = dyn_cast<ArrayType>(place.getElementType());
   if (pointer.getElementType() != place.getElementType() && (!array || pointer.getElementType() != array.getElementType()))
     return emitOpError("points at the Place element type, or at the first element of a fixed array");
-  if (!getPlace().getDefiningOp<PlaceDerefOp>())
-    return emitOpError("addresses the referent of a safe reference; local storage uses sec.storage.address");
+  if (!isa_and_nonnull<PlaceDerefOp, DynamicArrayElementPlaceOp, SliceElementPlaceOp>(getPlace().getDefiningOp()))
+    return emitOpError("addresses the referent of a safe reference or a sequence element; local storage uses sec.storage.address");
   return success();
 }
 

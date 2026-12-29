@@ -333,7 +333,7 @@ public:
 bool isNamedScalarStorage(Type element) {
   return isa<sec::NamedType>(element) &&
          (isPlainSemanticInteger(element) || isNamedBoolean(element) ||
-          isa<Float32Type, Float64Type>(namedCarrier(element)));
+          sec::isBinaryFloat(namedCarrier(element)));
 }
 
 // namedIntegerStorage selects scalar local storage whose named carrier has
@@ -800,19 +800,35 @@ private:
                                     cmpf(arith::CmpFPredicate::OLT, value, lower),
                                     cmpf(arith::CmpFPredicate::OGE, value, upper)),
                           nonFinite);
-      // Only |x| < 2^p can have a fraction; such a value fits i64 exactly.
-      int precision = sourceFloat.getWidth() == 32 ? 24 : 53;
-      Value small = arith::AndIOp::create(
-          rewriter, loc,
-          cmpf(arith::CmpFPredicate::OLT, value, power(sourceFloat, precision, false)),
-          cmpf(arith::CmpFPredicate::OGT, value, power(sourceFloat, precision, true)));
       Value zero = fconst(sourceFloat, APFloat::getZero(sourceFloat.getFloatSemantics()));
-      Value probe = arith::SelectOp::create(rewriter, loc, small, value, zero);
-      Value truncated = arith::SIToFPOp::create(
-          rewriter, loc, sourceFloat,
-          arith::FPToSIOp::create(rewriter, loc, rewriter.getI64Type(), probe));
-      Value fractional = arith::AndIOp::create(
-          rewriter, loc, small, cmpf(arith::CmpFPredicate::ONE, truncated, value));
+      Value fractional;
+      if (sec::isWideFloat(sourceFloat)) {
+        // A wide significand exceeds i64; a value in the target's range is
+        // integral iff the target integer converts back to it.
+        Value inside = arith::SelectOp::create(
+            rewriter, loc, combineOr(rewriter, loc, nonFinite, outOfRange), zero, value);
+        Value back =
+            isSigned ? arith::SIToFPOp::create(rewriter, loc, sourceFloat,
+                                               arith::FPToSIOp::create(rewriter, loc, target, inside))
+                           .getResult()
+                     : arith::UIToFPOp::create(rewriter, loc, sourceFloat,
+                                               arith::FPToUIOp::create(rewriter, loc, target, inside))
+                           .getResult();
+        fractional = cmpf(arith::CmpFPredicate::ONE, back, inside);
+      } else {
+        // Only |x| < 2^p can have a fraction; such a value fits i64 exactly.
+        int precision = sourceFloat.getWidth() == 32 ? 24 : 53;
+        Value small = arith::AndIOp::create(
+            rewriter, loc,
+            cmpf(arith::CmpFPredicate::OLT, value, power(sourceFloat, precision, false)),
+            cmpf(arith::CmpFPredicate::OGT, value, power(sourceFloat, precision, true)));
+        Value probe = arith::SelectOp::create(rewriter, loc, small, value, zero);
+        Value truncated = arith::SIToFPOp::create(
+            rewriter, loc, sourceFloat,
+            arith::FPToSIOp::create(rewriter, loc, rewriter.getI64Type(), probe));
+        fractional = arith::AndIOp::create(
+            rewriter, loc, small, cmpf(arith::CmpFPredicate::ONE, truncated, value));
+      }
       precisionLoss = andNot(andNot(fractional, nonFinite), outOfRange);
       Value invalid = combineOr(rewriter, loc,
                                 combineOr(rewriter, loc, nonFinite, outOfRange),

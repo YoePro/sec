@@ -696,9 +696,9 @@ impl Resource {
 			stage: buildStage, wantDetail: "custom free lifecycle destruction",
 		},
 		{
-			name: "foreign struct ABI syntax",
+			name: "foreign union without members",
 			source: `module main
-extern "C" type Point struct { X: c::int, Y: c::int }`,
+extern "C" type Value union`,
 			stage: parserStage, wantDetail: "expected",
 		},
 	}

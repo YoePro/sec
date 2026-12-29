@@ -1,0 +1,2733 @@
+{
+  "authority": [
+    "governance/governance-schema-v2.md sections 6.2,11.8,12",
+    "governance/yamlstatus-v2-implementation-plan.md V2-03 and V2-10"
+  ],
+  "counts": {
+    "current_disagreements_reviewed": 27,
+    "draft_metadata_corrections": 27,
+    "empty_historical_records_reviewed": 3,
+    "historical_disagreements_reviewed": 19,
+    "source_corrections_applied": 0,
+    "union_records_reviewed": 34
+  },
+  "coverage": {
+    "compiler_behavior_reverified": false,
+    "history_and_current_metadata_reviewed": true,
+    "point_membership_preserved": true,
+    "prior_status_context_preserved_in_drafts": true,
+    "production_migration_performed": false,
+    "source_approval_granted": false
+  },
+  "digest_policy": "Source-file/index SHA-256 values identify original bytes. Integration/field/list digests identify canonical UTF-8 tagged value JSON from the privacy-masked report (sorted object keys, no whitespace); they are not YAML byte hashes.",
+  "historical_reference": "e78af899d84b3bd95bde4e305f029421f5007bef",
+  "index_sha256": "29201e982726517e8a9a1a299a2f8b1ebfb55bdcb69a71e69f70e9bbb603c934",
+  "kind": "governance-v1-status-disposition-review",
+  "registered_sources": [
+    {
+      "file": "allocation.yaml",
+      "scope": "compiler",
+      "sha256": "17936b53e8bd2e8825dd5a5ce3dd4fb233e1a5f2abdbec1255c6eefef5b68bc3"
+    },
+    {
+      "file": "analysis.yaml",
+      "scope": "compiler",
+      "sha256": "d5fbeb10465966fcd6f498ba7aab0341cbb31a283bdc62a7ef6b114c5b2e6c4b"
+    },
+    {
+      "file": "ast.yaml",
+      "scope": "compiler",
+      "sha256": "0b344f9cf6ac73d047a1a17c13cde088e9681b8495cda847c03715e699c61f00"
+    },
+    {
+      "file": "attributes.yaml",
+      "scope": "compiler",
+      "sha256": "a45358cc7791c5ca7af3ce98c38fc934a2e16af0c4beb737c41feb596dbdd5a6"
+    },
+    {
+      "file": "collections.yaml",
+      "scope": "compiler",
+      "sha256": "d84c66af3127fa927b4a07bfd484cf56b7f2f542b824b2e1ea36cd4a7153747f"
+    },
+    {
+      "file": "compiler.yaml",
+      "scope": "compiler",
+      "sha256": "9e35b83c4ff30615b73e5658fa8539e52b19a237b3da12ef67afe22a5ab37c45"
+    },
+    {
+      "file": "concurrency_atomics.yaml",
+      "scope": "compiler",
+      "sha256": "b12ccd639bba78d06de5e2721e49aa5c9404d44db59dc5f4f930525ab2da78da"
+    },
+    {
+      "file": "concurrency_await.yaml",
+      "scope": "compiler",
+      "sha256": "9dc23b0d3c9f73c3be88d0665b07eb1eebc1056889fec1a1d37a20ed2a52fac5"
+    },
+    {
+      "file": "concurrency_blocking.yaml",
+      "scope": "compiler",
+      "sha256": "663f560a473fd45a31deff3202b469cb68b70457be4edd7780113f9b60a1f3d0"
+    },
+    {
+      "file": "concurrency_channels.yaml",
+      "scope": "compiler",
+      "sha256": "3a1a2d9dcac423b66fa51c9fca6575213d48da072c7f0f851e3fce58521c5972"
+    },
+    {
+      "file": "concurrency_cancellation.yaml",
+      "scope": "compiler",
+      "sha256": "d92c48913a1a56a2c38562070c38be9298f5422ed6a63884d1b76c78d1205114"
+    },
+    {
+      "file": "concurrency_events.yaml",
+      "scope": "compiler",
+      "sha256": "b49d17252bf9613fe396487d3ad4b853a0cdfde0d45f1a5d84d67d0a511228ea"
+    },
+    {
+      "file": "concurrency_ipc.yaml",
+      "scope": "compiler",
+      "sha256": "60e515c47e162e00a667d86c2cb95b207683fe90903b28aaac988cffc2a9a20b"
+    },
+    {
+      "file": "concurrency_memory_model.yaml",
+      "scope": "compiler",
+      "sha256": "4031a7825099ada99d35bea0e7ae674ddd83b1d3147a7c9349c65f5655455099"
+    },
+    {
+      "file": "concurrency_model.yaml",
+      "scope": "compiler",
+      "sha256": "79a52404d9331a6acf3b1327c6167a3a9e6a3b1bf239090bfcda9aa823632d9d"
+    },
+    {
+      "file": "concurrency_mutex.yaml",
+      "scope": "compiler",
+      "sha256": "b1c036a835b24da6c80d9507ccfd3b813ba1d9625d7590e944571bbafc1c4fa1"
+    },
+    {
+      "file": "concurrency_process.yaml",
+      "scope": "compiler",
+      "sha256": "a5ba8d612da0abedbcfaf8462fee5c716ff3dcf972d799705b889d0cbc2f39df"
+    },
+    {
+      "file": "concurrency_scheduling.yaml",
+      "scope": "compiler",
+      "sha256": "4b00661f5dbe7fb67d0cd3ed102790b61debc4582c176179c3252a1f0dc82939"
+    },
+    {
+      "file": "concurrency_select.yaml",
+      "scope": "compiler",
+      "sha256": "fa3fb501d62f1ee6d0b12f11ebdb59e426e4210108c1d933b29a8075aafadd98"
+    },
+    {
+      "file": "concurrency_spawn.yaml",
+      "scope": "compiler",
+      "sha256": "b12c60d574f28794e8cd7b3b2dca7bddd56bd493ae7a264d9f178bf96c6f0b35"
+    },
+    {
+      "file": "concurrency_structured.yaml",
+      "scope": "compiler",
+      "sha256": "c56e4c53450788f74baa0bb057282b76db51b3b08620c05206ddd0bbf23c7ce9"
+    },
+    {
+      "file": "concurrency_task.yaml",
+      "scope": "compiler",
+      "sha256": "b6b0b03dc4842fc04e7fd029460677e73fe7e21eeb0f26a781efa2b02e82819e"
+    },
+    {
+      "file": "concurrency_thread.yaml",
+      "scope": "compiler",
+      "sha256": "9ce0e3e65e4d2ce27bfb2112e8c2a9f142801f399faa5b8443e809bb994892c7"
+    },
+    {
+      "file": "concurrency_thread_local.yaml",
+      "scope": "compiler",
+      "sha256": "7d9fe2b50c5b671a3b3ae7fd46b42aa39c036e6e7bf52574682b2440fc8b8368"
+    },
+    {
+      "file": "control_flow.yaml",
+      "scope": "compiler",
+      "sha256": "84fa38459d019e281761d7ad080b89519ccd46c45541306f62c1b9b1ef404ac4"
+    },
+    {
+      "file": "core.yaml",
+      "scope": "compiler",
+      "sha256": "b979195e204b2689e40e0e5c3bcf3ea577d616a8bcb4da936ea1a6f7acfc875b"
+    },
+    {
+      "file": "declarations.yaml",
+      "scope": "compiler",
+      "sha256": "1dcfc0cb257225be394a336d4916c8d9c2dce84145eecd3bdeb70fde35603eea"
+    },
+    {
+      "file": "errors.yaml",
+      "scope": "compiler",
+      "sha256": "596775b5529466cc3f352fe0dfdfa4b2a8971209c8d7a7957b7565133f429b7c"
+    },
+    {
+      "file": "errors_diagnostics.yaml",
+      "scope": "compiler",
+      "sha256": "b992d2724cea4999cf872d0158da3fe57dac106aead94b089ac43004b8a519a9"
+    },
+    {
+      "file": "ffi.yaml",
+      "scope": "compiler",
+      "sha256": "c9d21dae3fe8674e677b0069e430e7d5a67400f2560cd09df05600de1a56e74b"
+    },
+    {
+      "file": "formatting.yaml",
+      "scope": "compiler",
+      "sha256": "00e8b611abbc0edbb5a9ddb44050a9f97efb2bc13f5341252c25bc3dd7cf9d6d"
+    },
+    {
+      "file": "generics.yaml",
+      "scope": "compiler",
+      "sha256": "38dd692ba68c09da4f18ad0b6109b8b27f58cf5267cb73bba23049d641c00af2"
+    },
+    {
+      "file": "governance.yaml",
+      "scope": "compiler",
+      "sha256": "183279185e70089d6a79afa82b5374303707ff39801a3414e067304c25282e6a"
+    },
+    {
+      "file": "lexer.yaml",
+      "scope": "compiler",
+      "sha256": "1fc0fca1c2ee497e4990bb23653b508dacd7597818f466e1dbd481c9e85a1b86"
+    },
+    {
+      "file": "lifetime.yaml",
+      "scope": "compiler",
+      "sha256": "c0ac449070bb89abda706fac5bc570d0e9e4cb7abfe154409e1531122fa758ab"
+    },
+    {
+      "file": "lowering.yaml",
+      "scope": "compiler",
+      "sha256": "0b1ac7ae07ea8504bdff53f372a4a75fa7a377b48c8af93d697f6c1ef9550225"
+    },
+    {
+      "file": "memory.yaml",
+      "scope": "compiler",
+      "sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7"
+    },
+    {
+      "file": "parser.yaml",
+      "scope": "compiler",
+      "sha256": "f216ddd2984082f6795eb55c2a08cad67f2f996117a193edacdce37d7b3b1a73"
+    },
+    {
+      "file": "platform.yaml",
+      "scope": "compiler",
+      "sha256": "6e8c53ffce103248ba0318daf11dd0065d15b1d79a55cc84ea600c8c4a598e4c"
+    },
+    {
+      "file": "sema.yaml",
+      "scope": "compiler",
+      "sha256": "dc01010a2b6f39e4fbe56449e6df17eb97b35cf5579e9ca2a92a0a008802994d"
+    },
+    {
+      "file": "stdlib.yaml",
+      "scope": "library",
+      "sha256": "155057ad0e28f491762dcebfeb68839ebd84d737dbd40d74b618b5cb68aca323"
+    },
+    {
+      "file": "testing.yaml",
+      "scope": "compiler",
+      "sha256": "d84ceb761e58616a6d8414082885e8e762a0e290e6a266c5cf786b002843452e"
+    },
+    {
+      "file": "tooling.yaml",
+      "scope": "compiler",
+      "sha256": "fd18ba923923cfdb06934ba09f636d75b74fa65f6fd04274339d86170e3fc22b"
+    },
+    {
+      "file": "tooling_lsp.yaml",
+      "scope": "compiler",
+      "sha256": "230864cfbfa394bfc57108af52d749df881d4b336e37671e0f358a8f42118598"
+    },
+    {
+      "file": "tooling_projects.yaml",
+      "scope": "compiler",
+      "sha256": "2dcef158b4f7e282ee1912cd9756518584b823e6a0f9f21e08803ce0afdf8c16"
+    },
+    {
+      "file": "types.yaml",
+      "scope": "compiler",
+      "sha256": "4fb6cc21d0beaced4d236c1a372b749b3366186e318791b5a074d45ecd690c53"
+    }
+  ],
+  "repository_reference": "666435d7a80d2d578c3e1816d67bc035960e072f",
+  "reviewed": "2026-12-29",
+  "rows": [
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "planned",
+        "implemented": 0,
+        "partial": 0,
+        "points": 5,
+        "remaining": 5,
+        "stored": "partial"
+      },
+      "disposition": "preserve legacy partial context; planned describes the recorded all-remaining checklist only",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "id",
+        "remaining",
+        "repository_baseline",
+        "status"
+      ],
+      "file": "analysis.yaml",
+      "historical": {
+        "derived": "planned",
+        "file": "analysis.yaml",
+        "implemented": 0,
+        "integration": "analysis.interprocedural-coordination",
+        "partial": 0,
+        "remaining": 5,
+        "stored": "partial"
+      },
+      "integration": "analysis.interprocedural-coordination",
+      "line": 1739,
+      "point_lists_sha256": "8c2cd2f11528e8be0828bfe492bed7205b0520063f1c68a4e866efb354adb60c",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "planned",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive planned under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "23d6e78fae1dcbb17f0c14a48b88038178b8b3f78570bd00e3ee17206dc5129e",
+        "precondition_source_file_sha256": "d5fbeb10465966fcd6f498ba7aab0341cbb31a283bdc62a7ef6b114c5b2e6c4b",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "8c2cd2f11528e8be0828bfe492bed7205b0520063f1c68a4e866efb354adb60c"
+      },
+      "reason": "No implemented or partial work point is recorded. Keep every listed obligation and all existing metadata/evidence. The old partial label is historical context, not proof that any remaining item is done; do not invent completed points to justify it.",
+      "recorded_verification_count": 0,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "da6b36cd722ca7b862ebeebc2e4beec8142dadb0439e2110445ecb28f5194b8e",
+        "id": "998b36a4960c62fcfd0ba4d653b4cf157fc96d82e1cd5f9e7ef23702480c837d",
+        "remaining": "55522bcdf6af56145edc3952c20545deedc0a4f7c642df4bedb48d591a05b7e2",
+        "repository_baseline": "88bc9ea497f739bf229fd515167c7120cb64de49f7ee74e9dce1c33bf125f54b",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9"
+      },
+      "source_file_sha256": "d5fbeb10465966fcd6f498ba7aab0341cbb31a283bdc62a7ef6b114c5b2e6c4b",
+      "source_integration_sha256": "23d6e78fae1dcbb17f0c14a48b88038178b8b3f78570bd00e3ee17206dc5129e",
+      "substantive_metadata_sha256": "9976b7fc3a2b8a22d0da60be8945362e68ebe5e1f30d29d15d05e0374d80ffc8",
+      "summary": ""
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "planned",
+        "implemented": 0,
+        "partial": 0,
+        "points": 5,
+        "remaining": 5,
+        "stored": "partial"
+      },
+      "disposition": "preserve legacy partial context; planned describes the recorded all-remaining checklist only",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "id",
+        "remaining",
+        "status"
+      ],
+      "file": "analysis.yaml",
+      "historical": {
+        "derived": "planned",
+        "file": "analysis.yaml",
+        "implemented": 0,
+        "integration": "analysis.memory-model",
+        "partial": 0,
+        "remaining": 5,
+        "stored": "partial"
+      },
+      "integration": "analysis.memory-model",
+      "line": 1385,
+      "point_lists_sha256": "f35bef2ab44cd60e172ab604bed620eb359baeae27f32342236a5a4a07b93254",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "planned",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive planned under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "fe94e1e42bb7f9d5e767076e64317e183c91f9f42e47fc4f664b952b300ecc55",
+        "precondition_source_file_sha256": "d5fbeb10465966fcd6f498ba7aab0341cbb31a283bdc62a7ef6b114c5b2e6c4b",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "f35bef2ab44cd60e172ab604bed620eb359baeae27f32342236a5a4a07b93254"
+      },
+      "reason": "No implemented or partial work point is recorded. Keep every listed obligation and all existing metadata/evidence. The old partial label is historical context, not proof that any remaining item is done; do not invent completed points to justify it.",
+      "recorded_verification_count": 0,
+      "scope_caution": null,
+      "source_field_digests": {
+        "id": "fd861a0c6f472a85a6395b7a2feaad28c510b39f946c73322fb1711410aaa4a4",
+        "remaining": "d4b3e613d826f9bd36c15a1142ddf4c321b45df7876f6e29535a2c2552dbf4b4",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9"
+      },
+      "source_file_sha256": "d5fbeb10465966fcd6f498ba7aab0341cbb31a283bdc62a7ef6b114c5b2e6c4b",
+      "source_integration_sha256": "fe94e1e42bb7f9d5e767076e64317e183c91f9f42e47fc4f664b952b300ecc55",
+      "substantive_metadata_sha256": "92e124ff22b53fb4c95687d9e592d228250b376ee58cfdf2f737f383d8321fa3",
+      "summary": ""
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "planned",
+        "implemented": 0,
+        "partial": 0,
+        "points": 6,
+        "remaining": 6,
+        "stored": "partial"
+      },
+      "disposition": "preserve legacy partial context; planned describes the recorded all-remaining checklist only",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "id",
+        "remaining",
+        "repository_baseline",
+        "required_tests",
+        "status"
+      ],
+      "file": "analysis.yaml",
+      "historical": {
+        "derived": "planned",
+        "file": "analysis.yaml",
+        "implemented": 0,
+        "integration": "analysis.reference-model",
+        "partial": 0,
+        "remaining": 6,
+        "stored": "partial"
+      },
+      "integration": "analysis.reference-model",
+      "line": 1503,
+      "point_lists_sha256": "7cdb29d912cfd3e32ecbf30b42ff8ef72a0dae78dc179e96a7347ad9e9d3d1dc",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "planned",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive planned under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "d013705209121094738fe4b1a5a6bdcaf6af0dac5b94629e6455fef7ccb78a3c",
+        "precondition_source_file_sha256": "d5fbeb10465966fcd6f498ba7aab0341cbb31a283bdc62a7ef6b114c5b2e6c4b",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "7cdb29d912cfd3e32ecbf30b42ff8ef72a0dae78dc179e96a7347ad9e9d3d1dc"
+      },
+      "reason": "No implemented or partial work point is recorded. Keep every listed obligation and all existing metadata/evidence. The old partial label is historical context, not proof that any remaining item is done; do not invent completed points to justify it.",
+      "recorded_verification_count": 0,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "39a0701d8ea67a22f1e41031aae3ada6c4593a7ee89c92aabac8d03c0e4d5a70",
+        "id": "85f815e78cb60ef19b29477f1864e9a5a2a3245e12b89e304ea71b368daef5d3",
+        "remaining": "387f9f907891570b8cd92b0f49d36d621c7d84fd4f8621a76fa275d86c1ca059",
+        "repository_baseline": "6422d5dc1847cb68b6a012214d229bd7c53d25c7fd6457c1a19baa5c49f2b61a",
+        "required_tests": "432507f0d9d3468ee469e85106ca2cb165ef494aa45538649f15cc1253eee6b4",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9"
+      },
+      "source_file_sha256": "d5fbeb10465966fcd6f498ba7aab0341cbb31a283bdc62a7ef6b114c5b2e6c4b",
+      "source_integration_sha256": "d013705209121094738fe4b1a5a6bdcaf6af0dac5b94629e6455fef7ccb78a3c",
+      "substantive_metadata_sha256": "6d06c76b243ecee4e7be13951c830bc91b6a049e5d82358417c309995f9eea4b",
+      "summary": ""
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "planned",
+        "implemented": 0,
+        "partial": 0,
+        "points": 5,
+        "remaining": 5,
+        "stored": "partial"
+      },
+      "disposition": "preserve legacy partial context; planned describes the recorded all-remaining checklist only",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "id",
+        "remaining",
+        "status"
+      ],
+      "file": "analysis.yaml",
+      "historical": {
+        "derived": "planned",
+        "file": "analysis.yaml",
+        "implemented": 0,
+        "integration": "analysis.storage",
+        "partial": 0,
+        "remaining": 5,
+        "stored": "partial"
+      },
+      "integration": "analysis.storage",
+      "line": 1394,
+      "point_lists_sha256": "f4bf38b135b52ad91c8333703593eedb9b6f3d93e13c8d447702da9a3b791495",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "planned",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive planned under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "a8d857d20695b852ac388c584d7d8967962a44883c9a5bbd5917fcbc2cdd7cdf",
+        "precondition_source_file_sha256": "d5fbeb10465966fcd6f498ba7aab0341cbb31a283bdc62a7ef6b114c5b2e6c4b",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "f4bf38b135b52ad91c8333703593eedb9b6f3d93e13c8d447702da9a3b791495"
+      },
+      "reason": "No implemented or partial work point is recorded. Keep every listed obligation and all existing metadata/evidence. The old partial label is historical context, not proof that any remaining item is done; do not invent completed points to justify it.",
+      "recorded_verification_count": 0,
+      "scope_caution": null,
+      "source_field_digests": {
+        "id": "078bca66b2e9a30ce9a37cb65afad5d5bd41801f1a0feec7346a8aa8020e459c",
+        "remaining": "43888d854b7ba4239632a0338591063a072a13e9da069f3a70825e5b5b535ff4",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9"
+      },
+      "source_file_sha256": "d5fbeb10465966fcd6f498ba7aab0341cbb31a283bdc62a7ef6b114c5b2e6c4b",
+      "source_integration_sha256": "a8d857d20695b852ac388c584d7d8967962a44883c9a5bbd5917fcbc2cdd7cdf",
+      "substantive_metadata_sha256": "3da60c934d6c7a099127f25550e879f4da0624082ae5ebdabcb351724dd412d7",
+      "summary": ""
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "partial",
+        "implemented": 3,
+        "partial": 0,
+        "points": 8,
+        "remaining": 5,
+        "stored": "planned"
+      },
+      "disposition": "retain actual implemented/partial/remaining scope; derived partial after approved reconciliation",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "id",
+        "implemented",
+        "remaining",
+        "repository_baseline",
+        "status",
+        "summary"
+      ],
+      "file": "compiler.yaml",
+      "historical": {
+        "derived": "partial",
+        "file": "compiler.yaml",
+        "implemented": 3,
+        "integration": "compiler.platform-resolution",
+        "partial": 0,
+        "remaining": 5,
+        "stored": "planned"
+      },
+      "integration": "compiler.platform-resolution",
+      "line": 67,
+      "point_lists_sha256": "7421e5a0f99d89e93ccf1d1c9e08794065868b6bcb8c4bf7682a383346bca0a4",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "partial",
+            "before": "planned"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was planned. The recorded work-point lists derive partial under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "41f2807d3a3d2e0cd2996310c8f6c6f095faeabdd577ec85ba3c63cede5c878f",
+        "precondition_source_file_sha256": "9e35b83c4ff30615b73e5658fa8539e52b19a237b3da12ef67afe22a5ab37c45",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "7421e5a0f99d89e93ccf1d1c9e08794065868b6bcb8c4bf7682a383346bca0a4"
+      },
+      "reason": "Existing local lists record represented progress and unfinished scope. Preserve both; neither the planned nor implemented manual label may hide those recorded states. No task is moved to make a label fit.",
+      "recorded_verification_count": 0,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "15d68dabb4807adfb63fff7e8457b994b7a4891e5aacd9d82b0b3231e005b5fc",
+        "id": "242e4d4cc2842b8849546d77ee63a45b228df0995faab0bca9e5d300b4289c4a",
+        "implemented": "76372ad2d2feed0268a460d6c2ab8b925468adbacf24d7d2035fe0a61a80a1a6",
+        "remaining": "23f2404b4c7df07215493efdb2ef17fc943db1c35d9eea04cf576cb3d2aa2a45",
+        "repository_baseline": "88bc9ea497f739bf229fd515167c7120cb64de49f7ee74e9dce1c33bf125f54b",
+        "status": "fb2ae76f93ebb037a9e5bdb3403c73d2d7673ff75b04d5e68be3977fb3f99802",
+        "summary": "869ca934cda03a6e554d7fc42900a1c3fdcbad210660e38e077db98c13fc02d4"
+      },
+      "source_file_sha256": "9e35b83c4ff30615b73e5658fa8539e52b19a237b3da12ef67afe22a5ab37c45",
+      "source_integration_sha256": "41f2807d3a3d2e0cd2996310c8f6c6f095faeabdd577ec85ba3c63cede5c878f",
+      "substantive_metadata_sha256": "4a1fc532265c7e3d0351f9bf63e2ea0f63fecee0b1558fd1ca98a9d299f08b71",
+      "summary": "Compiler-side Target/Variant/CompilationPlan resolution slices and their evidence. The canonical implementation plan for Target/Variant/CompilationPlan resolution is compiler.platform-model (governance/platform.yaml); this entry does not duplicate its items."
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 14,
+        "partial": 0,
+        "points": 14,
+        "remaining": 0,
+        "stored": "partial"
+      },
+      "disposition": "local checklist derives implemented; preserve limits and seek source reconciliation approval",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "code",
+        "id",
+        "implemented",
+        "integrated",
+        "revised",
+        "rules",
+        "status",
+        "tests",
+        "verification"
+      ],
+      "file": "collections.yaml",
+      "historical": null,
+      "integration": "frontend.collection-member-migration",
+      "line": 428,
+      "point_lists_sha256": "8062a96d8bddd1a52b23ea2722b64d79e8252814b0f1d1ccff2358c5277dc6da",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "implemented",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "b40d7fa903aadd8582e91bba0731e3c07a448448fc04eb3ba9a409df65386889",
+        "precondition_source_file_sha256": "d84c66af3127fa927b4a07bfd484cf56b7f2f542b824b2e1ea36cd4a7153747f",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "8062a96d8bddd1a52b23ea2722b64d79e8252814b0f1d1ccff2358c5277dc6da"
+      },
+      "reason": "Every recorded local work point is already implemented, with no pending local list member. This audit does not rerun historical commands or certify unrepresented language/runtime behavior. Preserve all summaries, scope exclusions, requirements and verification results, including failures.",
+      "recorded_verification_count": 7,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "e915c07501edc42f905b49bc763f936d4408e91d91033facc7d8beb11dcd5686",
+        "code": "fc14caa73dd9005240ec9dbddb34b0c514d533fc18117adb9de5757223113e7e",
+        "id": "d83ba6e0b8477d9ee1968f8317baa2fac4a2108c2940d3047ab809ffa89944ea",
+        "implemented": "ce3b12affaee424a3614d15c6a00c6f2dd0108b292b7a434f26eb90309e50805",
+        "integrated": "399b2c987670c1b2a500a68549c8cf03b1d99350c95ff3b66693247c7e2db9fe",
+        "revised": "39880a4adaad9be6befe67d341bd5c951636a2ab238fdb7874c83ff468e838d0",
+        "rules": "0fb845e34062a78b85a6976bf44600d4921f50ec0a048dbe3b192c6a111847a0",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9",
+        "tests": "43a0c6db2d54e9c9aeccbc5c38da295eb32c1da48ec6708fdc6fea40c7dccaf4",
+        "verification": "52dd04e190c879d8704b1d81e54431af50a75ae16e0a8c01f771e4fcaff3fbc8"
+      },
+      "source_file_sha256": "d84c66af3127fa927b4a07bfd484cf56b7f2f542b824b2e1ea36cd4a7153747f",
+      "source_integration_sha256": "b40d7fa903aadd8582e91bba0731e3c07a448448fc04eb3ba9a409df65386889",
+      "substantive_metadata_sha256": "f9d8ebf5aae47751ed9988942733f39f17b7b62d0ca15aef70e84246dd1c3d0a",
+      "summary": ""
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 23,
+        "partial": 0,
+        "points": 23,
+        "remaining": 0,
+        "stored": "partial"
+      },
+      "disposition": "local checklist derives implemented; preserve limits and seek source reconciliation approval",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "code",
+        "document_revision",
+        "governance_reconciliation",
+        "id",
+        "implemented",
+        "integrated",
+        "remaining",
+        "repository_baseline",
+        "required_tests",
+        "revised",
+        "rules",
+        "status",
+        "tests",
+        "verification"
+      ],
+      "file": "lifetime.yaml",
+      "historical": null,
+      "integration": "frontend.copy-move",
+      "line": 425,
+      "point_lists_sha256": "1f67793da9add6d2ecebe3fcf1a61052b0f4c3f85077dc3c639ee949e670e81e",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "implemented",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "22b473b8d769fe9c2679f91a92cd0863ce7d3a74e512920143692cc581cf364d",
+        "precondition_source_file_sha256": "c0ac449070bb89abda706fac5bc570d0e9e4cb7abfe154409e1531122fa758ab",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "1f67793da9add6d2ecebe3fcf1a61052b0f4c3f85077dc3c639ee949e670e81e"
+      },
+      "reason": "Every recorded local work point is already implemented, with no pending local list member. This audit does not rerun historical commands or certify unrepresented language/runtime behavior. Preserve all summaries, scope exclusions, requirements and verification results, including failures.",
+      "recorded_verification_count": 6,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "ff1b46c76d66e770f433b042c703c49f85fbbe319c38be04095b031112d54dcd",
+        "code": "100e547d56ee797a333546a5559d2858db97498f4ccba1b79d55723726208307",
+        "document_revision": "fda42e77304ef753c73396b30f33feac1b592ba641f853c10fc485e3013f2f8c",
+        "governance_reconciliation": "c246743a93c00406a997b83dc466e767fff1e153c951360249f2b1a341d99192",
+        "id": "1857fb0f612c42855925ca78f142e1d6ac680a5def9c7ac73cd0ecbcb562ba31",
+        "implemented": "e69ddaeb2b44ed09589a51c35ec6a628c288b0bf5fead49cc2093ecc3a418cdf",
+        "integrated": "a564c6b42c992bc29f18ba217e9f8b3c6e6a5db809a1671d2f092ef691bda34d",
+        "remaining": "2125368cc930c160619631c8d79ffbdad1431e44de704aebe21cc8ddc2cca042",
+        "repository_baseline": "e448ce2d5eda82fc51709207492499a0aa9aa2f2ecfa1513b3993521751a152a",
+        "required_tests": "cfd07db8698d201a53a7afcafc86063befcb25b414cde3a0682df37310d25236",
+        "revised": "93ad80ac163465aa672f0f0e23d2023d5fceec67185e72cc88df4ecee62e78f7",
+        "rules": "4ab57431be4384fa1f9bd4b482be07ec1b055ea31c0a6d0513e374a58cf21140",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9",
+        "tests": "f09c5517470dc4f87dc793fce8ea0bf2159a4d68135197dbef665a273a1520f6",
+        "verification": "6e220698ab6c69818242098c35f239ebb43c81e82ca40f4e69450eb59c61b3e0"
+      },
+      "source_file_sha256": "c0ac449070bb89abda706fac5bc570d0e9e4cb7abfe154409e1531122fa758ab",
+      "source_integration_sha256": "22b473b8d769fe9c2679f91a92cd0863ce7d3a74e512920143692cc581cf364d",
+      "substantive_metadata_sha256": "54627e55540c636fd216d33edc5adedced411cbfc10068e46c53bbba1c2b6507",
+      "summary": ""
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 57,
+        "partial": 0,
+        "points": 57,
+        "remaining": 0,
+        "stored": "partial"
+      },
+      "disposition": "local checklist derives implemented; preserve limits and seek source reconciliation approval",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "audited",
+        "code",
+        "governance_reconciliation",
+        "id",
+        "implemented",
+        "integrated",
+        "partial",
+        "remaining",
+        "revised",
+        "rules",
+        "status",
+        "summary",
+        "tests",
+        "verification"
+      ],
+      "file": "types.yaml",
+      "historical": null,
+      "integration": "frontend.default-values",
+      "line": 350,
+      "point_lists_sha256": "2a7e6432303845b46308ac7dc0e1601016db8c1b0c561e183550b9e8f55bb860",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "implemented",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "f30b435d696d8483beffb5b5ed992468066f6ae011f826c90e24f51490829b9a",
+        "precondition_source_file_sha256": "4fb6cc21d0beaced4d236c1a372b749b3366186e318791b5a074d45ecd690c53",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "2a7e6432303845b46308ac7dc0e1601016db8c1b0c561e183550b9e8f55bb860"
+      },
+      "reason": "Every recorded local work point is already implemented, with no pending local list member. This audit does not rerun historical commands or certify unrepresented language/runtime behavior. Preserve all summaries, scope exclusions, requirements and verification results, including failures.",
+      "recorded_verification_count": 29,
+      "scope_caution": "The summary says list defaults, Semantic IR, cleanup and end-to-end coverage remain incomplete, while the local lists contain only implemented points. Hold meaningful source normalization pending owner review of stale summary versus missing local obligations; do not silently erase the summary or invent tasks.",
+      "source_field_digests": {
+        "area": "80dde15dabc8a868d7dfb9090d6dda583a2e17629405f4c8c919a71f51fcecc8",
+        "audited": "cd45a776dbef88a88ce82b9b5ecb8adea0c6b4318b7d4e1e7fad35da48a1cf48",
+        "code": "f92458e809604fbdd4f6110b302faf6f68e06f783e7763332fc0dc938a796d15",
+        "governance_reconciliation": "81743835399bff19f3c11d86ff4d530ecd37e99ccfca0656a200ca153127a03d",
+        "id": "2910fe4fc8f5818cebf8c47c3ba14a61fba64b6bc99809d83f6385c1052957fb",
+        "implemented": "b27f0e5eb68f2e060abd74928aa77409f27a0b3057498de9f867e4ab86705662",
+        "integrated": "399b2c987670c1b2a500a68549c8cf03b1d99350c95ff3b66693247c7e2db9fe",
+        "partial": "2125368cc930c160619631c8d79ffbdad1431e44de704aebe21cc8ddc2cca042",
+        "remaining": "2125368cc930c160619631c8d79ffbdad1431e44de704aebe21cc8ddc2cca042",
+        "revised": "47ec104d43558dfa4c46498afa39bf461af1b213224d898504b17a8d709bc0ba",
+        "rules": "3d5ea2b7e4a19f12c7f4565778c25392cf76bb98710cc762334f909df98d9be4",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9",
+        "summary": "c8643acb584861a9beba54ea812828d046ad9c8f02266359f9363a75a96795cb",
+        "tests": "ff8a5200daad359d08cc8bab5959b14bb98a2b2ad63f1f191fabf91cda2b4bde",
+        "verification": "4a6628d82619456ac239c8a9bb81c07cf203b73e88338d30f0e7c2c6ea65bbf9"
+      },
+      "source_file_sha256": "4fb6cc21d0beaced4d236c1a372b749b3366186e318791b5a074d45ecd690c53",
+      "source_integration_sha256": "f30b435d696d8483beffb5b5ed992468066f6ae011f826c90e24f51490829b9a",
+      "substantive_metadata_sha256": "fa8cb0db7378eb8d6e06870e4ec84b00d5cdafb3802ef92a7939433ccee03633",
+      "summary": "Tracks the compiler-owned, allocation-free default resolver required by default_values.md and its synchronized type, contract, aggregate, and collection rules. Parser and Sema materialize primitive, constrained, struct, fixed-array, and empty owning dynamic-array defaults without a runtime; list defaults, Semantic IR, cleanup, and end-to-end verifier coverage remain incomplete."
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 8,
+        "partial": 0,
+        "points": 8,
+        "remaining": 0,
+        "stored": "partial"
+      },
+      "disposition": "local checklist derives implemented; preserve limits and seek source reconciliation approval",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "code",
+        "id",
+        "implemented",
+        "integrated",
+        "partial",
+        "revised",
+        "rules",
+        "status",
+        "summary",
+        "tests",
+        "verification"
+      ],
+      "file": "sema.yaml",
+      "historical": null,
+      "integration": "frontend.dynamic-array-membership",
+      "line": 5,
+      "point_lists_sha256": "d2f3a3128197d51bc9cdd9253105fce4fd20c5dfb01b71e9afdcd64ceefddc9b",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "implemented",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "c75e64d524c46c17a1661b1dfcb267a49861b0059cd12b25537a8e7f012d57e3",
+        "precondition_source_file_sha256": "dc01010a2b6f39e4fbe56449e6df17eb97b35cf5579e9ca2a92a0a008802994d",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "d2f3a3128197d51bc9cdd9253105fce4fd20c5dfb01b71e9afdcd64ceefddc9b"
+      },
+      "reason": "Every recorded local work point is already implemented, with no pending local list member. This audit does not rerun historical commands or certify unrepresented language/runtime behavior. Preserve all summaries, scope exclusions, requirements and verification results, including failures.",
+      "recorded_verification_count": 8,
+      "scope_caution": "The summary retains temporary/opaque-reference, element equality and native execution boundaries. Keep them; all-implemented list status only covers the current local checklist.",
+      "source_field_digests": {
+        "area": "80dde15dabc8a868d7dfb9090d6dda583a2e17629405f4c8c919a71f51fcecc8",
+        "code": "6a4a0404424726191d3fb20b8c04e60fbbf8610bbc34bdaf3198e40c0480a1b0",
+        "id": "45ba2bac90de44ba779e2158b7c961be6df9780ccba4edad04e853666b31f47b",
+        "implemented": "184d18ddfadc1a15dcfc099975c2786cfdb237f45cf231515e4c84cf2a5cb9d3",
+        "integrated": "edb889ca2ecbba06222881d88a13dda0261a04daac87885e6ea19fc9654abce0",
+        "partial": "2125368cc930c160619631c8d79ffbdad1431e44de704aebe21cc8ddc2cca042",
+        "revised": "7387eff686d1a4e84d7ccb4c68c9aec800b3cc3a1aabf40a6ca23eeb9d0457e4",
+        "rules": "439da41de88a3c444f3bd7c327f2908cbb84b6226edc2ad9bd55eeeb17159bfa",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9",
+        "summary": "db1f0fbf443f4296a33e0fac7ea9746e8e2d09bba21854b778072969ccd315ed",
+        "tests": "19cd8c67482f04f692413f80290489c8448e2accbb39358aaff0329affc7099d",
+        "verification": "59a5340c04e28f765f805fa4faa86c6908a1c3eca24ccf7fa8b86fe7072c0d6a"
+      },
+      "source_file_sha256": "dc01010a2b6f39e4fbe56449e6df17eb97b35cf5579e9ca2a92a0a008802994d",
+      "source_integration_sha256": "c75e64d524c46c17a1661b1dfcb267a49861b0059cd12b25537a8e7f012d57e3",
+      "substantive_metadata_sha256": "858ddc7836cec4ec7aa02dca59852b16f709e98c857bf0c09f8a97aef0087688",
+      "summary": "Accepts in and not in over owning dynamic T[] arrays through canonical element compatibility. Scalar equality on bound owners, stored fields and reference-reached owners with known provenance now reaches verified Semantic IR and schema-14 Sec MLIR without owner copying or allocation. Temporary/opaque-reference owners, broader element equality and native execution remain explicit implementation boundaries."
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 16,
+        "partial": 0,
+        "points": 16,
+        "remaining": 0,
+        "stored": "implemented"
+      },
+      "disposition": "no-status-change; former mismatch is resolved in current source",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "code",
+        "depends_on",
+        "id",
+        "implemented",
+        "integrated",
+        "partial",
+        "remaining",
+        "revised",
+        "rules",
+        "status",
+        "tests",
+        "verification"
+      ],
+      "file": "collections.yaml",
+      "historical": {
+        "derived": "partial",
+        "file": "collections.yaml",
+        "implemented": 15,
+        "integration": "frontend.dynamic-array-public-api",
+        "partial": 1,
+        "remaining": 0,
+        "stored": "implemented"
+      },
+      "integration": "frontend.dynamic-array-public-api",
+      "line": 483,
+      "point_lists_sha256": "07d298a03ed7c12ec33fa243114c1e9860636daaa9045d48c22e780256508c56",
+      "proposal": null,
+      "reason": "Current stored status matches its preserved actual work-point set. Do not reapply the historical discrepancy or recreate historical tasks.",
+      "recorded_verification_count": 6,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "80dde15dabc8a868d7dfb9090d6dda583a2e17629405f4c8c919a71f51fcecc8",
+        "code": "88df77471334839d1132c6a30e7f046f1910b6a16174ed191b04d166a1a20e48",
+        "depends_on": "f4c44e71da0c1a88e0936cd645eb31e624b59f900af8bed31ce85c80d1d643b2",
+        "id": "10bfb5f10f947621913e3b0cf453b9447943f807851e063cc84bb2044298c785",
+        "implemented": "5b25edde65c96a485ba4397cf28720aff1ca2f9cafe6a84a9f7b880af88b1011",
+        "integrated": "399b2c987670c1b2a500a68549c8cf03b1d99350c95ff3b66693247c7e2db9fe",
+        "partial": "2125368cc930c160619631c8d79ffbdad1431e44de704aebe21cc8ddc2cca042",
+        "remaining": "2125368cc930c160619631c8d79ffbdad1431e44de704aebe21cc8ddc2cca042",
+        "revised": "3fe810032569788df3354849cc6be5c974d8e0ea56f55f23ad36dcbc36180fae",
+        "rules": "cc8323f94f0f76721dd50415b3c73d8fbc48b687d297be01c8a5c0668d858e15",
+        "status": "9b2c75d8cef911edd6300d5207d96589873d050cf9de2083c2761a5fb1aa92bb",
+        "tests": "fbe2b52525ab9244a3ca895cdecdc3f930bebd9b842ba49cdab10c38b8b1cbf5",
+        "verification": "57f2aef65bfd6754b0bf2e6ebc22309c13b6f88417b2c9b7754d8f99e974700a"
+      },
+      "source_file_sha256": "d84c66af3127fa927b4a07bfd484cf56b7f2f542b824b2e1ea36cd4a7153747f",
+      "source_integration_sha256": "1e609cd1cf0af0e7c24aa234d1a1b12a57144c5b276f32845fa792b0cb62ec16",
+      "substantive_metadata_sha256": "c290c620a46e60deeae6f9502fd1357cca95d5478ef4af53be37e5e8ddae6589",
+      "summary": ""
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 13,
+        "partial": 0,
+        "points": 13,
+        "remaining": 0,
+        "stored": "implemented"
+      },
+      "disposition": "no-status-change; former mismatch is resolved in current source",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "audited",
+        "bug_reference",
+        "code",
+        "document_created",
+        "document_last_updated",
+        "document_revision",
+        "governance_reconciliation",
+        "id",
+        "implemented",
+        "repository_baseline",
+        "required_tests",
+        "rules",
+        "status",
+        "summary",
+        "traceability"
+      ],
+      "file": "collections.yaml",
+      "historical": {
+        "derived": "partial",
+        "file": "collections.yaml",
+        "implemented": 12,
+        "integration": "frontend.dynamic-array-semantic-identity",
+        "partial": 0,
+        "remaining": 1,
+        "stored": "implemented"
+      },
+      "integration": "frontend.dynamic-array-semantic-identity",
+      "line": 5,
+      "point_lists_sha256": "f33cdd1c84a8b2bcec2e3d55d064dab0e8a3df2ad340db7fd99e6da538185d8b",
+      "proposal": null,
+      "reason": "Current stored status matches its preserved actual work-point set. Do not reapply the historical discrepancy or recreate historical tasks.",
+      "recorded_verification_count": 0,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "50719145157e30d75f83d6cd64006533dc3a525119ca7130ef6c774d561e7440",
+        "audited": "29ba7d7feb9f114b031f336461a7b9b78d5d54613379b60163ad37d680b88fe4",
+        "bug_reference": "77544b4dc045df2f10328962ac82ad66e0e01bc4ecddad5848c6b845fdf44533",
+        "code": "685e9014b290118ee7027f03fec23e362c7eb9399eeebbb4bb2be42e82b5fdc7",
+        "document_created": "399b2c987670c1b2a500a68549c8cf03b1d99350c95ff3b66693247c7e2db9fe",
+        "document_last_updated": "399b2c987670c1b2a500a68549c8cf03b1d99350c95ff3b66693247c7e2db9fe",
+        "document_revision": "3d9c3fafeae100ce23d7ae5f81d4d7d601ba96f2f702f41e7f1ced7af5e85b15",
+        "governance_reconciliation": "c1a37a6243e283a53b0f2f2b43f90d8424eccc2e3b32ac7104d630a3e038f56d",
+        "id": "9619144a97b1adfe657be2eb750827d7e595580681c09ff40a9cd647e2386dbf",
+        "implemented": "377f38a0cd6839bb1b61434733bfa0731499f80ce5acca09065edf655cd56139",
+        "repository_baseline": "3e106fe3a700cce1cea665c5c009c939acc8d92796a11fb2f07300317bc252c7",
+        "required_tests": "5c6872028e33c40b3c7bc23c9acc3e41584ed51805c1f5e743f47f7f30ea068e",
+        "rules": "0a5fb5f00c9f2aa75022c617cea935efb7c71884c819ffd35e909f79637c5dcd",
+        "status": "9b2c75d8cef911edd6300d5207d96589873d050cf9de2083c2761a5fb1aa92bb",
+        "summary": "621f833d82098a29fab5096a4595be5a7562b0094ba51d8ce2db09eb2ceaa3ca",
+        "traceability": "4d023692f35b8540a38c9d8db63bba45d81c26e967ff229b1159405b942cc727"
+      },
+      "source_file_sha256": "d84c66af3127fa927b4a07bfd484cf56b7f2f542b824b2e1ea36cd4a7153747f",
+      "source_integration_sha256": "13100bf7fe562a9caebc4958b37e64a79734381933a45d408691acb957992cde",
+      "substantive_metadata_sha256": "8a2eeb0d1dde0d2cb1af866be870861a58ad1e3482f5e2b7ddb36ee8ccc68407",
+      "summary": "Owning T[] and fixed T[N] share the Sema ArrayType representation, with ArrayLength=-1 as a robust dynamic-owner category. Core frontend traits preserve that distinction: T[] is always MoveOnly and non-trivially destructible, is excluded from ordinary fixed-array equality, and is not implicitly initialization-compatible with T[N]."
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 47,
+        "partial": 0,
+        "points": 47,
+        "remaining": 0,
+        "stored": "partial"
+      },
+      "disposition": "local checklist derives implemented; preserve limits and seek source reconciliation approval",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "code",
+        "document_revision",
+        "id",
+        "implemented",
+        "integrated",
+        "normative_delta",
+        "remaining",
+        "required_tests",
+        "revised",
+        "rules",
+        "status",
+        "summary",
+        "tests",
+        "verification"
+      ],
+      "file": "declarations.yaml",
+      "historical": null,
+      "integration": "frontend.enums",
+      "line": 5,
+      "point_lists_sha256": "7bc0bf8988570d2cfccc8d734f63414e7cb58fd7314712833448d339638dfca4",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "implemented",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "2763b1264269aa900cd6e9f085a99d8615c451e81916147848df0d4a2aecafc9",
+        "precondition_source_file_sha256": "1dcfc0cb257225be394a336d4916c8d9c2dce84145eecd3bdeb70fde35603eea",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "7bc0bf8988570d2cfccc8d734f63414e7cb58fd7314712833448d339638dfca4"
+      },
+      "reason": "Every recorded local work point is already implemented, with no pending local list member. This audit does not rerun historical commands or certify unrepresented language/runtime behavior. Preserve all summaries, scope exclusions, requirements and verification results, including failures.",
+      "recorded_verification_count": 23,
+      "scope_caution": "The summary still states integer-enum-only IR/backend representation. Frontend completion is not backend completion; owner must confirm that this is a retained scope boundary rather than a missing local work item.",
+      "source_field_digests": {
+        "area": "5b7cb8fadf6ebdffc9cdd281d85afc6a50f8b134f28c6a998cddb6a2a4ca2f8f",
+        "code": "a91de09ca8d8a19c379f4e060249a10b202ff072774547cb40b7abb632c5e9fb",
+        "document_revision": "769515f781c3aa5f64398531a0fac820b31028d80dece6e6259bf9b3416240b4",
+        "id": "b0eff847e647e11955fd99d7ea675fa0f234e2adeefd242d3101a90128d1736a",
+        "implemented": "2c6259568f3bd01e421742773c73184a56d5f31e05968d4d9734ad5213e6da88",
+        "integrated": "94a17094921410e685e850f8937373f74fe0b90b2e61f5b6a134be4c8fef15de",
+        "normative_delta": "b3fba602bf5d558d3b54255d51f999e3bfef8cd678f9620751b2466f7dbf9ad3",
+        "remaining": "2125368cc930c160619631c8d79ffbdad1431e44de704aebe21cc8ddc2cca042",
+        "required_tests": "9b1764996bfd605da19e4ab3713c36eb682a4b7ac9a934f6082834bc8c298c77",
+        "revised": "73c7d2d5ef454b22f66422e2ba12ec02b16b6efe80c54d1a4bb0a8a859c712b4",
+        "rules": "450dc9050c91544c793a4153ea85bb3c00de7eaff57edc71e3a846fbefdb1205",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9",
+        "summary": "88172636ac856b39b98feb16f4e2be0af8c86bd2e5dbf4fa08ca512b93b45379",
+        "tests": "b78e1b710ca17bba0be091a1b9822f5dfa09b3a0afbe1892168177ccc616909b",
+        "verification": "c9ef496a2eacb64684d5ac1bece16cfc395799063ad6a0657e1a9f23d2c09ccc"
+      },
+      "source_file_sha256": "1dcfc0cb257225be394a336d4916c8d9c2dce84145eecd3bdeb70fde35603eea",
+      "source_integration_sha256": "2763b1264269aa900cd6e9f085a99d8615c451e81916147848df0d4a2aecafc9",
+      "substantive_metadata_sha256": "f9b932fe114c9942f27527290541821f95f3b78def56488d30d8b008077e6fcf",
+      "summary": "Tracks the canonical closed ordinary and open bit-backed enum model, including integer-backed and string-backed closed enums, generic nominal enum templates and concrete identities, Go-style iota initializer repetition for integer-backed enums, declared-member defaults, aliases, checked underlying-value conversions, match coverage, register integration, and tooling. The frontend now covers string-backed declarations, constant members and aliases, defaults, member lookup, equality-compatible nominal typing, switch/match coverage, explicit conversions, diagnostics, and LSP completion. Semantic IR, Sec MLIR, and executable backend representation remain integer-enum-only."
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "partial",
+        "implemented": 11,
+        "partial": 0,
+        "points": 12,
+        "remaining": 1,
+        "stored": "implemented"
+      },
+      "disposition": "retain actual implemented/partial/remaining scope; derived partial after approved reconciliation",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "audited",
+        "bug_reference",
+        "code",
+        "document_created",
+        "document_last_updated",
+        "document_revision",
+        "id",
+        "implemented",
+        "remaining",
+        "repository_baseline",
+        "required_tests",
+        "rules",
+        "status",
+        "summary",
+        "tests"
+      ],
+      "file": "declarations.yaml",
+      "historical": {
+        "derived": "partial",
+        "file": "declarations.yaml",
+        "implemented": 11,
+        "integration": "frontend.impl-core-privilege",
+        "partial": 0,
+        "remaining": 1,
+        "stored": "implemented"
+      },
+      "integration": "frontend.impl-core-privilege",
+      "line": 1854,
+      "point_lists_sha256": "fb4bea37bc3f7bdbdb2659fc94a25d632f70d6e2a3ebbebbf8d28d6192d157df",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "partial",
+            "before": "implemented"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was implemented. The recorded work-point lists derive partial under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "7282acd1e7979550610e011777f0f1913392c1f7cc12c03e70997e0c80e5fb33",
+        "precondition_source_file_sha256": "1dcfc0cb257225be394a336d4916c8d9c2dce84145eecd3bdeb70fde35603eea",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "fb4bea37bc3f7bdbdb2659fc94a25d632f70d6e2a3ebbebbf8d28d6192d157df"
+      },
+      "reason": "Existing local lists record represented progress and unfinished scope. Preserve both; neither the planned nor implemented manual label may hide those recorded states. No task is moved to make a label fit.",
+      "recorded_verification_count": 0,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "b07bbc9e844c2889b39c47c5bb6eca64f26c6243f47c447b5eec85c9536305f9",
+        "audited": "ec9c46a37d52685227110daa8d27990dec4633b3352dd443ffd61b3d63525377",
+        "bug_reference": "65a454dce5436433f276918de9ef0e4b51abba6032082f1f3a8fa7ebc04bb4c1",
+        "code": "8b06abbde37b3d94d84f8b6042d5f7cbb5ba43c0384e5a18f22be45a465428fe",
+        "document_created": "94a17094921410e685e850f8937373f74fe0b90b2e61f5b6a134be4c8fef15de",
+        "document_last_updated": "18fa90444dfb2dec42a48f8f5630b9912a9b649c55e3c0e2c9e2f5b7ea6ca1d2",
+        "document_revision": "fda42e77304ef753c73396b30f33feac1b592ba641f853c10fc485e3013f2f8c",
+        "id": "dbbd131a45b9484fd40f14cdcf4db3bad6a04389e5c8531cc0fca4d3010efdf0",
+        "implemented": "bb3906fd95c901177b569ec480d2c87ad5087ff3550e9c41ca97722d15f68400",
+        "remaining": "9a7eb340ba93783495095443dbfd788a50d985e391d2cb78e883d3354e46bc16",
+        "repository_baseline": "3e106fe3a700cce1cea665c5c009c939acc8d92796a11fb2f07300317bc252c7",
+        "required_tests": "b01b93764efbfadceda3bd1ef91f29eeb3329fd4fbe545d0ac0d1e9cf7f334ff",
+        "rules": "92e503f97cde5c66b15a0946ea6afd075c67303e80e9f83dac47b01f73577a0b",
+        "status": "9b2c75d8cef911edd6300d5207d96589873d050cf9de2083c2761a5fb1aa92bb",
+        "summary": "3a58c340c39c5af820dc3517c3c8652e5a830e2f04868b2034e5eb717cd1c923",
+        "tests": "3532b1c53446d5fcda0cbbbbc48b74779fb9346c645daad9168cc639baa6fd3a"
+      },
+      "source_file_sha256": "1dcfc0cb257225be394a336d4916c8d9c2dce84145eecd3bdeb70fde35603eea",
+      "source_integration_sha256": "7282acd1e7979550610e011777f0f1913392c1f7cc12c03e70997e0c80e5fb33",
+      "substantive_metadata_sha256": "99fcc44a29cb2889c2ca859fede4b08425ec9d5097f2d2118463c19b1b9369f0",
+      "summary": "Compiler-known implementation authority requires immutable trusted-core source provenance supplied by the compiler or LSP loader after canonical source-root resolution. User-controlled path spelling cannot grant the privilege, and the explicit compiler-known target allowlist remains enforced."
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 27,
+        "partial": 0,
+        "points": 27,
+        "remaining": 0,
+        "stored": "partial"
+      },
+      "disposition": "local checklist derives implemented; preserve limits and seek source reconciliation approval",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "code",
+        "id",
+        "implemented",
+        "integrated",
+        "remaining",
+        "revised",
+        "rules",
+        "status",
+        "summary",
+        "tests",
+        "verification"
+      ],
+      "file": "declarations.yaml",
+      "historical": null,
+      "integration": "frontend.impl-lifecycle-construction",
+      "line": 1422,
+      "point_lists_sha256": "65215db8b73cbdea009acbc15c565a2fcc597086a300344607438682e13a3cb2",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "implemented",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "279c7465d653ed3c662d177d85a534e200c58ceea4c2f2114c3d55e7e98eab4c",
+        "precondition_source_file_sha256": "1dcfc0cb257225be394a336d4916c8d9c2dce84145eecd3bdeb70fde35603eea",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "65215db8b73cbdea009acbc15c565a2fcc597086a300344607438682e13a3cb2"
+      },
+      "reason": "Every recorded local work point is already implemented, with no pending local list member. This audit does not rerun historical commands or certify unrepresented language/runtime behavior. Preserve all summaries, scope exclusions, requirements and verification results, including failures.",
+      "recorded_verification_count": 8,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "5b7cb8fadf6ebdffc9cdd281d85afc6a50f8b134f28c6a998cddb6a2a4ca2f8f",
+        "code": "123124c3f809a0f519db4b0c3913e0b3f8404095df2bea18e3bc07e6dd10c263",
+        "id": "126fe926b7ba0c3f3d40237d8798a42d5549c0879e67aae278dbd7ad09f83fe1",
+        "implemented": "4a282371ae41d3da93ec286e3b81ea78a4dfcf25a97f926a41fe250bfc5585c5",
+        "integrated": "94a17094921410e685e850f8937373f74fe0b90b2e61f5b6a134be4c8fef15de",
+        "remaining": "2125368cc930c160619631c8d79ffbdad1431e44de704aebe21cc8ddc2cca042",
+        "revised": "ddeaf74c328a153fb0ba8d68817585d86c32c8e4a6ff863ad49e53432f5214b7",
+        "rules": "48e237a3b2490484c186642577bbe304aacd05a3213e2bc385b3687e4111f93e",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9",
+        "summary": "cc0faabac6c7bc5edfc40fb10f07e16b8b728471002baaaff36ad2412b7e7ead",
+        "tests": "86fb621c16dce26800e5ca5d5672f43e1c85e2bca9aa8075a96f7ac91ee4b15f",
+        "verification": "e4b0d44463dbaa4346329d3c48cc903fe03950e8c796cfbad4feaf5fa7bdb9c4"
+      },
+      "source_file_sha256": "1dcfc0cb257225be394a336d4916c8d9c2dce84145eecd3bdeb70fde35603eea",
+      "source_integration_sha256": "279c7465d653ed3c662d177d85a534e200c58ceea4c2f2114c3d55e7e98eab4c",
+      "substantive_metadata_sha256": "1b024bb387ceaa32e511dd696e6a1ae9c0bb1b1c9b9054389e300ee77f6d1e25",
+      "summary": "Introduces the revision-2.0 lifecycle syntax boundary: contextual init declarations and hard-keyword new construction remain distinct from ordinary methods, conversions, and allocation placement."
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 29,
+        "partial": 0,
+        "points": 29,
+        "remaining": 0,
+        "stored": "partial"
+      },
+      "disposition": "local checklist derives implemented; preserve limits and seek source reconciliation approval",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "code",
+        "id",
+        "implemented",
+        "integrated",
+        "partial",
+        "revised",
+        "rules",
+        "status",
+        "summary",
+        "tests",
+        "verification"
+      ],
+      "file": "declarations.yaml",
+      "historical": null,
+      "integration": "frontend.properties",
+      "line": 450,
+      "point_lists_sha256": "59447e23be1980c7bd066d3d5ec1b37f13a1e51ca982a66904b7cf70747236a8",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "implemented",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "b869c7ffb9a69fb605ea98f9ac9d95f07defca870b78157182f0d2cee120f98c",
+        "precondition_source_file_sha256": "1dcfc0cb257225be394a336d4916c8d9c2dce84145eecd3bdeb70fde35603eea",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "59447e23be1980c7bd066d3d5ec1b37f13a1e51ca982a66904b7cf70747236a8"
+      },
+      "reason": "Every recorded local work point is already implemented, with no pending local list member. This audit does not rerun historical commands or certify unrepresented language/runtime behavior. Preserve all summaries, scope exclusions, requirements and verification results, including failures.",
+      "recorded_verification_count": 14,
+      "scope_caution": "The summary explicitly excludes property lowering. Keep that boundary and do not infer native property support from frontend list completion.",
+      "source_field_digests": {
+        "area": "e82b8e35af68ca4f53018e1a02f2b15d16459aea196c73cffbf6202a5e6e073c",
+        "code": "bdfe5b77dddca9aba67da5aeab65d54498d5906cac3b943c45e27c94d574fba9",
+        "id": "87849d4a3ec33c060a93ecf8180eb020d5315078d6e073335eb654ac6c66a0c0",
+        "implemented": "2b7b47cfa3053eb273003d3c9eff89dcb4a995a1ff5f991873def081e60c11f4",
+        "integrated": "94a17094921410e685e850f8937373f74fe0b90b2e61f5b6a134be4c8fef15de",
+        "partial": "2125368cc930c160619631c8d79ffbdad1431e44de704aebe21cc8ddc2cca042",
+        "revised": "3fe810032569788df3354849cc6be5c974d8e0ea56f55f23ad36dcbc36180fae",
+        "rules": "e18243be19fd2556954a1b3000742ba3dd10339a0b170524083ec23a6c9be9cf",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9",
+        "summary": "df95cd7421394a476693cec5079911cbb298379408ca8805250e39ab164aaf45",
+        "tests": "ebf1be1590bd210925da87c8882c0c9b381084eaa6d62234ee95eb06fb7769fd",
+        "verification": "ac1c656556a5630c2a733e44e0a1833ceac3537ee78c4e7f7258cd465ba3fdc9"
+      },
+      "source_file_sha256": "1dcfc0cb257225be394a336d4916c8d9c2dce84145eecd3bdeb70fde35603eea",
+      "source_integration_sha256": "b869c7ffb9a69fb605ea98f9ac9d95f07defca870b78157182f0d2cee120f98c",
+      "substantive_metadata_sha256": "01b4eb0be47f074e2943facc9fa1e2c8dd63a431ccd55560453ff72edb4a37a7",
+      "summary": "Parses, registers, and semantically checks impl properties, including ordinary, static, and fallible accessors, without claiming property lowering."
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 17,
+        "partial": 0,
+        "points": 17,
+        "remaining": 0,
+        "stored": "partial"
+      },
+      "disposition": "local checklist derives implemented; preserve limits and seek source reconciliation approval",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "code",
+        "corrections_applied",
+        "document_revision",
+        "id",
+        "implemented",
+        "repository_baseline",
+        "required_tests",
+        "reviewed",
+        "revised",
+        "rules",
+        "status",
+        "summary",
+        "tests",
+        "verification"
+      ],
+      "file": "memory.yaml",
+      "historical": null,
+      "integration": "frontend.raw-pointers",
+      "line": 1386,
+      "point_lists_sha256": "cc823cfda4d99aaaa1c58c28a85d81504fa5025eefb8d46232b163959298f669",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "implemented",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "7fb62f36ae7a09b9c1b583579c150cc1540efacb4794a3e61bb4dda6d9e8dfdb",
+        "precondition_source_file_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "cc823cfda4d99aaaa1c58c28a85d81504fa5025eefb8d46232b163959298f669"
+      },
+      "reason": "Every recorded local work point is already implemented, with no pending local list member. This audit does not rerun historical commands or certify unrepresented language/runtime behavior. Preserve all summaries, scope exclusions, requirements and verification results, including failures.",
+      "recorded_verification_count": 5,
+      "scope_caution": "The summary says raw/reference source conversion spellings remain unresolved. Preserve that boundary and require the owning decision/governance to establish whether it remains current; no new source form is inferred.",
+      "source_field_digests": {
+        "area": "a2ccb6ca66f9a909f2e837bf8f4145e2f29d7401ef03d59bc402c09552462876",
+        "code": "df0a4c58f1dffc671365a54f39ff17c344bf60db00687abff3bf1cdd99e46176",
+        "corrections_applied": "892438d029511b68e4763e7391e5c8c0c38d07893e425ff796c92b3cd05a2110",
+        "document_revision": "9370b9a54a12d9fda4d89dcf352ab45617dde489538fced43db13ef6b6912f2b",
+        "id": "f8234e7918a57561b7bc23ab58624d8cf2178f7905165dcb4b27231c8c8ecb93",
+        "implemented": "15f74ed5b748830a11b4db336747b5eefa3c233e59803e67ac75e9416c71e736",
+        "repository_baseline": "6422d5dc1847cb68b6a012214d229bd7c53d25c7fd6457c1a19baa5c49f2b61a",
+        "required_tests": "f35b1c29b2c9fb2ba0afd2bf5067a283f2f71ba313ce2b54a7a71829bb9e2c1a",
+        "reviewed": "bcf235b61032eb7675908101ee8c928082fae6434f53abc9b6f33229734f6400",
+        "revised": "73c7d2d5ef454b22f66422e2ba12ec02b16b6efe80c54d1a4bb0a8a859c712b4",
+        "rules": "d4dd41b9b78f2eb354aef59aba04b3251f6bea4d586f2597557603c3fc50e331",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9",
+        "summary": "18b07c129ea7c20bcbef42f96f45aed7125a020452c1d36739a10e35ccb24eb7",
+        "tests": "cd285cc2edf3a6f96408c5ff41a30441939b14864092205acc9052f54dbb2482",
+        "verification": "274ef6146f226c6b5d5ec1ec48e7ac1fcedc833804129e4b662ef9ddd2b86864"
+      },
+      "source_file_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+      "source_integration_sha256": "7fb62f36ae7a09b9c1b583579c150cc1540efacb4794a3e61bb4dda6d9e8dfdb",
+      "substantive_metadata_sha256": "3c178ad24d955f03a9d000954990a536d1eecf8eb8d5c9bd6b3346bb6d06322e",
+      "summary": "Tracks the revision-2.0 RawPtr address-value model and its integration with unsafe operations, ownership, borrowing, lifetime, references, allocation, destruction, target address spaces, volatile access and ISR policy. The bare type grants no pointee ownership, borrow, lifetime, bounds, generation or hardware authority. Exact RawPtr-to-reference and reference-to-RawPtr source spelling remains intentionally unresolved."
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 32,
+        "partial": 0,
+        "points": 32,
+        "remaining": 0,
+        "stored": "implemented"
+      },
+      "disposition": "no-status-change; former mismatch is resolved in current source",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "audited",
+        "bug_reference",
+        "code",
+        "document_revision",
+        "document_revision_note",
+        "governance_reconciliation",
+        "id",
+        "implemented",
+        "partial",
+        "remaining",
+        "repository_baseline",
+        "required_tests",
+        "revised",
+        "rules",
+        "status",
+        "summary",
+        "tests",
+        "verification"
+      ],
+      "file": "types.yaml",
+      "historical": {
+        "derived": "partial",
+        "file": "types.yaml",
+        "implemented": 31,
+        "integration": "frontend.target-sized-integer-semantics",
+        "partial": 1,
+        "remaining": 0,
+        "stored": "implemented"
+      },
+      "integration": "frontend.target-sized-integer-semantics",
+      "line": 1838,
+      "point_lists_sha256": "f87614c517278a0bc0a44f86348a9395d8b95caf6cde2b491f7313ce8ce04f73",
+      "proposal": null,
+      "reason": "Current stored status matches its preserved actual work-point set. Do not reapply the historical discrepancy or recreate historical tasks.",
+      "recorded_verification_count": 26,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "e5322e6ef0a2d38fbfda3cd498ea7e8b70d9fe5a71fd617f7767c8d32daffc38",
+        "audited": "bcf235b61032eb7675908101ee8c928082fae6434f53abc9b6f33229734f6400",
+        "bug_reference": "00d22697a9b893c31bb62800c2ced8051186bed33b2fd718ed3959f8c8c203d5",
+        "code": "150328cbc05b97582361507082fc33ea15e3db44486db948e3ba7c442b69ee2b",
+        "document_revision": "3e6dc18a00f265b202ba3759896012201d2ad3f585e2b568d8338444d86354fa",
+        "document_revision_note": "e513cedc5a065b0d0804f4679209d220ede42c2ee001ef27b536ecdfaed8db81",
+        "governance_reconciliation": "708ba2b29b946d59d37555d3f9be71ac8ab13ae3718ace50809d9f31cf46dd19",
+        "id": "2e0b8890c681e4c84c17d347496d53b202322f443e4ab6672ba48589c20c8ed8",
+        "implemented": "b5c2ea76f8bfec178fccfb342e5a39a640d7e7d013fe8272b12762d1a2ba57f8",
+        "partial": "2125368cc930c160619631c8d79ffbdad1431e44de704aebe21cc8ddc2cca042",
+        "remaining": "2125368cc930c160619631c8d79ffbdad1431e44de704aebe21cc8ddc2cca042",
+        "repository_baseline": "3e106fe3a700cce1cea665c5c009c939acc8d92796a11fb2f07300317bc252c7",
+        "required_tests": "d4b2f7ee567d765a063d877b999b20b5e055f24585a17eea2dcc1e7b3459a834",
+        "revised": "3a8eb511a55781889e57fa93609248701efe824eeff17990209f0f0c571bdfc1",
+        "rules": "d8ab3d16b0892ab73c30e2c31f488145511549c3bc66164327189d2b1c38648a",
+        "status": "9b2c75d8cef911edd6300d5207d96589873d050cf9de2083c2761a5fb1aa92bb",
+        "summary": "f5e96995e4f8eb1adcdc788201d31d7daaa23e6dadc88dbbb131b57c4bf863aa",
+        "tests": "8c7993586b55e67cd1082a7429a02cd4afc11a550b0a4d7f679beb5d5bd29aad",
+        "verification": "2f0f4b7ba4bbf47d3c1bb9d3de1d741bbfe157e0aa82bd1f11cf6105bbbabf0b"
+      },
+      "source_file_sha256": "4fb6cc21d0beaced4d236c1a372b749b3366186e318791b5a074d45ecd690c53",
+      "source_integration_sha256": "de374923670b97b789ac2df8a739574a76463a9465f7a43fb3db770036e4ff27",
+      "substantive_metadata_sha256": "f53ef064ada4626d5427120f6184a710d71810bde299be081affad50b9723c45",
+      "summary": "Compiler and explicitly selected or unambiguous project-backed LSP target selection now pass the authoritative ResolvedScalarPlan into Sema, where target-sized int, uint, and plain float widths are instantiated for 32-bit and 64-bit targets. Explicit compile-time integer conversions are checked against those selected bounds. Both legacy integer backends now resolve canonical scalar facts and check Sema agreement; legacy AST-to-MLIR rejects native float consumers on 32-bit plans explicitly instead of silently emitting f64. Source boundary tests now prove agreement through Semantic IR and physical Sec MLIR scalar layout on both plans."
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 21,
+        "partial": 0,
+        "points": 21,
+        "remaining": 0,
+        "stored": "partial"
+      },
+      "disposition": "local checklist derives implemented; preserve limits and seek source reconciliation approval",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "code",
+        "id",
+        "implemented",
+        "integrated",
+        "revised",
+        "rules",
+        "status",
+        "summary",
+        "tests",
+        "verification"
+      ],
+      "file": "types.yaml",
+      "historical": null,
+      "integration": "frontend.temporal-builtin-types",
+      "line": 1001,
+      "point_lists_sha256": "aff04eef551bfce67da323d215a9daefc231e7ac7ef51eac9f071336fc6cdc7d",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "implemented",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "2b620fe55421893552fe0ef3bcb85572999d7e46b1a5b089c295610993be8501",
+        "precondition_source_file_sha256": "4fb6cc21d0beaced4d236c1a372b749b3366186e318791b5a074d45ecd690c53",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "aff04eef551bfce67da323d215a9daefc231e7ac7ef51eac9f071336fc6cdc7d"
+      },
+      "reason": "Every recorded local work point is already implemented, with no pending local list member. This audit does not rerun historical commands or certify unrepresented language/runtime behavior. Preserve all summaries, scope exclusions, requirements and verification results, including failures.",
+      "recorded_verification_count": 8,
+      "scope_caution": "The summary retains capability/IR/lowering work while all local points are implemented. Hold meaningful normalization pending owner confirmation of local versus separately owned scope; keep the exact historical statement.",
+      "source_field_digests": {
+        "area": "e915c07501edc42f905b49bc763f936d4408e91d91033facc7d8beb11dcd5686",
+        "code": "39ab57bbf36abcd9cd2903390b2cf20f573963c14d30005acbbed213fd845b08",
+        "id": "0e0f2b652e596be5258e5267adfc8c676d660d96b324f3683f1ce4d3f4d426dc",
+        "implemented": "f2f401c8c8a89b20ef8e7a849804a5711ea49dfc17ea89c8318fd0d1d8543e8b",
+        "integrated": "2a9396fc52c33adfddd1b785569a10f30a5741b8e112c7a03f3ef9e94869d7c7",
+        "revised": "47ec104d43558dfa4c46498afa39bf461af1b213224d898504b17a8d709bc0ba",
+        "rules": "9830da9042f4238aa6792581d8620b016a02716244734f7eaee2df6e0de29dec",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9",
+        "summary": "781a678affd3bfe5af1f1c6710aabb3d66d1ec1c747e792f48eb2f6772426160",
+        "tests": "61850425b9f664d1bfc78eea078b440c935b9b19e07310d8cf1567fcd6486f04",
+        "verification": "cc6e635eb71180d17bbd84cb1084b6243a278e87336e0932c54db56ef09303d3"
+      },
+      "source_file_sha256": "4fb6cc21d0beaced4d236c1a372b749b3366186e318791b5a074d45ecd690c53",
+      "source_integration_sha256": "2b620fe55421893552fe0ef3bcb85572999d7e46b1a5b089c295610993be8501",
+      "substantive_metadata_sha256": "64fcf970b000bbf52d38b134c095081753099a0217f4de02b6c1b76643167475",
+      "summary": "Registers date, time, datetime, and duration as compiler-known lowercase identities requiring no import. Revision 1.1 gives trusted core a fixed, private backing representation and defines the UTC wall-clock boundary: public static Now/Today properties are defined to use a private core-only _now intrinsic. The representation and frontend intrinsic contract are implemented; capability resolution, executable IR, and lowering remain."
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 40,
+        "partial": 0,
+        "points": 40,
+        "remaining": 0,
+        "stored": "partial"
+      },
+      "disposition": "local checklist derives implemented; preserve limits and seek source reconciliation approval",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "code",
+        "id",
+        "implemented",
+        "integrated",
+        "remaining",
+        "revised",
+        "rules",
+        "status",
+        "summary",
+        "tests",
+        "verification"
+      ],
+      "file": "declarations.yaml",
+      "historical": null,
+      "integration": "frontend.unions",
+      "line": 319,
+      "point_lists_sha256": "d0316fdcd98fa9fef4f7c08ca5eb572f54fe13b9e0d92f1e67b86d1ab5eb8081",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "implemented",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "15f12abf6f6b7683ffee2d14434c99b864b698905f6f22506be2c3410ad160bd",
+        "precondition_source_file_sha256": "1dcfc0cb257225be394a336d4916c8d9c2dce84145eecd3bdeb70fde35603eea",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "d0316fdcd98fa9fef4f7c08ca5eb572f54fe13b9e0d92f1e67b86d1ab5eb8081"
+      },
+      "reason": "Every recorded local work point is already implemented, with no pending local list member. This audit does not rerun historical commands or certify unrepresented language/runtime behavior. Preserve all summaries, scope exclusions, requirements and verification results, including failures.",
+      "recorded_verification_count": 11,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "8e71f7280134adfab1f0d35a64dc9e9916c867eb2ffe810ac18127ca1366ba9d",
+        "code": "5729703943a20f4e1adf8ed8b04b1d7a51c49490114e8babbe8d50e71b1704b0",
+        "id": "f0b5477cfdfbb6ecc5d48d7f3a74aa841b8bf32e9ee9b0770e7fce4617cf1371",
+        "implemented": "832d4df2b2b6f813d515c03481787e39631042edcc072a3b27279d775bd86d8e",
+        "integrated": "94a17094921410e685e850f8937373f74fe0b90b2e61f5b6a134be4c8fef15de",
+        "remaining": "2125368cc930c160619631c8d79ffbdad1431e44de704aebe21cc8ddc2cca042",
+        "revised": "b8a5be42742b1f83ac144e900e0508b48856d1eeab70daca58a62db9fe771460",
+        "rules": "470a5fb259ec03e5d87e6921a1103d51ab8ac695d8e9643688b0e41b5eb2d257",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9",
+        "summary": "a9300a364d2cf2478e009ccd60f1369951740e84e9fbbae88085eb98619f0bf2",
+        "tests": "40792b4d5319742b13d80523f02e26432346b6a2207df7cc07d953b5c3653fa7",
+        "verification": "74129f3a8320cec3459eb585ad67d6346f75ba8ca852e4276e20e2eb75be6615"
+      },
+      "source_file_sha256": "1dcfc0cb257225be394a336d4916c8d9c2dce84145eecd3bdeb70fde35603eea",
+      "source_integration_sha256": "15f12abf6f6b7683ffee2d14434c99b864b698905f6f22506be2c3410ad160bd",
+      "substantive_metadata_sha256": "690604eba0cee6860bb6c4c13716f2f733e27094ba992784efc4f0a85032e2bf",
+      "summary": "Tracks canonical closed nominal unions, payload construction, explicit defaults, empty initialization state, matching, ownership, equality, generics, recursion, semantic facts, and lowering."
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "planned",
+        "implemented": 0,
+        "partial": 0,
+        "points": 0,
+        "remaining": 0,
+        "stored": "implemented"
+      },
+      "disposition": "preserve historical record; empty-checklist status planned after approved reconciliation",
+      "empty_historical_record": true,
+      "existing_status_note": "Normalized from audit supplement status correction-needed; canonical governance uses planned.",
+      "field_names": [
+        "area",
+        "audited",
+        "bug_reference",
+        "id",
+        "repository_baseline",
+        "status",
+        "status_note",
+        "summary"
+      ],
+      "file": "governance.yaml",
+      "historical": {
+        "derived": "planned",
+        "file": "governance.yaml",
+        "implemented": 0,
+        "integration": "governance.arena-root-status-synchronization",
+        "partial": 0,
+        "remaining": 0,
+        "stored": "implemented"
+      },
+      "integration": "governance.arena-root-status-synchronization",
+      "line": 237,
+      "point_lists_sha256": "b4f34044a87903549a26b0ae69a2c906fef78294c02e4a3ad81a7b3a69b34277",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "planned",
+            "before": "implemented"
+          },
+          "status_note": {
+            "after": "Normalized from audit supplement status correction-needed; canonical governance uses planned.\n\nPre-v2 manual integration status was implemented. The recorded work-point lists derive planned under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": "Normalized from audit supplement status correction-needed; canonical governance uses planned."
+          }
+        },
+        "precondition_integration_sha256": "3c5abed23c84399bc51a05eb5cf823e23cb5885c29709493bd50afe97bec26d8",
+        "precondition_source_file_sha256": "183279185e70089d6a79afa82b5374303707ff39801a3414e067304c25282e6a",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "b4f34044a87903549a26b0ae69a2c906fef78294c02e4a3ad81a7b3a69b34277"
+      },
+      "reason": "Historical root-governance synchronization. Preserve the summary, prior status_note, audit date, repository baseline and correction29.md reference; broader Arena analysis remains tracked by its actual owners. Do not manufacture a completed synchronization task or reopen Arena work here.",
+      "recorded_verification_count": 0,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "59d7c73a6b0ca33d6b3dac3cb1dba555d142b6a1f644f516ac180a45e8e2f263",
+        "audited": "29ba7d7feb9f114b031f336461a7b9b78d5d54613379b60163ad37d680b88fe4",
+        "bug_reference": "8e2bdcdba8775b3d87815b89c5d1d2126cd699e03d1994b5269c0cef51785bd1",
+        "id": "a4202ac1109ef15513c7cd6afd131b0eb66232d15bd06f3909223a005f3b7983",
+        "repository_baseline": "3e106fe3a700cce1cea665c5c009c939acc8d92796a11fb2f07300317bc252c7",
+        "status": "9b2c75d8cef911edd6300d5207d96589873d050cf9de2083c2761a5fb1aa92bb",
+        "status_note": "94123339992772729aa5178a80da3356f3b639c4e5ee8cb7275a4cd2ec697643",
+        "summary": "a35f9601035a4949fa7d07f7af068801460b846dc677f99ff3f444545c64d750"
+      },
+      "source_file_sha256": "183279185e70089d6a79afa82b5374303707ff39801a3414e067304c25282e6a",
+      "source_integration_sha256": "3c5abed23c84399bc51a05eb5cf823e23cb5885c29709493bd50afe97bec26d8",
+      "substantive_metadata_sha256": "1e936cbfa44d3c47b4d27b6cba817b4a35b9173d90fa945e7b54c839f415aba3",
+      "summary": "Root governance now records Arena.New, Release, FromBuffer, WithCapacity, Growable, stable ArenaDomain identity, canonical owner traits, and represented borrowed-backing lifetime behavior. Broader Arena analysis remains partial in its owning entries rather than being hidden from the root ledger."
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "planned",
+        "implemented": 0,
+        "partial": 0,
+        "points": 0,
+        "remaining": 0,
+        "stored": "implemented"
+      },
+      "disposition": "preserve historical record; empty-checklist status planned after approved reconciliation",
+      "empty_historical_record": true,
+      "existing_status_note": "Normalized from audit supplement status correction-needed; canonical governance uses planned.",
+      "field_names": [
+        "area",
+        "audited",
+        "governance_reconciliation",
+        "id",
+        "repository_baseline",
+        "status",
+        "status_note",
+        "summary"
+      ],
+      "file": "governance.yaml",
+      "historical": {
+        "derived": "planned",
+        "file": "governance.yaml",
+        "implemented": 0,
+        "integration": "governance.lexical-shaped-parser-status",
+        "partial": 0,
+        "remaining": 0,
+        "stored": "implemented"
+      },
+      "integration": "governance.lexical-shaped-parser-status",
+      "line": 64,
+      "point_lists_sha256": "b4f34044a87903549a26b0ae69a2c906fef78294c02e4a3ad81a7b3a69b34277",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "planned",
+            "before": "implemented"
+          },
+          "status_note": {
+            "after": "Normalized from audit supplement status correction-needed; canonical governance uses planned.\n\nPre-v2 manual integration status was implemented. The recorded work-point lists derive planned under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": "Normalized from audit supplement status correction-needed; canonical governance uses planned."
+          }
+        },
+        "precondition_integration_sha256": "d28484438b1bfff6242e74fce009fd247d1104fdb28654c2b1e8a979fda1d6cd",
+        "precondition_source_file_sha256": "183279185e70089d6a79afa82b5374303707ff39801a3414e067304c25282e6a",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "b4f34044a87903549a26b0ae69a2c906fef78294c02e4a3ad81a7b3a69b34277"
+      },
+      "reason": "Historical parser-governance reconciliation. Preserve the existing summary, reconciliation instructions and prior status_note; lexical/tooling boundaries remain in their owning entries. Empty lists describe no outstanding or completed work points here, not a new parser obligation.",
+      "recorded_verification_count": 0,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "d72417dbedcc979054d996827fed1e63c0c3bb5dd2bcb7d35ae050959339c9b0",
+        "audited": "29ba7d7feb9f114b031f336461a7b9b78d5d54613379b60163ad37d680b88fe4",
+        "governance_reconciliation": "e85842111dd6dfcb4814027456f27ccf2931eed0f4852ed6d67345e55d369967",
+        "id": "66bb07e03defb568a92436639bbd99b20c99a68870445b51edb298c70b61f0c7",
+        "repository_baseline": "3e106fe3a700cce1cea665c5c009c939acc8d92796a11fb2f07300317bc252c7",
+        "status": "9b2c75d8cef911edd6300d5207d96589873d050cf9de2083c2761a5fb1aa92bb",
+        "status_note": "94123339992772729aa5178a80da3356f3b639c4e5ee8cb7275a4cd2ec697643",
+        "summary": "aeaeb3f446f0cbe0cde663d1e530c83a86fc7ba3d4cf52c4592983909fb278cf"
+      },
+      "source_file_sha256": "183279185e70089d6a79afa82b5374303707ff39801a3414e067304c25282e6a",
+      "source_integration_sha256": "d28484438b1bfff6242e74fce009fd247d1104fdb28654c2b1e8a979fda1d6cd",
+      "substantive_metadata_sha256": "b4edc8eb4323ad08c0546e04815c829538fff8d7c68279a9d71e7512350c43de",
+      "summary": "Governance now treats built-in collection and shaped type parser integration as implemented. Remaining lexical/tooling work is limited to genuinely unsupported formatter, semantic-token, contextual-classification, and recovery behavior."
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 54,
+        "partial": 0,
+        "points": 54,
+        "remaining": 0,
+        "stored": "implemented"
+      },
+      "disposition": "no-status-change; former mismatch is resolved in current source",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "code",
+        "id",
+        "implemented",
+        "integrated",
+        "name",
+        "package",
+        "partial",
+        "predecessors",
+        "remaining",
+        "revised",
+        "rules",
+        "status",
+        "summary",
+        "tests",
+        "verification"
+      ],
+      "file": "lowering.yaml",
+      "historical": {
+        "derived": "partial",
+        "file": "lowering.yaml",
+        "implemented": 53,
+        "integration": "lowering.sec-mlir-package18",
+        "partial": 1,
+        "remaining": 0,
+        "stored": "implemented"
+      },
+      "integration": "lowering.sec-mlir-package18",
+      "line": 2693,
+      "point_lists_sha256": "896713a11e2460e6a12914cb6d7de5abdf2e11f940f5cf207bf3b089ff12f4ab",
+      "proposal": null,
+      "reason": "Current stored status matches its preserved actual work-point set. Do not reapply the historical discrepancy or recreate historical tasks.",
+      "recorded_verification_count": 8,
+      "scope_caution": "The stored label now agrees with all54 implemented points, but the summary still mentions partial package-report refinements and open full-Go acceptance. No status edit is needed; preserve the historical boundary and refer package acceptance reconciliation to its owner.",
+      "source_field_digests": {
+        "area": "d277d2f18232b9c5cecf8e9ddd1da2841ca515ac9bcc8b9e95055ad499c3db0f",
+        "code": "40e5ce34d9218668c1be5749a2c727d34bb63c06503ae1f58289d68d96f3ed7e",
+        "id": "d919ca0f1df9fc935ebbc1e94b52891392480fd90b7273e5293a270943005cba",
+        "implemented": "3c88c2a4a497f67614a36b9e8cefe150dcf9819c4567532cadf4959ec9a769e6",
+        "integrated": "5e6d6fce80fcaddef7fb76abdbf36eab727a544e9f6d32962474af6c478d8fb2",
+        "name": "8295f7aec13adece88830ce29cf7451cb7dd621dec6afe07e710cce5f06f97ae",
+        "package": "7863b394d41f667b0e702317663430302e9f9b621c38b5b00a2ce368371b6b60",
+        "partial": "2125368cc930c160619631c8d79ffbdad1431e44de704aebe21cc8ddc2cca042",
+        "predecessors": "4cbebf50c8c6facdd1b0f627ffbbf9aed7f57fe400b1e75a0110e74d1fd2592c",
+        "remaining": "2125368cc930c160619631c8d79ffbdad1431e44de704aebe21cc8ddc2cca042",
+        "revised": "93ad80ac163465aa672f0f0e23d2023d5fceec67185e72cc88df4ecee62e78f7",
+        "rules": "ca85b82e7b7c4bc509cb9563e4c1ccea0cedb85a48402eb2d6deb6d99e53c189",
+        "status": "9b2c75d8cef911edd6300d5207d96589873d050cf9de2083c2761a5fb1aa92bb",
+        "summary": "7b276f4e928196bd876990f83d224d2f70623c0a1e7fe99b581afedb15a3d9e2",
+        "tests": "8c3777a566afde33317d0e6e3feffbfb8dd6b9d94324bc8314393b2b3f5958e3",
+        "verification": "a350e47613a1c3874ff8bdf2384bfb86696fa54b0c971dbe7d211b0a2756ba0f"
+      },
+      "source_file_sha256": "0b1ac7ae07ea8504bdff53f372a4a75fa7a377b48c8af93d697f6c1ef9550225",
+      "source_integration_sha256": "3a0a7b804f86f5efaac11fb82eebc59f6614eb7fe9b95786e69eca7e99533a7d",
+      "substantive_metadata_sha256": "4d913679b8580ce7ca8d9baeb8ee604d75c9b3ef7290dad20a12788cb5391a8d",
+      "summary": "P18 owns the high-level dynamic-array Semantic IR and schema-14 representation, logical allocation and backing transitions, indexing, slices, ownership, cleanup and verifiers. MD-135 adds transactional non-trivial Append; P18-22 partial construction and safe empty-with-backing state are verified complete on 32/64-bit plans. Growth/address-stability refinements and remaining core materialization producers stay partial in package18-todo.md. Full Go-suite acceptance remains open. Physical provider selection belongs to platform.target-profiles, not to the P18 semantic acceptance boundary; no physical array descriptor, allocator ABI or native execution is claimed by P18."
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "partial",
+        "implemented": 3,
+        "partial": 0,
+        "points": 7,
+        "remaining": 4,
+        "stored": "partial"
+      },
+      "disposition": "no-status-change; former mismatch is resolved in current source",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "id",
+        "implemented",
+        "remaining",
+        "repository_baseline",
+        "status"
+      ],
+      "file": "memory.yaml",
+      "historical": {
+        "derived": "planned",
+        "file": "memory.yaml",
+        "implemented": 0,
+        "integration": "platform.arena",
+        "partial": 0,
+        "remaining": 7,
+        "stored": "partial"
+      },
+      "integration": "platform.arena",
+      "line": 1372,
+      "point_lists_sha256": "fc4ef3ca6033ba95347b3f3ed6838bec941dc0d73fea07aba5aa2a33ddf0e153",
+      "proposal": null,
+      "reason": "Current stored status matches its preserved actual work-point set. Do not reapply the historical discrepancy or recreate historical tasks.",
+      "recorded_verification_count": 0,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "dce052cd95a4e0200d3c468e6ff19aa8bf33d26cf3684172266415023652faef",
+        "id": "4a17aa66a9ae3a0829ae8d7d84db6514c411d55055a7680461eaf35e7f985525",
+        "implemented": "5d4c3c2e7bbe4ab5c3f39fbdc891f499955754beda46f0b661a7210810fa5c58",
+        "remaining": "da350993d57ea92281845eec9cce32b9a7f647d2917c7c5f091fd5211356ef38",
+        "repository_baseline": "6422d5dc1847cb68b6a012214d229bd7c53d25c7fd6457c1a19baa5c49f2b61a",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9"
+      },
+      "source_file_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+      "source_integration_sha256": "648b29ce202533a3c621980c4b04315a46fc942aaea7b816e4f9809cb98ef607",
+      "substantive_metadata_sha256": "b334b294d8c44c099500d55dfa7c93cf352e8ff0ccde97800d14484e672ea3bb",
+      "summary": ""
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "partial",
+        "implemented": 1,
+        "partial": 4,
+        "points": 33,
+        "remaining": 28,
+        "stored": "planned"
+      },
+      "disposition": "retain actual implemented/partial/remaining scope; derived partial after approved reconciliation",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "confirmed_existing_foundations",
+        "corrections_applied",
+        "document_revision",
+        "evidence",
+        "id",
+        "implemented",
+        "partial",
+        "remaining",
+        "repository_baseline",
+        "required_test_families",
+        "reviewed",
+        "revised",
+        "rules",
+        "status",
+        "summary",
+        "verification"
+      ],
+      "file": "platform.yaml",
+      "historical": {
+        "derived": "partial",
+        "file": "platform.yaml",
+        "implemented": 1,
+        "integration": "platform.hardware-register-access",
+        "partial": 4,
+        "remaining": 28,
+        "stored": "planned"
+      },
+      "integration": "platform.hardware-register-access",
+      "line": 5,
+      "point_lists_sha256": "2c80e83466c23f00f2704f0d16fdf729df8910fef9821eda08afd5c863aece9a",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "partial",
+            "before": "planned"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was planned. The recorded work-point lists derive partial under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "bc14b79eb4016a1a7548f6e527298d63a3c81293e14be10fef2d8e681c6a55df",
+        "precondition_source_file_sha256": "6e8c53ffce103248ba0318daf11dd0065d15b1d79a55cc84ea600c8c4a598e4c",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "2c80e83466c23f00f2704f0d16fdf729df8910fef9821eda08afd5c863aece9a"
+      },
+      "reason": "Existing local lists record represented progress and unfinished scope. Preserve both; neither the planned nor implemented manual label may hide those recorded states. No task is moved to make a label fit.",
+      "recorded_verification_count": 3,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "89532fcc4b37838197d46b94803fffbb53f40d36e8f91b894520c64bc2b30e5c",
+        "confirmed_existing_foundations": "ebd69c088f334bee439797682f65f7671a0bf0ac29ddf256dd95ed5886ac9165",
+        "corrections_applied": "3d0ec7b8d4e7b55b537f2c87783c2522bc6f6997b5e042d5987a06211f617f2a",
+        "document_revision": "edd1bf76c4e5a479413a2bd0f516995e820ca797c0d07b293770409886f0df00",
+        "evidence": "5de0f6a72843ed3d2d76b2c8a6d908a04ff3c588ae191b789b43542d7de08d14",
+        "id": "54df3594fd7b09f5e562fe26817f7fc67ff16dfc87419319668adbfc1d59ea5b",
+        "implemented": "c06abea1c84706156fe33f2ae0a5107577815f5112a2612ff6353ded46e3039c",
+        "partial": "0256b04ffdbd4810eae69bd2696875e3cb8c9f03e3dda72fa35ab6ade0099f75",
+        "remaining": "a3c2bb587ca54292cd5ba848ac0512ee95612d9e99dab533f0c02f27706f609d",
+        "repository_baseline": "d2466a2d39934ce0d3b62b337ed1d7162d016a0933582b15f6343341112c84bc",
+        "required_test_families": "b337b834cb768f0f3e8aef9ba721705f321b4b64b553c61e8c9a6a9cb56d909a",
+        "reviewed": "76e8a0b9748258ac7dc1a85efa50a911fcd3b921389a2b9e7654fd808e1d8701",
+        "revised": "3fe810032569788df3354849cc6be5c974d8e0ea56f55f23ad36dcbc36180fae",
+        "rules": "776f478c1358d5a872574b0fcd609336c3180745a031abc32ad69088a3734399",
+        "status": "fb2ae76f93ebb037a9e5bdb3403c73d2d7673ff75b04d5e68be3977fb3f99802",
+        "summary": "4159e2fc1c66921fb7a0d23bc356f180641a4e800680a7160a077b5f54243caa",
+        "verification": "cc2493f9082c8a326dfa85e37d5434c40ae89cb0d906c8751a92b0ebfa3b15ab"
+      },
+      "source_file_sha256": "6e8c53ffce103248ba0318daf11dd0065d15b1d79a55cc84ea600c8c4a598e4c",
+      "source_integration_sha256": "bc14b79eb4016a1a7548f6e527298d63a3c81293e14be10fef2d8e681c6a55df",
+      "substantive_metadata_sha256": "152de2dcfcf942af396171d797b74c8bfdf1a1bd87602b994d74cad968d8e33b",
+      "summary": "Implements canonical Sec hardware-register access semantics above register layout and volatile access, including safe implicit field observation, explicit register Read/Write, shadow state, hardware resource/endpoint identity, alias operations, transaction planning, width/alignment/footprints, coherence, ordering/completion, access context, runtime mappings, fault semantics, and verified Semantic IR/MLIR lowering."
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "partial",
+        "implemented": 1,
+        "partial": 0,
+        "points": 4,
+        "remaining": 3,
+        "stored": "partial"
+      },
+      "disposition": "no-status-change; former mismatch is resolved in current source",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "id",
+        "implemented",
+        "remaining",
+        "status"
+      ],
+      "file": "memory.yaml",
+      "historical": {
+        "derived": "planned",
+        "file": "memory.yaml",
+        "implemented": 0,
+        "integration": "platform.memory-model",
+        "partial": 0,
+        "remaining": 4,
+        "stored": "partial"
+      },
+      "integration": "platform.memory-model",
+      "line": 886,
+      "point_lists_sha256": "1f82d9d8785fac395498d041b4612166893e93e0e390838e851718188d968667",
+      "proposal": null,
+      "reason": "Current stored status matches its preserved actual work-point set. Do not reapply the historical discrepancy or recreate historical tasks.",
+      "recorded_verification_count": 0,
+      "scope_caution": null,
+      "source_field_digests": {
+        "id": "1060b736e31aa1ac0113a22ad073bcbb739f609c7394f7efc7a5f4581b740af6",
+        "implemented": "d2db37f379a904f18bef1693e4c244bb61cf908b500345f3a78a0b2b2eb7c523",
+        "remaining": "7022c742fe84cb48ef015193c17f621bcfe6a309f2f4e028d621942c215d5df2",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9"
+      },
+      "source_file_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+      "source_integration_sha256": "6c53c84a0814dd99f82d3857ab127b0cea1ee746b89707fb18468d69b10c2b03",
+      "substantive_metadata_sha256": "8ac095c6c0e59c94a98ea1867a0ff042e3a3e91ff44184450f3201613386c112",
+      "summary": ""
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "partial",
+        "implemented": 3,
+        "partial": 0,
+        "points": 7,
+        "remaining": 4,
+        "stored": "planned"
+      },
+      "disposition": "retain actual implemented/partial/remaining scope; derived partial after approved reconciliation",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "document_revision",
+        "id",
+        "implemented",
+        "integrated",
+        "remaining",
+        "repository_baseline",
+        "required_tests",
+        "rules",
+        "status"
+      ],
+      "file": "memory.yaml",
+      "historical": null,
+      "integration": "platform.references",
+      "line": 1105,
+      "point_lists_sha256": "32f844d76c9c413468b3db6e069489e688f0e85f96e12468e6d717297cf7b291",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "partial",
+            "before": "planned"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was planned. The recorded work-point lists derive partial under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "fb9d4e108d0b3e6905a0f3f6c0c9cda4f43343bbc1a17a273af83b1f3706fe76",
+        "precondition_source_file_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "32f844d76c9c413468b3db6e069489e688f0e85f96e12468e6d717297cf7b291"
+      },
+      "reason": "Existing local lists record represented progress and unfinished scope. Preserve both; neither the planned nor implemented manual label may hide those recorded states. No task is moved to make a label fit.",
+      "recorded_verification_count": 0,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "bee856abc6e1fee30ee0473a4d3b29ebfd5b16964e07aeded9abbb8bfac462e4",
+        "document_revision": "fda42e77304ef753c73396b30f33feac1b592ba641f853c10fc485e3013f2f8c",
+        "id": "9e31ad33ff38b10fed5cc65bb592c09039c5d6035828cea2f4fd9f29863b69e3",
+        "implemented": "65a68cc4202623aea4f9cf53f3cb4d3b026663e28353f1426567eca13402fa8a",
+        "integrated": "b9177e4646b9fefedc75da4576ac7dbccd4116173f407e0da56bbd82a3a10331",
+        "remaining": "75ba5424afe6b8c7772c05321356b141c87a118bcf50929ac4474b6bb1039ea4",
+        "repository_baseline": "89920cdde3c4fc3d2e4e4367d4691556b114929288dbbd282ff54ff845bd5c5e",
+        "required_tests": "f5ddf3ab2bb8120cae57ebb29bd3f77cce7f5e5dc14ad80443e3b49665a9386a",
+        "rules": "bbcab7748b540100829cddbff6307f6a5d4e6d206f3820a9c3aecf799df4f2a2",
+        "status": "fb2ae76f93ebb037a9e5bdb3403c73d2d7673ff75b04d5e68be3977fb3f99802"
+      },
+      "source_file_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+      "source_integration_sha256": "fb9d4e108d0b3e6905a0f3f6c0c9cda4f43343bbc1a17a273af83b1f3706fe76",
+      "substantive_metadata_sha256": "8e9da9a264da2caa074a7a1eeee3f489ddba323819097dfbce46e54f2492ef20",
+      "summary": ""
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "planned",
+        "implemented": 0,
+        "partial": 0,
+        "points": 4,
+        "remaining": 4,
+        "stored": "partial"
+      },
+      "disposition": "preserve legacy partial context; planned describes the recorded all-remaining checklist only",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "id",
+        "remaining",
+        "status"
+      ],
+      "file": "memory.yaml",
+      "historical": {
+        "derived": "planned",
+        "file": "memory.yaml",
+        "implemented": 0,
+        "integration": "platform.storage",
+        "partial": 0,
+        "remaining": 4,
+        "stored": "partial"
+      },
+      "integration": "platform.storage",
+      "line": 915,
+      "point_lists_sha256": "3eba7659b2804fb3926d9a0ed5019aa8c03ba6a2067bdf10cbb8e4a6af07b9e6",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "planned",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive planned under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "a0680861a2319898ce95f841c38b458f1bc88bd402eb48a337f47873170e2949",
+        "precondition_source_file_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "3eba7659b2804fb3926d9a0ed5019aa8c03ba6a2067bdf10cbb8e4a6af07b9e6"
+      },
+      "reason": "No implemented or partial work point is recorded. Keep every listed obligation and all existing metadata/evidence. The old partial label is historical context, not proof that any remaining item is done; do not invent completed points to justify it.",
+      "recorded_verification_count": 0,
+      "scope_caution": null,
+      "source_field_digests": {
+        "id": "1aca2014f6ae1fdefcf22c01bcb7de1923f942e06222193abd85fd1c82a1bb91",
+        "remaining": "9fe3b1536781607cbd879109f772f3936756791c3fc53b290d37bce08ed249dd",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9"
+      },
+      "source_file_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+      "source_integration_sha256": "a0680861a2319898ce95f841c38b458f1bc88bd402eb48a337f47873170e2949",
+      "substantive_metadata_sha256": "37b299bcf9e09c38771311c0a46c8c56f0b544fe882031b9f96ba9aca3b364dc",
+      "summary": ""
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "planned",
+        "implemented": 0,
+        "partial": 0,
+        "points": 4,
+        "remaining": 4,
+        "stored": "partial"
+      },
+      "disposition": "preserve legacy partial context; planned describes the recorded all-remaining checklist only",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "id",
+        "remaining",
+        "status"
+      ],
+      "file": "memory.yaml",
+      "historical": {
+        "derived": "planned",
+        "file": "memory.yaml",
+        "implemented": 0,
+        "integration": "platform.unsafe",
+        "partial": 0,
+        "remaining": 4,
+        "stored": "partial"
+      },
+      "integration": "platform.unsafe",
+      "line": 983,
+      "point_lists_sha256": "c01590765567232486d20e1407950da940cb5fc86c7a9c83aa19cf4098891edd",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "planned",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive planned under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "7b8a76e47d265c79090a46a30c5de000f3d943ac25bca3588c94aa3bf03da4b2",
+        "precondition_source_file_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "c01590765567232486d20e1407950da940cb5fc86c7a9c83aa19cf4098891edd"
+      },
+      "reason": "No implemented or partial work point is recorded. Keep every listed obligation and all existing metadata/evidence. The old partial label is historical context, not proof that any remaining item is done; do not invent completed points to justify it.",
+      "recorded_verification_count": 0,
+      "scope_caution": null,
+      "source_field_digests": {
+        "id": "e4bb784e2e45227cd7b1fce537e6eb93b61b6ac9472297b68676b71a57149d44",
+        "remaining": "dd93742a19af2dae1eac537b3dc99a39dbb3445e9d24604d1b5aa06f111612fe",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9"
+      },
+      "source_file_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+      "source_integration_sha256": "7b8a76e47d265c79090a46a30c5de000f3d943ac25bca3588c94aa3bf03da4b2",
+      "substantive_metadata_sha256": "162e6faa21260c72dfc67d326f7cf3a04f5025327cf15ee621354639a3a6de13",
+      "summary": ""
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "planned",
+        "implemented": 0,
+        "partial": 0,
+        "points": 0,
+        "remaining": 0,
+        "stored": "implemented"
+      },
+      "disposition": "preserve historical record; empty-checklist status planned after approved reconciliation",
+      "empty_historical_record": true,
+      "existing_status_note": "Normalized from audit supplement status correction-needed; canonical governance uses planned.",
+      "field_names": [
+        "area",
+        "audited",
+        "bug_reference",
+        "correction",
+        "id",
+        "repository_baseline",
+        "status",
+        "status_note",
+        "summary"
+      ],
+      "file": "governance.yaml",
+      "historical": {
+        "derived": "planned",
+        "file": "governance.yaml",
+        "implemented": 0,
+        "integration": "rulebook.arena-backing-kind-summary",
+        "partial": 0,
+        "remaining": 0,
+        "stored": "implemented"
+      },
+      "integration": "rulebook.arena-backing-kind-summary",
+      "line": 247,
+      "point_lists_sha256": "b4f34044a87903549a26b0ae69a2c906fef78294c02e4a3ad81a7b3a69b34277",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "planned",
+            "before": "implemented"
+          },
+          "status_note": {
+            "after": "Normalized from audit supplement status correction-needed; canonical governance uses planned.\n\nPre-v2 manual integration status was implemented. The recorded work-point lists derive planned under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": "Normalized from audit supplement status correction-needed; canonical governance uses planned."
+          }
+        },
+        "precondition_integration_sha256": "732bbc88957f5cf1d10a3061004cd62fc47b81a81b46c3fbbddd60352b7726ed",
+        "precondition_source_file_sha256": "183279185e70089d6a79afa82b5374303707ff39801a3414e067304c25282e6a",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "b4f34044a87903549a26b0ae69a2c906fef78294c02e4a3ad81a7b3a69b34277"
+      },
+      "reason": "Historical rulebook consistency statement. Preserve both correction instructions separating ownership from capacity, the summary, audit/baseline, correction29.md reference and prior status_note. Empty lists must not be filled with invented implementation obligations.",
+      "recorded_verification_count": 0,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "56a5e6e510ffeae1d3e1dd58f35d0b28b16a84e04179493ab8fcabfa56a0f17c",
+        "audited": "29ba7d7feb9f114b031f336461a7b9b78d5d54613379b60163ad37d680b88fe4",
+        "bug_reference": "8e2bdcdba8775b3d87815b89c5d1d2126cd699e03d1994b5269c0cef51785bd1",
+        "correction": "b9aa3c294556604055a6378e1c3207410796a80497296c24b5e35db5ec76916b",
+        "id": "316835f0605cdfc7fdf47ef25f474b25627a846c0bd16e2ac87c7caca0263a8a",
+        "repository_baseline": "3e106fe3a700cce1cea665c5c009c939acc8d92796a11fb2f07300317bc252c7",
+        "status": "9b2c75d8cef911edd6300d5207d96589873d050cf9de2083c2761a5fb1aa92bb",
+        "status_note": "94123339992772729aa5178a80da3356f3b639c4e5ee8cb7275a4cd2ec697643",
+        "summary": "5481ae28c5b7a7487184e38755e9e4514976a0d689253ecc67444211dc896dc3"
+      },
+      "source_file_sha256": "183279185e70089d6a79afa82b5374303707ff39801a3414e067304c25282e6a",
+      "source_integration_sha256": "732bbc88957f5cf1d10a3061004cd62fc47b81a81b46c3fbbddd60352b7726ed",
+      "substantive_metadata_sha256": "9a9c557ed5c68e259f2f752a2c8ab0bfaf1c1f4b472e5cec461a46e636f45858",
+      "summary": "arena.md consistently separates backing ownership kind (Owned, Borrowed, Static, or TargetProvided) from fixed/growable capacity policy."
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 6,
+        "partial": 0,
+        "points": 6,
+        "remaining": 0,
+        "stored": "implemented"
+      },
+      "disposition": "no-status-change; former mismatch is resolved in current source",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "id",
+        "implemented",
+        "remaining",
+        "repository_baseline",
+        "required_tests",
+        "revised",
+        "status",
+        "verification"
+      ],
+      "file": "allocation.yaml",
+      "historical": {
+        "derived": "partial",
+        "file": "allocation.yaml",
+        "implemented": 5,
+        "integration": "semantic-ir.allocation",
+        "partial": 1,
+        "remaining": 0,
+        "stored": "implemented"
+      },
+      "integration": "semantic-ir.allocation",
+      "line": 237,
+      "point_lists_sha256": "ca49b317bed570851d2c0328dcd347fe6583f1df0b6e0eebc3855ca33dae7a15",
+      "proposal": null,
+      "reason": "Current stored status matches its preserved actual work-point set. Do not reapply the historical discrepancy or recreate historical tasks.",
+      "recorded_verification_count": 1,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "94fd4a2e5fd84679e70cedf016a5c43bf8e8e63eecf201331fe032fe9c5acf18",
+        "id": "2f312cf844332ce8a806329437f60b0ce04cd6056b65cabae661168aa2f69e93",
+        "implemented": "e213134d1f2993d2fb454c310e7aeb8bfd2bb77895c09d3c72cf5fa1b37bd8ce",
+        "remaining": "2125368cc930c160619631c8d79ffbdad1431e44de704aebe21cc8ddc2cca042",
+        "repository_baseline": "d28ecd2edc938195021df45b74fea29a89d1acd017680cf74f8f6e2a7fcba2c4",
+        "required_tests": "6be29235dc39b9db1e7787ab4ca1e6e66bdb1d68d06a1aba404407155fc7b063",
+        "revised": "3fe810032569788df3354849cc6be5c974d8e0ea56f55f23ad36dcbc36180fae",
+        "status": "9b2c75d8cef911edd6300d5207d96589873d050cf9de2083c2761a5fb1aa92bb",
+        "verification": "251ea30c99be157ae90bdbefcc42df894e9da0d823153aae381cfa37f96e2db0"
+      },
+      "source_file_sha256": "17936b53e8bd2e8825dd5a5ce3dd4fb233e1a5f2abdbec1255c6eefef5b68bc3",
+      "source_integration_sha256": "609046122d388d236d5d8216cb26a562603b9326e3bd15e7115ab98b10bbf54c",
+      "substantive_metadata_sha256": "30d17ad88a255fe8b844a464d31f938c6d9cf3884db91655c56e70d9b834ecc3",
+      "summary": ""
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 9,
+        "partial": 0,
+        "points": 9,
+        "remaining": 0,
+        "stored": "partial"
+      },
+      "disposition": "local checklist derives implemented; preserve limits and seek source reconciliation approval",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "code",
+        "document_revision",
+        "id",
+        "implemented",
+        "repository_baseline",
+        "required_tests",
+        "reviewed",
+        "revised",
+        "rules",
+        "status",
+        "tests",
+        "verification"
+      ],
+      "file": "memory.yaml",
+      "historical": null,
+      "integration": "semantic-ir.raw-pointers",
+      "line": 1549,
+      "point_lists_sha256": "2281c621095e52c9b4082d5d2ee6e0f7856b3c658be75a33c2300733df88492e",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "implemented",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "f8283b4d4745d6954d36200ecc7748afd877426525ee534662db016f0cbc99fe",
+        "precondition_source_file_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "2281c621095e52c9b4082d5d2ee6e0f7856b3c658be75a33c2300733df88492e"
+      },
+      "reason": "Every recorded local work point is already implemented, with no pending local list member. This audit does not rerun historical commands or certify unrepresented language/runtime behavior. Preserve all summaries, scope exclusions, requirements and verification results, including failures.",
+      "recorded_verification_count": 3,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "74965dc7e36bffc984627765e9c3d01c0e7a7f55770f93e18ade809fb34413ec",
+        "code": "fbbcbb0009cdb202c03d70beed7f174e29e57bb7919646b793caeb73bcdf6272",
+        "document_revision": "fda42e77304ef753c73396b30f33feac1b592ba641f853c10fc485e3013f2f8c",
+        "id": "703ae151e58397d816b56649551d0f78cdb95f807631653d8f0dea4cf53d4813",
+        "implemented": "047d10cfbfb143c62cfd0906b7ac74adba8d3334e34607c0684e13c47b27feef",
+        "repository_baseline": "6422d5dc1847cb68b6a012214d229bd7c53d25c7fd6457c1a19baa5c49f2b61a",
+        "required_tests": "31ffbdaa6416c5f0a796d37e6f2d62941741ed0dd07512576406a2e5ae858b85",
+        "reviewed": "48e99a148c908519a5de6c338011d6b4cd1804dcf07e55322004e2e5955c6ddd",
+        "revised": "73c7d2d5ef454b22f66422e2ba12ec02b16b6efe80c54d1a4bb0a8a859c712b4",
+        "rules": "c1ae5af932d4d9bb6c988f4798650d5200e3063d59649a9ba7f7ed8fecb1d3cb",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9",
+        "tests": "b58bb1b28caf6efadd26f94799a53c4628564bafbe9cca6423cbb1f8642c4719",
+        "verification": "48e7a95260ec6ce3fa49b57502c40133862e91f82539ddd4124858619cb89c1c"
+      },
+      "source_file_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+      "source_integration_sha256": "f8283b4d4745d6954d36200ecc7748afd877426525ee534662db016f0cbc99fe",
+      "substantive_metadata_sha256": "4b42dd5ae8d811a4882c573d7a840c5ae5be07bf1a57f6c16ed4418fdc9db2c2",
+      "summary": ""
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 4,
+        "partial": 0,
+        "points": 4,
+        "remaining": 0,
+        "stored": "partial"
+      },
+      "disposition": "local checklist derives implemented; preserve limits and seek source reconciliation approval",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "code",
+        "id",
+        "implemented",
+        "revised",
+        "rules",
+        "status",
+        "tests",
+        "verification"
+      ],
+      "file": "memory.yaml",
+      "historical": null,
+      "integration": "semantic-ir.unsafe",
+      "line": 848,
+      "point_lists_sha256": "98fef97c95b2f6ac0577f1f5f9e931cc211a6fda3a80258b39ceecef1fc1c81a",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "implemented",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "c14493fea068f3a2bee1dc6a1bc313cb6e1665d7c2003ac117df07c1387f33a6",
+        "precondition_source_file_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "98fef97c95b2f6ac0577f1f5f9e931cc211a6fda3a80258b39ceecef1fc1c81a"
+      },
+      "reason": "Every recorded local work point is already implemented, with no pending local list member. This audit does not rerun historical commands or certify unrepresented language/runtime behavior. Preserve all summaries, scope exclusions, requirements and verification results, including failures.",
+      "recorded_verification_count": 3,
+      "scope_caution": null,
+      "source_field_digests": {
+        "code": "8f1ef30a1385a3e54ddfdcf4a4c5ae9e8de827d279293980ee6198be70955e37",
+        "id": "228ff250b7960a2faa364fbb4608c7f0338cdff6037006b5e41c01a4508f3c1f",
+        "implemented": "800f7f11bebd82503f72ce7cc50baa3132f016e7c74225b5862246270a4bfa74",
+        "revised": "b8a5be42742b1f83ac144e900e0508b48856d1eeab70daca58a62db9fe771460",
+        "rules": "a06414f0fde5c7587c1bcf39f2a9f52e1a16fff54b508bb4cd7cef91c817d530",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9",
+        "tests": "a281ea354716d6bdd20b474585051be2854d60a88052a83baa9865550ddf5c5f",
+        "verification": "f504267fb2714a0a2aa2e1242b32658e6a3a08a574c282ad8eb86f0a253e0a31"
+      },
+      "source_file_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+      "source_integration_sha256": "c14493fea068f3a2bee1dc6a1bc313cb6e1665d7c2003ac117df07c1387f33a6",
+      "substantive_metadata_sha256": "b44426556bfce49426e0283088808830571844ab0ec3e524749ae2cc87f2c614",
+      "summary": ""
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 4,
+        "partial": 0,
+        "points": 4,
+        "remaining": 0,
+        "stored": "partial"
+      },
+      "disposition": "local checklist derives implemented; preserve limits and seek source reconciliation approval",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "id",
+        "implemented",
+        "status",
+        "verification"
+      ],
+      "file": "memory.yaml",
+      "historical": null,
+      "integration": "tooling.memory-model",
+      "line": 895,
+      "point_lists_sha256": "c745f5d325b7f303ab6ef35d9ed8d6f1e4c78bc220781df9417aaee3801e4b4a",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "implemented",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "fcc86954315da33978795180febdc27e3a72d600df70353e18bcb1a914cdfc6c",
+        "precondition_source_file_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "c745f5d325b7f303ab6ef35d9ed8d6f1e4c78bc220781df9417aaee3801e4b4a"
+      },
+      "reason": "Every recorded local work point is already implemented, with no pending local list member. This audit does not rerun historical commands or certify unrepresented language/runtime behavior. Preserve all summaries, scope exclusions, requirements and verification results, including failures.",
+      "recorded_verification_count": 1,
+      "scope_caution": null,
+      "source_field_digests": {
+        "id": "ed6fa3622269433b8288ff98e16fbc52ab3cd2859031a23f2fe092658f4ecd4e",
+        "implemented": "82c190deea167f3691097596c2bd9aca8faf484c50396a7ef946a681aa6044bd",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9",
+        "verification": "50d0f02866af5f83c35ffbdcccf1818acd3b64ce4755a276eee1658f8cc89f2b"
+      },
+      "source_file_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+      "source_integration_sha256": "fcc86954315da33978795180febdc27e3a72d600df70353e18bcb1a914cdfc6c",
+      "substantive_metadata_sha256": "b17757a32e85ed9124b4d82bc5a65568f4f4410aa99fa78d8ee8d4922e4226ef",
+      "summary": ""
+    },
+    {
+      "approval": "not-requested-or-granted",
+      "compiler_behavior_reverified": false,
+      "current": {
+        "derived": "implemented",
+        "implemented": 4,
+        "partial": 0,
+        "points": 4,
+        "remaining": 0,
+        "stored": "partial"
+      },
+      "disposition": "local checklist derives implemented; preserve limits and seek source reconciliation approval",
+      "empty_historical_record": false,
+      "existing_status_note": "",
+      "field_names": [
+        "area",
+        "evidence",
+        "id",
+        "implemented",
+        "remaining",
+        "repository_baseline",
+        "required_tests",
+        "revised",
+        "status"
+      ],
+      "file": "memory.yaml",
+      "historical": null,
+      "integration": "tooling.reference-model",
+      "line": 1303,
+      "point_lists_sha256": "41bc9908744b9f6fcec735b43243364088ed789798f2367ac87e60a300a9c0bf",
+      "proposal": {
+        "changed_fields_only": [
+          "status",
+          "status_note"
+        ],
+        "execution": "none",
+        "fields": {
+          "status": {
+            "after": "implemented",
+            "before": "partial"
+          },
+          "status_note": {
+            "after": "Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.",
+            "before": null
+          }
+        },
+        "precondition_integration_sha256": "f9020c5c5fa582dc9c50b480ff1e17eb21aead27d2c5efd2926ef64d00281664",
+        "precondition_source_file_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+        "state": "draft-only-owner-approval-required",
+        "unchanged_point_lists_sha256": "41bc9908744b9f6fcec735b43243364088ed789798f2367ac87e60a300a9c0bf"
+      },
+      "reason": "Every recorded local work point is already implemented, with no pending local list member. This audit does not rerun historical commands or certify unrepresented language/runtime behavior. Preserve all summaries, scope exclusions, requirements and verification results, including failures.",
+      "recorded_verification_count": 0,
+      "scope_caution": null,
+      "source_field_digests": {
+        "area": "21f886db86337c52fafe6844c7c4080c99cdac24c13ceb401b757601caea2002",
+        "evidence": "19ebcf0eb7463a16b1adc911a4048cf812e385c4cf1f9a2a273dc2179f028f58",
+        "id": "32e516eb3fdca90faa51a1e46069fda2a367531bd709e6365fe7f26771fab752",
+        "implemented": "34a9c46680e81eded98f1be7bc61f42639635aa9545005d7fa828460e28868d1",
+        "remaining": "2125368cc930c160619631c8d79ffbdad1431e44de704aebe21cc8ddc2cca042",
+        "repository_baseline": "6422d5dc1847cb68b6a012214d229bd7c53d25c7fd6457c1a19baa5c49f2b61a",
+        "required_tests": "cdc989b8f47f3587266b25cb0badd991b2d5eb5b153af8ba4fead92eca90543c",
+        "revised": "8b23708811429f899d3586c81d81a2cf0e5fe814e872076cc63e7dfaa456db9d",
+        "status": "ac9b579929c88590d0bcbe9b05676b106d28940b1f7135d8e1e5f8472228d8a9"
+      },
+      "source_file_sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7",
+      "source_integration_sha256": "f9020c5c5fa582dc9c50b480ff1e17eb21aead27d2c5efd2926ef64d00281664",
+      "substantive_metadata_sha256": "396cb57045ec9a80d8baa54e5e728af70a45dca286091219b73188012838434d",
+      "summary": ""
+    }
+  ],
+  "schema_version": 1,
+  "snapshot_boundary": "Before this review bookkeeping; no proposed corrections applied. Subsequent edits require fresh review and precondition hashes.",
+  "source_report_sha256": "a594c0a71ce6c26ce8555edddf482ad5cc08c88fc4f0022610cdbd4d071a3879"
+}

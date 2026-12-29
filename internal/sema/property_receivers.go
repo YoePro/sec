@@ -36,7 +36,7 @@ func (a *Analyzer) validatePropertyReadReceiver(expr ast.Expression, property Pr
 		return false
 	}
 	if placed {
-		place = appendPlaceProjection(place, PlaceProjection{Kind: PlaceProperty, Name: property.Name, touched: property.GetterCallable.footprint, Token: expressionToken(expr)})
+		place = appendPlaceProjection(place, PlaceProjection{Kind: PlaceProperty, Name: property.Name, Overlapping: dereferenceType(place.Type).ForeignUnion, touched: property.GetterCallable.footprint, Token: expressionToken(expr)})
 		if mutable {
 			if a.checkBorrowedMutationPlaceForAction(place, expressionToken(expr), "invoke mutating property getter on") {
 				return false

@@ -1,12 +1,16 @@
-// Dispatch through borrowed interface views (SEC-MLIR-P29).
+// Calls that find their target in a value: through a borrowed interface view
+// (SEC-MLIR-P29) and through a function value (dialect v25).
 //
 // A view is {object address, table address} once sec-lower-references has
 // run. A table is one private constant array of addresses: the implementing
-// function of every slot, then the table of every direct parent.
+// function of every slot, then the table of every direct parent. A function
+// value is {code address, environment address}.
 //
 //   sec-lower-interface-dispatch   calls of slot declarations read the code
-//                                  address from the table and pass the object
-//   sec-lower-interface-tables     the tables as LLVM constants
+//                                  address from the table and pass the object;
+//                                  calls of a callable type's declaration
+//                                  read both from the value
+//   sec-lower-interface-tables     the tables and code addresses as LLVM constants
 //
 // The declaration of a slot stays the callee until its call ABI plan has been
 // applied; sec-bind-foreign-symbols then turns it into an indirect call, as
@@ -15,6 +19,8 @@
 // Rules:
 //   - rules/declarations/interfaces.md — § 7.2
 //   - rules/mlir/lowering-versions/sec_mlir_lowering_v25.md — §§ 2-6
+//   - rules/declarations/lambda-functions.md — § 38
+//   - rules/mlir/lowering-versions/sec_mlir_lowering_v26.md — §§ 2-5
 #include "sec/Conversion/SecToLLVM/Passes.h"
 #include "sec/Dialect/Sec/InterfaceTables.h"
 #include "sec/Dialect/Sec/SecOps.h"
@@ -41,6 +47,9 @@ unsigned receiverIndex(func::FuncOp function) {
   return function.getNumArguments() != 0 && isa<sec::AllocContextType>(function.getArgumentTypes()[0]) ? 1 : 0;
 }
 
+// A function value names its code itself; a view names a slot of its table.
+constexpr int64_t ownCode = -1;
+
 struct LowerInterfaceDispatchPass final : sec::impl::SecLowerInterfaceDispatchBase<LowerInterfaceDispatchPass> {
   void runOnOperation() override {
     ModuleOp module = getOperation();
@@ -51,17 +60,17 @@ struct LowerInterfaceDispatchPass final : sec::impl::SecLowerInterfaceDispatchBa
     llvm::DenseMap<Operation *, int64_t> slots;
     for (func::FuncOp function : module.getOps<func::FuncOp>()) {
       auto facts = function->getAttrOfType<DictionaryAttr>("sec.interface_slot");
-      if (!facts)
+      if (!facts && !function->hasAttr("sec.callable_slot"))
         continue;
       FunctionType type = function.getFunctionType();
       unsigned position = receiverIndex(function);
       auto view = type.getNumInputs() > position ? dyn_cast<LLVM::LLVMStructType>(type.getInput(position)) : LLVM::LLVMStructType();
       if (!view || view.getBody().size() != 2) {
-        function.emitError("the receiver of an interface slot has no physical view");
+        function.emitError("the first operand of a dispatched call has no physical {address, address} form");
         failed = true;
         continue;
       }
-      slots[function] = facts.getAs<IntegerAttr>("slot").getInt();
+      slots[function] = facts ? facts.getAs<IntegerAttr>("slot").getInt() : ownCode;
     }
     if (failed)
       return signalPassFailure();
@@ -87,8 +96,9 @@ struct LowerInterfaceDispatchPass final : sec::impl::SecLowerInterfaceDispatchBa
       function.setFunctionType(FunctionType::get(context, inputs, function.getResultTypes()));
       function.setAllArgAttrs(attributes);
       function->removeAttr("sec.interface_slot");
+      function->removeAttr("sec.callable_slot");
       function->removeAttr("sec.parameter_names");
-      function->setAttr("sec.interface_callee", BoolAttr::get(context, true));
+      function->setAttr("sec.dispatched_callee", BoolAttr::get(context, true));
     }
     for (sec::CallDirectOp call : calls) {
       OpBuilder builder(call);
@@ -99,10 +109,18 @@ struct LowerInterfaceDispatchPass final : sec::impl::SecLowerInterfaceDispatchBa
       auto word = [&](int64_t index) -> Value {
         return LLVM::ExtractValueOp::create(builder, loc, pointer, view, builder.getDenseI64ArrayAttr(index));
       };
-      Value object = word(0), table = word(1);
-      Value entry = LLVM::GEPOp::create(builder, loc, pointer, pointer, table, ArrayRef<LLVM::GEPArg>{int32_t(slot)});
-      auto code = LLVM::LoadOp::create(builder, loc, pointer, entry);
-      code.setInvariant(true);
+      Value object, code;
+      if (slot == ownCode) {
+        code = word(0);
+        object = word(1);
+      } else {
+        object = word(0);
+        Value table = word(1);
+        Value entry = LLVM::GEPOp::create(builder, loc, pointer, pointer, table, ArrayRef<LLVM::GEPArg>{int32_t(slot)});
+        auto load = LLVM::LoadOp::create(builder, loc, pointer, entry);
+        load.setInvariant(true);
+        code = load;
+      }
       SmallVector<Value> operands{code};
       llvm::append_range(operands, call->getOperands());
       operands[1 + position] = object;
@@ -132,6 +150,19 @@ struct LowerInterfaceTablesPass final : sec::impl::SecLowerInterfaceTablesBase<L
     Type pointer = LLVM::LLVMPointerType::get(context);
     bool failed = false;
     SymbolTable symbols(module);
+    // Every function has its physical signature now.
+    module.walk([&](sec::LoweredCodeAddressOp address) {
+      OpBuilder builder(address);
+      auto function = symbols.lookup<func::FuncOp>(address.getTarget());
+      if (!function) {
+        address.emitError() << "names no function " << address.getTargetAttr();
+        failed = true;
+        return;
+      }
+      Value code = func::ConstantOp::create(builder, address.getLoc(), function.getFunctionType(), address.getTargetAttr());
+      address.replaceAllUsesWith(UnrealizedConversionCastOp::create(builder, address.getLoc(), pointer, code).getResult(0));
+      address.erase();
+    });
     for (auto table : llvm::make_early_inc_range(module.getOps<sec::LoweredInterfaceTableOp>())) {
       OpBuilder builder(table);
       Location loc = table.getLoc();

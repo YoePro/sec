@@ -1,0 +1,56 @@
+// C callbacks made from lambdas without captures: directly, through a generic
+// function, as an argument, and nested in another lambda (ffi.md § 25;
+// lambda-functions.md §§ 4, 38).
+module main
+
+unsafe extern "C" fn malloc(size: c::ulong) RawPtr[c::int]
+@link_name("free")
+unsafe extern "C" fn release(pointer: RawPtr[c::int]) void
+unsafe extern "C" fn qsort(base: RawPtr[c::int], count: c::ulong, size: c::ulong, compare: c::fn(RawPtr[c::int], RawPtr[c::int]) c::int) void
+
+let mut Calls: int := 0
+
+fn Apply(callback: c::fn(c::int) c::int, value: c::int) c::int {
+    unsafe {
+        if callback is null {
+            return 0
+        }
+        return callback(value)
+    }
+}
+
+fn Tripled() c::fn(c::int) c::int {
+    return c::callback(fn(v: c::int) c::int { return v * 3 })
+}
+
+fn Constant[T](value: T) c::fn(c::int) c::int {
+    discard value
+    return c::callback(fn(v: c::int) c::int {
+        Calls += 1
+        return v
+    })
+}
+
+fn main() int {
+    if Apply(Tripled(), 5) != 15 { return 1 }
+    if Apply(c::callback(fn(v: c::int) c::int { return v - 1 }), 5) != 4 { return 2 }
+    if Apply(Constant(true), 7) != 7 || Apply(Constant(2), 8) != 8 || Calls != 2 { return 3 }
+    let outer := fn(v: c::int) c::int {
+        return Apply(c::callback(fn(w: c::int) c::int { return w + 1 }), v)
+    }
+    if outer(9) != 10 { return 4 }
+    unsafe {
+        let values := malloc(12)
+        if values is null { return 5 }
+        values.Write(2)
+        values.Offset(1).Write(3)
+        values.Offset(2).Write(1)
+        qsort(values, 3, 4, c::callback(fn(left: RawPtr[c::int], right: RawPtr[c::int]) c::int {
+            return left.Read() - right.Read()
+        }))
+        let sorted := values.Read() == 1 && values.Offset(1).Read() == 2 && values.Offset(2).Read() == 3
+        release(values)
+        if !sorted { return 6 }
+    }
+    return 0
+}

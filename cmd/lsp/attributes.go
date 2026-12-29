@@ -162,6 +162,9 @@ func attributeTargetAfter(text string, offset int) (parser.AttributeTarget, bool
 			}
 			return parser.AttributeTargetFunction, true
 		case "extern":
+			if len(fields) > 2 && fields[2] == "type" {
+				return parser.AttributeTargetType, true
+			}
 			return parser.AttributeTargetExtern, true
 		case "type", "enum":
 			return parser.AttributeTargetType, true
@@ -263,7 +266,7 @@ func attributeHover(text string, program *ast.Program, analyzer *sema.Analyzer, 
 	switch {
 	case !sema.AttributeImplemented(name):
 		lines = append(lines, "Status: not implemented yet; the compiler rejects it rather than accept it without its meaning")
-	case function != nil && !function.Extern && function.Body == nil && isGuaranteeAttribute(name):
+	case function != nil && !function.Extern && !function.HasBody() && isGuaranteeAttribute(name):
 		// interfaces.md § 6 Amendment MD-053: a requirement's guarantee is a
 		// contract on every conformance, not a proof about a body.
 		lines = append(lines, "Status: interface requirement contract; the compiler proves it for every conforming implementation")
@@ -289,7 +292,7 @@ func attributeHover(text string, program *ast.Program, analyzer *sema.Analyzer, 
 		lines = append(lines, "Attached to: "+body.Kind+" `"+body.Name+"` (the callable body, not its binding, property or impl)")
 		lines = append(lines, guaranteeCauseLines(analyzer.CallGraph(), body.Callable, attributes)...)
 	}
-	if function != nil && !function.Extern && function.Body != nil && function.Name != nil && analyzer != nil {
+	if function != nil && !function.Extern && function.HasBody() && function.Name != nil && analyzer != nil {
 		graph := analyzer.CallGraph()
 		if nodes := graph.NodesForDeclaration(function.Name.Token); len(nodes) == 1 {
 			lines = append(lines, guaranteeCauseLines(graph, nodes[0].ID, attributes)...)

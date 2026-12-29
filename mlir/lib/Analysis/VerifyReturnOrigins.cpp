@@ -54,6 +54,8 @@ std::string projectionText(const sec::ReturnOriginProjection &projection) {
     return "[" + projection.start + "..<" + projection.end + "]";
   case sec::ReturnOriginProjection::Kind::UnknownRange:
     return "[?]";
+  case sec::ReturnOriginProjection::Kind::Deref:
+    return ".deref";
   }
   return "";
 }
@@ -98,6 +100,12 @@ bool admissiblePath(Type current, bool sequence,
   if (!current)
     return false;
   for (const sec::ReturnOriginProjection &projection : origin.projections) {
+    // A stored reference, slice or view leads to what it refers to.
+    if (projection.kind == sec::ReturnOriginProjection::Kind::Deref) {
+      if (sequence || !isReference(current)) return false;
+      current = originRootReferent(current, &sequence);
+      continue;
+    }
     if (auto slice = dyn_cast<sec::SliceType>(current)) {current=slice.getElementType();sequence=true;}
     if (auto slice = dyn_cast<sec::SliceMutType>(current)) {current=slice.getElementType();sequence=true;}
     // An owning array is the element sequence of its backing; its length is a
@@ -149,9 +157,32 @@ bool admissiblePath(Type current, bool sequence,
   return true;
 }
 
+bool isDeref(const sec::ReturnOriginProjection &projection) {
+  return projection.kind == sec::ReturnOriginProjection::Kind::Deref;
+}
+
+// Whether the root and every held reference on the path give write authority.
+// A value or a static that holds the reference restricts nothing itself.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package25.md — § 13.
+bool exclusiveOrigin(Type root, const sec::ReturnOrigin &origin) {
+  auto exclusive = [](Type type) { return isa_and_nonnull<sec::RefMutType,sec::SliceMutType>(type); };
+  bool direct = root && isReference(root);
+  bool result = direct ? exclusive(root) : llvm::any_of(origin.projections, isDeref);
+  bool sequence = false;
+  Type start = direct ? originRootReferent(root, &sequence) : root;
+  for (auto [index, projection] : llvm::enumerate(origin.projections)) {
+    if (!isDeref(projection)) continue;
+    sec::ReturnOrigin prefix = origin;
+    prefix.projections.truncate(index);
+    Type holder;
+    result = result && admissiblePath(start, sequence, prefix, &holder) && exclusive(holder);
+  }
+  return result;
+}
+
 bool admissibleProjections(Type root, const sec::ReturnOrigin &origin) {
   bool sequence = false;
-  Type current = originRootReferent(root, &sequence);
+  Type current = isReference(root) ? originRootReferent(root, &sequence) : root;
   return admissiblePath(current, sequence, origin);
 }
 
@@ -322,6 +353,27 @@ public:
       return success();
     }
     Operation *definition = value.getDefiningOp();
+    // A reference read from a Place or a field adds the dereference step; a
+    // struct value then consumes the field step it was built with, because the
+    // storage that holds the reference is not its origin (dialect v25 § 13).
+    if (auto read = dyn_cast<sec::PlaceReadOp>(definition))
+      return trace(read.getPlace(), (isReference(read.getResult().getType()) ? ".deref" : "") + tail, origins);
+    if (auto extract = dyn_cast<sec::StructExtractOp>(definition))
+      return trace(extract.getSource(), ".field#" + std::to_string(extract.getField()) +
+                   (isReference(extract.getResult().getType()) ? ".deref" : "") + tail, origins);
+    if (tail.find(".deref") != std::string::npos) {
+      if (auto place = dyn_cast<sec::PlaceValueOp>(definition))
+        return trace(place.getValue(), tail, origins);
+      if (auto construct = dyn_cast<sec::StructConstructOp>(definition)) {
+        StringRef rest(tail);
+        std::optional<uint32_t> field;
+        if (rest.consume_front(".field#")) field = sec::detail::consumeCanonicalUnsigned(rest);
+        if (!field || *field >= construct.getFields().size())
+          return ret.emitOpError("returned reference has an unknown origin");
+        rest.consume_front(".deref");
+        return trace(construct.getFields()[*field], rest.str(), origins);
+      }
+    }
     if (isa<sec::PlaceStorageOp, sec::PlaceValueOp>(definition))
       return ret.emitOpError(
           "returns a reference to local storage or a local value");
@@ -460,10 +512,10 @@ LogicalResult sec::detail::verifyReturnOrigins(func::FuncOp function) {
       Type rootType;
       if (parameter && *parameter < function.getNumArguments()) rootType = function.getArgument(*parameter).getType();
       else if (auto global = staticWithID(function,origin->rootIndex)) rootType = global.getType();
-      if (llvm::any_of(results, [&](Type t) { return isa<sec::SliceMutType>(t); }) && !isa_and_nonnull<sec::RefMutType,sec::SliceMutType>(rootType))
+      if (llvm::any_of(results, [&](Type t) { return isa<sec::SliceMutType>(t); }) && !exclusiveOrigin(rootType, *origin))
         return function.emitOpError("returned mutable slice requires mutable origin authority");
       bool sequence=false; Type element=originRootReferent(rootType,&sequence);
-      if (!element && origin->root==sec::ReturnOrigin::Root::Static) element=rootType;
+      if (!element && (origin->root==sec::ReturnOrigin::Root::Static || llvm::any_of(origin->projections, isDeref))) element=rootType;
       Type finalType; bool finalSequence=false;
       if (!admissiblePath(element,sequence,*origin,&finalType,&finalSequence))
         return function.emitOpError("returned range has an inadmissible typed projection");
@@ -502,7 +554,7 @@ LogicalResult sec::detail::verifyReturnOrigins(func::FuncOp function) {
              << " names a receiver, but the function has none";
     unsigned parameter = *originRootParameter(*origin);
     if (parameter >= function.getNumArguments() ||
-        !isReference(function.getArgumentTypes()[parameter]))
+        !isReference(function.getArgumentTypes()[parameter]) && !llvm::any_of(origin->projections, isDeref))
       return function.emitOpError()
              << "sec.return_origins entry " << attribute
              << " must name a reference parameter";

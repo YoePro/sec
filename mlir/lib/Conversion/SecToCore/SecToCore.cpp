@@ -44,7 +44,7 @@ bool isLowerableElementType(Type type) {
       return false;
     }
   }
-  return type.isF32() || type.isF64();
+  return sec::isBinaryFloat(type);
 }
 
 bool isLowerableStorageType(Type type) {
@@ -711,7 +711,7 @@ public:
         sec::SliceRangeNormalizeOp, sec::SliceRangeCheckOp,
         sec::SliceBorrowSharedOp, sec::SliceBorrowMutOp,
         sec::SliceReborrowSharedOp, sec::SliceReborrowMutOp,
-        sec::SliceCopySharedOp, sec::SliceMoveMutOp, sec::SliceLenOp, sec::SliceFillOp,
+        sec::SliceCopySharedOp, sec::SliceMoveMutOp, sec::SliceLenOp, sec::SliceDataPtrOp, sec::SliceFillOp,
         sec::SliceIndexInBoundsOp, sec::SliceElementPlaceOp,
         // P24-46: schema-20 representation operations carry their types.
         sec::ReprProjectFieldOp, sec::ReprProjectElementOp, sec::ReprProjectVariantOp,
@@ -734,7 +734,7 @@ public:
         sec::EnumFromStringOp, sec::EnumToStringOp,
         sec::UnionConstructOp, sec::UnionIsVariantOp,
         sec::UnionUnwrapPayloadOp, sec::UnionUnwrapFieldOp,
-        sec::StructConstructOp, sec::StructSpreadFieldsOp,
+        sec::StructConstructOp, sec::ForeignUnionConstructOp, sec::StructSpreadFieldsOp,
         sec::StructExtractOp, sec::StructReplaceFieldOp,
         sec::ArrayConstructOp, sec::ArrayDefaultOp, sec::ArrayFillOp, sec::ArrayLenOp,
         sec::ArrayIndexInBoundsOp, sec::ArrayExtractOp, sec::ArrayReplaceOp,
@@ -744,7 +744,7 @@ public:
         sec::StringCompareOp, sec::StringIndexOfOp, sec::StringLastIndexOfOp,
         sec::StringByteAtOp, sec::StringDecodeNextOp, sec::StringMaterializeOp, sec::RawPtrToUIntOp, sec::AsmOp, sec::RawPtrReadOp, sec::RawPtrWriteOp, sec::VolatileReadOp, sec::VolatileWriteOp,
         sec::RawPtrOffsetOp, sec::RawPtrAddBytesOp, sec::RawPtrDifferenceOp,
-        sec::RawPtrFromUIntOp, sec::StorageAddressOp, sec::StorageInitEmptyOp, sec::StorageIsEmptyOp, sec::RawPtrFromPlaceOp, sec::RawPtrFieldOp,
+        sec::RawPtrFromUIntOp, sec::StorageAddressOp, sec::StorageInitEmptyOp, sec::StorageIsEmptyOp, sec::RawPtrFromPlaceOp, sec::RawPtrViewOp, sec::RawPtrFieldOp,
         sec::RawPtrElementOp, sec::LoweredIntCarrierOp, sec::ArenaCreateOwnedFixedOp, sec::ArenaCreateGrowableOp, sec::ArenaNewOp>(
         [&](Operation *op) { return typeConverter.isLegal(op); });
 
@@ -808,6 +808,7 @@ public:
              sec::UnionUnwrapPayloadOp::getOperationName(),
              sec::UnionUnwrapFieldOp::getOperationName(),
              sec::StructConstructOp::getOperationName(),
+             sec::ForeignUnionConstructOp::getOperationName(),
              sec::StructSpreadFieldsOp::getOperationName(),
              sec::StructExtractOp::getOperationName(),
              sec::StructReplaceFieldOp::getOperationName(),
@@ -866,6 +867,7 @@ public:
              sec::StorageInitEmptyOp::getOperationName(),
              sec::StorageIsEmptyOp::getOperationName(),
              sec::RawPtrFromPlaceOp::getOperationName(),
+             sec::RawPtrViewOp::getOperationName(),
              sec::RawPtrFieldOp::getOperationName(),
              sec::RawPtrElementOp::getOperationName(),
              // An array index or length crosses to its carrier (P24-48).
@@ -908,6 +910,7 @@ public:
              sec::SliceCopySharedOp::getOperationName(),
              sec::SliceMoveMutOp::getOperationName(),
              sec::SliceLenOp::getOperationName(),
+             sec::SliceDataPtrOp::getOperationName(),
              sec::SliceFillOp::getOperationName(),
              sec::SliceIndexInBoundsOp::getOperationName(),
              sec::SliceElementPlaceOp::getOperationName()})

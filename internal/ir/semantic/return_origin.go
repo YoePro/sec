@@ -3,6 +3,7 @@ package semantic
 import (
 	"fmt"
 	"math/big"
+	"slices"
 	"strings"
 
 	"sec/internal/ast"
@@ -77,23 +78,49 @@ func (fb *functionBuilder) returnOrigins(resolved sema.Function, decl *ast.Funct
 			return nil, fb.unsupported("returned reference to "+string(source.Kind)+" storage", decl.Token)
 		}
 		var current TypeID
+		byValue := false
 		if origin.Kind == ReturnOriginStatic {
 			current = fb.owner.module.Statics[origin.Static-1].Type
 		} else {
 			if origin.Parameter < 0 || origin.Parameter >= len(fb.fn.Parameters) {
 				return nil, fmt.Errorf("returned-reference origin names parameter %d of %d", origin.Parameter, len(fb.fn.Parameters))
 			}
-			referent, ok := fb.owner.module.Types.Lookup(fb.fn.Parameters[origin.Parameter].Value.Type)
-			if !ok || referent.Kind != TypeReference && !boundedView(referent.Kind) {
-				return nil, fb.unsupported("returned reference derived from a non-reference parameter", decl.Token)
+			current = fb.fn.Parameters[origin.Parameter].Value.Type
+			referent, ok := fb.owner.module.Types.Lookup(current)
+			if !ok {
+				return nil, fmt.Errorf("returned-reference origin names a parameter without a type")
 			}
-			current = referent.Element
-			if boundedView(referent.Kind) {
-				// A slice parameter is itself the indexed sequence.
-				current = fb.fn.Parameters[origin.Parameter].Value.Type
+			byValue = referent.Kind != TypeReference && !boundedView(referent.Kind)
+			if referent.Kind == TypeReference {
+				current = referent.Element
+			}
+			// A slice parameter is itself the indexed sequence, and a value
+			// parameter that holds the reference is the start of the path.
+		}
+		// through goes from a stored reference, slice or view to what it refers
+		// to. Sema leaves that step out for a receiver and for a view; the type
+		// reached by a field or element says that it is there. A view of a whole
+		// owning array or string adds no step and is not stored in the field.
+		viewed := false
+		through := func() {
+			if viewed {
+				return
+			}
+			holder, found := fb.owner.module.Types.Lookup(current)
+			if last := len(origin.Path) - 1; last < 0 || !found || origin.Path[last].Kind != ReturnOriginField && origin.Path[last].Kind != ReturnOriginElement ||
+				holder.Kind != TypeReference && !boundedView(holder.Kind) {
+				return
+			}
+			origin.Path = append(origin.Path, ReturnOriginStep{Kind: ReturnOriginDeref})
+			if holder.Kind == TypeReference {
+				current = holder.Element
 			}
 		}
 		for _, projection := range source.Projections {
+			if projection.Canonical() != sema.CanonicalProjectionDereference {
+				through()
+			}
+			viewed = projection.Canonical() == sema.CanonicalProjectionSlice
 			switch projection.Canonical() {
 			case sema.CanonicalProjectionSlice:
 				sequence, found := fb.owner.module.Types.Lookup(current)
@@ -149,9 +176,22 @@ func (fb *functionBuilder) returnOrigins(resolved sema.Function, decl *ast.Funct
 				}
 				origin.Path = append(origin.Path, step)
 				current = array.Element
+			case sema.CanonicalProjectionDereference:
+				holder, found := fb.owner.module.Types.Lookup(current)
+				if !found || holder.Kind != TypeReference && !boundedView(holder.Kind) {
+					return nil, fb.unsupported("returned reference through a dereference of a non-reference", decl.Token)
+				}
+				origin.Path = append(origin.Path, ReturnOriginStep{Kind: ReturnOriginDeref})
+				if holder.Kind == TypeReference {
+					current = holder.Element
+				}
 			default:
 				return nil, fb.unsupported("returned reference through a "+string(projection.Canonical())+" projection", decl.Token)
 			}
+		}
+		through()
+		if byValue && !slices.ContainsFunc(origin.Path, func(step ReturnOriginStep) bool { return step.Kind == ReturnOriginDeref }) {
+			return nil, fb.unsupported("returned reference derived from a non-reference parameter", decl.Token)
 		}
 		origins = append(origins, origin)
 	}
@@ -181,6 +221,8 @@ func formatReturnOrigins(origins []ReturnOrigin) string {
 				}
 			case step.Kind == ReturnOriginField:
 				fmt.Fprintf(&text, ".field#%d", step.Field)
+			case step.Kind == ReturnOriginDeref:
+				text.WriteString(".deref")
 			case step.Index != nil:
 				fmt.Fprintf(&text, "[%s]", step.Index.String())
 			default:
@@ -221,18 +263,7 @@ func verifyReturnOrigins(module *Module, fn *Function) error {
 			return err
 		}
 	}
-	definitions := map[ValueID]Operation{}
-	parameters := map[ValueID]int{}
-	for index, parameter := range fn.Parameters {
-		parameters[parameter.Value.ID] = index
-	}
-	for _, block := range fn.Blocks {
-		for _, op := range block.Operations {
-			for _, result := range op.Results {
-				definitions[result.ID] = op
-			}
-		}
-	}
+	definitions, parameters := returnDefinitions(fn)
 	functions := map[FunctionID]*Function{}
 	for _, other := range module.Functions {
 		functions[other.ID] = other
@@ -242,8 +273,8 @@ func verifyReturnOrigins(module *Module, fn *Function) error {
 			if op.Kind != OpReturn || len(op.Operands) != 1 {
 				continue
 			}
-			traced, ok := traceReturnedReference(op.Operands[0], definitions, parameters, functions, 0)
-			if !ok {
+			traced, status := traceReturnedReference(op.Operands[0], nil, module.Types, definitions, parameters, functions, 0)
+			if status != originTraced {
 				return fmt.Errorf("returned reference %%%d does not derive from a reference parameter", op.Operands[0])
 			}
 			for _, origin := range traced {
@@ -256,92 +287,185 @@ func verifyReturnOrigins(module *Module, fn *Function) error {
 	return nil
 }
 
-// traceReturnedReference follows a reference value back to the parameters
-// whose references it may derive from, with the projection path below each:
-// through copies, moves, reborrows, dereferences and field/element Places,
-// and through a call whose callee summary maps its result to arguments.
-// Rules: rules/mlir/sec_mlir_dialect.md — v11.37,v12.34 (MD-085/115).
-func traceReturnedReference(value ValueID, definitions map[ValueID]Operation, parameters map[ValueID]int, functions map[FunctionID]*Function, depth int) ([]ReturnOrigin, bool) {
-	var reversed []ReturnOriginStep
-	finish := func(origins []ReturnOrigin) []ReturnOrigin {
-		suffix := make([]ReturnOriginStep, len(reversed))
-		for i := range reversed {
-			suffix[i] = reversed[len(reversed)-1-i]
+// originStatus tells whether a returned reference was followed to its origins.
+type originStatus int
+
+const (
+	originUnknown originStatus = iota
+	originTraced
+	// originHeld is a reference read back from local storage whose contents the
+	// trace does not follow.
+	originHeld
+)
+
+// checkReturnedHolders names the boundary of a reference that a function
+// returns after reading it back from storage the trace does not follow, such as
+// a mutable local struct. Every other underivable reference stays an error of
+// the verifier.
+// Rules: rules/compiler/semantic_ir.md — § 45(12b).
+func (b *builder) checkReturnedHolders() error {
+	functions := map[FunctionID]*Function{}
+	for _, fn := range b.module.Functions {
+		functions[fn.ID] = fn
+	}
+	for _, fn := range b.module.Functions {
+		if len(fn.ReturnOrigins) == 0 {
+			continue
 		}
-		for index := range origins {
-			origins[index].Path = appendReturnOriginPath(origins[index].Path, suffix)
+		definitions, parameters := returnDefinitions(fn)
+		for _, block := range fn.Blocks {
+			for _, op := range block.Operations {
+				if op.Kind != OpReturn || len(op.Operands) != 1 {
+					continue
+				}
+				if _, status := traceReturnedReference(op.Operands[0], nil, b.module.Types, definitions, parameters, functions, 0); status == originHeld {
+					return &UnsupportedFeatureError{Feature: "returned reference read back from local storage", Package: b.maxPackage, Location: op.Location}
+				}
+			}
 		}
-		return origins
+	}
+	return nil
+}
+
+// returnDefinitions indexes a function's results and parameters for the trace.
+// Rules: rules/compiler/semantic_ir.md — § 45(12a).
+func returnDefinitions(fn *Function) (map[ValueID]Operation, map[ValueID]int) {
+	definitions := map[ValueID]Operation{}
+	parameters := map[ValueID]int{}
+	for index, parameter := range fn.Parameters {
+		parameters[parameter.Value.ID] = index
+	}
+	for _, block := range fn.Blocks {
+		for _, op := range block.Operations {
+			for _, result := range op.Results {
+				definitions[result.ID] = op
+			}
+		}
+	}
+	return definitions, parameters
+}
+
+// traceReturnedReference follows a value back to the parameters and statics
+// its references may derive from. tail is the projection path between the value
+// and the returned reference. Copies, moves, reborrows and dereferences keep
+// the path; field and element Places extend it; a reference read from a Place
+// or a field adds the dereference step, since the storage that holds it is not
+// its origin. A struct value consumes the field step it was built with, and a
+// call maps its result to arguments through the callee's summary.
+// Rules: rules/mlir/sec_mlir_dialect.md — v11.37,v12.34 (MD-085/115);
+// rules/compiler/semantic_ir.md — § 45(12a)–(12b).
+func traceReturnedReference(value ValueID, tail []ReturnOriginStep, types *TypeTable, definitions map[ValueID]Operation, parameters map[ValueID]int, functions map[FunctionID]*Function, depth int) ([]ReturnOrigin, originStatus) {
+	path := tail
+	prepend := func(step ReturnOriginStep) { path = append([]ReturnOriginStep{step}, path...) }
+	// held reports that a dereference below the value still separates its
+	// storage from the returned reference.
+	held := func() bool {
+		return slices.ContainsFunc(path, func(step ReturnOriginStep) bool { return step.Kind == ReturnOriginDeref })
+	}
+	missing := func() originStatus {
+		if held() {
+			return originHeld
+		}
+		return originUnknown
+	}
+	readsReference := func(op Operation) bool {
+		if len(op.Results) != 1 {
+			return false
+		}
+		typ, _ := types.Lookup(op.Results[0].Type)
+		return typ.Kind == TypeReference || boundedView(typ.Kind)
 	}
 	for {
 		if index, ok := parameters[value]; ok {
-			return finish([]ReturnOrigin{{Kind: ReturnOriginParameter, Parameter: index}}), true
+			return []ReturnOrigin{{Kind: ReturnOriginParameter, Parameter: index, Path: appendReturnOriginPath(nil, path)}}, originTraced
 		}
 		op, ok := definitions[value]
 		if !ok || len(op.Operands) == 0 && op.Kind != OpPlaceStaticRoot && op.Kind != OpDirectCall {
-			return nil, false
+			return nil, missing()
 		}
 		switch op.Kind {
 		case OpReferenceCopyShared, OpReferenceMove, OpReferenceReborrowShared, OpReferenceReborrowMutable, OpReferenceDerefPlace, OpInterfaceView, OpInterfaceUpcast,
-			// A fresh borrow is a valid returned origin only of static storage;
-			// local value and storage roots end the trace unaccepted.
+			// A fresh borrow is a valid returned origin only of static storage
+			// or of what a holder refers to; local value and storage roots end
+			// the trace unaccepted.
 			OpReferenceBorrowShared, OpReferenceBorrowMutable:
 			value = op.Operands[0]
 		case OpSliceCopyShared, OpSliceMoveMutable:
 			value = op.Operands[0]
 		case OpSliceElementPlace:
-			reversed = append(reversed, ReturnOriginStep{Kind: ReturnOriginElement})
+			prepend(ReturnOriginStep{Kind: ReturnOriginElement})
 			value = op.Operands[0]
 		case OpSliceBorrowShared, OpSliceBorrowMutable, OpSliceReborrowShared, OpSliceReborrowMutable, OpStringViewBorrow:
 			step, unchanged, ok := returnedSliceRange(op, definitions, functions)
 			if !ok {
-				return nil, false
+				return nil, originUnknown
 			}
 			if !unchanged {
-				reversed = append(reversed, step)
+				prepend(step)
 			}
 			value = op.Operands[0]
 		case OpPlaceField:
-			reversed = append(reversed, ReturnOriginStep{Kind: ReturnOriginField, Field: op.StructField})
+			prepend(ReturnOriginStep{Kind: ReturnOriginField, Field: op.StructField})
 			value = op.Operands[0]
 		case OpPlaceArrayElement, OpDynamicArrayElementPlace:
 			step := ReturnOriginStep{Kind: ReturnOriginElement}
 			if op.ArrayCheckKind == "proven-safe" && op.Integer != nil {
 				step.Index = op.Integer
 			}
-			reversed = append(reversed, step)
+			prepend(step)
 			value = op.Operands[0]
+		case OpPlaceRead:
+			if readsReference(op) {
+				prepend(ReturnOriginStep{Kind: ReturnOriginDeref})
+			}
+			value = op.Operands[0]
+		case OpStructExtractField:
+			if readsReference(op) {
+				prepend(ReturnOriginStep{Kind: ReturnOriginDeref})
+			}
+			prepend(ReturnOriginStep{Kind: ReturnOriginField, Field: op.StructField})
+			value = op.Operands[0]
+		case OpPlaceValueRoot:
+			if !held() {
+				return nil, originUnknown
+			}
+			value = op.Operands[0]
+		case OpStructConstruct:
+			if !held() || path[0].Kind != ReturnOriginField || int(path[0].Field) >= len(op.Operands) {
+				return nil, missing()
+			}
+			value, path = op.Operands[path[0].Field], path[1:]
+			if path[0].Kind == ReturnOriginDeref {
+				path = path[1:]
+			}
 		case OpPlaceStaticRoot:
-			return finish([]ReturnOrigin{{Kind: ReturnOriginStatic, Static: op.Static}}), true
+			return []ReturnOrigin{{Kind: ReturnOriginStatic, Static: op.Static, Path: appendReturnOriginPath(nil, path)}}, originTraced
 		case OpDirectCall:
 			callee := functions[op.Callee]
 			if callee == nil || len(callee.ReturnOrigins) == 0 || depth > 64 {
-				return nil, false
+				return nil, missing()
 			}
 			var origins []ReturnOrigin
 			for _, calleeOrigin := range callee.ReturnOrigins {
+				composed := appendReturnOriginPath(calleeOrigin.Path, path)
 				// A static origin names the same module's static at every
 				// call site (MD-116 § 6(4)); it maps to no argument.
 				if calleeOrigin.Kind == ReturnOriginStatic {
-					origins = append(origins, ReturnOrigin{Kind: ReturnOriginStatic, Static: calleeOrigin.Static,
-						Path: appendReturnOriginPath(nil, calleeOrigin.Path)})
+					origins = append(origins, ReturnOrigin{Kind: ReturnOriginStatic, Static: calleeOrigin.Static, Path: composed})
 					continue
 				}
 				if calleeOrigin.Parameter >= len(op.Operands) {
-					return nil, false
+					return nil, originUnknown
 				}
-				argument, ok := traceReturnedReference(op.Operands[calleeOrigin.Parameter], definitions, parameters, functions, depth+1)
-				if !ok {
-					return nil, false
+				argument, status := traceReturnedReference(op.Operands[calleeOrigin.Parameter], composed, types, definitions, parameters, functions, depth+1)
+				if status != originTraced {
+					return nil, status
 				}
-				for _, origin := range argument {
-					origin.Path = appendReturnOriginPath(origin.Path, calleeOrigin.Path)
-					origins = append(origins, origin)
-				}
+				origins = append(origins, argument...)
 			}
-			return finish(origins), true
+			return origins, originTraced
 		default:
-			return nil, false
+			return nil, missing()
 		}
 	}
 }

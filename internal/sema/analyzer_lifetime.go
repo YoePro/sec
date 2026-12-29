@@ -788,6 +788,7 @@ func (a *Analyzer) validateLambdaCaptureOwnership(expr *ast.LambdaExpression) {
 		if !ok || a.checkPlaceAvailableForRead(place, capture.Name.Token) {
 			continue
 		}
+		a.recordDeferCapture(capture.Name.Value, symbol, capture.Name.Token)
 
 		if capture.IsBorrow() {
 			if borrowed, valid := a.validateLambdaBorrowCapture(capture, symbol); valid {
@@ -795,11 +796,9 @@ func (a *Analyzer) validateLambdaCaptureOwnership(expr *ast.LambdaExpression) {
 					Name: capture.Name.Value, Place: clonePlace(borrowed),
 					Mutable: capture.Mode == ast.LambdaCaptureMutableBorrow, Token: capture.Token,
 				})
-				if a.IsSubtestBody(expr) {
-					// A subtest body is an internal function: the borrow taken
-					// at the capture is passed to it as a reference argument.
-					a.recordReferencePlan(capture.Name, borrowed, capture.Mode == ast.LambdaCaptureMutableBorrow, false, capture.Token)
-				}
+				// The body is a function of its own: the borrow taken at the
+				// capture reaches it as a reference argument.
+				a.recordReferencePlan(capture.Name, borrowed, capture.Mode == ast.LambdaCaptureMutableBorrow, false, capture.Token)
 			}
 			continue
 		}

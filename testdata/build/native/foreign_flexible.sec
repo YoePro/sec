@@ -1,0 +1,40 @@
+module main
+
+// A C flexible-array member: size, header copies and elements reached through
+// the address (ffi.md § 22). Exit 0.
+
+extern "C" type Packet struct {
+    length: c::uint,
+    kind:   c::uchar,
+    data:   c::flex[byte],
+}
+
+extern "C" fn malloc(size: c::ulong) RawPtr[void]
+
+fn Fill(packet: ref mut Packet) void {
+    unsafe {
+        let first := packet.data.Ptr
+        first.Write(65)
+        first.Offset(1).Write(66)
+    }
+}
+
+fn main() int {
+    let header := Packet { length: 2, kind: 1 }
+    let again  := Packet { header..., kind: 3 }
+    if again.length != 2 || again.kind != 3 || Packet.SizeOf != 8 {
+        return 1
+    }
+    unsafe {
+        let raw    := malloc(16)
+        let packet := RawPtr[Packet](raw)
+        packet.Write(again)
+        let view := packet.AsRefMut
+        Fill(ref mut view)
+        let bytes := RawPtr[byte](raw)
+        if bytes.Offset(5).Read() != 65 || view.data.Ptr.Offset(1).Read() != 66 || view.kind != 3 {
+            return 2
+        }
+    }
+    return 0
+}

@@ -1,0 +1,54 @@
+module main
+
+// Every union here has its C declaration in unions.c; both compilers must
+// agree on size, member placement and transport (ffi.md § 18).
+
+extern "C" type Value union {
+    whole: c::int,
+    real:  c::double,
+}
+extern "C" type Vector union {
+    parts: c::double[4],
+    first: c::double,
+}
+extern "C" type Bytes union {
+    text:   c::uchar[5],
+    number: c::short,
+}
+extern "C" type Message struct {
+    kind:  c::int,
+    value: Value,
+}
+
+extern "C" fn ValueDouble(value: Value) Value
+extern "C" fn VectorTurn(v: Vector) Vector
+extern "C" fn BytesNext(bytes: Bytes) Bytes
+extern "C" fn MessageNext(event: Message) Message
+extern "C" fn MessageSet(event: ref mut Message, real: c::double) void
+extern "C" fn Sizes(value: uint, v: uint, bytes: uint, event: uint) c::int
+
+fn main() int {
+    if ValueDouble(Value { real: 1.25 }).real != 2.5 {
+        return 1
+    }
+    let turned := VectorTurn(Vector { parts: [1.0, 2.0, 3.0, 4.0] })
+    if turned.first != 4.0 || turned.parts[3] != 1.0 {
+        return 2
+    }
+    let next := BytesNext(Bytes { text: [1, 2, 3, 4, 5] })
+    if next.text[0] != 2 || next.text[4] != 6 {
+        return 3
+    }
+    let mut event := MessageNext(Message { kind: 1, value: Value { whole: 40 } })
+    if event.kind != 2 || event.value.whole != 41 {
+        return 4
+    }
+    MessageSet(ref mut event, 0.5)
+    if event.kind != 3 || event.value.real != 0.5 {
+        return 5
+    }
+    if Sizes(Value.SizeOf, Vector.SizeOf, Bytes.SizeOf, Message.SizeOf) != 0 {
+        return 6
+    }
+    return 0
+}

@@ -833,6 +833,97 @@
     ],
     "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
   },
+  "S1319": {
+    "description": "An incomplete C struct is used where its size is needed.",
+    "explanation": "An incomplete C struct is used where its size is needed. rules/platform/ffi.md §17 — incomplete C structs. A struct declared extern \"C\" without a body has no known size or fields, so it can only be reached through an address.",
+    "common_causes": [
+      "The type is used as a value: a variable, a field, an element, a parameter, a result, a construction or a type argument other than that of RawPtr."
+    ],
+    "valid_alternatives": [
+      "Use RawPtr[T], or ref T or ref mut T in a parameter, or give the declaration the body it has in C."
+    ],
+    "example": "extern \"C\" fn Close(context: RawPtr[Context]) void",
+    "related": [
+      "S1079"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1320": {
+    "description": "A C union literal does not write exactly one member.",
+    "explanation": "A C union literal does not write exactly one member. rules/platform/ffi.md §18 — C-compatible unions. The members of a C union share one storage, so a literal says which one member the value starts with.",
+    "common_causes": [
+      "The literal writes no member, several members, or copies another union with a spread."
+    ],
+    "valid_alternatives": [
+      "Write one member, or assign the whole union to copy it."
+    ],
+    "example": "let value := Value{integer: 5}",
+    "related": [
+      "S1079"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1321": {
+    "description": "A C bitfield declaration is not valid.",
+    "explanation": "A C bitfield declaration is not valid. rules/platform/ffi.md §20 — C bitfields. A width bit[N] after a field type describes a bitfield of an extern \"C\" struct or union. The C ABI of the target places it, so the base type, the width and the placement must be ones that ABI defines.",
+    "common_causes": [
+      "The type is not declared extern \"C\", the base type is not a C integer, the width is not a constant that fits it, a named bitfield has zero width, or the C compilers of the target place the bitfield differently."
+    ],
+    "valid_alternatives": [
+      "Use a base type such as c::uint and a width it holds, write _ for a zero-width bitfield, or declare the storage as an integer field and extract the bits in a wrapper."
+    ],
+    "example": "extern \"C\" type Flags struct { enabled: c::uint bit[1], mode: c::uint bit[3] }",
+    "related": [
+      "S1302"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1322": {
+    "description": "A C bitfield is addressed, or given a value not proven to fit it.",
+    "explanation": "A C bitfield is addressed, or given a value not proven to fit it. rules/platform/ffi.md §20 — C bitfields. A bitfield shares its bytes with others and has no address of its own. C silently drops the bits that do not fit; Sec requires a proof that none are dropped.",
+    "common_causes": [
+      "The program takes ref, ref mut or Ptr of a bitfield, uses a compound assignment, or stores a value whose range is not known to fit."
+    ],
+    "valid_alternatives": [
+      "Copy the value into a local. Prove the range with a condition, or keep the low bits explicitly with bit[N](value)."
+    ],
+    "example": "if value <= 7 { flags.mode = value }",
+    "related": [
+      "S1321"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1323": {
+    "description": "A C flexible-array member stands where C has none.",
+    "explanation": "A C flexible-array member stands where C has none. rules/platform/ffi.md §22 — C flexible-array members. c::flex[T] describes elements that follow a C struct in the same allocation. C allows it only as the last field, after at least one named field.",
+    "common_causes": [
+      "The type is not an extern \"C\" struct, the field is not the last or is the only one, the element type has no C representation, or c::flex[T] is used as the type of a variable or parameter."
+    ],
+    "valid_alternatives": [
+      "Put the field last, or use RawPtr[T] for an address of elements."
+    ],
+    "example": "extern \"C\" type Packet struct { length: c::uint, data: c::flex[byte] }",
+    "related": [
+      "S1324",
+      "S1079"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "S1324": {
+    "description": "A C flexible-array member is used as a value.",
+    "explanation": "A C flexible-array member is used as a value. rules/platform/ffi.md §22 — C flexible-array members. The C declaration does not say how many elements there are, and a Sec value of the struct holds none of them. Only their address exists, in the C allocation.",
+    "common_causes": [
+      "The program reads, borrows, indexes or assigns the member, writes it in a struct literal, or takes its address in a local value."
+    ],
+    "valid_alternatives": [
+      "Take .Ptr of the member through a reference to the C allocation in an unsafe block, and use the count that the C protocol gives."
+    ],
+    "example": "unsafe { let first := packet.data.Ptr }",
+    "related": [
+      "S1323"
+    ],
+    "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
   "S1316": {
     "description": "A typed raw-pointer access uses an address known to be misaligned.",
     "explanation": "A typed raw-pointer access uses an address known to be misaligned. rules/memory/raw_pointers.md §§11,12,18 — alignment of typed raw access. The address is a compile-time constant that is not a multiple of the pointee type's alignment.",

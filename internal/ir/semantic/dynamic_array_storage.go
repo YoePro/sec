@@ -70,6 +70,10 @@ const (
 	// OpDynamicArrayCapacity observes the element capacity of a list, the
 	// source-visible `Capacity` (collections.md § 13.4); T[] has none.
 	OpDynamicArrayCapacity OpKind = "dynamic-array.capacity"
+	// OpDynamicArrayDataPointer is the unsafe `.Ptr`: the address of the
+	// first element through the owner Place. It reads no element and the
+	// address of an empty array is unspecified (collections.md § 3.3).
+	OpDynamicArrayDataPointer OpKind = "dynamic-array.data-ptr"
 )
 
 // BackingMetadata carries resolved Sema storage and allocation facts; it
@@ -220,6 +224,17 @@ func verifyDynamicArrayStorageOperation(types *TypeTable, op Operation, values m
 		}
 		if len(op.Operands) != 1 || len(op.Results) != 1 || !isTargetUint(types, op.Results[0].Type) {
 			return fmt.Errorf("dynamic-array.capacity observes one owner Place and yields uint")
+		}
+	case OpDynamicArrayDataPointer:
+		array, err := dynamicArrayOwnerOperand(types, op, values, false)
+		if err != nil {
+			return err
+		}
+		if len(op.Operands) != 1 || len(op.Results) != 1 || !isRawPointerType(types, op.Results[0].Type) {
+			return fmt.Errorf("dynamic-array.data-ptr observes one owner Place and yields a RawPtr")
+		}
+		if pointer, _ := types.Lookup(op.Results[0].Type); pointer.Element != array.Element {
+			return fmt.Errorf("dynamic-array.data-ptr points at another type than the element")
 		}
 	case OpDynamicArrayGrowBacking:
 		if _, err := dynamicArrayOwnerOperand(types, op, values, true); err != nil {
@@ -1061,6 +1076,23 @@ func (fb *functionBuilder) buildDynamicArrayRemoveAt(call *ast.CallExpression, m
 
 	fb.current = join
 	return builtValue{id: joined.ID, typ: resultType}, nil
+}
+
+// buildDynamicArrayDataPointer lowers the unsafe `.Ptr` of an owning dynamic
+// array, or of one behind a reference. The pointer keeps neither the array nor
+// its storage alive, and growth may leave it dangling.
+// Rules: rules/collections/collections.md — § 3.3;
+// rules/memory/raw_pointers.md — §§ 17(7)-(9), 32.
+func (fb *functionBuilder) buildDynamicArrayDataPointer(member *ast.MemberExpression, typeID TypeID) (builtValue, error) {
+	token := member.Property.Token
+	if !isRawPointerType(fb.owner.module.Types, typeID) {
+		return builtValue{}, fb.unsupported("Ptr of a dynamic array without its RawPtr type", token)
+	}
+	owner, err := fb.dynamicArrayOwnerPlace(member.Object)
+	if err != nil {
+		return builtValue{}, err
+	}
+	return fb.result(Operation{Kind: OpDynamicArrayDataPointer, Operands: []ValueID{owner.id}, Location: location(token)}, typeID), nil
 }
 
 // buildDynamicArrayPayloadSize lowers instance `values.SizeOf` on an owning

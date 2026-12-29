@@ -1,0 +1,29 @@
+module main
+
+mlir   import "vendor/accelerator"
+
+// Adds two values.
+unsafe fn Add( a: int32,b: int32 ) int32    mlir   {
+      %result = arith.addi %a, %b : i32  // } not a brace
+
+
+   "vendor.note"() { text = "}{" } : () -> ()
+	func.return %result : i32
+}
+type Box struct { x: int }
+impl Box {
+unsafe fn Raw( ) int
+ mlir
+{ func.return %self : i64 }
+      unsafe fn Loop() void require( task ) mlir {
+  scf.if %c {
+      scf.yield
+  }
+}
+
+
+}
+fn Safe(a: int32) int32 {
+let mlir:=unsafe Add(a,a)
+return mlir
+}

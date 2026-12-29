@@ -218,6 +218,11 @@ func (fb *functionBuilder) buildDecimalConversion(call *ast.CallExpression, plan
 	if !(targetDecimal && (sourceInteger || sourceDecimal || sourceFloat)) && !(sourceDecimal && (targetInteger || targetFloat)) {
 		return builtValue{}, true, fb.unsupported("decimal conversion "+name, token)
 	}
+	for _, float := range []TypeID{sourceCarrier, targetType} {
+		if _, wide := wideFloatType(types, float); wide {
+			return builtValue{}, true, fb.unsupported("decimal conversion "+name+" of an 80-bit or 128-bit C long double", token)
+		}
+	}
 	operand := func() (builtValue, error) {
 		value, err := fb.buildExpr(call.Arguments[0], sourceType)
 		if err != nil {

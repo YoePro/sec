@@ -1,19 +1,21 @@
-schema_version: 1
+schema_version: 2
 area: collections
 purpose: Collection APIs, shaped values, and iteration semantics.
 integrations:
   - id: frontend.dynamic-array-semantic-identity
     area: frontend-collections-and-ownership
-    status: implemented
-    audited: "2026-08-20"
-    document_revision: "1"
-    repository_baseline: c515862
+    audit:
+      date: "2026-08-20"
+    documents:
+      primary:
+        revision: "1"
+        created: "2026-08-11"
+        last_updated: "2026-08-11"
+    repository:
+      baseline:
+        reference: c515862
     summary: >-
-      Owning T[] and fixed T[N] share the Sema ArrayType representation, with
-      ArrayLength=-1 as a robust dynamic-owner category. Core frontend traits
-      preserve that distinction: T[] is always MoveOnly and non-trivially
-      destructible, is excluded from ordinary fixed-array equality, and is not
-      implicitly initialization-compatible with T[N].
+      Owning T[] and fixed T[N] share the Sema ArrayType representation, with ArrayLength=-1 as a robust dynamic-owner category. Core frontend traits preserve that distinction: T[] is always MoveOnly and non-trivially destructible, is excluded from ordinary fixed-array equality, and is not implicitly initialization-compatible with T[N].
     rules:
       - rules/collections/collections.md
       - rules/memory/copy_move.md
@@ -24,44 +26,61 @@ integrations:
       - internal/sema/types.go
       - internal/sema/analyzer.go
     implemented:
-      - canonical parser syntax for fixed T[N] and owning T[]
-      - type resolver retains fixed array length N
-      - type resolver uses a dedicated dynamic-array length sentinel for T[]
-      - omitted mutable T[] initialization has the canonical empty-owner path
-      - fixed-array copy classification derives from element classification
-      - fixed-array elementwise equality infrastructure exists
-      - dynamic-array compiler-known public member signatures are independently registered
-      - every owning T[] is MoveOnly independently of element type
-      - every owning T[] is non-trivially destructible independently of element type
-      - ordinary fixed-array equality excludes owning T[]
-      - implicit initialization preserves fixed-array versus dynamic-owner identity
-      - explicit owner-to-slice borrowing remains separate from owner conversion
-      - "Every consumer of ArrayType was audited (2026-12-27): Sema, Semantic IR, formatter, LSP, lowering, ABI, FFI, layout, ownership, equality and destruction all tell T[N] from T[]. TestDynamicArrayIdentityRejections locks equality, copying, initialization in both directions, spread and the C boundary (dynamic_array_identity_invalid.sec)"
-    required_tests:
-      - int[] copy classification is MoveOnly
-      - copyable-struct[] copy classification is MoveOnly
-      - fixed copyable array retains element-derived copyability
-      - int[] is non-trivially destructible
-      - fixed trivial int[N] remains trivially destructible
-      - int[] ordinary equality is rejected
-      - fixed int[N] equality remains valid
-      - T[N] cannot implicitly initialize T[]
-      - T[] cannot implicitly initialize T[N]
-      - by-value T[] transfer consumes the owner
-      - explicit slices remain borrowed and distinct
-      - Semantic IR preserves fixed versus dynamic owner identity
-    document_created: "2026-08-11"
-    document_last_updated: "2026-08-11"
-    bug_reference:
-      - correction26.md
-    governance_reconciliation:
-      - Keep frontend.collections partial, but add an explicit dynamic-array semantic-identity gap. Parser/type spelling recognition exists; core semantic traits do not yet preserve fixed-array versus owning T[] identity reliably.
-      - Narrow frontend.copy-move implemented wording for recursive "array" classification. Fixed-array classification is implemented, while owning T[] classification is incorrect until it is unconditionally MoveOnly.
-      - Keep frontend.dynamic-array-public-api member availability/signatures as implemented within its current scope; this correction concerns owner value semantics.
-      - Keep the allocation-free empty mutable T[] default as implemented; the resulting owner's copy/destruction/equality traits are the defect.
+      - id: COLL-000001
+        description: canonical parser syntax for fixed T[N] and owning T[]
+      - id: COLL-000002
+        description: type resolver retains fixed array length N
+      - id: COLL-000003
+        description: type resolver uses a dedicated dynamic-array length sentinel for T[]
+      - id: COLL-000004
+        description: omitted mutable T[] initialization has the canonical empty-owner path
+      - id: COLL-000005
+        description: fixed-array copy classification derives from element classification
+      - id: COLL-000006
+        description: fixed-array elementwise equality infrastructure exists
+      - id: COLL-000007
+        description: dynamic-array compiler-known public member signatures are independently registered
+      - id: COLL-000008
+        description: every owning T[] is MoveOnly independently of element type
+      - id: COLL-000009
+        description: every owning T[] is non-trivially destructible independently of element type
+      - id: COLL-000010
+        description: ordinary fixed-array equality excludes owning T[]
+      - id: COLL-000011
+        description: implicit initialization preserves fixed-array versus dynamic-owner identity
+      - id: COLL-000012
+        description: explicit owner-to-slice borrowing remains separate from owner conversion
+      - id: COLL-000013
+        description: 'Every consumer of ArrayType was audited (2026-12-27): Sema, Semantic IR, formatter, LSP, lowering, ABI, FFI, layout, ownership, equality and destruction all tell T[N] from T[]. TestDynamicArrayIdentityRejections locks equality, copying, initialization in both directions, spread and the C boundary (dynamic_array_identity_invalid.sec)'
+    specification:
+      required_tests:
+        - description: int[] copy classification is MoveOnly
+        - description: copyable-struct[] copy classification is MoveOnly
+        - description: fixed copyable array retains element-derived copyability
+        - description: int[] is non-trivially destructible
+        - description: fixed trivial int[N] remains trivially destructible
+        - description: int[] ordinary equality is rejected
+        - description: fixed int[N] equality remains valid
+        - description: T[N] cannot implicitly initialize T[]
+        - description: T[] cannot implicitly initialize T[N]
+        - description: by-value T[] transfer consumes the owner
+        - description: explicit slices remain borrowed and distinct
+        - description: Semantic IR preserves fixed versus dynamic owner identity
+    corrections:
+      references:
+        - correction26.md
+    reconciliations:
+      - kind: governance
+        description: Keep frontend.collections partial, but add an explicit dynamic-array semantic-identity gap. Parser/type spelling recognition exists; core semantic traits do not yet preserve fixed-array versus owning T[] identity reliably.
+      - kind: governance
+        description: Narrow frontend.copy-move implemented wording for recursive "array" classification. Fixed-array classification is implemented, while owning T[] classification is incorrect until it is unconditionally MoveOnly.
+      - kind: governance
+        description: Keep frontend.dynamic-array-public-api member availability/signatures as implemented within its current scope; this correction concerns owner value semantics.
+      - kind: governance
+        description: Keep the allocation-free empty mutable T[] default as implemented; the resulting owner's copy/destruction/equality traits are the defect.
     traceability:
       policy_source: correction25.md
-      touched_functions_should_reference:
+      required_rules:
         - rules/collections/collections.md §5 fixed arrays
         - rules/collections/collections.md §6 owning dynamic arrays
         - rules/collections/collections.md §10 equality
@@ -76,13 +95,21 @@ integrations:
         - canCompareEquality
         - sameComparableArrayType
         - canInitialize
-
+    partial: []
+    remaining: []
   - id: frontend.shaped-static-extent-product
     area: frontend-shaped-types
-    status: partial
-    audited: "2026-08-20"
-    document_revision: "2.0"
-    repository_baseline: c515862
+    audit:
+      date: "2026-08-20"
+    documents:
+      primary:
+        revision: "2.0"
+        generation: v2
+        created: "2026-08-13"
+        last_updated: "2026-08-13"
+    repository:
+      baseline:
+        reference: c515862
     summary: Sema validates static vector/matrix/tensor dimensions and computes their canonical element-count product with arbitrary-precision arithmetic. Zero extents short-circuit the product, and the retained count must fit the selected target uint representation. Downstream consumers do not yet all reuse this canonical fact.
     rules:
       - rules/collections/shaped-types.md
@@ -96,35 +123,51 @@ integrations:
     tests:
       - internal/sema/analyzer_test.go
     implemented:
-      - vector static arity validation
-      - matrix static arity validation
-      - variadic static tensor dimension arity validation
-      - individual shaped const arguments must be compile-time integers
-      - individual shaped const arguments must fit int64
-      - individual shaped dimensions must be non-negative
-      - zero dimensions are currently accepted syntactically and semantically
-      - static extent products use arbitrary-precision arithmetic
-      - zero extents produce a canonical zero element count without intermediate overflow
-      - static element count is checked against the selected target uint representation
-      - the canonical static element count is retained on the resolved Sema type
+      - id: COLL-000014
+        description: vector static arity validation
+      - id: COLL-000015
+        description: matrix static arity validation
+      - id: COLL-000016
+        description: variadic static tensor dimension arity validation
+      - id: COLL-000017
+        description: individual shaped const arguments must be compile-time integers
+      - id: COLL-000018
+        description: individual shaped const arguments must fit int64
+      - id: COLL-000019
+        description: individual shaped dimensions must be non-negative
+      - id: COLL-000020
+        description: zero dimensions are currently accepted syntactically and semantically
+      - id: COLL-000021
+        description: static extent products use arbitrary-precision arithmetic
+      - id: COLL-000022
+        description: zero extents produce a canonical zero element count without intermediate overflow
+      - id: COLL-000023
+        description: static element count is checked against the selected target uint representation
+      - id: COLL-000024
+        description: the canonical static element count is retained on the resolved Sema type
     remaining:
-      - reuse that fact for Len, SizeOf, dense strides, storage eligibility, Semantic IR, and lowering
-    verification:
+      - id: COLL-000025
+        description: reuse that fact for Len, SizeOf, dense strides, storage eligibility, Semantic IR, and lowering
+    verifications:
       - command: go test ./internal/sema -run 'TestShapedMultiply|TestStaticShapedExtent' -count=1
         result: Passed on 2026-10-16 after extracting canonical static extent validation into shaped_algebra.go and using it for derived x result shapes; broader Len/SizeOf/stride/layout/lowering reuse remains open.
-    rulebook_generation: v2
-    document_created: "2026-08-13"
-    document_last_updated: "2026-08-13"
-    bug_reference:
-      - correction27.md
-
+    corrections:
+      references:
+        - correction27.md
+    partial: []
   - id: frontend.shaped-contextual-x
     area: frontend-shaped-algebra
-    status: partial
-    audited: "2026-08-20"
-    revised: "2026-10-16"
-    document_revision: "2.0"
-    repository_baseline: c515862
+    audit:
+      date: "2026-08-20"
+    lifecycle:
+      revised: "2026-10-16"
+    documents:
+      primary:
+        revision: "2.0"
+        generation: v2
+    repository:
+      baseline:
+        reference: c515862
     summary: Parser and Sema implement static contextual matrix x algebra and publish detached canonical operator facts for Semantic IR/lowering consumers. Scalar product and compatible accumulation determine the result element; derived shape counts are checked against target uint. Runtime-shaped x with ShapeError and executable shaped IR/lowering remain separate work.
     rules:
       - rules/collections/shaped-types.md
@@ -146,48 +189,58 @@ integrations:
       - testdata/sema/shaped_multiply_facts_invalid.sec
       - testdata/sema/shaped_multiply_target_extent.sec
     implemented:
-      - contextual identifier x recognized as infix operator only when followed by an expression
-      - x uses PRODUCT precedence
-      - x is left-associative through Pratt parser behavior
-      - Sema dispatches x to shaped matrix multiplication analysis
-      - static matrix by matrix inner-dimension validation
-      - static matrix by vector length validation
-      - static matrix by matrix result shape
-      - static matrix by vector result shape
-      - result element type derived from ordinary scalar multiplication
-      - product-term accumulation validated through ordinary scalar addition semantics
-      - focused Sema tests exercise the active subset
-      - "Canonical static x plans (2026-10-16): ResolvedShapedMultiplyOf publishes the matrix/matrix or matrix/vector kind, operand/result shape and exact retained counts, scalar product/accumulator type surfaces, contraction extents, proven shape check and source location. Queries return detached numeric/unit/shape facts without inference, diagnostics or identity allocation; invalid algebra and overflowing derived result shapes publish no plan. Result counts are recomputed through the canonical target-uint validator instead of inheriting an operand count. Main inference and static extent validation are extracted from the oversized analyzer files. Sema all-depth/reanalysis and 32/64 checks, external Semantic IR query consumption, CLI and unsaved LSP diagnostics are verified; runtime-shaped x and executable shaped IR/lowering are not implemented by these facts."
+      - id: COLL-000026
+        description: contextual identifier x recognized as infix operator only when followed by an expression
+      - id: COLL-000027
+        description: x uses PRODUCT precedence
+      - id: COLL-000028
+        description: x is left-associative through Pratt parser behavior
+      - id: COLL-000029
+        description: Sema dispatches x to shaped matrix multiplication analysis
+      - id: COLL-000030
+        description: static matrix by matrix inner-dimension validation
+      - id: COLL-000031
+        description: static matrix by vector length validation
+      - id: COLL-000032
+        description: static matrix by matrix result shape
+      - id: COLL-000033
+        description: static matrix by vector result shape
+      - id: COLL-000034
+        description: result element type derived from ordinary scalar multiplication
+      - id: COLL-000035
+        description: product-term accumulation validated through ordinary scalar addition semantics
+      - id: COLL-000036
+        description: focused Sema tests exercise the active subset
+      - id: COLL-000037
+        description: 'Canonical static x plans (2026-10-16): ResolvedShapedMultiplyOf publishes the matrix/matrix or matrix/vector kind, operand/result shape and exact retained counts, scalar product/accumulator type surfaces, contraction extents, proven shape check and source location. Queries return detached numeric/unit/shape facts without inference, diagnostics or identity allocation; invalid algebra and overflowing derived result shapes publish no plan. Result counts are recomputed through the canonical target-uint validator instead of inheriting an operand count. Main inference and static extent validation are extracted from the oversized analyzer files. Sema all-depth/reanalysis and 32/64 checks, external Semantic IR query consumption, CLI and unsaved LSP diagnostics are verified; runtime-shaped x and executable shaped IR/lowering are not implemented by these facts.'
     remaining:
-      - implement runtime-shaped x with ShapeError and try where required
-    verification:
+      - id: COLL-000038
+        description: implement runtime-shaped x with ShapeError and try where required
+    verifications:
       - command: go test ./internal/sema ./internal/ir/... ./cmd/compiler -count=1
         result: "Passed on 2026-10-16: full main Sema, Semantic IR and compiler suites after static shaped multiplication facts and canonical derived-result validation."
       - command: go vet ./internal/sema ./internal/ir/... ./cmd/compiler ./cmd/lsp
         result: Passed on 2026-10-16.
       - command: go test ./internal/sema ./internal/ir/semantic ./cmd/compiler ./cmd/lsp -race -run 'TestShapedMultiply|TestContextualMatrixMultiply|TestStaticShapedExtent' -count=1
         result: "Passed on 2026-10-16: static matrix/matrix and matrix/vector plans, exact result counts, zero extents, 32/64 derived-result overflow, detached read-only queries, all depths, analyzer reuse, external Semantic IR consumption and actual CLI/unsaved LSP diagnostics."
-    rulebook_generation: v2
-    bug_reference:
-      - correction27.md
-    governance_reconciliation:
-      - "Move contextual x from a wholly-remaining description to an explicit partial implementation: parser, precedence, static matrix/matrix and matrix/vector Sema, shape checks, and tests already exist."
-      - Record the active same-element restriction/result-type shortcut as incorrect relative to shaped-types v2.
-      - Keep runtime ShapeError, complete scalar algebra, Semantic IR, and lowering work as remaining.
-
+    corrections:
+      references:
+        - correction27.md
+    reconciliations:
+      - kind: governance
+        description: "Move contextual x from a wholly-remaining description to an explicit partial implementation: parser, precedence, static matrix/matrix and matrix/vector Sema, shape checks, and tests already exist."
+      - kind: governance
+        description: Record the active same-element restriction/result-type shortcut as incorrect relative to shaped-types v2.
+      - kind: governance
+        description: Keep runtime ShapeError, complete scalar algebra, Semantic IR, and lowering work as remaining.
+    partial: []
   - id: frontend.shaped-types
     area: frontend-and-lowering
-    status: partial
-    integrated: "2026-08-11"
-    revised: "2026-11-20"
+    lifecycle:
+      integrated: "2026-08-11"
+      revised: "2026-11-20"
     summary: >-
-      Tracks vector, matrix, tensor, tensor_view, Shape, Strides, TensorLayout,
-      and MemorySpace independently from ordinary collections. The canonical
-      shaped rulebook now also specifies runtime-shaped owning tensors,
-      compiler-known shaped properties, affine view slicing and step semantics,
-      explicit broadcasting, ownership-preserving reshape operations, structured
-      storage requests and transfers, vector algebra, matrix multiplication, and
-      general tensor contraction.
+      Tracks vector, matrix, tensor, tensor_view, Shape, Strides, TensorLayout, and MemorySpace independently from ordinary collections. The canonical shaped rulebook now also specifies runtime-shaped owning tensors, compiler-known shaped properties, affine view slicing and step semantics, explicit broadcasting, ownership-preserving reshape operations, structured storage requests and transfers, vector algebra, matrix multiplication, and general tensor contraction.
     rules:
       - rules/collections/shaped-types.md
     code:
@@ -200,42 +253,75 @@ integrations:
       - internal/sema/runtime_shaped_tensor_test.go
       - internal/sema/compiler_known_members_test.go
     implemented:
-      - parser and AST accept mixed type/value generic arguments used by shaped types
-      - Sema recognizes vector, matrix, tensor, and tensor_view identities and validates basic arity and dimensions
-      - loader-proven core sources may attach additive impl helpers to all shaped families and their Shape, Strides, TensorLayout, and MemorySpace support identities without redefining compiler-owned intrinsic semantics
-      - rank-one vector values participate in iterable type inference
-      - contextual x parsing, multiplicative precedence, and static matrix/matrix and matrix/vector Sema with inner-dimension checks; scalar result algebra is partial
-      - the shared compiler-known member registry exposes read-only Rank, Shape, and Len properties for statically shaped vector, matrix, and tensor values and their type-level inventory; Shape has the exact Shape[Rank] result and retains ordered static extents for tooling; tensor_view exposes only its type-known Rank
-      - Sema, LSP completion, and hover consume those same shaped Rank/Shape/Len entries, including useful compile-time rank, ordered-extents, and total-element-count facts
-      - statically shaped vector, matrix, and tensor values expose instance Strides with the exact Strides[Rank] result and arbitrary-precision canonical dense row-major element-stride facts shared by Sema and LSP
-      - canonical dense owning vector, matrix, and tensor values expose instance IsContiguous as a compiler-known bool fact fixed to true; Sema and LSP consume the shared registry entry and no type-level property is invented
-      - parser and Sema recognize owning runtime-shaped tensor[T, Shape[Rank]] as a distinct tensor identity, retain its compile-time rank, reject mixed runtime/static extent forms, and do not conflate it with tensor_view or invent a static element count
-      - "MD-016 part 1 frontend (2026-10-18; shaped-types.md §§ 4.1, 6.0, 7.1, 15.3, 29.3): positional literals Shape[N] { ... }, Strides[N] { ... }, Axes[N] { ... }, AxisList[N] { ... } parse (synthetic never-public component names) and check arity, exact component types (uint; int for Strides) and the static Axes permutation / AxisList uniqueness invariant with S1173 collections.shaped-metadata-literal; get-only .Rank/.Count; read-only uint-indexed reads with constant bounds checks and S1173 on writes; infallible new Shape/Strides and ShapeError-fallible new Axes/AxisList requiring try; TensorLayout[Rank] is a rank-specific enum with exactly DenseRowMajor/DenseColumnMajor/Strided and exhaustive switch coverage; ShapeError is the core error enum in sec/core/error.sec (user decisions 2026-10-18: error marker, core owner). Test: TestShapedMetadataSurface with testdata/sema/shaped_metadata_{valid,invalid}.sec"
+      - id: COLL-000039
+        description: parser and AST accept mixed type/value generic arguments used by shaped types
+      - id: COLL-000040
+        description: Sema recognizes vector, matrix, tensor, and tensor_view identities and validates basic arity and dimensions
+      - id: COLL-000041
+        description: loader-proven core sources may attach additive impl helpers to all shaped families and their Shape, Strides, TensorLayout, and MemorySpace support identities without redefining compiler-owned intrinsic semantics
+      - id: COLL-000042
+        description: rank-one vector values participate in iterable type inference
+      - id: COLL-000043
+        description: contextual x parsing, multiplicative precedence, and static matrix/matrix and matrix/vector Sema with inner-dimension checks; scalar result algebra is partial
+      - id: COLL-000044
+        description: the shared compiler-known member registry exposes read-only Rank, Shape, and Len properties for statically shaped vector, matrix, and tensor values and their type-level inventory; Shape has the exact Shape[Rank] result and retains ordered static extents for tooling; tensor_view exposes only its type-known Rank
+      - id: COLL-000045
+        description: Sema, LSP completion, and hover consume those same shaped Rank/Shape/Len entries, including useful compile-time rank, ordered-extents, and total-element-count facts
+      - id: COLL-000046
+        description: statically shaped vector, matrix, and tensor values expose instance Strides with the exact Strides[Rank] result and arbitrary-precision canonical dense row-major element-stride facts shared by Sema and LSP
+      - id: COLL-000047
+        description: canonical dense owning vector, matrix, and tensor values expose instance IsContiguous as a compiler-known bool fact fixed to true; Sema and LSP consume the shared registry entry and no type-level property is invented
+      - id: COLL-000048
+        description: parser and Sema recognize owning runtime-shaped tensor[T, Shape[Rank]] as a distinct tensor identity, retain its compile-time rank, reject mixed runtime/static extent forms, and do not conflate it with tensor_view or invent a static element count
+      - id: COLL-000049
+        description: 'MD-016 part 1 frontend (2026-10-18; shaped-types.md §§ 4.1, 6.0, 7.1, 15.3, 29.3): positional literals Shape[N] { ... }, Strides[N] { ... }, Axes[N] { ... }, AxisList[N] { ... } parse (synthetic never-public component names) and check arity, exact component types (uint; int for Strides) and the static Axes permutation / AxisList uniqueness invariant with S1173 collections.shaped-metadata-literal; get-only .Rank/.Count; read-only uint-indexed reads with constant bounds checks and S1173 on writes; infallible new Shape/Strides and ShapeError-fallible new Axes/AxisList requiring try; TensorLayout[Rank] is a rank-specific enum with exactly DenseRowMajor/DenseColumnMajor/Strided and exhaustive switch coverage; ShapeError is the core error enum in sec/core/error.sec (user decisions 2026-10-18: error marker, core owner). Test: TestShapedMetadataSurface with testdata/sema/shaped_metadata_{valid,invalid}.sec'
     partial:
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): MD-016 part 1 remaining (verified 2026-10-18): Semantic IR has no representation of shaped metadata (emit-ir stops at 'type Shape'), so §10.2 facts and lowering are open; LSP hover/signature help/go-to-definition do not yet show the exact declarations, structured comments or the Axes/AxisList construction error (§§10.3–10.4); Permute/Contract consumption checks (§§11.4–11.5), runtime ShapeError behavior (§11.7) and differential tests (§11.8) are not implemented; the formatter keeps but does not insert the space in `Shape[3]{ ... }`"
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): complete contextual x scalar product/result algebra, accumulation proof, Semantic IR, lowering, and runtime ShapeError checking; static matrix/matrix and matrix/vector Sema already exists partially"
+      - id: COLL-000050
+        description: 'Started (moved to partial 2026-11-20; the text records the done part and what remains): MD-016 part 1 remaining (verified 2026-10-18): Semantic IR has no representation of shaped metadata (emit-ir stops at ''type Shape''), so §10.2 facts and lowering are open; LSP hover/signature help/go-to-definition do not yet show the exact declarations, structured comments or the Axes/AxisList construction error (§§10.3–10.4); Permute/Contract consumption checks (§§11.4–11.5), runtime ShapeError behavior (§11.7) and differential tests (§11.8) are not implemented; the formatter keeps but does not insert the space in `Shape[3]{ ... }`'
+      - id: COLL-000051
+        description: 'Started (moved to partial 2026-11-20; the text records the done part and what remains): complete contextual x scalar product/result algebra, accumulation proof, Semantic IR, lowering, and runtime ShapeError checking; static matrix/matrix and matrix/vector Sema already exists partially'
     remaining:
-      - "MD-016 shaped closure (applied 2026-10-21): implement ShapedStorageRequest[Rank] and MemorySpace.Ordinary, the vector/matrix/tensor init overload families selected by new (default and consuming T[] algorithms, Arena borrowed, ShapeError.InitError for storage failure), static consuming ToShape, Materialize/TransferTo/Relayout with StorageError and a duplication requirement, physical IsContiguous, rank-zero value rejection, reverse-logical destruction and empty-reduction identities. Done: core StorageError enum, ShapeError error union with InitError(StorageError) and InvalidStep removed, core StorageRequest (TestShapedClosureErrorAndRequestDeclarations)."
-      - implement runtime Shape, Len, Strides, and IsContiguous where required, plus Layout, MemorySpace, Ptr, and shaped instance SizeOf member semantics
-      - implement ShapedStorageRequest composition with StorageRequest and explicit Create request validation
-      - implement Reshape as borrowed zero-copy view formation with runtime ShapeError checking where required
-      - implement ToShape as consuming zero-copy ownership-preserving shape reinterpretation
-      - implement Materialize as fallible new owning backing from tensor_view
-      - implement explicit TransferTo and Relayout storage-producing semantics without implicit cross-space transfer
-      - implement Axes and AxisList compiler-known identities and validation
-      - implement Permute and rank-two Transpose as zero-copy view transformations
-      - implement multidimensional shaped slicing with exactly one selector per axis and scalar/range rank reduction rules
-      - implement step on shaped range selectors including negative step reversal and zero-step rejection
-      - implement right-aligned explicit BroadcastTo with zero-stride aliasing and shared-only expanded views
-      - implement elementwise shaped + - * / with no implicit shaped broadcasting
-      - implement Dot, Outer, Magnitude, Normalize Option semantics, and extent-three Cross
-      - implement explicit Contract with AxisList pairs and canonical result-axis ordering
-      - preserve no-allocation semantics for logical shaped arithmetic and view transformations
-      - integrate shaped runtime checks with ShapeError, IndexError, RangeError, and StorageError
-      - integrate shaped Place/view overlap, borrow, lifetime, escape, and destruction semantics
-      - synchronize shaped operations and invariants with the canonical rules/mlir dialect and lowering documents
-      - add formatter, LSP hover/completion, diagnostic, valid/invalid, analysis, and end-to-end shaped test coverage
-    verification:
+      - id: COLL-000052
+        description: 'MD-016 shaped closure (applied 2026-10-21): implement ShapedStorageRequest[Rank] and MemorySpace.Ordinary, the vector/matrix/tensor init overload families selected by new (default and consuming T[] algorithms, Arena borrowed, ShapeError.InitError for storage failure), static consuming ToShape, Materialize/TransferTo/Relayout with StorageError and a duplication requirement, physical IsContiguous, rank-zero value rejection, reverse-logical destruction and empty-reduction identities. Done: core StorageError enum, ShapeError error union with InitError(StorageError) and InvalidStep removed, core StorageRequest (TestShapedClosureErrorAndRequestDeclarations).'
+      - id: COLL-000053
+        description: implement runtime Shape, Len, Strides, and IsContiguous where required, plus Layout, MemorySpace, Ptr, and shaped instance SizeOf member semantics
+      - id: COLL-000054
+        description: implement ShapedStorageRequest composition with StorageRequest and explicit Create request validation
+      - id: COLL-000055
+        description: implement Reshape as borrowed zero-copy view formation with runtime ShapeError checking where required
+      - id: COLL-000056
+        description: implement ToShape as consuming zero-copy ownership-preserving shape reinterpretation
+      - id: COLL-000057
+        description: implement Materialize as fallible new owning backing from tensor_view
+      - id: COLL-000058
+        description: implement explicit TransferTo and Relayout storage-producing semantics without implicit cross-space transfer
+      - id: COLL-000059
+        description: implement Axes and AxisList compiler-known identities and validation
+      - id: COLL-000060
+        description: implement Permute and rank-two Transpose as zero-copy view transformations
+      - id: COLL-000061
+        description: implement multidimensional shaped slicing with exactly one selector per axis and scalar/range rank reduction rules
+      - id: COLL-000062
+        description: implement step on shaped range selectors including negative step reversal and zero-step rejection
+      - id: COLL-000063
+        description: implement right-aligned explicit BroadcastTo with zero-stride aliasing and shared-only expanded views
+      - id: COLL-000064
+        description: implement elementwise shaped + - * / with no implicit shaped broadcasting
+      - id: COLL-000065
+        description: implement Dot, Outer, Magnitude, Normalize Option semantics, and extent-three Cross
+      - id: COLL-000066
+        description: implement explicit Contract with AxisList pairs and canonical result-axis ordering
+      - id: COLL-000067
+        description: preserve no-allocation semantics for logical shaped arithmetic and view transformations
+      - id: COLL-000068
+        description: integrate shaped runtime checks with ShapeError, IndexError, RangeError, and StorageError
+      - id: COLL-000069
+        description: integrate shaped Place/view overlap, borrow, lifetime, escape, and destruction semantics
+      - id: COLL-000070
+        description: synchronize shaped operations and invariants with the canonical rules/mlir dialect and lowering documents
+      - id: COLL-000071
+        description: add formatter, LSP hover/completion, diagnostic, valid/invalid, analysis, and end-to-end shaped test coverage
+    verifications:
       - command: go test ./internal/sema -run CompilerKnownStaticShapedFacts -count=1
         result: passed on 2026-09-28 with exact Shape[Rank] results and ordered static extents
       - command: go test ./cmd/lsp -run ShapedRankShapeAndLenCompletionAndHover -count=1
@@ -246,18 +332,15 @@ integrations:
         result: passed on 2026-09-28 with registry-backed bool completion, hover, and compile-time true documentation
       - command: go test ./internal/parser ./internal/sema
         result: passed on 2026-10-05 with runtime-shaped owning tensor parsing, exact tensor[T, Shape[Rank]] identity, compiler-known Rank, owner/view distinction, and mixed-form rejection
-
   - id: frontend.collections
     area: frontend
-    status: partial
-    integrated: "2026-08-07"
-    audited: "2026-08-18"
-    revised: "2026-12-28"
+    lifecycle:
+      integrated: "2026-08-07"
+      revised: "2026-12-28"
+    audit:
+      date: "2026-08-18"
     summary: >-
-      Tracks fixed arrays, owning dynamic arrays, slices, list, map, and set
-      against the unified collections rulebook. Parser/type recognition and
-      Place-backed indexing provide a usable slice; canonical public members,
-      allocation-aware owners, library collections, and lowering remain.
+      Tracks fixed arrays, owning dynamic arrays, slices, list, map, and set against the unified collections rulebook. Parser/type recognition and Place-backed indexing provide a usable slice; canonical public members, allocation-aware owners, library collections, and lowering remain.
     rules:
       - rules/collections/collections.md
       - rules/types/types.md
@@ -326,58 +409,107 @@ integrations:
       - cmd/compiler/set_defaults_test.go
       - cmd/lsp/set_defaults_test.go
     implemented:
-      - "MD-135 set.Add (2026-12-03; collections.md §§ 6.7A(5)-(6), 15.3; MD-135 T39-T42): the compiler-known set.Add(value) -> Result[bool, CollectionError] (already registered, with its outcome and allocation facts) now checks its element through the transactional insertion path: a `<-place` source is reserved, the Add's own Err handler sees it available, and after the success edge it is ConditionallyAvailable because a duplicate Ok(false) keeps it owned (plain use rejected, `is available` refines it); a named move-only source without `<-` keeps the missing-move diagnostic, and copyable or fresh values are unchanged. Sets have no Semantic IR yet (general set lowering item). Tests: TestCollectionBooleanInsertionOwnership."
-      - "MD-135 list.Insert (2026-12-03; collections.md §§ 6.7A(5)-(6), 13.10; MD-135 T35-T38): list.Insert(index, value) -> Result[bool, CollectionError] (already registered with structural-mutation, index-count and allocation facts) now checks its value through inferTransactionalInsertion (generalized from the Append path): only Ok(true) accepts a `<-` source, so it is available in Insert's own Err handler and ConditionallyAvailable after the success edge (Ok(false) for an invalid position keeps it owned); element type errors name Insert. Lists have no Semantic IR yet (general list lowering item). Tests: TestCollectionBooleanInsertionOwnership."
-      - "MD-135 map indexed upsert value transfer (2026-12-03; collections.md §§ 6.7A(4)-(6), 14.5; MD-135 T43-T46): `try users[id] <- user` is accepted as a fallible map upsert with CollectionError (the try-assignment target resolves through the map upsert plan); the directly moved value is unavailable on the success continuation and stays owned and available in the upsert's own Err handler, where it can be consumed (mapUpsertFailureEntry restores only the direct `<-` source, so a transfer an operand call such as Wrap(<-user) completed on its own is not rolled back); a propagated failure leaves the source to ordinary scope cleanup; the key is never consumed; an upsert without try keeps its requires-try error. Maps have no Semantic IR yet; their lowering, including the acceptance-side transfer, stays with the general map lowering item (control_flow.yaml 'lower dynamic arrays, lists, slices, strings, maps, sets ... through Semantic IR'). Tests: TestMapUpsertValueTransfer."
-      - "Owned element and move replacement in Semantic IR (2026-12-03; collections.md §§ 8.3-8.4; destruction.md §§ 4, 13; operators.md 'Assignment evaluation order'; package17 §§ 13, 64): `=` with a fresh owned value and `<-` with a moved source now lower for every destination: elements of fixed arrays in local owned storage and of fixed-array fields of the method receiver, including nested array and struct-field paths (writeElementPath/elementPathPlace/guardedArrayElement: each index evaluated once and guarded before the replacement is evaluated), owning dynamic arrays and slices (own.replace-place on the guarded element Place instead of the old non-trivial boundary), whole locals (`x <- y`; Sema now records the owned cleanup assignment for `<-`), stored fields (`p.f <- y`; Sema records the field state for `<-`) and referents through `ref mut` (`*r <- y`, and `*r = fresh`, whose IR the verifier wrongly rejected as a whole-owner replacement: a Place reached through a reference is exempt because the caller owns the referent). A moved whole local at an assignment site is now a lowerable transfer (own.move + cleanup.cancel); the old value is destroyed exactly once by own.replace-place. Fallible forms consume the source only on the in-bounds edge, a handler can still use it and a propagated failure cleans it (the sequence bounds verifier now admits cleanup between result.err and return). Verifier: a moved source installed into a runtime-guarded element Place must be moved after that Place in the same block (MD124-48). An element path rooted at `self` without a local binding now reports a named boundary instead of the internal error 'missing resolved aggregate root binding', and is in fact lowered through the receiver path. Tests: TestOwnedElementReplacement, TestOwnedElementReplacementVerifier, TestElementWritesThroughReferences, TestElementPathWrites, TestFallibleElementWrite."
-      - "dynamic list operations in Semantic IR and natively (2026-12-28; collections.md §§ 13.4-13.10; dialect v14 §§ 10, 13E, 13F): a list lowers through the T[] owner; iteration, indexing, slicing, Append, RemoveAt, Clear and growth through ref mut list[T]; Contains, IndexOf and Remove share the search of the in operator with the element equality Sema resolved (S1021 when the element has none); Insert tests its position before it grows, appends and then places the element (dynamic-array.move-last), so a rejected position keeps the list and the offered value. Fixtures list_values, list_operations."
-      - "MD-124 lists and native execution conformance (2026-12-28; semantic_ir.md § 126.17; collections.md §§ 8.3-8.4): fallible element replacement of dynamic lists lowers as for T[], and the execution-observable cases MD124-04, 06..10, 17..23, 26, 28..32, 38 and 44 run natively, with ended elements counted by a custom free: order and single evaluation, wide, negative and equal-to-length indexes, no growth, exactly-once destruction and conditional source ownership (fixtures fallible_element_replacement, fallible_element_panic, list_operations). MD124-27, 39, 40, 42, 43 and 50 are proof and rejection cases, covered in Sema and Semantic IR; MD124-05 needs bounded lists and stands with their item."
-      - "MD-124 nested destination paths (2026-12-03; owner decision 2026-12-03 recorded in collections.md § 8.3): every index of a fallible element replacement's destination path converts to IndexError.OutOfBounds, symmetric with the protected read, so in `try grid[i][j] = v` an out-of-bounds i or j both take the typed edge before the replacement is evaluated. Sema commits the intermediate index plans as fallible and removes their bounds effects (so @noPanic holds for the fallible form and still fails for the ordinary nested write); IR lowers nested fixed-array and struct-field destination paths through buildNestedAggregateAssignment with the fallible write, where the first failure point owns the error handling (propagation or local handlers) and later points materialize IndexError.OutOfBounds and branch to it (fallibleElementWrite.failure). Tests: TestFallibleElementWrite (nested path), TestSequenceElementTryNestedPath."
-      - "MD-124 verifier, unchecked index (2026-12-03; semantic_ir.md § 126.17; MD124-47): a lowered fallible element replacement is rejected when its guarded array.replace or slice/dynamic-array element Place lost its guard (existing runtime-provenance check) and, newly, when a fixed-array array.replace or array.extract claims a constant bounds proof for an index that is not a const.int or lies outside 0..N (verifyConstantIndexProofs in internal/ir/semantic/index_proof_verification.go, run for every function; no existing producer relied on a non-constant constant proof). Range, branch, contract and analysis proofs keep their Sema provenance. Tests: TestFallibleElementWriteVerifier."
-      - "MD-124 Semantic IR, slices and owning dynamic arrays (2026-12-03; semantic_ir.md § 126.17; collections.md §§ 8.3-8.4): Sema now commits the write's index plan as fallible with its IndexError type (commitFallibleIndexPlans, shared with protected reads), and the IR element Place lowering of writable slices and owning dynamic arrays treats the active fallible write target as protected (fallibleWriteOf/withFallibleWrite): the in-bounds edge forms the guarded slice/dynamic-array element Place, evaluates the replacement and writes it, while the out-of-bounds edge materializes IndexError.OutOfBounds and propagates (running the error-propagation function cleanup, e.g. of an owning local array) or enters the local handlers, never forming the Place or writing. The fixed-array path now checks the same plan consistency. MD-124 acceptance in Sema is restricted to `=` and `<-`, so `try values[index] += 1` keeps the compound rules (MD-124 § 8(2)). Tests: TestFallibleElementWrite (fixed array, slice, owning dynamic array, nested-root boundary), TestSequenceElementTryCompoundExcluded."
-      - "MD-124 Semantic IR, fixed arrays (2026-12-03; semantic_ir.md § 126.17; collections.md §§ 8.3-8.4): a fallible element replacement `try values[index] = value` of a local fixed array with a trivially replaceable element lowers through the ordinary guarded write (lowerFallibleElementWrite -> buildArrayIndexAssignment) whose out-of-bounds edge materializes IndexError.OutOfBounds and propagates it through the enclosing Result or enters the local handlers (fallibleElementFailure); the failure edge evaluates no replacement, forms no replacement, stores nothing and reaches no bounds panic, the array.index-in-bounds guard dominates the guarded array.replace, and a handled write rejoins the handler merge (finishFallibleElementWrite). Sec MLIR emits the guarded replacement and an Err(IndexError) return through the existing vocabulary. Tests: TestFallibleElementWrite (MD124-01, 33, 35, 45, 46, 49), TestEmitFallibleElementWrite."
-      - "MD-124 Sema: fallible sequence element replacement (2026-12-03; collections.md §§ 8.3-8.4; runtime_checks.md § 24(4); errorhandling.md § 23; rules/corrections/applied/MD-124-fallible-sequence-element-assignment-correction-2026-11-30-20261203.md §§ 1-6): try values[index] = value and try resources[index] <- resource on a fixed array, owning dynamic array, slice or list element (an index with a resolved array, dynamic-array, list or slice plan; map upsert keeps its own CollectionError path) is a fallible assignment with IndexError, replacing the old try-assignment rejection, while the ordinary indexed write stays the panicking form. The converted check removes the may-panic-bounds effect, so @noPanic holds for the fallible form and still fails for the ordinary one. On a handled failure edge every move the statement made outside its receiver and index is undone (sequenceElementFailureEntry), so a <- source stays available in the handler; on success it is moved. Static invalid indexes, success handlers, incompatible error channels, partial handlers and use after a successful move keep their existing diagnostics. Semantic IR keeps a named boundary (fallible sequence element replacement). The MD-131 regression that asserted plain elements are not fallible now expects the IndexError channel error. Tests: TestSequenceElementTryAssignment (MD124-01..05, 11, 15, 22-25, 30, 33-37, 41), TestConstrainedElementAndReferentAssignment."
-      - "MD-137 set literal diagnostics and LSP (2026-12-02; correction § 9(4)): registered identities S1276 collections.set-literal-element-type-unknown (help suggests set[T] {} or a typed binding), S1277 collections.set-literal-element-type-mismatch (keeps a more specific mentor identity when one applies; help names the intended set type) and P2045 parser.set-literal-separator for missing, empty or doubled separators; Sema SetLiteralFactAt exposes the resolved type, emptiness and construction plan, and LSP hover on a literal's first token shows the set type and its construction contract (empty/no allocation, ordinary panic with CollectionConstructionFailure or protected CollectionError, element count, dynamic or bounded capacity) followed by the shared allocation-context evidence; bindings show the resolved set type and complete set members; unsupported lowering stays the named Semantic IR boundary (internal/sema/collection_literals.go, cmd/lsp/set_literal_hover.go; cmd/lsp TestSetLiteralTooling; MD137 T07, T30, T35)."
-      - "MD-137 ordinary vs protected set construction (2026-12-02; collections.md § 15.1A(5), allocation.md § 10(6)(MD-137), panic.md § 13(1)(MD-137)): without try a nonempty set literal has the panic mode (EffectMayPanicCollectionConstruction with the new registered panic reason 13 CollectionConstructionFailure); under try it is a TryFailureCollectionConstruction point with CollectionError (AllocationFailed/CapacityExceeded/SizeOverflow by the collection contract) in the ordinary failure-set path with an unchanged success type, so bodyless try needs a CollectionError channel and handlers see CollectionError; nested element channels stay their own points and try catches no panic; a target profile without an allocation context rejects nonempty construction at compile time (TestSetLiteralConstructionModesAndEffects; MD137 T04-T06, T18-T22)."
-      - "MD-137 set literal construction semantics, Sema facts (2026-12-02; collections.md § 15.1A(2)-(4), (6)-(7)): every nonempty set literal publishes ResolvedSetLiteralPlan (ResolvedSetLiteralPlanOf): constructed identity, element type, one transfer action per element in source order from the shared once-only literal element path (explicit <- moves and makes the source unavailable, move-only sources without <- are rejected), bounded capacity of set[T, N], active allocation context, CollectionError failure type and try protection; the plan documents Add membership (duplicates one member, non-retained duplicate cleaned once), distinct-member capacity counting and no-partial-set failure cleanup without rollback for consumers. Empty literals are no construction. The runtime realization of insertion, uniqueness, capacity and cleanup stays in the 'MD-137 set literal Semantic IR and lowering' item; Semantic IR stops at a named boundary at the literal (internal/sema/collection_literals.go; TestSetLiteralConstructionPlan, internal/ir/semantic TestSetLiteralConstructionIRBoundary; MD137 T13-T17, T23-T27 Sema facts)."
-      - "MD-137 set literal typing (2026-12-02; types.md § 17.5(MD-137), collections.md § 15.1A(1)): inferSetLiteral resolves an explicit set[T]/set[T, N] (a non-set explicit type is rejected), an expected set type from bindings, returns, arguments and try operands (named derivations kept), or self-infers dynamic set[T] from homogeneous elements without inferring a capacity; elements are evaluated once in source order through the shared literal element path (contextual shaping such as set[byte] := { 1, 2 }, contracts, and explicit <- for move-only elements). Empty untyped literals report the new S1276 collections.set-literal-element-type-unknown with an explicit-type suggestion; heterogeneous or incompatible elements report 'set literal element has type X; expected Y'; an expected non-set type never converts braces. Untyped set literals join the MD-027 contextual-argument machinery: a unique set parameter shapes the literal, `{}` with competing set overloads is ambiguous (S1147) until spelled explicitly, and a generic set[T] parameter infers T from a nonempty literal. Typed nonempty literals keep the resolved type for inference/tooling but still report the S1239 construction boundary until construction, failure and effects land; a protected nonempty literal adds no misleading try error (internal/sema/collection_literals.go, contextual_arguments.go, null_sentinel.go, analyzer_lifetime.go, analyzer_inference.go; TestSetLiteralTyping, TestSetLiteralTypingRejections; MD137 T01-T03, T06-T08, T24, T28-T33)."
-      - "MD-137 protected array literals (2026-12-01; collections.md §5.6b): try forwards the expected type to its literal operand, so try [1, 2, 3] is int[3], let b: byte[3] := try [1, 2, 3] and let c: int[0] := try [] keep their contextual types, try [] without context and extent mismatches keep their errors, range segments keep their extent (try [1..3]), and a fallible element (try [10 / d]) keeps its ArithmeticError channel (TestInfallibleLiteralTry; MD137 T38-T44)"
-      - parser and AST support for canonical fixed-array, dynamic-array, slice, list, map, and set type forms
-      - Sema recognition and arity validation for compiler-known collection families
-      - loader-proven core sources may define ordinary impl members for list, map, and set through the shared compiler/LSP privilege gate; stdlib and user sources remain rejected
-      - Place-backed fixed-array and slice indexing used by borrow and ownership analysis
-      - contextual collection type identities exposed to formatter and LSP registries
-      - omitted initialization of mutable owning T[] produces its canonical allocation-free empty default
-      - list[T] indexing resolves ordinary reads, shared and mutable element Places, and indexed replacement through the canonical element type
-      - list indexing accepts built-in and compatible named integer indexes, rejects invalid types and statically provable negative or bounded-capacity failures, and records mandatory runtime Len checks otherwise
-      - list index facts remain separate from array facts so unavailable list Semantic IR and lowering cannot be inferred accidentally
-      - "array literal range segments (2026-10-05, collections.md § 5.6a, user decisions: fixed arrays only, rune segments may not cover surrogates): the parser reads `lower..upper` and `lower..<upper` elements; Sema resolves each to an ArrayLiteralRange plan entry with inclusive compile-time bounds and its value count (rune and character literals by scalar value, integers by the shared constant evaluation), infers or checks the fixed length from the contributed values, and rejects runtime bounds, descending bounds, non-integer or contract element types, bounds outside the element type, surrogate-covering rune segments, and a T[] target with S1119 collections.range-segment-invalid; a range anywhere else (for example an ordinary call argument) is S1119 'a range is not a value in Sec 0.1' instead of a silent invalid type; Semantic IR builds one compact array.construct range segment per source segment (constant lower-bound operand, count length) and drops empty segments; the legacy emit-mlir generator rejects range segments explicitly (TestArrayLiteralRangeSegments, TestArrayLiteralRangeSegmentErrors, TestRangeSegmentsParseInArrayLiteralsAndArguments, TestArrayLiteralRangeSegmentsBuildCompactSegments)"
-      - sec/core/rune.sec IsLowerLetter builds its table as an inferred fixed rune array of range segments (2026-10-05)
-      - "MD-058 capacity surface (2026-10-12, collections.md §§ 3.1, 13.12, 14.3, 14.8, 15.2, 15.5, 16; rules/corrections/applied/md058-collection-capacity-reservation-correction-20261012.md): the compiler-known registry gives every list, map and set a read-only Capacity (CKM-LIST/MAP/SET-CAPACITY), and dynamic forms (no ConstArgs bound) Reserve(additional: uint) Result[void, CollectionError] (structural mutation) and the associated factory WithCapacity(capacity: uint) Result[Collection, CollectionError]; list[T].WithCapacity (parsed as an indexed owner) and map[K, V]/set[T].WithCapacity (type arguments on the call) resolve their receiver type; bounded forms, T[], slices and fixed arrays reject Reserve and WithCapacity, T[] keeps no Capacity, and no Capacity() method exists; synthetic LSP declarations document every new member (TestCollectionCapacityReservationSurface, TestCollectionCapacityReservationRejections)"
-      - Nonempty literals targeting owning T[] are rejected with mandatory S1155 (collections.dynamic-array-literal-invalid), a source location and guidance to use an empty mutable owner plus Append or fixed T[N]. Range segments retain S1119. Contextual [] remains valid under the later MD-027 correction, including declarations, assignments, returns, fields and calls. Rejected literals publish no literal plan; CLI stops before lowering and preserves existing output; LSP carries the same diagnostic. Older fixtures use fixed backing, typed owner inputs or empty defaults according to their original test purpose.
-      - Owning-array frontend identity is verified across copyability, destruction, equality, initialization and transfer (2026-10-16, correction26). T[] remains MoveOnly and non-trivially destructible independently of element copyability, including named owners and containing fixed arrays/structs; fixed arrays retain element-derived traits. Fixed/owning families cannot initialize each other or gain owner content equality, explicit moves preserve the owner type and consume the source, and explicit shared/mutable slices remain valid. Fixed-array equality now requires the complete canonical type identity instead of checking only shape and recursively comparing elements, rejecting distinct nominal wrappers and nested nominal mismatches with S1019. Equality resolution is extracted into type_equality.go. All-depth/reanalysis, CLI output-preservation and unsaved LSP checks pass; executable dynamic owner layout and operations remain in the separate P18/lowering work.
-      - "MD-126 live-storage source frontend implemented (2026-11-05; collections.md 7.10): string/ref string/StringView bracket ranges infer a shared non-owning StringView without ref and retain detached source/endpoint evaluation order, normalized rune intervals, RangeError precedence, source provenance, borrow/lifetime facts and runtime BoundsFailure effects. Nested and caller-returned views retain source backing. Immutable UTF-8 scalar counts prove A-pi-emoji-b has four rune positions rather than eight bytes; inclusive end at Len rejects and exclusive empty at Len accepts. try propagation/local handlers return success StringView with RangeError and remove only the spatial panic effect; noPanic/noAlloc source coverage passes. Compiler/LSP share mandatory S1200 invalid-range-source and S1201 invalid-slice-range with help; valid loop syntax, hover and formatter idempotence are covered. IR producers and executable byte-boundary translation remain P23 and fail closed without output."
-      - "explicit slice borrow help (2026-11-22; collections.md §§ 7.1-7.3): passing T[N], T[] or a reference to one where ref T[] / ref mut T[] of the same element type is expected stays a type error, whose help now names `ref values[..]` / `ref mut values[..]` and a subrange; other mismatches get no slice suggestion. Test: internal/sema/explicit_slice_help_test.go"
-      - "MD-137 empty set defaults (default_values.md § 31A): set[T] and set[T, N] defaultable regardless of T, empty default with no allocation and no default element construction, omitted set fields and `let mut s: set[int]` (MD137 T09-T12)"
-      - "Owning dynamic arrays run natively in the hosted allocation context (2026-12-22, P24-48 step 3; layout.md § 21(7); sec_mlir_dialect_v20.md § 14): growth, checked reads and writes, range append, RemoveAt, Clear, fill, membership, moves, owned parameters and returns, and Result/Option/union/struct payloads, over elements without their own destruction. An index outside the array traps and a refused allocation is CollectionError.AllocationFailed. Tests: TestDynamicArraysRun, TestDynamicArrayRefusedAllocation, TestDynamicArrayNativeBoundaries, TestNativeDynamicArrayAdmission, lit dynamic-arrays.mlir"
-      - "slice and list operations in Semantic IR and lowering through MLIR and LLVM, and the owning-array forms the native track still stops at a named boundary (owning arrays themselves landed 2026-12-22): char/rune slice ToString segments, and a fill that reserves its whole count before the first element (2026-12-23: 2026-12-23: ToString and interpolation of a shared or mutable char/rune slice lower natively (fixture slice_text); iteration, membership, element access and Fill of slices were already covered)"
-      - "Canonical fixed-array and slice syntax is complete in parser, AST and Sema (closed 2026-12-25; collections.md §§ 5.1-5.3, 6.1, 7.1-7.4; grammar.md § 104): a length may be any constant expression, including named constants of the scope, the module or another module (int[Rows][Rows + 1], int[cfg.Limit]), told apart from a generic argument by what the name denotes; all slice and range forms parse and resolve. TestArrayTypeAndLiteralContracts, TestSliceContracts; native array_constant_length, module_constant_length."
-      - "Array literal inference, bounds, indexing, slicing, assignment, equality and ownership are validated (closed 2026-12-25; collections.md §§ 5.4-5.6a, 7.4-7.9, 8-10): one row per requirement with its own expected error in TestArrayTypeAndLiteralContracts, TestArrayIndexAndEqualityContracts and TestSliceContracts."
-      - "Borrow and lifetime validation of slice creation, reborrowing and returned sub-slices (closed 2026-12-25; collections.md §§ 6.5, 7.3, 7.6, 11): overlapping and disjoint mutable ranges, owner writes and structural mutation under a live slice, authority of a shared slice, slices of locals returned directly or through a sub-slice, and a loan kept by a returned reborrow. TestSliceContracts."
-      - "Fixed-array layout, overflow, alignment and length validation (closed 2026-12-25; collections.md §§ 5.1-5.2; layout.md § 7): negative, non-integer, runtime and unrepresentable lengths are source errors, and a binding whose type, directly or through a field, exceeds the largest object of the target is one too; element stride and alignment come from the resolved layout record. TestConstantArrayLengths, TestCanonicalArrayShapeAndTargetLengthMatrix."
-      - "Element paths and owning elements of owning arrays run natively (2026-12-22, P24-48 step 5; layout.md § 21(7); sec_mlir_dialect_v20.md §§ 14-15): observation and writes below an element, and elements that own Arenas or arrays with replacement, RemoveAt and Clear releasing each once. TestOwnedAggregatesRunAndReleaseOnce"
-      - "MD-135 list.Append acceptance-based ownership (2026-12-01; collections.md §§ 6.7A(6), 13.10): list.Append shares the transactional T[].Append path: a <- source is reserved, committed on Ok and available on its own Err edge, a named move-only source needs <-, and temporaries keep ordinary semantics. TestListAppendAcceptanceOwnership. Lowering of lists is its own remaining item"
-      - "ref values forms a slice over a whole owning dynamic array (2026-12-28 by owner decision; collections.md §§ 7.3, 8.5): in an argument, a local with or without a type, a field, a return and a rebinding, with the owner's structural domain as its validity. The other questions of MD-149 stay open. WholeSliceDomainOf in internal/sema/reference_plans.go, wholeOwnerView in internal/ir/semantic/slice_parameters.go; whole_array_slices.sec"
-      - "a method is called on a slice element, or on a stored part of one, in place (2026-12-28; collections.md § 8.4, package 15 §§ 47-48): an owned element is borrowed for the call and never copied out; this was a lowering boundary, while a separate ref binding worked. impliedBorrow in internal/ir/semantic/slice_element_subplaces.go; slice_element_receivers.sec"
+      - id: COLL-000072
+        description: 'MD-135 set.Add (2026-12-03; collections.md §§ 6.7A(5)-(6), 15.3; MD-135 T39-T42): the compiler-known set.Add(value) -> Result[bool, CollectionError] (already registered, with its outcome and allocation facts) now checks its element through the transactional insertion path: a `<-place` source is reserved, the Add''s own Err handler sees it available, and after the success edge it is ConditionallyAvailable because a duplicate Ok(false) keeps it owned (plain use rejected, `is available` refines it); a named move-only source without `<-` keeps the missing-move diagnostic, and copyable or fresh values are unchanged. Sets have no Semantic IR yet (general set lowering item). Tests: TestCollectionBooleanInsertionOwnership.'
+      - id: COLL-000073
+        description: 'MD-135 list.Insert (2026-12-03; collections.md §§ 6.7A(5)-(6), 13.10; MD-135 T35-T38): list.Insert(index, value) -> Result[bool, CollectionError] (already registered with structural-mutation, index-count and allocation facts) now checks its value through inferTransactionalInsertion (generalized from the Append path): only Ok(true) accepts a `<-` source, so it is available in Insert''s own Err handler and ConditionallyAvailable after the success edge (Ok(false) for an invalid position keeps it owned); element type errors name Insert. Lists have no Semantic IR yet (general list lowering item). Tests: TestCollectionBooleanInsertionOwnership.'
+      - id: COLL-000074
+        description: 'MD-135 map indexed upsert value transfer (2026-12-03; collections.md §§ 6.7A(4)-(6), 14.5; MD-135 T43-T46): `try users[id] <- user` is accepted as a fallible map upsert with CollectionError (the try-assignment target resolves through the map upsert plan); the directly moved value is unavailable on the success continuation and stays owned and available in the upsert''s own Err handler, where it can be consumed (mapUpsertFailureEntry restores only the direct `<-` source, so a transfer an operand call such as Wrap(<-user) completed on its own is not rolled back); a propagated failure leaves the source to ordinary scope cleanup; the key is never consumed; an upsert without try keeps its requires-try error. Maps have no Semantic IR yet; their lowering, including the acceptance-side transfer, stays with the general map lowering item (control_flow.yaml ''lower dynamic arrays, lists, slices, strings, maps, sets ... through Semantic IR''). Tests: TestMapUpsertValueTransfer.'
+      - id: COLL-000075
+        description: 'Owned element and move replacement in Semantic IR (2026-12-03; collections.md §§ 8.3-8.4; destruction.md §§ 4, 13; operators.md ''Assignment evaluation order''; package17 §§ 13, 64): `=` with a fresh owned value and `<-` with a moved source now lower for every destination: elements of fixed arrays in local owned storage and of fixed-array fields of the method receiver, including nested array and struct-field paths (writeElementPath/elementPathPlace/guardedArrayElement: each index evaluated once and guarded before the replacement is evaluated), owning dynamic arrays and slices (own.replace-place on the guarded element Place instead of the old non-trivial boundary), whole locals (`x <- y`; Sema now records the owned cleanup assignment for `<-`), stored fields (`p.f <- y`; Sema records the field state for `<-`) and referents through `ref mut` (`*r <- y`, and `*r = fresh`, whose IR the verifier wrongly rejected as a whole-owner replacement: a Place reached through a reference is exempt because the caller owns the referent). A moved whole local at an assignment site is now a lowerable transfer (own.move + cleanup.cancel); the old value is destroyed exactly once by own.replace-place. Fallible forms consume the source only on the in-bounds edge, a handler can still use it and a propagated failure cleans it (the sequence bounds verifier now admits cleanup between result.err and return). Verifier: a moved source installed into a runtime-guarded element Place must be moved after that Place in the same block (MD124-48). An element path rooted at `self` without a local binding now reports a named boundary instead of the internal error ''missing resolved aggregate root binding'', and is in fact lowered through the receiver path. Tests: TestOwnedElementReplacement, TestOwnedElementReplacementVerifier, TestElementWritesThroughReferences, TestElementPathWrites, TestFallibleElementWrite.'
+      - id: COLL-000076
+        description: 'dynamic list operations in Semantic IR and natively (2026-12-28; collections.md §§ 13.4-13.10; dialect v14 §§ 10, 13E, 13F): a list lowers through the T[] owner; iteration, indexing, slicing, Append, RemoveAt, Clear and growth through ref mut list[T]; Contains, IndexOf and Remove share the search of the in operator with the element equality Sema resolved (S1021 when the element has none); Insert tests its position before it grows, appends and then places the element (dynamic-array.move-last), so a rejected position keeps the list and the offered value. Fixtures list_values, list_operations.'
+      - id: COLL-000077
+        description: 'MD-124 lists and native execution conformance (2026-12-28; semantic_ir.md § 126.17; collections.md §§ 8.3-8.4): fallible element replacement of dynamic lists lowers as for T[], and the execution-observable cases MD124-04, 06..10, 17..23, 26, 28..32, 38 and 44 run natively, with ended elements counted by a custom free: order and single evaluation, wide, negative and equal-to-length indexes, no growth, exactly-once destruction and conditional source ownership (fixtures fallible_element_replacement, fallible_element_panic, list_operations). MD124-27, 39, 40, 42, 43 and 50 are proof and rejection cases, covered in Sema and Semantic IR; MD124-05 needs bounded lists and stands with their item.'
+      - id: COLL-000078
+        description: 'MD-124 nested destination paths (2026-12-03; owner decision 2026-12-03 recorded in collections.md § 8.3): every index of a fallible element replacement''s destination path converts to IndexError.OutOfBounds, symmetric with the protected read, so in `try grid[i][j] = v` an out-of-bounds i or j both take the typed edge before the replacement is evaluated. Sema commits the intermediate index plans as fallible and removes their bounds effects (so @noPanic holds for the fallible form and still fails for the ordinary nested write); IR lowers nested fixed-array and struct-field destination paths through buildNestedAggregateAssignment with the fallible write, where the first failure point owns the error handling (propagation or local handlers) and later points materialize IndexError.OutOfBounds and branch to it (fallibleElementWrite.failure). Tests: TestFallibleElementWrite (nested path), TestSequenceElementTryNestedPath.'
+      - id: COLL-000079
+        description: 'MD-124 verifier, unchecked index (2026-12-03; semantic_ir.md § 126.17; MD124-47): a lowered fallible element replacement is rejected when its guarded array.replace or slice/dynamic-array element Place lost its guard (existing runtime-provenance check) and, newly, when a fixed-array array.replace or array.extract claims a constant bounds proof for an index that is not a const.int or lies outside 0..N (verifyConstantIndexProofs in internal/ir/semantic/index_proof_verification.go, run for every function; no existing producer relied on a non-constant constant proof). Range, branch, contract and analysis proofs keep their Sema provenance. Tests: TestFallibleElementWriteVerifier.'
+      - id: COLL-000080
+        description: 'MD-124 Semantic IR, slices and owning dynamic arrays (2026-12-03; semantic_ir.md § 126.17; collections.md §§ 8.3-8.4): Sema now commits the write''s index plan as fallible with its IndexError type (commitFallibleIndexPlans, shared with protected reads), and the IR element Place lowering of writable slices and owning dynamic arrays treats the active fallible write target as protected (fallibleWriteOf/withFallibleWrite): the in-bounds edge forms the guarded slice/dynamic-array element Place, evaluates the replacement and writes it, while the out-of-bounds edge materializes IndexError.OutOfBounds and propagates (running the error-propagation function cleanup, e.g. of an owning local array) or enters the local handlers, never forming the Place or writing. The fixed-array path now checks the same plan consistency. MD-124 acceptance in Sema is restricted to `=` and `<-`, so `try values[index] += 1` keeps the compound rules (MD-124 § 8(2)). Tests: TestFallibleElementWrite (fixed array, slice, owning dynamic array, nested-root boundary), TestSequenceElementTryCompoundExcluded.'
+      - id: COLL-000081
+        description: 'MD-124 Semantic IR, fixed arrays (2026-12-03; semantic_ir.md § 126.17; collections.md §§ 8.3-8.4): a fallible element replacement `try values[index] = value` of a local fixed array with a trivially replaceable element lowers through the ordinary guarded write (lowerFallibleElementWrite -> buildArrayIndexAssignment) whose out-of-bounds edge materializes IndexError.OutOfBounds and propagates it through the enclosing Result or enters the local handlers (fallibleElementFailure); the failure edge evaluates no replacement, forms no replacement, stores nothing and reaches no bounds panic, the array.index-in-bounds guard dominates the guarded array.replace, and a handled write rejoins the handler merge (finishFallibleElementWrite). Sec MLIR emits the guarded replacement and an Err(IndexError) return through the existing vocabulary. Tests: TestFallibleElementWrite (MD124-01, 33, 35, 45, 46, 49), TestEmitFallibleElementWrite.'
+      - id: COLL-000082
+        description: 'MD-124 Sema: fallible sequence element replacement (2026-12-03; collections.md §§ 8.3-8.4; runtime_checks.md § 24(4); errorhandling.md § 23; rules/corrections/applied/MD-124-fallible-sequence-element-assignment-correction-2026-11-30-20261203.md §§ 1-6): try values[index] = value and try resources[index] <- resource on a fixed array, owning dynamic array, slice or list element (an index with a resolved array, dynamic-array, list or slice plan; map upsert keeps its own CollectionError path) is a fallible assignment with IndexError, replacing the old try-assignment rejection, while the ordinary indexed write stays the panicking form. The converted check removes the may-panic-bounds effect, so @noPanic holds for the fallible form and still fails for the ordinary one. On a handled failure edge every move the statement made outside its receiver and index is undone (sequenceElementFailureEntry), so a <- source stays available in the handler; on success it is moved. Static invalid indexes, success handlers, incompatible error channels, partial handlers and use after a successful move keep their existing diagnostics. Semantic IR keeps a named boundary (fallible sequence element replacement). The MD-131 regression that asserted plain elements are not fallible now expects the IndexError channel error. Tests: TestSequenceElementTryAssignment (MD124-01..05, 11, 15, 22-25, 30, 33-37, 41), TestConstrainedElementAndReferentAssignment.'
+      - id: COLL-000083
+        description: 'MD-137 set literal diagnostics and LSP (2026-12-02; correction § 9(4)): registered identities S1276 collections.set-literal-element-type-unknown (help suggests set[T] {} or a typed binding), S1277 collections.set-literal-element-type-mismatch (keeps a more specific mentor identity when one applies; help names the intended set type) and P2045 parser.set-literal-separator for missing, empty or doubled separators; Sema SetLiteralFactAt exposes the resolved type, emptiness and construction plan, and LSP hover on a literal''s first token shows the set type and its construction contract (empty/no allocation, ordinary panic with CollectionConstructionFailure or protected CollectionError, element count, dynamic or bounded capacity) followed by the shared allocation-context evidence; bindings show the resolved set type and complete set members; unsupported lowering stays the named Semantic IR boundary (internal/sema/collection_literals.go, cmd/lsp/set_literal_hover.go; cmd/lsp TestSetLiteralTooling; MD137 T07, T30, T35).'
+      - id: COLL-000084
+        description: 'MD-137 ordinary vs protected set construction (2026-12-02; collections.md § 15.1A(5), allocation.md § 10(6)(MD-137), panic.md § 13(1)(MD-137)): without try a nonempty set literal has the panic mode (EffectMayPanicCollectionConstruction with the new registered panic reason 13 CollectionConstructionFailure); under try it is a TryFailureCollectionConstruction point with CollectionError (AllocationFailed/CapacityExceeded/SizeOverflow by the collection contract) in the ordinary failure-set path with an unchanged success type, so bodyless try needs a CollectionError channel and handlers see CollectionError; nested element channels stay their own points and try catches no panic; a target profile without an allocation context rejects nonempty construction at compile time (TestSetLiteralConstructionModesAndEffects; MD137 T04-T06, T18-T22).'
+      - id: COLL-000085
+        description: 'MD-137 set literal construction semantics, Sema facts (2026-12-02; collections.md § 15.1A(2)-(4), (6)-(7)): every nonempty set literal publishes ResolvedSetLiteralPlan (ResolvedSetLiteralPlanOf): constructed identity, element type, one transfer action per element in source order from the shared once-only literal element path (explicit <- moves and makes the source unavailable, move-only sources without <- are rejected), bounded capacity of set[T, N], active allocation context, CollectionError failure type and try protection; the plan documents Add membership (duplicates one member, non-retained duplicate cleaned once), distinct-member capacity counting and no-partial-set failure cleanup without rollback for consumers. Empty literals are no construction. The runtime realization of insertion, uniqueness, capacity and cleanup stays in the ''MD-137 set literal Semantic IR and lowering'' item; Semantic IR stops at a named boundary at the literal (internal/sema/collection_literals.go; TestSetLiteralConstructionPlan, internal/ir/semantic TestSetLiteralConstructionIRBoundary; MD137 T13-T17, T23-T27 Sema facts).'
+      - id: COLL-000086
+        description: 'MD-137 set literal typing (2026-12-02; types.md § 17.5(MD-137), collections.md § 15.1A(1)): inferSetLiteral resolves an explicit set[T]/set[T, N] (a non-set explicit type is rejected), an expected set type from bindings, returns, arguments and try operands (named derivations kept), or self-infers dynamic set[T] from homogeneous elements without inferring a capacity; elements are evaluated once in source order through the shared literal element path (contextual shaping such as set[byte] := { 1, 2 }, contracts, and explicit <- for move-only elements). Empty untyped literals report the new S1276 collections.set-literal-element-type-unknown with an explicit-type suggestion; heterogeneous or incompatible elements report ''set literal element has type X; expected Y''; an expected non-set type never converts braces. Untyped set literals join the MD-027 contextual-argument machinery: a unique set parameter shapes the literal, `{}` with competing set overloads is ambiguous (S1147) until spelled explicitly, and a generic set[T] parameter infers T from a nonempty literal. Typed nonempty literals keep the resolved type for inference/tooling but still report the S1239 construction boundary until construction, failure and effects land; a protected nonempty literal adds no misleading try error (internal/sema/collection_literals.go, contextual_arguments.go, null_sentinel.go, analyzer_lifetime.go, analyzer_inference.go; TestSetLiteralTyping, TestSetLiteralTypingRejections; MD137 T01-T03, T06-T08, T24, T28-T33).'
+      - id: COLL-000087
+        description: 'MD-137 protected array literals (2026-12-01; collections.md §5.6b): try forwards the expected type to its literal operand, so try [1, 2, 3] is int[3], let b: byte[3] := try [1, 2, 3] and let c: int[0] := try [] keep their contextual types, try [] without context and extent mismatches keep their errors, range segments keep their extent (try [1..3]), and a fallible element (try [10 / d]) keeps its ArithmeticError channel (TestInfallibleLiteralTry; MD137 T38-T44)'
+      - id: COLL-000088
+        description: parser and AST support for canonical fixed-array, dynamic-array, slice, list, map, and set type forms
+      - id: COLL-000089
+        description: Sema recognition and arity validation for compiler-known collection families
+      - id: COLL-000090
+        description: loader-proven core sources may define ordinary impl members for list, map, and set through the shared compiler/LSP privilege gate; stdlib and user sources remain rejected
+      - id: COLL-000091
+        description: Place-backed fixed-array and slice indexing used by borrow and ownership analysis
+      - id: COLL-000092
+        description: contextual collection type identities exposed to formatter and LSP registries
+      - id: COLL-000093
+        description: omitted initialization of mutable owning T[] produces its canonical allocation-free empty default
+      - id: COLL-000094
+        description: list[T] indexing resolves ordinary reads, shared and mutable element Places, and indexed replacement through the canonical element type
+      - id: COLL-000095
+        description: list indexing accepts built-in and compatible named integer indexes, rejects invalid types and statically provable negative or bounded-capacity failures, and records mandatory runtime Len checks otherwise
+      - id: COLL-000096
+        description: list index facts remain separate from array facts so unavailable list Semantic IR and lowering cannot be inferred accidentally
+      - id: COLL-000097
+        description: 'array literal range segments (2026-10-05, collections.md § 5.6a, user decisions: fixed arrays only, rune segments may not cover surrogates): the parser reads `lower..upper` and `lower..<upper` elements; Sema resolves each to an ArrayLiteralRange plan entry with inclusive compile-time bounds and its value count (rune and character literals by scalar value, integers by the shared constant evaluation), infers or checks the fixed length from the contributed values, and rejects runtime bounds, descending bounds, non-integer or contract element types, bounds outside the element type, surrogate-covering rune segments, and a T[] target with S1119 collections.range-segment-invalid; a range anywhere else (for example an ordinary call argument) is S1119 ''a range is not a value in Sec 0.1'' instead of a silent invalid type; Semantic IR builds one compact array.construct range segment per source segment (constant lower-bound operand, count length) and drops empty segments; the legacy emit-mlir generator rejects range segments explicitly (TestArrayLiteralRangeSegments, TestArrayLiteralRangeSegmentErrors, TestRangeSegmentsParseInArrayLiteralsAndArguments, TestArrayLiteralRangeSegmentsBuildCompactSegments)'
+      - id: COLL-000098
+        description: sec/core/rune.sec IsLowerLetter builds its table as an inferred fixed rune array of range segments (2026-10-05)
+      - id: COLL-000099
+        description: 'MD-058 capacity surface (2026-10-12, collections.md §§ 3.1, 13.12, 14.3, 14.8, 15.2, 15.5, 16; rules/corrections/applied/md058-collection-capacity-reservation-correction-20261012.md): the compiler-known registry gives every list, map and set a read-only Capacity (CKM-LIST/MAP/SET-CAPACITY), and dynamic forms (no ConstArgs bound) Reserve(additional: uint) Result[void, CollectionError] (structural mutation) and the associated factory WithCapacity(capacity: uint) Result[Collection, CollectionError]; list[T].WithCapacity (parsed as an indexed owner) and map[K, V]/set[T].WithCapacity (type arguments on the call) resolve their receiver type; bounded forms, T[], slices and fixed arrays reject Reserve and WithCapacity, T[] keeps no Capacity, and no Capacity() method exists; synthetic LSP declarations document every new member (TestCollectionCapacityReservationSurface, TestCollectionCapacityReservationRejections)'
+      - id: COLL-000100
+        description: Nonempty literals targeting owning T[] are rejected with mandatory S1155 (collections.dynamic-array-literal-invalid), a source location and guidance to use an empty mutable owner plus Append or fixed T[N]. Range segments retain S1119. Contextual [] remains valid under the later MD-027 correction, including declarations, assignments, returns, fields and calls. Rejected literals publish no literal plan; CLI stops before lowering and preserves existing output; LSP carries the same diagnostic. Older fixtures use fixed backing, typed owner inputs or empty defaults according to their original test purpose.
+      - id: COLL-000101
+        description: Owning-array frontend identity is verified across copyability, destruction, equality, initialization and transfer (2026-10-16, correction26). T[] remains MoveOnly and non-trivially destructible independently of element copyability, including named owners and containing fixed arrays/structs; fixed arrays retain element-derived traits. Fixed/owning families cannot initialize each other or gain owner content equality, explicit moves preserve the owner type and consume the source, and explicit shared/mutable slices remain valid. Fixed-array equality now requires the complete canonical type identity instead of checking only shape and recursively comparing elements, rejecting distinct nominal wrappers and nested nominal mismatches with S1019. Equality resolution is extracted into type_equality.go. All-depth/reanalysis, CLI output-preservation and unsaved LSP checks pass; executable dynamic owner layout and operations remain in the separate P18/lowering work.
+      - id: COLL-000102
+        description: 'MD-126 live-storage source frontend implemented (2026-11-05; collections.md 7.10): string/ref string/StringView bracket ranges infer a shared non-owning StringView without ref and retain detached source/endpoint evaluation order, normalized rune intervals, RangeError precedence, source provenance, borrow/lifetime facts and runtime BoundsFailure effects. Nested and caller-returned views retain source backing. Immutable UTF-8 scalar counts prove A-pi-emoji-b has four rune positions rather than eight bytes; inclusive end at Len rejects and exclusive empty at Len accepts. try propagation/local handlers return success StringView with RangeError and remove only the spatial panic effect; noPanic/noAlloc source coverage passes. Compiler/LSP share mandatory S1200 invalid-range-source and S1201 invalid-slice-range with help; valid loop syntax, hover and formatter idempotence are covered. IR producers and executable byte-boundary translation remain P23 and fail closed without output.'
+      - id: COLL-000103
+        description: 'explicit slice borrow help (2026-11-22; collections.md §§ 7.1-7.3): passing T[N], T[] or a reference to one where ref T[] / ref mut T[] of the same element type is expected stays a type error, whose help now names `ref values[..]` / `ref mut values[..]` and a subrange; other mismatches get no slice suggestion. Test: internal/sema/explicit_slice_help_test.go'
+      - id: COLL-000104
+        description: 'MD-137 empty set defaults (default_values.md § 31A): set[T] and set[T, N] defaultable regardless of T, empty default with no allocation and no default element construction, omitted set fields and `let mut s: set[int]` (MD137 T09-T12)'
+      - id: COLL-000105
+        description: 'Owning dynamic arrays run natively in the hosted allocation context (2026-12-22, P24-48 step 3; layout.md § 21(7); sec_mlir_dialect_v20.md § 14): growth, checked reads and writes, range append, RemoveAt, Clear, fill, membership, moves, owned parameters and returns, and Result/Option/union/struct payloads, over elements without their own destruction. An index outside the array traps and a refused allocation is CollectionError.AllocationFailed. Tests: TestDynamicArraysRun, TestDynamicArrayRefusedAllocation, TestDynamicArrayNativeBoundaries, TestNativeDynamicArrayAdmission, lit dynamic-arrays.mlir'
+      - id: COLL-000106
+        description: 'slice and list operations in Semantic IR and lowering through MLIR and LLVM, and the owning-array forms the native track still stops at a named boundary (owning arrays themselves landed 2026-12-22): char/rune slice ToString segments, and a fill that reserves its whole count before the first element (2026-12-23: 2026-12-23: ToString and interpolation of a shared or mutable char/rune slice lower natively (fixture slice_text); iteration, membership, element access and Fill of slices were already covered)'
+      - id: COLL-000107
+        description: 'Canonical fixed-array and slice syntax is complete in parser, AST and Sema (closed 2026-12-25; collections.md §§ 5.1-5.3, 6.1, 7.1-7.4; grammar.md § 104): a length may be any constant expression, including named constants of the scope, the module or another module (int[Rows][Rows + 1], int[cfg.Limit]), told apart from a generic argument by what the name denotes; all slice and range forms parse and resolve. TestArrayTypeAndLiteralContracts, TestSliceContracts; native array_constant_length, module_constant_length.'
+      - id: COLL-000108
+        description: 'Array literal inference, bounds, indexing, slicing, assignment, equality and ownership are validated (closed 2026-12-25; collections.md §§ 5.4-5.6a, 7.4-7.9, 8-10): one row per requirement with its own expected error in TestArrayTypeAndLiteralContracts, TestArrayIndexAndEqualityContracts and TestSliceContracts.'
+      - id: COLL-000109
+        description: 'Borrow and lifetime validation of slice creation, reborrowing and returned sub-slices (closed 2026-12-25; collections.md §§ 6.5, 7.3, 7.6, 11): overlapping and disjoint mutable ranges, owner writes and structural mutation under a live slice, authority of a shared slice, slices of locals returned directly or through a sub-slice, and a loan kept by a returned reborrow. TestSliceContracts.'
+      - id: COLL-000110
+        description: 'Fixed-array layout, overflow, alignment and length validation (closed 2026-12-25; collections.md §§ 5.1-5.2; layout.md § 7): negative, non-integer, runtime and unrepresentable lengths are source errors, and a binding whose type, directly or through a field, exceeds the largest object of the target is one too; element stride and alignment come from the resolved layout record. TestConstantArrayLengths, TestCanonicalArrayShapeAndTargetLengthMatrix.'
+      - id: COLL-000111
+        description: 'Element paths and owning elements of owning arrays run natively (2026-12-22, P24-48 step 5; layout.md § 21(7); sec_mlir_dialect_v20.md §§ 14-15): observation and writes below an element, and elements that own Arenas or arrays with replacement, RemoveAt and Clear releasing each once. TestOwnedAggregatesRunAndReleaseOnce'
+      - id: COLL-000112
+        description: 'MD-135 list.Append acceptance-based ownership (2026-12-01; collections.md §§ 6.7A(6), 13.10): list.Append shares the transactional T[].Append path: a <- source is reserved, committed on Ok and available on its own Err edge, a named move-only source needs <-, and temporaries keep ordinary semantics. TestListAppendAcceptanceOwnership. Lowering of lists is its own remaining item'
+      - id: COLL-000113
+        description: 'ref values forms a slice over a whole owning dynamic array (2026-12-28 by owner decision; collections.md §§ 7.3, 8.5): in an argument, a local with or without a type, a field, a return and a rebinding, with the owner''s structural domain as its validity. The other questions of MD-149 stay open. WholeSliceDomainOf in internal/sema/reference_plans.go, wholeOwnerView in internal/ir/semantic/slice_parameters.go; whole_array_slices.sec'
+      - id: COLL-000114
+        description: 'a method is called on a slice element, or on a stored part of one, in place (2026-12-28; collections.md § 8.4, package 15 §§ 47-48): an owned element is borrowed for the call and never copied out; this was a lowering boundary, while a separate ref binding worked. impliedBorrow in internal/ir/semantic/slice_element_subplaces.go; slice_element_receivers.sec'
     partial:
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): MD-126 remaining range-source/validation work: support the enclosing for temporary-retention model for non-addressable fresh string sources (currently rejected with S1200 rather than extending their lifetime); finish target-width endpoint representability checks and the complete Unicode/overflow/failure-precedence conformance matrix. Live storage/ref string and nested/caller-returned StringView source plans, ordinary rune ranges, try RangeError and compiler/LSP diagnostics are implemented above; executable guard/byte translation remains owned by frontend.semantic-ir-v2/P23."
+      - id: COLL-000115
+        description: 'Started (moved to partial 2026-11-20; the text records the done part and what remains): MD-126 remaining range-source/validation work: support the enclosing for temporary-retention model for non-addressable fresh string sources (currently rejected with S1200 rather than extending their lifetime); finish target-width endpoint representability checks and the complete Unicode/overflow/failure-precedence conformance matrix. Live storage/ref string and nested/caller-returned StringView source plans, ordinary rune ranges, try RangeError and compiler/LSP diagnostics are implemented above; executable guard/byte translation remains owned by frontend.semantic-ir-v2/P23.'
     remaining:
-      - "MD-137 set literal Semantic IR and lowering (rules/corrections/applied/MD-137-set-literals-channel-capabilities-v0.1.1-correction-2026-11-24-20261201.md § 9(3)): retain collection kind/type, ordered element evaluation, insertion/uniqueness, live-element state, allocation context, size/capacity/allocation failure edges, panic vs recoverable mode and cleanup; no source semantics inferred from MLIR/LLVM allocation; until then set literals stop at a named capability boundary"
-      - "MD-149 (open, owner ergonomics decision): whether ref T[N] / ref mut T[N] (and possibly borrowed T[] / list[T]) coerce implicitly to a slice, in which positions, and with which inference/overload and borrow-fact rules; today only the explicit ref values[..] borrow is valid"
-      - "MD-058 runtime behaviour of maps and sets (narrowed 2026-12-28): Reserve and WithCapacity with transactional failure including rehash, allocation-context use and CollectionError classification, and the `try map[key] = value` upsert growth (collections.md §§ 14.5, 14.8, 15.5); needs a map and set representation in Semantic IR. For every collection: fault-injected rollback of a refused growth. Lists are done natively: Capacity, Reserve and WithCapacity with the no-op path, the capacity guarantee, SizeOverflow and AllocationFailed, and an unchanged list after a refusal (fixture list_capacity)."
-      - "operations and iteration over maps, sets and vectors, and over bounded lists list[T, N] (including MD124-05), in Semantic IR and lowering; Reverse, Sort and SortBy of lists and mutable slices, and list ToString(format), natively (narrowed 2026-12-28: every other operation of a dynamic list runs natively)"
-      - focused valid, invalid, recovery, analysis, and backend test coverage
-    verification:
+      - id: COLL-000116
+        description: 'MD-137 set literal Semantic IR and lowering (rules/corrections/applied/MD-137-set-literals-channel-capabilities-v0.1.1-correction-2026-11-24-20261201.md § 9(3)): retain collection kind/type, ordered element evaluation, insertion/uniqueness, live-element state, allocation context, size/capacity/allocation failure edges, panic vs recoverable mode and cleanup; no source semantics inferred from MLIR/LLVM allocation; until then set literals stop at a named capability boundary'
+      - id: COLL-000117
+        description: 'MD-149 (open, owner ergonomics decision): whether ref T[N] / ref mut T[N] (and possibly borrowed T[] / list[T]) coerce implicitly to a slice, in which positions, and with which inference/overload and borrow-fact rules; today only the explicit ref values[..] borrow is valid'
+      - id: COLL-000118
+        description: 'MD-058 runtime behaviour of maps and sets (narrowed 2026-12-28): Reserve and WithCapacity with transactional failure including rehash, allocation-context use and CollectionError classification, and the `try map[key] = value` upsert growth (collections.md §§ 14.5, 14.8, 15.5); needs a map and set representation in Semantic IR. For every collection: fault-injected rollback of a refused growth. Lists are done natively: Capacity, Reserve and WithCapacity with the no-op path, the capacity guarantee, SizeOverflow and AllocationFailed, and an unchanged list after a refusal (fixture list_capacity).'
+      - id: COLL-000119
+        description: 'operations and iteration over maps, sets and vectors, and over bounded lists list[T, N] (including MD124-05), in Semantic IR and lowering; Reverse, Sort and SortBy of lists and mutable slices, and list ToString(format), natively (narrowed 2026-12-28: every other operation of a dynamic list runs natively)'
+      - id: COLL-000120
+        description: focused valid, invalid, recovery, analysis, and backend test coverage
+    verifications:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./internal/diagnostics ./internal/traceability -count=1; go test ./internal/parser -run "SetLiteral|Recovery"; go test -p 4 ./cmd/compiler ./cmd/lsp -run "SetLiteral|Set|TryExpression|Diagnostic" -count=1; go vet ./internal/sema ./internal/parser ./internal/diagnostics ./cmd/lsp
         result: "Passed 2026-12-02: complete Sema 35.341s, diagnostics, traceability 0.253s, parser subset 138.528s, compiler subset 182.542s, LSP subset 174.719s; vet passed (MD-137 set literal diagnostics and LSP)."
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./internal/ir/semantic ./internal/diagnostics ./internal/traceability -count=1; go test -p 4 ./cmd/compiler ./cmd/lsp -run "Set|Panic|NoAlloc|NoPanic|Effect" -count=1; go vet ./internal/sema ./internal/ir/semantic ./internal/diagnostics
@@ -422,14 +554,14 @@ integrations:
         result: passed on 2026-10-14; full package tests, with external MLIR execution depending on configured tool availability
       - command: go test ./internal/sema -run 'ListIndex' -count=1
         result: passed
-    governance_reconciliation:
-      - The historical correction26-20260823.md source is absent from this checkout. Retain correction26 provenance in the implemented history; current fixed/owning-array and slice authority is rules/collections/collections.md. Removed only the dead rules path; no additional implementation closure.
-
+    reconciliations:
+      - kind: governance
+        description: The historical correction26-20260823.md source is absent from this checkout. Retain correction26 provenance in the implemented history; current fixed/owning-array and slice authority is rules/collections/collections.md. Removed only the dead rules path; no additional implementation closure.
   - id: frontend.collection-member-migration
     area: frontend-and-tooling
-    status: partial
-    integrated: "2026-08-11"
-    revised: "2026-10-14"
+    lifecycle:
+      integrated: "2026-08-11"
+      revised: "2026-10-14"
     rules:
       - rules/collections/collections.md
       - rules/compiler/compiler_known_members.md
@@ -450,21 +582,35 @@ integrations:
       - internal/sema/compiler_known_presentation_test.go
       - cmd/lsp/compiler_known_definition_test.go
     implemented:
-      - "Dynamic-array payload SizeOf is an explicit operation (2026-11-27, TestDynamicArrayPayloadSizeVerifiesWithRealDialect, lit schema14-dynamic-array-payload-size.mlir and invalid-schema14-dynamic-array-payload-size.mlir): CKM-SIZEOF-VALUE on an owning T[] lowers to Semantic IR dynamic-array.payload-size with the element stride from Sema ResolvedElementStrideOf (canonical layout, never host widths) and to sec.dynamic_array.payload_size (v14 § 13D); byte[] has stride 1 and int[] 4/8 on 32/64-bit plans; an element without complete layout stays a named boundary."
-      - "Type-form T.SizeOf and value-form SizeOf of statically sized values use target-layout evaluation (2026-11-27, TestStaticSizeOfUsesTargetLayout): Sema publishes SizeOfTypeSubject and ResolvedTypeSizeOf over the canonical layout resolver; Semantic IR emits the size as a uint constant (int32 4, int16 2, int[3] 12/24 on 32/64-bit plans) and keeps value-form receiver effects."
-      - "synthetic definitions (2026-10-04): every compiler-known member registry entry now carries signature, documentation, normative rule section, receiver pattern, and target restriction (internal/sema/compiler_known_synthetic.go, filled only where the builder left them empty); go-to-definition on a compiler-known member without an ordinary core declaration returns `sec-compiler-known:/<ID>.sec`, whose read-only text from sec/compilerKnownDefinition states compiler-known status, rule, receiver, effects, unsafe requirement, target, legacy spellings, and structural mutation before the signature line; the VS Code extension shows it through a content provider with Sec highlighting; hover shows the shared registry signature with the receiver-resolved result and rule (receiver-instantiated presentation completed on 2026-10-14). Tests: cmd/lsp/compiler_known_definition_test.go"
-      - one canonical Sema registry supplies compiler and LSP member availability
-      - Len, IsEmpty, Ptr, and property-form instance and associated SizeOf resolution
-      - global len validation and property-form SizeOf semantics without treating an associated type receiver as a runtime value
-      - list, map, set, dynamic-array, and mutable-slice member surfaces with stable semantic IDs
-      - LSP completion, hover, and semantic-token classification consume registry and resolved Sema facts
-      - removed LSP-local array, rune-sequence, and RawPtr completion duplication
-      - Migrated remaining source-corpus compiler-known .len/.ptr uses to .Len/.Ptr in stdlib IPv4, target-width fixtures, Sema lifetime/unsafe/core-authority tests, backend fixtures and LSP tests (2026-10-14). Ordinary user fields such as StringBuilder.len and Buffer.len, and internal LLVM SSA suffixes, remain unchanged. Lowercase compatibility is retained deliberately in the fundamental-member and backend migration tests. Legacy MLIR now accepts canonical fixed-array Len as well as migration len, with identical lowering on 32-bit and 64-bit targets; member emission is extracted into a focused sibling file.
-      - Receiver-instantiated registry signatures and synthetic definitions preserve concrete element, key, value, carrier and nominal types, while method-local generic parameters remain generic (2026-10-14). CompilerKnownDocumentationForType emits the same definition text for instance and associated APIs. LSP uses stable member-ID paths with receiver-instance queries, preventing navigation to list[int] from replacing list[string] metadata; the synchronized cache is bounded to 512 documents, unresolved or evicted instance URIs fail rather than silently returning generic text, and ID-only registry requests retain generic definitions. Iterator requirements use the same specialized presentation; ordinary core definitions retain source navigation.
-      - "verify target-layout SizeOf constants against the backend data layout once P24 lowers physical layout (2026-12-23: 2026-12-23: the native fixture size_of_layout compares T.SizeOf with the distance the backend places between adjacent array elements for scalars, nested structs, enums and unions; the type form is now also accepted on enum and union types, where it was read as an unknown case. Tests: size_of_layout, TestSizeOfTypeFormOfEnumsAndUnions)"
-      - "list payload-byte SizeOf in Semantic IR and natively (2026-12-28; collections.md § 3.4; layout.md § 21(7a)): a dynamic list[T] shares the owner descriptor of T[], so value-form SizeOf is Len times the element stride through dynamic-array.payload-size, also through a reference. Fixture list_operations."
-      - "represent string-value and list payload-byte SizeOf in Semantic IR (string values need P23 string lowering; lists have no Semantic IR lowering yet) (2026-12-23: 2026-12-23: the string part is done; value-form SizeOf of a string is its byte count natively)"
-    verification:
+      - id: COLL-000121
+        description: 'Dynamic-array payload SizeOf is an explicit operation (2026-11-27, TestDynamicArrayPayloadSizeVerifiesWithRealDialect, lit schema14-dynamic-array-payload-size.mlir and invalid-schema14-dynamic-array-payload-size.mlir): CKM-SIZEOF-VALUE on an owning T[] lowers to Semantic IR dynamic-array.payload-size with the element stride from Sema ResolvedElementStrideOf (canonical layout, never host widths) and to sec.dynamic_array.payload_size (v14 § 13D); byte[] has stride 1 and int[] 4/8 on 32/64-bit plans; an element without complete layout stays a named boundary.'
+      - id: COLL-000122
+        description: 'Type-form T.SizeOf and value-form SizeOf of statically sized values use target-layout evaluation (2026-11-27, TestStaticSizeOfUsesTargetLayout): Sema publishes SizeOfTypeSubject and ResolvedTypeSizeOf over the canonical layout resolver; Semantic IR emits the size as a uint constant (int32 4, int16 2, int[3] 12/24 on 32/64-bit plans) and keeps value-form receiver effects.'
+      - id: COLL-000123
+        description: 'synthetic definitions (2026-10-04): every compiler-known member registry entry now carries signature, documentation, normative rule section, receiver pattern, and target restriction (internal/sema/compiler_known_synthetic.go, filled only where the builder left them empty); go-to-definition on a compiler-known member without an ordinary core declaration returns `sec-compiler-known:/<ID>.sec`, whose read-only text from sec/compilerKnownDefinition states compiler-known status, rule, receiver, effects, unsafe requirement, target, legacy spellings, and structural mutation before the signature line; the VS Code extension shows it through a content provider with Sec highlighting; hover shows the shared registry signature with the receiver-resolved result and rule (receiver-instantiated presentation completed on 2026-10-14). Tests: cmd/lsp/compiler_known_definition_test.go'
+      - id: COLL-000124
+        description: one canonical Sema registry supplies compiler and LSP member availability
+      - id: COLL-000125
+        description: Len, IsEmpty, Ptr, and property-form instance and associated SizeOf resolution
+      - id: COLL-000126
+        description: global len validation and property-form SizeOf semantics without treating an associated type receiver as a runtime value
+      - id: COLL-000127
+        description: list, map, set, dynamic-array, and mutable-slice member surfaces with stable semantic IDs
+      - id: COLL-000128
+        description: LSP completion, hover, and semantic-token classification consume registry and resolved Sema facts
+      - id: COLL-000129
+        description: removed LSP-local array, rune-sequence, and RawPtr completion duplication
+      - id: COLL-000130
+        description: Migrated remaining source-corpus compiler-known .len/.ptr uses to .Len/.Ptr in stdlib IPv4, target-width fixtures, Sema lifetime/unsafe/core-authority tests, backend fixtures and LSP tests (2026-10-14). Ordinary user fields such as StringBuilder.len and Buffer.len, and internal LLVM SSA suffixes, remain unchanged. Lowercase compatibility is retained deliberately in the fundamental-member and backend migration tests. Legacy MLIR now accepts canonical fixed-array Len as well as migration len, with identical lowering on 32-bit and 64-bit targets; member emission is extracted into a focused sibling file.
+      - id: COLL-000131
+        description: Receiver-instantiated registry signatures and synthetic definitions preserve concrete element, key, value, carrier and nominal types, while method-local generic parameters remain generic (2026-10-14). CompilerKnownDocumentationForType emits the same definition text for instance and associated APIs. LSP uses stable member-ID paths with receiver-instance queries, preventing navigation to list[int] from replacing list[string] metadata; the synchronized cache is bounded to 512 documents, unresolved or evicted instance URIs fail rather than silently returning generic text, and ID-only registry requests retain generic definitions. Iterator requirements use the same specialized presentation; ordinary core definitions retain source navigation.
+      - id: COLL-000132
+        description: 'verify target-layout SizeOf constants against the backend data layout once P24 lowers physical layout (2026-12-23: 2026-12-23: the native fixture size_of_layout compares T.SizeOf with the distance the backend places between adjacent array elements for scalars, nested structs, enums and unions; the type form is now also accepted on enum and union types, where it was read as an unknown case. Tests: size_of_layout, TestSizeOfTypeFormOfEnumsAndUnions)'
+      - id: COLL-000133
+        description: 'list payload-byte SizeOf in Semantic IR and natively (2026-12-28; collections.md § 3.4; layout.md § 21(7a)): a dynamic list[T] shares the owner descriptor of T[], so value-form SizeOf is Len times the element stride through dynamic-array.payload-size, also through a reference. Fixture list_operations.'
+      - id: COLL-000134
+        description: 'represent string-value and list payload-byte SizeOf in Semantic IR (string values need P23 string lowering; lists have no Semantic IR lowering yet) (2026-12-23: 2026-12-23: the string part is done; value-form SizeOf of a string is its byte count natively)'
+    verifications:
       - command: go test -race ./cmd/lsp -run 'CompilerKnown|SyntheticDefinition|CompilerInterfaceRequirement|IntrinsicDefinition|CoreOnlyDefinition' -count=1
         result: passed on 2026-10-14; concrete hover/navigation, stable ID-only fallback, receiver isolation, bounded cache and private-intrinsic authority
       - command: go vet ./internal/sema ./cmd/lsp
@@ -479,12 +625,16 @@ integrations:
         result: passed on 2026-10-14; focused LSP core authority and diagnostic regressions
       - command: go test ./internal/sema ./internal/codegen/llvm/... ./internal/codegen/mlir/... -count=1
         result: passed on 2026-10-14; full package suites include canonical target-width fixtures, identical array Len/len lowering and ordinary lowercase struct fields
-
+    notes:
+      - kind: status
+        text: Pre-v2 manual integration status was partial. The recorded work-point lists derive implemented under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.
+    partial: []
+    remaining: []
   - id: frontend.dynamic-array-public-api
     area: frontend-and-lowering
-    status: implemented
-    integrated: "2026-08-11"
-    revised: "2026-11-20"
+    lifecycle:
+      integrated: "2026-08-11"
+      revised: "2026-11-20"
     rules:
       - rules/collections/collections.md
       - rules/mlir/packages/sec-mlir-dialect_package18.md
@@ -513,25 +663,41 @@ integrations:
       - testdata/sema/dynamic_array_borrows_valid.sec
       - testdata/sema/dynamic_array_borrows_invalid.sec
     implemented:
-      - "RemoveAt extracts owned elements (2026-11-27, TestDynamicArrayRemoveAtSemanticIR, TestDynamicArrayRemoveAtVerifiesWithRealDialect): an element that is not trivially copyable and destructible leaves through the guarded dynamic-array.remove-at / sec.dynamic_array.remove_at as an owned value that Some constructs directly; the shifted suffix relocates within the backing and stays owned, preserving the initialized prefix; an unused result is implicitly discarded with the Option destruction plan (discard.md § 10). Verified by the Semantic IR verifier and --sec-verify-ownership/--sec-verify-destruction-plans on 32- and 64-bit plans (v14 § 13C). Native execution follows the dynamic-array LLVM lowering like every other P18 operation."
-      - "Clear reverse-destroys live elements that need destruction (2026-11-27, TestDynamicArrayClearSemanticIR, TestDynamicArrayClearVerifiesWithRealDialect, lit invalid-schema14-dynamic-array-clear.mlir): dynamic-array.clear / sec.dynamic_array.clear names the element type's destruction plan (the plan the array's own destroy-elements-reverse step uses), run over the initialized prefix in reverse logical index order before Len becomes 0; the backing and its epoch are retained. The Semantic IR verifier and --sec-verify-destruction-plans require the plan exactly when the element needs destruction and check it destroys the element type (v14 § 13B). Native execution follows the dynamic-array LLVM lowering like every other P18 operation."
-      - "RemoveAt of a trivially copyable element lowers end to end to verified schema 14 (2026-11-27, TestDynamicArrayRemoveAtSemanticIR, TestDynamicArrayRemoveAtVerifiesWithRealDialect, lit schema14-dynamic-array-remove-at.mlir and invalid-schema14-dynamic-array-remove-at.mlir): the total index-in-bounds predicate splits the path; the true edge runs the guarded Semantic IR dynamic-array.remove-at / sec.dynamic_array.remove_at (v14 § 13C: extract, shift the suffix left, decrement Len) and builds Some, the false edge builds None without mutation; no panic, allocation or epoch change. Other elements stay a named boundary."
-      - "Clear of a trivially destructible element lowers end to end to verified schema 14 (2026-11-27, TestDynamicArrayClearSemanticIR, TestDynamicArrayClearVerifiesWithRealDialect, lit schema14-dynamic-array-clear.mlir and invalid-schema14-dynamic-array-clear.mlir): Semantic IR dynamic-array.clear on the writable owner Place, sec.dynamic_array.clear (v14 § 13B) with its op verifier and the place/storage-transition owner lists; no allocation, failure path or epoch change. A non-trivially destructible element stays a named boundary."
-      - Sema and LSP expose exactly Len, IsEmpty, Ptr, SizeOf, Append, Clear, RemoveAt, and ToString
-      - byte, char, and rune arrays and slice views use distinct compiler-known ToString materialization identities; other concrete arrays retain the universal type-oriented fallback
-      - Append validates element type and returns Result[void, CollectionError]
-      - Append accepts contextually typed struct literals directly as values, including under naked try propagation
-      - Clear resolves as infallible void mutation
-      - RemoveAt validates an integer index and returns Option[T]
-      - "Append accepts a range segment (2026-10-05, collections.md § 6.7): `try values.Append(0r..127r)` resolves the segment with the § 5.6a rules for the element type, records a ResolvedRangeAppend fact, and returns Result[void, CollectionError]; list[T].Append and Fill reject a range with S1119"
-      - "Omitted mutable T[] initialization resolves to the distinct EmptyDynamicArrayDefault fact: an initialized allocation-free empty owner with zero length and internal capacity, no backing storage and no live elements; element defaults are never required. Recursive aggregate defaults, presentation and LSP source edits consume the same fact; immutable owners and safe slices still require initialization."
-      - Structural dynamic-array methods consume the canonical member mutation contract and Place/liveness borrow model before publishing successful calls or growth effects (2026-10-16). Append, Clear and RemoveAt reject overlapping live element/slice loans, including field paths, parameter-derived aliases, branch-merged origins and defer-retained uses; granting-reference access, ended loans and disjoint fields/elements remain valid. Rejected range Append publishes neither its range plan nor a growth request. Canonical reference-holder provenance now preserves parameter-derived referents across intermediate alias last uses. Existing iteration and mutable-borrow read checks remain authoritative; this is static rejection, with no runtime borrow checker or claim of executable owner lowering.
-      - "P18 owning dynamic-array representation implemented (2026-11-14..18; superseded the 'nothing implemented yet' note): Semantic IR represents T[] with Len/Capacity/IsEmpty/indexing/Append growth/Clear/RemoveAt, field-path owners and destruction plans, schema-14 !sec.dynamic_array with --sec-verify-dynamic-arrays and --sec-verify-storage-transitions (package18-todo.md 44/47, rules/mlir/packages/sec-mlir-dialect_package18-implementation-report.md). The three blocked remainders (P18-17/18/22) are tracked in lowering.sec-mlir-package18."
-      - "range-segment Append (2026-11-23; collections.md § 6.7, package18 §§ 35-37, 65-67): `values.Append(a..b)` of an integer or rune segment grows once by the segment count (all or nothing, failure leaves the owner unchanged) and appends with one compact dynamic-array.append-range-prepared / sec.dynamic_array.append_range_prepared; an empty segment establishes no backing and returns Ok. Tests: internal/ir/semantic/dynamic_array_range_append_test.go, TestSchema14DynamicArrays, mlir/test/Dialect/Sec/{schema14,invalid-schema14}-dynamic-array-range-append.mlir"
-      - "2026-12-25: transactional T[].Append is complete for single values and range segments of trivial elements and for owned elements (MD-135, collections.md § 6.7A): a named owner is moved in on Ok only, a temporary directly, and growth failure leaves the array unchanged with CollectionError.AllocationFailed. dynamic_array_append_transaction_test.go; append_owned.sec runs natively and destroys each element once"
+      - id: COLL-000135
+        description: 'RemoveAt extracts owned elements (2026-11-27, TestDynamicArrayRemoveAtSemanticIR, TestDynamicArrayRemoveAtVerifiesWithRealDialect): an element that is not trivially copyable and destructible leaves through the guarded dynamic-array.remove-at / sec.dynamic_array.remove_at as an owned value that Some constructs directly; the shifted suffix relocates within the backing and stays owned, preserving the initialized prefix; an unused result is implicitly discarded with the Option destruction plan (discard.md § 10). Verified by the Semantic IR verifier and --sec-verify-ownership/--sec-verify-destruction-plans on 32- and 64-bit plans (v14 § 13C). Native execution follows the dynamic-array LLVM lowering like every other P18 operation.'
+      - id: COLL-000136
+        description: 'Clear reverse-destroys live elements that need destruction (2026-11-27, TestDynamicArrayClearSemanticIR, TestDynamicArrayClearVerifiesWithRealDialect, lit invalid-schema14-dynamic-array-clear.mlir): dynamic-array.clear / sec.dynamic_array.clear names the element type''s destruction plan (the plan the array''s own destroy-elements-reverse step uses), run over the initialized prefix in reverse logical index order before Len becomes 0; the backing and its epoch are retained. The Semantic IR verifier and --sec-verify-destruction-plans require the plan exactly when the element needs destruction and check it destroys the element type (v14 § 13B). Native execution follows the dynamic-array LLVM lowering like every other P18 operation.'
+      - id: COLL-000137
+        description: 'RemoveAt of a trivially copyable element lowers end to end to verified schema 14 (2026-11-27, TestDynamicArrayRemoveAtSemanticIR, TestDynamicArrayRemoveAtVerifiesWithRealDialect, lit schema14-dynamic-array-remove-at.mlir and invalid-schema14-dynamic-array-remove-at.mlir): the total index-in-bounds predicate splits the path; the true edge runs the guarded Semantic IR dynamic-array.remove-at / sec.dynamic_array.remove_at (v14 § 13C: extract, shift the suffix left, decrement Len) and builds Some, the false edge builds None without mutation; no panic, allocation or epoch change. Other elements stay a named boundary.'
+      - id: COLL-000138
+        description: 'Clear of a trivially destructible element lowers end to end to verified schema 14 (2026-11-27, TestDynamicArrayClearSemanticIR, TestDynamicArrayClearVerifiesWithRealDialect, lit schema14-dynamic-array-clear.mlir and invalid-schema14-dynamic-array-clear.mlir): Semantic IR dynamic-array.clear on the writable owner Place, sec.dynamic_array.clear (v14 § 13B) with its op verifier and the place/storage-transition owner lists; no allocation, failure path or epoch change. A non-trivially destructible element stays a named boundary.'
+      - id: COLL-000139
+        description: Sema and LSP expose exactly Len, IsEmpty, Ptr, SizeOf, Append, Clear, RemoveAt, and ToString
+      - id: COLL-000140
+        description: byte, char, and rune arrays and slice views use distinct compiler-known ToString materialization identities; other concrete arrays retain the universal type-oriented fallback
+      - id: COLL-000141
+        description: Append validates element type and returns Result[void, CollectionError]
+      - id: COLL-000142
+        description: Append accepts contextually typed struct literals directly as values, including under naked try propagation
+      - id: COLL-000143
+        description: Clear resolves as infallible void mutation
+      - id: COLL-000144
+        description: RemoveAt validates an integer index and returns Option[T]
+      - id: COLL-000145
+        description: 'Append accepts a range segment (2026-10-05, collections.md § 6.7): `try values.Append(0r..127r)` resolves the segment with the § 5.6a rules for the element type, records a ResolvedRangeAppend fact, and returns Result[void, CollectionError]; list[T].Append and Fill reject a range with S1119'
+      - id: COLL-000146
+        description: 'Omitted mutable T[] initialization resolves to the distinct EmptyDynamicArrayDefault fact: an initialized allocation-free empty owner with zero length and internal capacity, no backing storage and no live elements; element defaults are never required. Recursive aggregate defaults, presentation and LSP source edits consume the same fact; immutable owners and safe slices still require initialization.'
+      - id: COLL-000147
+        description: Structural dynamic-array methods consume the canonical member mutation contract and Place/liveness borrow model before publishing successful calls or growth effects (2026-10-16). Append, Clear and RemoveAt reject overlapping live element/slice loans, including field paths, parameter-derived aliases, branch-merged origins and defer-retained uses; granting-reference access, ended loans and disjoint fields/elements remain valid. Rejected range Append publishes neither its range plan nor a growth request. Canonical reference-holder provenance now preserves parameter-derived referents across intermediate alias last uses. Existing iteration and mutable-borrow read checks remain authoritative; this is static rejection, with no runtime borrow checker or claim of executable owner lowering.
+      - id: COLL-000148
+        description: 'P18 owning dynamic-array representation implemented (2026-11-14..18; superseded the ''nothing implemented yet'' note): Semantic IR represents T[] with Len/Capacity/IsEmpty/indexing/Append growth/Clear/RemoveAt, field-path owners and destruction plans, schema-14 !sec.dynamic_array with --sec-verify-dynamic-arrays and --sec-verify-storage-transitions (package18-todo.md 44/47, rules/mlir/packages/sec-mlir-dialect_package18-implementation-report.md). The three blocked remainders (P18-17/18/22) are tracked in lowering.sec-mlir-package18.'
+      - id: COLL-000149
+        description: 'range-segment Append (2026-11-23; collections.md § 6.7, package18 §§ 35-37, 65-67): `values.Append(a..b)` of an integer or rune segment grows once by the segment count (all or nothing, failure leaves the owner unchanged) and appends with one compact dynamic-array.append-range-prepared / sec.dynamic_array.append_range_prepared; an empty segment establishes no backing and returns Ok. Tests: internal/ir/semantic/dynamic_array_range_append_test.go, TestSchema14DynamicArrays, mlir/test/Dialect/Sec/{schema14,invalid-schema14}-dynamic-array-range-append.mlir'
+      - id: COLL-000150
+        description: '2026-12-25: transactional T[].Append is complete for single values and range segments of trivial elements and for owned elements (MD-135, collections.md § 6.7A): a named owner is moved in on Ok only, a temporary directly, and growth failure leaves the array unchanged with CollectionError.AllocationFailed. dynamic_array_append_transaction_test.go; append_owned.sec runs natively and destroys each element once'
     partial: []
     remaining: []
-    verification:
+    verifications:
       - command: go vet ./internal/sema ./cmd/compiler ./cmd/lsp
         result: passed on 2026-10-16
       - command: go test ./internal/sema ./internal/ir/... ./cmd/compiler -count=1
@@ -544,15 +710,15 @@ integrations:
         result: "passed on 2026-10-16: distinct empty-owner default, recursive aggregate synthesis, all analysis depths, reanalysis, no allocation-context request and LSP source rendering"
       - command: go test ./internal/sema -run TestCompilerKnownAppendAcceptsTypedStructLiteralUnderTry -v
         result: passed
-    depends_on:
-      - SEC-MLIR-P18
-      - allocation-context semantics from P19 where required
-
+    relationships:
+      dependencies:
+        - SEC-MLIR-P18
+        - allocation-context semantics from P19 where required
   - id: frontend.compiler-known-fill
     area: frontend-and-lowering
-    status: implemented
-    integrated: "2026-08-11"
-    revised: "2026-10-14"
+    lifecycle:
+      integrated: "2026-08-11"
+      revised: "2026-10-14"
     rules:
       - rules/collections/collections.md
       - rules/compiler/compiler_known_members.md
@@ -571,19 +737,31 @@ integrations:
       - cmd/lsp/fill_copyability_test.go
       - testdata/sema/fill_copyability_invalid.sec
     implemented:
-      - "Fill count signedness (MD-155, owner decision 2026-11-28, compiler_known_members.md § 50(2A); TestFillCountMustBeUnsignedOrNonNegativeConstant, TestDynamicArrayFillSemanticIR): the count of owning-array and string fill is an unsigned value or a non-negative compile-time constant; a signed runtime count or a negative constant is mandatory S1267 collections.fill-count-signed with conversion help, so no negative count reaches fill. Sema publishes the proven constant in ResolvedDynamicArrayFillPlan.ConstantCount and Semantic IR lowers it (for example `let k := 3` then try fill(7, k)); the former MD-155 lowering boundary is gone."
-      - "Dynamic-array try fill(value, count) lowers through explicit allocation and CollectionError paths (2026-11-27, TestDynamicArrayFillSemanticIR, TestDynamicArrayFillVerifiesWithRealDialect): Sema publishes ResolvedDynamicArrayFillOf with a temporary owner and an allocation plan (AllocationDynamicArrayFill, identities from resolveAllocationIdentities); Semantic IR evaluates the value once, appends count copies to the temporary owner through the P18 growth protocol in a loop and moves it into Ok; a failed growth destroys the initialized prefix and yields Err(CollectionError.AllocationFailed) with no panic endpoint. Verified by the Semantic IR verifier and the schema-14 dynamic-array, storage-transition, place, ownership, destruction-plan and cleanup passes. Unsigned counts and non-negative integer literals are lowered."
-      - "Mutable-slice Fill(value) is a stable Semantic IR operation (2026-11-27, TestSliceFillSemanticIR, TestSliceFillVerifiesWithRealDialect, lit schema12-slice-fill.mlir and invalid-schema12-slice-fill.mlir): the builder reads the slice holder, evaluates the value once, validates the holder and emits one slice.fill, which shares the slice observation validity gate; it emits sec.slice.fill (v12 § 25A), verified for mutable-slice authority and element type and by --sec-verify-slice-guards like slice.len."
-      - "Fixed-array fill(value) is a stable Semantic IR operation (2026-11-27, TestFixedArrayFillSemanticIR, TestFixedArrayFillVerifiesWithRealDialect, lit schema10-array-fill.mlir and invalid-schema10-array-fill.mlir): Sema publishes IsFixedArrayFillCall; the builder evaluates the value once and emits one array.fill (zero length included), verified for element type, length and trivial copy; it emits sec.array.fill (v10 § 10A), which verifies value/element type and copy legality and joins Package 6 type conversion."
-      - reserve fill as a compiler-known global and expose it through ordinary compiler/LSP function inventories
-      - resolve fixed-array fill(value) from expected target element type and extent
-      - resolve fallible dynamic-array fill(value, count) and string fill(fragment, count) from expected target type
-      - reject missing target context, wrong arity, incompatible values, and non-integer counts
-      - expose mutable-slice Fill only on ref mut T[] and reject non-copyable element types
-      - lower fixed-array fill to one source-value evaluation followed by one inline aggregate insertion per element without allocation, runtime helpers, memset, or a runtime fill symbol
-      - Contextual fixed-array and owning-array fill require an ordinarily infallibly copyable element type before construction, including fixed extent zero and dynamic count zero (2026-10-14). Move-only, explicitly non-copyable and unresolved conditional elements receive mandatory S1156 collections.fill-element-not-copyable with source position and repeated-copy guidance. Mutable-slice Fill uses the same check and diagnostic; copyable struct elements and existing string fill remain valid. Fill inference is extracted into a focused sibling file. CLI rejects before lowering and preserves output, and LSP publishes the same diagnostic. This is frontend validation; dynamic/string fill lowering and stable Semantic IR operations remain tracked below.
-      - "lower string fill(fragment, count) through explicit allocation and CollectionError paths (needs P23 string lowering) (2026-12-23: 2026-12-23: ResolvedStringFillOf carries fragment and count; Semantic IR evaluates both once and repeats the fragment in one try-policy string.materialize (segment kind repeat-count, package23.md § 34); a refused or unrepresentable extent is CollectionError.AllocationFailed and a constant zero count needs no allocation. Tests: native fixture string_fill, TestStringFillSemanticIR, lit invalid-schema15-string-materialize.mlir)"
-    verification:
+      - id: COLL-000151
+        description: 'Fill count signedness (MD-155, owner decision 2026-11-28, compiler_known_members.md § 50(2A); TestFillCountMustBeUnsignedOrNonNegativeConstant, TestDynamicArrayFillSemanticIR): the count of owning-array and string fill is an unsigned value or a non-negative compile-time constant; a signed runtime count or a negative constant is mandatory S1267 collections.fill-count-signed with conversion help, so no negative count reaches fill. Sema publishes the proven constant in ResolvedDynamicArrayFillPlan.ConstantCount and Semantic IR lowers it (for example `let k := 3` then try fill(7, k)); the former MD-155 lowering boundary is gone.'
+      - id: COLL-000152
+        description: 'Dynamic-array try fill(value, count) lowers through explicit allocation and CollectionError paths (2026-11-27, TestDynamicArrayFillSemanticIR, TestDynamicArrayFillVerifiesWithRealDialect): Sema publishes ResolvedDynamicArrayFillOf with a temporary owner and an allocation plan (AllocationDynamicArrayFill, identities from resolveAllocationIdentities); Semantic IR evaluates the value once, appends count copies to the temporary owner through the P18 growth protocol in a loop and moves it into Ok; a failed growth destroys the initialized prefix and yields Err(CollectionError.AllocationFailed) with no panic endpoint. Verified by the Semantic IR verifier and the schema-14 dynamic-array, storage-transition, place, ownership, destruction-plan and cleanup passes. Unsigned counts and non-negative integer literals are lowered.'
+      - id: COLL-000153
+        description: 'Mutable-slice Fill(value) is a stable Semantic IR operation (2026-11-27, TestSliceFillSemanticIR, TestSliceFillVerifiesWithRealDialect, lit schema12-slice-fill.mlir and invalid-schema12-slice-fill.mlir): the builder reads the slice holder, evaluates the value once, validates the holder and emits one slice.fill, which shares the slice observation validity gate; it emits sec.slice.fill (v12 § 25A), verified for mutable-slice authority and element type and by --sec-verify-slice-guards like slice.len.'
+      - id: COLL-000154
+        description: 'Fixed-array fill(value) is a stable Semantic IR operation (2026-11-27, TestFixedArrayFillSemanticIR, TestFixedArrayFillVerifiesWithRealDialect, lit schema10-array-fill.mlir and invalid-schema10-array-fill.mlir): Sema publishes IsFixedArrayFillCall; the builder evaluates the value once and emits one array.fill (zero length included), verified for element type, length and trivial copy; it emits sec.array.fill (v10 § 10A), which verifies value/element type and copy legality and joins Package 6 type conversion.'
+      - id: COLL-000155
+        description: reserve fill as a compiler-known global and expose it through ordinary compiler/LSP function inventories
+      - id: COLL-000156
+        description: resolve fixed-array fill(value) from expected target element type and extent
+      - id: COLL-000157
+        description: resolve fallible dynamic-array fill(value, count) and string fill(fragment, count) from expected target type
+      - id: COLL-000158
+        description: reject missing target context, wrong arity, incompatible values, and non-integer counts
+      - id: COLL-000159
+        description: expose mutable-slice Fill only on ref mut T[] and reject non-copyable element types
+      - id: COLL-000160
+        description: lower fixed-array fill to one source-value evaluation followed by one inline aggregate insertion per element without allocation, runtime helpers, memset, or a runtime fill symbol
+      - id: COLL-000161
+        description: Contextual fixed-array and owning-array fill require an ordinarily infallibly copyable element type before construction, including fixed extent zero and dynamic count zero (2026-10-14). Move-only, explicitly non-copyable and unresolved conditional elements receive mandatory S1156 collections.fill-element-not-copyable with source position and repeated-copy guidance. Mutable-slice Fill uses the same check and diagnostic; copyable struct elements and existing string fill remain valid. Fill inference is extracted into a focused sibling file. CLI rejects before lowering and preserves output, and LSP publishes the same diagnostic. This is frontend validation; dynamic/string fill lowering and stable Semantic IR operations remain tracked below.
+      - id: COLL-000162
+        description: 'lower string fill(fragment, count) through explicit allocation and CollectionError paths (needs P23 string lowering) (2026-12-23: 2026-12-23: ResolvedStringFillOf carries fragment and count; Semantic IR evaluates both once and repeats the fragment in one try-policy string.materialize (segment kind repeat-count, package23.md § 34); a refused or unrepresentable extent is CollectionError.AllocationFailed and a constant zero count needs no allocation. Tests: native fixture string_fill, TestStringFillSemanticIR, lit invalid-schema15-string-materialize.mlir)'
+    verifications:
       - command: go vet ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp
         result: passed on 2026-10-14
       - command: go test ./cmd/lsp -run 'FillCopyability|CompilerKnownMemberHover' -count=1
@@ -596,12 +774,13 @@ integrations:
         result: passed; value evaluated once, seven total inline insertions emitted, and no allocation or runtime fill dependency introduced
       - command: SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test ./... && go vet ./...
         result: passed
-
+    partial: []
+    remaining: []
   - id: frontend.map-indexed-upsert
     area: frontend
-    status: implemented
-    integrated: "2026-08-11"
-    revised: "2026-10-16"
+    lifecycle:
+      integrated: "2026-08-11"
+      revised: "2026-10-16"
     summary: Canonical map key-value iteration facts, binding rules, mutation spelling, indexed Place lookup and fallible upsert are enforced by Sema and shared with tooling. Executable map operations remain in lowering.semantic-ir-v2.
     rules:
       - rules/collections/collections.md
@@ -635,11 +814,15 @@ integrations:
       - testdata/sema/map_iteration_valid.sec
       - testdata/sema/map_iteration_invalid.sec
     implemented:
-      - "indexed map lookup (2026-11-08, TestMapIndexLookupAndUpsert): `values[key]` checks the key against K and yields the existing entry's V Place (P15 Place with an index projection; read, ref and ref mut uses); a missing key panics without try (may-panic-bounds effect, @noPanic) and is IndexError.OutOfBounds under try (owner decision, collections.md § 14.4); ResolvedMapIndexPlan / ResolvedMapIndexPlanOf"
-      - "indexed upsert assignment (2026-11-08): `try values[key] = value` and `try values[key] <- value` insert a missing key, never fail on it, and fail with CollectionError (try-assignment error type, bodyless propagation or local handlers); without try they are rejected with focused help; a compound assignment reads the existing entry like a lookup"
-      - Map mutation has no Set method and never reinterprets declaration operators as indexed assignment (2026-10-16). Dynamic/bounded map values and reference receivers reject Set with S1157 and explicit indexed-upsert guidance; the shared compiler/LSP registry exposes no Set. Indexed := and :<- produce P2013 and one reported InvalidStatement, including bodyless and locally handled try, while preserving following bindings and declarations. Canonical = and <- remain assignment syntax, ordinary let initialization and user-defined Set methods remain valid. Parser recovery, all-depth Sema, CLI output preservation and unsaved LSP diagnostics are verified; this does not implement indexed lookup/upsert execution or its missing-key failure family.
-      - Frontend key-value map iteration is verified for dynamic/bounded owners and shared/mutable references (2026-10-16, collections.md sections 14.2 and 14.6). Existing canonical binding validation enforces exactly key/value positions, independent copy requirements, copy-free discard, shared keys and mutable values only with authority; invalid headers publish no entry facts and structural mutation invalidates body validation. ForIterationDependencies now retains detached MapIterationEntries with component types, modes, discard decisions, locations and explicitly unspecified order; compiler and LSP consume the same facts without protocol Next discovery. Hover presents both components and order. Shared type snapshots preserve constant capacity arguments, including bounded component types. All-depth/reanalysis, nominal and noncopyable components, invalid modes, CLI and LSP checks pass. Executable map representation and entry-loop lowering remain in lowering.semantic-ir-v2; the IR boundary still rejects maps without partial output.
-    verification:
+      - id: COLL-000163
+        description: 'indexed map lookup (2026-11-08, TestMapIndexLookupAndUpsert): `values[key]` checks the key against K and yields the existing entry''s V Place (P15 Place with an index projection; read, ref and ref mut uses); a missing key panics without try (may-panic-bounds effect, @noPanic) and is IndexError.OutOfBounds under try (owner decision, collections.md § 14.4); ResolvedMapIndexPlan / ResolvedMapIndexPlanOf'
+      - id: COLL-000164
+        description: 'indexed upsert assignment (2026-11-08): `try values[key] = value` and `try values[key] <- value` insert a missing key, never fail on it, and fail with CollectionError (try-assignment error type, bodyless propagation or local handlers); without try they are rejected with focused help; a compound assignment reads the existing entry like a lookup'
+      - id: COLL-000165
+        description: Map mutation has no Set method and never reinterprets declaration operators as indexed assignment (2026-10-16). Dynamic/bounded map values and reference receivers reject Set with S1157 and explicit indexed-upsert guidance; the shared compiler/LSP registry exposes no Set. Indexed := and :<- produce P2013 and one reported InvalidStatement, including bodyless and locally handled try, while preserving following bindings and declarations. Canonical = and <- remain assignment syntax, ordinary let initialization and user-defined Set methods remain valid. Parser recovery, all-depth Sema, CLI output preservation and unsaved LSP diagnostics are verified; this does not implement indexed lookup/upsert execution or its missing-key failure family.
+      - id: COLL-000166
+        description: Frontend key-value map iteration is verified for dynamic/bounded owners and shared/mutable references (2026-10-16, collections.md sections 14.2 and 14.6). Existing canonical binding validation enforces exactly key/value positions, independent copy requirements, copy-free discard, shared keys and mutable values only with authority; invalid headers publish no entry facts and structural mutation invalidates body validation. ForIterationDependencies now retains detached MapIterationEntries with component types, modes, discard decisions, locations and explicitly unspecified order; compiler and LSP consume the same facts without protocol Next discovery. Hover presents both components and order. Shared type snapshots preserve constant capacity arguments, including bounded component types. All-depth/reanalysis, nominal and noncopyable components, invalid modes, CLI and LSP checks pass. Executable map representation and entry-loop lowering remain in lowering.semantic-ir-v2; the IR boundary still rejects maps without partial output.
+    verifications:
       - command: go test ./internal/sema ./internal/ir/... ./cmd/compiler -count=1
         result: passed on 2026-10-16 after map entry facts and constant generic argument snapshot preservation
       - command: go test ./internal/sema ./internal/ir/semantic ./cmd/compiler ./cmd/lsp -race -run TestMapEntryIteration -count=1
@@ -650,12 +833,13 @@ integrations:
         result: passed on 2026-10-16
       - command: go test ./internal/parser ./internal/sema ./cmd/compiler ./cmd/lsp -race -run 'TestMapAssignment' -count=1
         result: "passed on 2026-10-16: focused P2013 recovery with following syntax retained, dynamic/bounded/reference map Set rejection and guidance, ordinary declarations and user Set acceptance, concrete registry checks, structured CLI output preservation and unsaved LSP diagnostics"
-
+    partial: []
+    remaining: []
   - id: frontend.collection-errors
     area: frontend-and-core
-    status: implemented
-    integrated: "2026-08-11"
-    revised: "2026-11-27"
+    lifecycle:
+      integrated: "2026-08-11"
+      revised: "2026-11-27"
     summary: Canonical CollectionError identity and normal absence/rejection frontend result contracts are centralized. Sema and LSP share bool, Option and Result[bool, CollectionError] contracts; runtime collection algorithms, allocation-failure mapping and checked-access integration remain separate work.
     rules:
       - rules/collections/collections.md
@@ -680,12 +864,16 @@ integrations:
       - testdata/sema/collection_outcomes_valid.sec
       - testdata/sema/collection_outcomes_invalid.sec
     implemented:
-      - "AllocationError is mapped at the collection API boundary (2026-11-27, TestCollectionOperationsMapAllocationErrorAtBoundary): every allocation-capable collection producer lowered in Sec 0.1 (Append, range Append, ToRuneArray) reports AllocationError only on the dynamic-array.grow-backing failure edge, and that edge maps it to Err(CollectionError.AllocationFailed) before the result leaves the operation; Sema rejects propagating the public CollectionError into Result[_, AllocationError] without an explicit mapping. Unlowered producers (ToByteArray, list/map/set growth) fail closed in Semantic IR and carry the same Sema plan contract (FailureType CollectionError, AllocationFailureType AllocationError)."
-      - "checked access keeps its access-specific error family (2026-11-09, TestCheckedAccessErrorFamilies): under try, fixed-array, list, owning T[], slice and map-key access fail with IndexError (a missing map key included, collections.md § 14.4) and slice ranges with RangeError; neither is accepted by a CollectionError channel"
-      - The canonical compiler-known CollectionError definition is centralized in builtinCollectionErrorType with exactly AllocationFailed, CapacityExceeded and SizeOverflow, its existing uint enum representation and Error eligibility (2026-10-14). Fresh builtin registrations own their case metadata. Unknown cases and implicit AllocationError-to-CollectionError returns are rejected. Semantic IR preserves core::CollectionError, its three case identities and typed constant producers; real Sec MLIR verification preserves the same family on 32-bit and 64-bit scalar plans through current scalar/trivial passes. Native enum representation conversion and allocation-failure mapping are not implied by this normalization.
-      - "Normal absence/rejection frontend contracts completed and centralized (2026-10-16): collection_outcomes.go owns dynamic-array/list RemoveAt -> Option[T], list Remove/Contains and map ContainsKey/set Remove/Contains -> bool, list IndexOf -> Option[uint], map Remove -> Option[V], and list Insert/set Add -> Result[bool, CollectionError]. Negative signed and compatible named RemoveAt indexes remain valid normal-outcome inputs; invalid Insert positions and duplicate Add are documented as Ok(false), with structural/resource errors kept separate. Sema, hover and synthetic definitions share receiver-specialized contracts for dynamic/bounded families. All-depth positive/negative typing, nominal payload identity and CLI/LSP presentation are verified. This closes the frontend result-contract point; executable removal/insertion/search implementations and ownership/growth mechanics remain in the corresponding collection/P18 work."
+      - id: COLL-000167
+        description: 'AllocationError is mapped at the collection API boundary (2026-11-27, TestCollectionOperationsMapAllocationErrorAtBoundary): every allocation-capable collection producer lowered in Sec 0.1 (Append, range Append, ToRuneArray) reports AllocationError only on the dynamic-array.grow-backing failure edge, and that edge maps it to Err(CollectionError.AllocationFailed) before the result leaves the operation; Sema rejects propagating the public CollectionError into Result[_, AllocationError] without an explicit mapping. Unlowered producers (ToByteArray, list/map/set growth) fail closed in Semantic IR and carry the same Sema plan contract (FailureType CollectionError, AllocationFailureType AllocationError).'
+      - id: COLL-000168
+        description: 'checked access keeps its access-specific error family (2026-11-09, TestCheckedAccessErrorFamilies): under try, fixed-array, list, owning T[], slice and map-key access fail with IndexError (a missing map key included, collections.md § 14.4) and slice ranges with RangeError; neither is accepted by a CollectionError channel'
+      - id: COLL-000169
+        description: The canonical compiler-known CollectionError definition is centralized in builtinCollectionErrorType with exactly AllocationFailed, CapacityExceeded and SizeOverflow, its existing uint enum representation and Error eligibility (2026-10-14). Fresh builtin registrations own their case metadata. Unknown cases and implicit AllocationError-to-CollectionError returns are rejected. Semantic IR preserves core::CollectionError, its three case identities and typed constant producers; real Sec MLIR verification preserves the same family on 32-bit and 64-bit scalar plans through current scalar/trivial passes. Native enum representation conversion and allocation-failure mapping are not implied by this normalization.
+      - id: COLL-000170
+        description: 'Normal absence/rejection frontend contracts completed and centralized (2026-10-16): collection_outcomes.go owns dynamic-array/list RemoveAt -> Option[T], list Remove/Contains and map ContainsKey/set Remove/Contains -> bool, list IndexOf -> Option[uint], map Remove -> Option[V], and list Insert/set Add -> Result[bool, CollectionError]. Negative signed and compatible named RemoveAt indexes remain valid normal-outcome inputs; invalid Insert positions and duplicate Add are documented as Ok(false), with structural/resource errors kept separate. Sema, hover and synthetic definitions share receiver-specialized contracts for dynamic/bounded families. All-depth positive/negative typing, nominal payload identity and CLI/LSP presentation are verified. This closes the frontend result-contract point; executable removal/insertion/search implementations and ownership/growth mechanics remain in the corresponding collection/P18 work.'
     remaining: []
-    verification:
+    verifications:
       - command: go vet ./internal/sema ./cmd/compiler ./cmd/lsp
         result: Passed on 2026-10-16.
       - command: go test ./internal/sema ./internal/ir/... ./cmd/compiler -count=1
@@ -700,3 +888,4 @@ integrations:
         result: passed on 2026-10-14; full package suites, including real dialect verification of canonical CollectionError on 32-bit/64-bit plans; native enum conversion remains unavailable in the current maintained scalar pipeline
       - command: go test ./internal/ir/semantic -run TestCollectionOperationsMapAllocationErrorAtBoundary; go test ./internal/traceability
         result: "Passed on 2026-11-27: AllocationError stays on the growth failure edge and maps to Err(CollectionError.AllocationFailed) for Append, range Append and ToRuneArray; Result[_, AllocationError] propagation is rejected."
+    partial: []

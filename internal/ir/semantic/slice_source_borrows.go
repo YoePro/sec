@@ -142,6 +142,9 @@ func (fb *functionBuilder) lowerSliceCreation(expr *ast.RefExpression, plan sema
 	}
 	value := fb.newValue(typ, ownership, loc)
 	facts := referenceMetadataOf(plan.ReferenceFacts.Facts)
+	if reborrow {
+		facts = partOfSlice(facts, parent)
+	}
 	if parent != nil {
 		facts.SourceBorrow = parent.Borrow
 	}
@@ -239,4 +242,38 @@ func (fb *functionBuilder) sliceSourceValue(expr ast.Expression) (builtValue, *R
 		return value, facts, err
 	}
 	return builtValue{}, nil, fb.unsupported("slice source value or projected holder (P16-36)", expressionToken(expr))
+}
+
+// partOfSlice gives a borrow of a part of a slice the validity, storage and
+// epoch facts of that slice, as a whole reborrow has; only the borrow and its
+// lifetime are its own. Another validity policy is kept for the verifier.
+// Rules: rules/compiler/semantic_ir.md — §§ 126.8, 126.17–19.
+func partOfSlice(facts, source *ReferenceMetadata) *ReferenceMetadata {
+	if source == nil || facts.Validity != source.Validity {
+		return facts
+	}
+	derived := cloneReferenceMetadata(source)
+	derived.Borrow, derived.Lifetime, derived.SourceBorrow = facts.Borrow, facts.Lifetime, facts.SourceBorrow
+	return derived
+}
+
+// grantingSlice finds the facts of the slice whose element, or a field below
+// it, a Place of the current block denotes.
+// Rules: rules/compiler/semantic_ir.md — §§ 126.17–19.
+func (fb *functionBuilder) grantingSlice(place ValueID) *ReferenceMetadata {
+	for index := len(fb.current.Operations) - 1; index >= 0; index-- {
+		op := fb.current.Operations[index]
+		if len(op.Results) != 1 || op.Results[0].ID != place {
+			continue
+		}
+		switch op.Kind {
+		case OpSliceElementPlace:
+			return op.Reference
+		case OpPlaceField, OpPlaceArrayElement, OpPlaceUnionPayload:
+			place = op.Operands[0]
+		default:
+			return nil
+		}
+	}
+	return nil
 }

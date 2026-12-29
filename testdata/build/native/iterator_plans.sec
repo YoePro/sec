@@ -1,0 +1,54 @@
+// Loops over a concrete, a generic, a moved and a borrowed user iterator, all
+// through the Next function Sema resolved (rules/compiler/semantic_ir.md §§ 64-66).
+module main
+
+type Count struct {
+    at: int,
+    end: int,
+}
+
+impl Count implements Iterator[int] {
+    fn Next() Option[int] {
+        if self.at == self.end {
+            return None
+        }
+        self.at += 1
+        return Some(self.at)
+    }
+}
+
+fn total[I: Iterator[int]](->it: I) int {
+    let mut sum := 0
+    for value in it {
+        if value == 3 {
+            continue
+        }
+        sum += value
+    }
+    return sum
+}
+
+fn borrowed(it: ref mut Iterator[int]) int {
+    let mut sum := 0
+    for value in it {
+        if value == 2 {
+            break
+        }
+        sum += value
+    }
+    return sum
+}
+
+fn main() int {
+    if total(Count{at: 0, end: 4}) != 7 {
+        return 1
+    }
+    let mut count := Count{at: 0, end: 4}
+    if borrowed(ref mut count) != 1 {
+        return 2
+    }
+    if total(<-count) != 4 {
+        return 3
+    }
+    return 0
+}

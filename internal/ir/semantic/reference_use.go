@@ -429,11 +429,20 @@ func (fb *functionBuilder) lowerReferenceUse(expr ast.Expression, use sema.Resol
 		// checked against the function's return-origin summary.
 		holder, named := expr.(*ast.Identifier)
 		if !named {
-			return builtValue{}, errNotReference
+			// A shared reference or view stored in an aggregate is copied out.
+			held, contained, err := fb.sharedFieldReference(expr)
+			if err == nil && !contained {
+				err = errNotReference
+			}
+			return held, err
 		}
 		source, _, err := fb.referenceHolder(holder)
 		if err != nil {
 			return builtValue{}, err
+		}
+		if isStringViewType(fb.owner.module.Types, source.typ) && !use.Facts.MutableAuthority {
+			// A view is a shared borrow of its own kind (borrowing.md § 5.5).
+			return source, nil
 		}
 		if sourceType, ok := fb.owner.module.Types.Lookup(source.typ); !ok || sourceType.Kind != TypeReference || use.Facts.MutableAuthority && !sourceType.Mutable {
 			return builtValue{}, fmt.Errorf("returned holder %s does not have the returned authority", holder.Value)
@@ -961,6 +970,9 @@ func (fb *functionBuilder) aggregateFieldPlace(expr ast.Expression, root *ast.Id
 				return fb.projectPlace(steps, resolved.Projections, place, mutable, placeMetadataOf(resolved))
 			}
 		}
+	}
+	if place, handled, err := fb.sliceElementSubplace(expr, resolved.Projections, placeMetadataOf(resolved)); handled || err != nil {
+		return place, err
 	}
 	place, mutable, err := fb.bindingRootPlace(root)
 	if err != nil {

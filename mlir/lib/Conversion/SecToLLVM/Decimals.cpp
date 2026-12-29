@@ -2616,6 +2616,7 @@ struct LowerDecimalsPass : sec::impl::SecLowerDecimalsBase<LowerDecimalsPass> {
                            // Struct and fixed-array values carry decimal
                            // fields and elements as their carrier struct.
                            sec::StructConstructOp::getOperationName(),
+                           sec::ForeignUnionConstructOp::getOperationName(),
                            sec::StructExtractOp::getOperationName(),
                            sec::StructReplaceFieldOp::getOperationName(),
                            sec::StructSpreadFieldsOp::getOperationName(),

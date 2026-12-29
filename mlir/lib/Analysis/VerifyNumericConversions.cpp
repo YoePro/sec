@@ -23,7 +23,7 @@ using namespace mlir;
 
 namespace {
 
-bool isFloat(Type type) { return isa<Float32Type, Float64Type, sec::FloatType>(type); }
+bool isFloat(Type type) { return isa<sec::FloatType>(type) || sec::isBinaryFloat(type); }
 
 // The significand precision of a resolved binary format; plain float has
 // none until the plan resolves it.
@@ -32,6 +32,8 @@ std::optional<unsigned> significandBits(Type type) {
     return 24;
   if (isa<Float64Type>(type))
     return 53;
+  if (sec::isWideFloat(type))
+    return cast<mlir::FloatType>(type).getFPMantissaWidth();
   return std::nullopt;
 }
 

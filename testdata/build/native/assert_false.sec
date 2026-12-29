@@ -1,0 +1,38 @@
+// The literal `assert false` ends its path: no value or continuation is needed
+// after it, in a function, a branch or a match arm.
+// Rules: rules/errors/panic.md § 15; rules/control-flow/flowcontrol_match.md § 23.
+module main
+
+fn pick(n: int) Option[int] {
+    if n == 1 {
+        return Some(5)
+    }
+    if n == 2 {
+        return None
+    }
+    assert false, "not a choice"
+}
+
+fn main() int {
+    match pick(1) {
+        Some(value) => {
+            assert value == 5
+        }
+        None => {
+            assert false
+        }
+    }
+    let chosen := match pick(2) {
+        Some(value) => value
+        None        => 7
+    }
+    if chosen != 7 {
+        return 1
+    }
+    for i in 1..3 {
+        if i == chosen {
+            assert false
+        }
+    }
+    return 0
+}

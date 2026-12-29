@@ -84,6 +84,7 @@ type Analyzer struct {
 	loopAssignments             map[*ast.BlockStatement][]string
 	dynamicArrayOwners          map[ast.Expression]DynamicArrayOwner
 	temporaryFieldPlaces        map[*ast.MemberExpression]Place
+	temporaryElementRoots       map[ast.Expression]Place
 	allocationOperationPlans    map[*ast.CallExpression]ResolvedAllocationOperationPlan
 	arenaOperationPlans         map[*ast.CallExpression]ResolvedArenaOperationPlan
 	// arenaDefaultPlans holds the MD-136 default creations `Arena {}`.
@@ -197,34 +198,36 @@ type Analyzer struct {
 	expressionTypes        map[ast.Expression]Type
 	// numericStringConversions maps an explicit string(numericValue) to the
 	// compiler-known ToString identity it spells (MD-051).
-	numericStringConversions     map[ast.Expression]string
-	rawPointerToolingFacts       map[sourceTokenKey]RawPointerFact
-	callableExpressions          map[ast.Expression]callableContents // what compound function values may be
-	callableArms                 map[*ast.MatchArm]callableContents
-	callableWrites               *callableWriteLog // stores of the current function
-	callableReceivers            map[string]bool   // bindings the current function calls a method on
-	declaredMethodNames          map[string]bool
-	currentReturnedCallables     *callableContents // joined over the returns of the current function
-	blockExitCallables           map[*ast.BlockStatement]map[string]callableExit
-	pendingFunctionValueCalls    []pendingFunctionValueCall
-	currentRawAddress            *rawAddressSummary // joined over the returns of the current function
-	rawAddressCalls              map[*ast.CallExpression]rawPointerKnowledge
-	rawReferenceConversions      map[*ast.MemberExpression]ResolvedRawReferenceConversion
-	rawAccessRequirements        map[sourceTokenKey][]rawAccessRequirement
-	ownerPayloadRequirements     map[sourceTokenKey][]ownerPayloadRequirement
-	expectedExpressionTypes      map[ast.Expression]Type
-	bindingIDs                   map[sourceTokenKey]BindingID
-	bindingFacts                 map[sourceTokenKey]ResolvedBinding
-	forBindingModes              map[sourceTokenKey]ForBindingResolution
-	threadStorageCapacities      map[*ast.CallExpression]string
-	compilerKnownMemberFacts     map[sourceTokenKey]CompilerKnownMember
-	compilerKnownValueFacts      map[sourceTokenKey]CompilerKnownValue
-	resolvedTestMetadata         map[*ast.TestDeclaration]ResolvedTestMetadata
-	resolvedTests                []ResolvedTestMetadata
-	resolvedCalls                map[*ast.CallExpression]ResolvedCall
-	foreignPointerCalls          map[*ast.CallExpression]Function
-	foreignCallbacks             map[*ast.CallExpression]ResolvedForeignCallback
-	functionValueInstances       map[ast.Expression]Function
+	numericStringConversions  map[ast.Expression]string
+	rawPointerToolingFacts    map[sourceTokenKey]RawPointerFact
+	callableExpressions       map[ast.Expression]callableContents // what compound function values may be
+	callableArms              map[*ast.MatchArm]callableContents
+	callableWrites            *callableWriteLog // stores of the current function
+	callableReceivers         map[string]bool   // bindings the current function calls a method on
+	declaredMethodNames       map[string]bool
+	currentReturnedCallables  *callableContents // joined over the returns of the current function
+	blockExitCallables        map[*ast.BlockStatement]map[string]callableExit
+	pendingFunctionValueCalls []pendingFunctionValueCall
+	currentRawAddress         *rawAddressSummary // joined over the returns of the current function
+	rawAddressCalls           map[*ast.CallExpression]rawPointerKnowledge
+	rawReferenceConversions   map[*ast.MemberExpression]ResolvedRawReferenceConversion
+	rawAccessRequirements     map[sourceTokenKey][]rawAccessRequirement
+	ownerPayloadRequirements  map[sourceTokenKey][]ownerPayloadRequirement
+	expectedExpressionTypes   map[ast.Expression]Type
+	bindingIDs                map[sourceTokenKey]BindingID
+	bindingFacts              map[sourceTokenKey]ResolvedBinding
+	forBindingModes           map[sourceTokenKey]ForBindingResolution
+	threadStorageCapacities   map[*ast.CallExpression]string
+	compilerKnownMemberFacts  map[sourceTokenKey]CompilerKnownMember
+	compilerKnownValueFacts   map[sourceTokenKey]CompilerKnownValue
+	resolvedTestMetadata      map[*ast.TestDeclaration]ResolvedTestMetadata
+	resolvedTests             []ResolvedTestMetadata
+	resolvedCalls             map[*ast.CallExpression]ResolvedCall
+	foreignPointerCalls       map[*ast.CallExpression]Function
+	foreignCallbacks          map[*ast.CallExpression]ResolvedForeignCallback
+	functionValueInstances    map[ast.Expression]Function
+	// namedFunctionTargets is the function each function name in value position means.
+	namedFunctionTargets         map[ast.Expression]Function
 	receiverMoves                map[*ast.CallExpression]Place
 	typePackByValueLoops         map[sourceTokenKey]lexer.Token
 	typePackLoopBorrows          map[*ast.ForStatement]ResolvedReferencePlan
@@ -341,8 +344,10 @@ type Analyzer struct {
 	dynamicArrayContextRequirements map[CallableID]bool
 	// buildInfoCalls are the BuildInfo.Current() calls Semantic IR
 	// materializes from the snapshot (MD-143 § 113B(2)).
-	buildInfoCalls                map[*ast.CallExpression]bool
-	cAliases                      map[string]*cAliasDefinition
+	buildInfoCalls map[*ast.CallExpression]bool
+	cAliases       map[string]*cAliasDefinition
+	// cAliasTargetsComplete is set once every declared type has its fields.
+	cAliasTargetsComplete         bool
 	resolvedConstructions         map[*ast.NewExpression]ResolvedConstruction
 	constructionSignatures        map[*ast.NewExpression][]ConstructionSignature
 	resolvedOperators             map[ast.Expression]ResolvedOperator
@@ -612,8 +617,14 @@ type Analyzer struct {
 	openErrorObligationList     []Type
 	invalidInterfaceInheritance map[string]bool
 	registerDeclarations        map[string]*ast.TypeDeclStatement
-	registerResolutionState     map[string]uint8
-	registerWidthConstants      map[string]map[string]*big.Int
+	// resolvingReferent is set while the type directly behind a reference or
+	// RawPtr is resolved, the only place an incomplete C type may stand.
+	resolvingReferent       bool
+	registerResolutionState map[string]uint8
+	registerWidthConstants  map[string]map[string]*big.Int
+	// flexibleAddress is the member expression whose address is being taken
+	// (rules/platform/ffi.md § 22).
+	flexibleAddress *ast.MemberExpression
 	// moduleImmutableBindings maps each module to its immutable, initialized,
 	// non-addressed module-level bindings, the compile-time-established values
 	// a SemanticCompileTimeRequiredContext may read (MD-011).
@@ -1198,6 +1209,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.loopAssignments = nil
 	a.dynamicArrayOwners = nil
 	a.temporaryFieldPlaces = nil
+	a.temporaryElementRoots = nil
 	a.allocationOperationPlans = nil
 	a.ownedFieldAssignments = nil
 	a.runtimeFieldReplacements = nil
@@ -1272,6 +1284,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.foreignPointerCalls = map[*ast.CallExpression]Function{}
 	a.foreignCallbacks = map[*ast.CallExpression]ResolvedForeignCallback{}
 	a.functionValueInstances = map[ast.Expression]Function{}
+	a.namedFunctionTargets = map[ast.Expression]Function{}
 	a.receiverMoves = nil
 	a.typePackByValueLoops = nil
 	a.typePackLoopBorrows = nil
@@ -1581,11 +1594,13 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.analyzeEnumDeclarations(program)
 	a.analyzeImplTypeDeclarations(program)
 	a.refreshTypesResolvedThroughNestedImplDeclarations(program)
+	a.completeCAliases()
 	a.rejectNonConvergingTypes()
 	a.applyCustomFreeDeclarations()
 	a.refreshInterfaceSignatureTypes()
 	a.validateStructLayoutCycles(program)
 	a.validateStructLayoutModifiers(program)
+	a.validateForeignStructs(program)
 	a.predeclareModuleStaticStorage(program)
 	a.predeclareUntypedStatics(program, false)
 	a.registerImplDeclarations(program)
@@ -2085,6 +2100,7 @@ func isAllowedModuleStatement(stmt ast.Statement) bool {
 	case *ast.TargetDirective,
 		*ast.ModuleStatement,
 		*ast.ImportStatement,
+		*ast.MLIRImportStatement,
 		*ast.TypeDeclStatement,
 		*ast.UnitDeclStatement,
 		*ast.EnumDeclaration,
@@ -2114,6 +2130,8 @@ func isNilStatement(stmt ast.Statement) bool {
 	case *ast.ModuleStatement:
 		return stmt == nil
 	case *ast.ImportStatement:
+		return stmt == nil
+	case *ast.MLIRImportStatement:
 		return stmt == nil
 	case *ast.TypeDeclStatement:
 		return stmt == nil
@@ -2423,7 +2441,7 @@ func (a *Analyzer) registerTypeDeclarations(program *ast.Program) {
 			// rules/errors/errorhandling.md §3: the error marker is declaration
 			// identity, known before any signature (including interface
 			// requirements analyzed ahead of type bodies) names the type.
-			a.types[stmt.Name.Value] = Type{Name: stmt.Name.Value, Module: a.currentModule, Kind: InvalidType, Intrinsic: a.isTrustedCoreBuiltinDeclaration(stmt.Name.Value, stmt.Name.Token), GenericParameters: params, ExplicitlyNonCopyable: noCopy, NoCopyPolicyOrigin: origin, ErrorAssignable: stmt.ErrorType}
+			a.types[stmt.Name.Value] = Type{Name: stmt.Name.Value, Module: a.currentModule, Kind: InvalidType, Intrinsic: a.isTrustedCoreBuiltinDeclaration(stmt.Name.Value, stmt.Name.Token), GenericParameters: params, ExplicitlyNonCopyable: noCopy, NoCopyPolicyOrigin: origin, ErrorAssignable: stmt.ErrorType, ForeignABI: stmt.ForeignABI, ForeignIncomplete: declaresIncompleteType(stmt)}
 			if stmt.RegisterType != nil {
 				a.registerDeclarations[stmt.Name.Value] = stmt
 			}
@@ -3161,30 +3179,30 @@ func (a *Analyzer) analyzeStatement(stmt ast.Statement) {
 	case *ast.MatchStatement:
 		a.analyzeMatchStatement(stmt)
 	case *ast.FallthroughStatement:
-		if a.inDeferBlock {
-			a.reportInvalidDeferredCleanup(stmt.Token, "fallthrough")
-			return
-		}
 		if !a.isDirectSwitchFallthrough(stmt) {
+			if a.inDeferBlock {
+				a.reportInvalidDeferredCleanup(stmt.Token, "fallthrough")
+				return
+			}
 			a.addErrorAtToken(stmt.Token, "fallthrough is only valid directly inside a switch case")
 		}
 	case *ast.BreakStatement:
-		if a.inDeferBlock {
-			a.reportInvalidDeferredCleanup(stmt.Token, "break")
-			return
-		}
 		if a.loopDepth == 0 {
+			if a.inDeferBlock {
+				a.reportInvalidDeferredCleanup(stmt.Token, "break")
+				return
+			}
 			a.addErrorAtToken(stmt.Token, "break is only valid inside a loop")
 		} else {
 			a.recordLoopBreak()
 			a.recordCleanupJump(CleanupExitBreak, stmt.Token)
 		}
 	case *ast.ContinueStatement:
-		if a.inDeferBlock {
-			a.reportInvalidDeferredCleanup(stmt.Token, "continue")
-			return
-		}
 		if a.loopDepth == 0 {
+			if a.inDeferBlock {
+				a.reportInvalidDeferredCleanup(stmt.Token, "continue")
+				return
+			}
 			a.addErrorAtToken(stmt.Token, "continue is only valid inside a loop")
 		} else {
 			a.recordLoopContinue()
@@ -3906,7 +3924,7 @@ func (a *Analyzer) registerFunctionDeclarationBody(fn *ast.FunctionDeclaration, 
 		LinkName:           fn.LinkName,
 		AllocationEffect:   AllocationEffectNone,
 	}
-	if fn.Body != nil && !fn.Extern {
+	if fn.HasBody() && !fn.Extern {
 		function.ExecutionRequirements = normalizedRequirementClause(fn.ExecutionRequirements)
 	}
 	if a.currentImplTarget != "" {
@@ -6338,6 +6356,9 @@ func (a *Analyzer) typeFromStructDeclarationWithName(name string, stmt *ast.Type
 		Underlying:            "struct",
 		GenericParameters:     genericParameterNameValues(stmt.GenericParameters),
 		GenericConstraints:    a.resolvedGenericParameterConstraints(stmt.GenericParameters),
+		ForeignABI:            stmt.ForeignABI,
+		ForeignIncomplete:     declaresIncompleteType(stmt),
+		ForeignUnion:          stmt.StructType.Overlapping,
 	}
 	// A trusted core declaration supplies the concrete shape of a
 	// compiler-known identity. Preserve its intrinsic status so a backing struct
@@ -6351,22 +6372,32 @@ func (a *Analyzer) typeFromStructDeclarationWithName(name string, stmt *ast.Type
 	}
 
 	seen := map[string]lexer.Token{}
-	for _, field := range stmt.StructType.Fields {
-		if previous, exists := seen[field.Name.Value]; exists {
+	for index, field := range stmt.StructType.Fields {
+		unnamed := field.Bitfield != nil && field.Name.Value == "_"
+		if previous, exists := seen[field.Name.Value]; exists && !unnamed {
 			a.addErrorAtTokenWithMetadataAndPrevious(field.Name.Token, previous, diagnostics.DuplicateDeclaration,
 				"Remove or rename one of the fields; a struct declares each field name once.",
 				"duplicate field %q in struct %s", field.Name.Value, name)
 			continue
 		}
-		a.checkConfusableInDomains(field.Name.Value, field.Name.Token, seen)
-		seen[field.Name.Value] = field.Name.Token
+		if !unnamed {
+			a.checkConfusableInDomains(field.Name.Value, field.Name.Token, seen)
+			seen[field.Name.Value] = field.Name.Token
+		}
 
 		if a.guardGenericInlineSelfStorage(name, stmt, field.Type, field.Name.Value, field.Name.Token) {
 			// The declaration layout graph owns the complete dependency diagnostic.
 			continue
 		}
 
-		fieldType, ok := a.resolveType(field.Type)
+		flexible := field.Type != nil && field.Type.ForeignFlexible && !field.Type.Invalid
+		var fieldType Type
+		var ok bool
+		if flexible {
+			fieldType, ok = a.resolveFlexibleField(typ, field, index == len(stmt.StructType.Fields)-1)
+		} else {
+			fieldType, ok = a.resolveType(field.Type)
+		}
 		if !ok {
 			continue
 		}
@@ -6387,11 +6418,25 @@ func (a *Analyzer) typeFromStructDeclarationWithName(name string, stmt *ast.Type
 			fieldType = a.applyContracts(fieldType, field.Contract)
 		}
 
+		var width uint16
+		if field.Bitfield != nil {
+			if width, ok = a.resolveBitfield(typ, field, fieldType); !ok {
+				continue
+			}
+			if unnamed {
+				typ.UnnamedBitfields = append(typ.UnnamedBitfields, UnnamedBitfield{Before: len(typ.Fields), Type: fieldType, Width: width})
+				continue
+			}
+		}
+
 		typ.Fields = append(typ.Fields, StructField{
-			Name:  field.Name.Value,
-			Type:  fieldType,
-			Token: field.Name.Token,
-			Tags:  semaStructTags(field.Tags),
+			Name:     field.Name.Value,
+			Type:     fieldType,
+			Token:    field.Name.Token,
+			Tags:     semaStructTags(field.Tags),
+			BitWidth: width,
+
+			ForeignFlexible: flexible,
 		})
 		a.recordDefinition(field.Name.Token)
 	}
@@ -8044,7 +8089,7 @@ func (a *Analyzer) analyzeMemberAssignmentStatement(stmt *ast.AssignmentStatemen
 			if !ok {
 				receiver, ok = a.rootPlace(place.Root)
 			}
-			receiver = appendPlaceProjection(receiver, PlaceProjection{Kind: PlaceProperty, Name: property.Name, touched: touchedFields(property), Token: member.Property.Token})
+			receiver = appendPlaceProjection(receiver, PlaceProjection{Kind: PlaceProperty, Name: property.Name, Overlapping: a.overlappingReceiver(member.Object), touched: touchedFields(property), Token: member.Property.Token})
 			if ok && a.checkBorrowedMutationPlace(receiver, member.Property.Token) {
 				return
 			}
@@ -8104,6 +8149,10 @@ func (a *Analyzer) analyzeMemberAssignmentStatement(stmt *ast.AssignmentStatemen
 			}
 			registerWrite = true
 		}
+	}
+
+	if !staticProperty && !staticSymbolOK && !propertyOK && isIntegerType(valueType) && !a.checkBitfieldAssignment(stmt, valueType) {
+		return
 	}
 
 	if !registerWrite && stmt.Operator == "=" && a.checkCompileTimeContractExpression(targetType, stmt.Value) {
@@ -8265,7 +8314,13 @@ func (a *Analyzer) isZeroOrOneIntegerConstant(expr ast.Expression) bool {
 }
 
 func (a *Analyzer) resolveType(ref *ast.TypeReference) (Type, bool) {
+	behindAddress := a.resolvingReferent
+	a.resolvingReferent = false
 	typ, ok := a.resolveTypeReference(ref)
+	if ok && typ.ForeignIncomplete && !behindAddress {
+		a.reportIncompleteForeignType(ref.Token, typ, "needs its size here")
+		return Type{Kind: InvalidType}, false
+	}
 	if ok {
 		typ = a.withCustomFree(typ)
 		a.recordAtomicTypeReference(ref, typ)
@@ -10291,7 +10346,7 @@ func (a *Analyzer) enumConversionResultType(target Type, sourceType Type, source
 		}
 		return a.fallibleEnumConversionType(target), true
 	}
-	if target.BitWidth > 0 {
+	if enumIsOpen(target) {
 		if value, constant := a.integerConstantValue(source); constant {
 			return target, !a.checkIntegerValueRange(target, value, expressionToken(source))
 		}
@@ -11124,7 +11179,7 @@ func (a *Analyzer) analyzeMatch(expr *ast.MatchExpression, valueContext bool) Ty
 //   - rules/control-flow/flowcontrol_match.md — Guards
 //   - rules/declarations/enums.md — match and exhaustiveness
 func (a *Analyzer) recordGuardedPayloadEnumCoverage(info matchPatternInfo, guard ast.Expression, covered map[string]map[string]string, seenKinds, seenVariants map[string]bool) {
-	if info.BindingName == "" || info.PayloadBorrow || info.BindingType.Kind != EnumType || info.BindingType.BitWidth > 0 {
+	if info.BindingName == "" || info.PayloadBorrow || info.BindingType.Kind != EnumType || enumIsOpen(info.BindingType) {
 		return
 	}
 	valueKey, caseName, ok := a.guardedPayloadEnumEquality(info.BindingName, info.BindingType, guard)
@@ -11567,6 +11622,10 @@ func enumDomainCovered(subjectType Type, seenEnumValues map[string]string) bool 
 		cardinality := new(big.Int).Lsh(big.NewInt(1), uint(subjectType.BitWidth))
 		return cardinality.Cmp(new(big.Int).SetUint64(uint64(len(seenEnumValues)))) == 0
 	}
+	if enumIsOpen(subjectType) {
+		// A 32-bit C value or wider has no finite list worth writing.
+		return false
+	}
 	declared := map[string]bool{}
 	for _, enumCase := range subjectType.EnumConsts {
 		if key, ok := enumValueClassKey(enumCase); ok {
@@ -11605,6 +11664,8 @@ func (a *Analyzer) checkMatchExhaustive(expr *ast.MatchExpression, subjectType T
 	if subjectType.Kind == EnumType {
 		if subjectType.BitWidth > 0 {
 			a.addErrorAtToken(expr.Token, "non-exhaustive match for open bit-backed enum %s; undeclared hardware encodings remain possible; add _ or cover the complete bit[%d] domain", typeDisplayName(subjectType), subjectType.BitWidth)
+		} else if enumIsOpen(subjectType) {
+			a.addErrorAtToken(expr.Token, "non-exhaustive match for C enum %s; foreign code may give it a value without a name; add _", typeDisplayName(subjectType))
 		} else {
 			a.addErrorAtToken(expr.Token, "non-exhaustive match for closed enum %s; cover every declared underlying value class or add _", typeDisplayName(subjectType))
 		}

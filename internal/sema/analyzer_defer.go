@@ -50,6 +50,7 @@ func (a *Analyzer) analyzeDeferStatement(stmt *ast.DeferStatement) {
 	previousArenaGenerations := a.arenaGenerations
 	previousDeferArenaEntries := a.deferArenaEntries
 	previousInDeferBlock := a.inDeferBlock
+	previousLoopDepth := a.loopDepth
 	previousDeferFactBase := a.deferFactBase
 	a.deferFactBase = len(a.activeConditionFacts)
 	previousDeferOuterSymbols := a.deferOuterSymbols
@@ -65,6 +66,9 @@ func (a *Analyzer) analyzeDeferStatement(stmt *ast.DeferStatement) {
 	a.arenaGenerations = copyArenaGenerations(previousArenaGenerations)
 	a.enterDeferArenaEpochs(stmt.Token, deferDomains)
 	a.inDeferBlock = true
+	// Only a loop inside the body can be the target of its break and continue
+	// (defer.md § 17).
+	a.loopDepth = 0
 	restoreDeferredFlow := a.isolateDeferredFlowState()
 	previousBlockFrameBase := a.blockFrameBase
 	a.blockFrameBase = len(a.blockExpressionFrames)
@@ -95,6 +99,7 @@ func (a *Analyzer) analyzeDeferStatement(stmt *ast.DeferStatement) {
 		a.arenaGenerations = previousArenaGenerations
 		a.deferArenaEntries = previousDeferArenaEntries
 		a.inDeferBlock = previousInDeferBlock
+		a.loopDepth = previousLoopDepth
 		a.deferFactBase = previousDeferFactBase
 		a.blockFrameBase = previousBlockFrameBase
 		a.deferOuterSymbols = previousDeferOuterSymbols

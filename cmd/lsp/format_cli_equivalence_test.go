@@ -42,7 +42,8 @@ func TestLSPFormattingMatchesCLICorpus(t *testing.T) {
 		input := readEquivalenceFixture(t, fields[0])
 		want := readEquivalenceFixture(t, fields[1])
 		endings := []bool{false}
-		if !strings.Contains(input, "`") {
+		// An MLIR body and a raw string keep their own line endings (formatter.md §§ 3(10), 33).
+		if !strings.Contains(input, "`") && !strings.Contains(input, " mlir {") {
 			endings = append(endings, true)
 		}
 		viewports := []any{nil}

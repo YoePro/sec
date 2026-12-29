@@ -33,7 +33,7 @@ Value ownerKey(Value place) {
 
 // ownerOf returns the owner Place operand of a P18 operation, or null.
 Value ownerOf(Operation *op) {
-  if (isa<sec::DynamicArrayLenOp, sec::DynamicArrayLenIntOp, sec::DynamicArrayCapacityInternalOp,
+  if (isa<sec::DynamicArrayLenOp, sec::DynamicArrayLenIntOp, sec::DynamicArrayCapacityInternalOp, sec::DynamicArrayDataPtrOp,
           sec::DynamicArrayHasBackingOp, sec::DynamicArrayHasCapacityOp, sec::DynamicArrayIndexInBoundsOp,
           sec::DynamicArrayElementPlaceOp, sec::DynamicArrayAppendPreparedOp, sec::DynamicArrayAppendRangePreparedOp,
           sec::DynamicArrayGrowBackingOp, sec::DynamicArrayClearOp, sec::DynamicArrayRemoveAtOp, sec::DynamicArrayMoveLastOp, sec::DynamicArrayPayloadSizeOp,

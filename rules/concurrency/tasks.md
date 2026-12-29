@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-09-04
-- **Last updated:** 2026-09-24
+- **Last updated:** 2026-12-29 (§§ 6–7 named task handles); 2026-09-24
 - **Document revision:** 2.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/concurrency/tasks.md`
@@ -244,6 +244,8 @@ let second :<- first
 
 § 6(10) Task-handle ownership is independent of the physical worker on which the task executes.
 
+§ 6(11) A named type over `Task[T]` owns the same handle: converting to or from it transfers the owner and requires `<-` for a reusable source (`rules/types/types.md` § 22.1).
+
 ---
 
 ## § 7. Lifecycle responsibility
@@ -274,6 +276,8 @@ let second :<- first
 § 7(9) A handle resolved on one branch but unresolved on another does not satisfy the lifecycle requirement for the merge unless ordinary control-flow analysis proves the unresolved path unreachable.
 
 § 7(10) Lifecycle responsibility is a compile-time property and must not require runtime ownership tracking.
+
+§ 7(11) The lifecycle requirement applies to a named type over `Task[T]` exactly as to the carrier, including discard and scope exit.
 
 ---
 

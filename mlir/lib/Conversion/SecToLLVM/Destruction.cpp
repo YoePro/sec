@@ -13,14 +13,17 @@
 //
 // The pass runs on semantic types before sec-lower-references and
 // sec-lower-dynamic-arrays, which lower the slots, borrows and element Places
-// it writes. A plan with an unknown resource, or whose `free` takes more than
-// the value, is not expanded: isExpandedDestruction refuses it at the gate.
+// it writes. A plan with an unknown resource is not expanded:
+// isExpandedDestruction refuses it at the gate. A `free` that allocates takes the
+// ambient allocation context of the function that ends the value, and so does
+// every written function on the way to it.
 //
 // Rules:
 //   - rules/memory/destruction.md — §§ 7.2-7.4, 10.1, 13.2, 15.3-15.7, 16, 17
 //   - rules/mlir/packages/sec-mlir-dialect_package17.md — §§ 19-27, 64
 //   - rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 28-31, 95
 //   - rules/memory/arena.md — §§ 43-46
+//   - rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 56-58
 
 #include "Destruction.h"
 #include "DynamicArrays.h"
@@ -37,6 +40,7 @@
 #include "sec/Dialect/Sec/SecTypes.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringSet.h"
+#include "llvm/Support/SaveAndRestore.h"
 
 namespace sec {
 #define GEN_PASS_DEF_SECLOWERDESTRUCTION
@@ -76,12 +80,16 @@ bool hasCustomFree(DictionaryAttr plan) {
   return custom && custom.getValue();
 }
 
+bool takesContext(func::FuncOp function) {
+  return function.getNumArguments() != 0 && isa<sec::AllocContextType>(function.getArgumentTypes().front());
+}
+
 // The function of a plan's custom `free`, or null when it needs more than the
-// value itself, such as an allocation context.
+// value itself and the ambient allocation context.
 func::FuncOp freeOf(ModuleOp module, DictionaryAttr plan) {
   auto symbol = plan.getAs<FlatSymbolRefAttr>("free_function");
   auto function = symbol ? module.lookupSymbol<func::FuncOp>(symbol.getValue()) : func::FuncOp();
-  return function && function.getNumArguments() == 1 && function.getNumResults() == 0 ? function : func::FuncOp();
+  return function && function.getNumArguments() == (takesContext(function) ? 2u : 1u) && function.getNumResults() == 0 ? function : func::FuncOp();
 }
 
 // Whether every step of a plan is one this pass writes.
@@ -112,11 +120,49 @@ bool expandable(ModuleOp module, StringRef id, llvm::StringSet<> &visited) {
   });
 }
 
+// Whether a plan reaches a custom `free` that takes the allocation context.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 56-58.
+bool needsContext(ModuleOp module, StringRef id, llvm::StringSet<> &visited) {
+  DictionaryAttr plan = planOf(module, id);
+  if (!plan || !visited.insert(id).second)
+    return false;
+  if (hasCustomFree(plan))
+    if (func::FuncOp free = freeOf(module, plan); free && takesContext(free))
+      return true;
+  if (StringRef element = textOf(plan, "element"); !element.empty() && needsContext(module, element, visited))
+    return true;
+  for (StringRef group : {"fields", "variants"})
+    if (auto steps = plan.getAs<ArrayAttr>(group))
+      for (Attribute step : steps)
+        if (needsContext(module, textOf(cast<DictionaryAttr>(step), "plan"), visited))
+          return true;
+  return false;
+}
+
+// The ambient allocation context of the function around an operation: its hidden
+// argument, or the target context that an entry root creates first. Null when the
+// function has none.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 56-60.
+Value ambientContext(Operation *op) {
+  auto function = op->getParentOfType<func::FuncOp>();
+  if (!function || function.isExternal())
+    return {};
+  if (takesContext(function))
+    return function.getArgument(0);
+  for (Operation &step : function.getBody().front())
+    if (auto target = dyn_cast<sec::AllocContextTargetOp>(step))
+      return target->getResult(0);
+  return {};
+}
+
 // Whether a plan runs code that this pass writes.
 bool expands(Operation *op, StringRef id) {
   llvm::StringSet<> visited;
   auto module = op->getParentOfType<ModuleOp>();
-  return !sec::destructionNeedsNoCode(op, id) && expandable(module, id, visited);
+  if (sec::destructionNeedsNoCode(op, id) || !expandable(module, id, visited))
+    return false;
+  visited.clear();
+  return !needsContext(module, id, visited) || ambientContext(op);
 }
 
 // Whether the plan of an owned value of this type is written here: by the code
@@ -149,6 +195,7 @@ public:
   void expand(Operation *op) {
     builder.setInsertionPoint(op);
     loc = op->getLoc();
+    context = ambientContext(op);
     if (auto destroy = dyn_cast<sec::OwnDestroyValueOp>(op)) {
       run(destroy.getValue(), destroy.getDestructionPlan());
     } else if (auto discard = dyn_cast<sec::OwnDiscardOp>(op)) {
@@ -185,7 +232,16 @@ private:
       builder.create<sec::OwnDestroyValueOp>(loc, value, id, "compiler-generated");
       return;
     }
-    builder.create<func::CallOp>(loc, glue(plan), ValueRange{value});
+    call(glue(plan), value);
+  }
+
+  // Call a function that ends a value, with the context when it takes one.
+  void call(func::FuncOp function, Value value) {
+    SmallVector<Value> arguments;
+    if (takesContext(function))
+      arguments.push_back(context);
+    arguments.push_back(value);
+    builder.create<func::CallOp>(loc, function, arguments);
   }
 
   // Destroy what a Place still owns: the skipped field paths were moved out
@@ -225,21 +281,31 @@ private:
     OpBuilder::InsertionGuard guard(builder);
     builder.setInsertionPointToEnd(module.getBody());
     Type type = planType(plan);
+    llvm::StringSet<> visited;
+    SmallVector<Type> inputs;
+    if (needsContext(module, id, visited))
+      inputs.push_back(sec::AllocContextType::get(builder.getContext()));
+    inputs.push_back(type);
     auto function = builder.create<func::FuncOp>(loc, ("__sec_destroy_" + Twine(functions.size())).str(),
-                                                 builder.getFunctionType({type}, {}));
+                                                 builder.getFunctionType(inputs, {}));
     function.setPrivate();
+    if (inputs.size() == 2) {
+      function.setArgAttr(0, "sec.hidden_allocation_context", builder.getBoolAttr(true));
+      function->setAttr("sec.requires_allocation_context", builder.getBoolAttr(true));
+    }
     functions[id] = function;
     Block *entry = function.addEntryBlock();
+    llvm::SaveAndRestore<Value> outer(context, inputs.size() == 2 ? entry->getArgument(0) : Value());
     builder.setInsertionPointToEnd(entry);
     auto exit = builder.create<func::ReturnOp>(loc);
     builder.setInsertionPoint(exit);
-    Value value = entry->getArgument(0);
+    Value value = entry->getArguments().back();
     StringRef kind = textOf(plan, "kind");
     Type shape = stripNamed(type);
     if (hasCustomFree(plan)) {
       // The value stays complete while `free` runs, and `free` may change it.
       Value whole = slot(value);
-      builder.create<func::CallOp>(loc, freeOf(module, plan), ValueRange{lend(whole)});
+      call(freeOf(module, plan), lend(whole));
       value = take(whole);
     }
     auto stepsOf = [&](StringRef group) {
@@ -387,6 +453,8 @@ private:
   Location loc = UnknownLoc::get(module.getContext());
   IntegerType count;
   Type index;
+  // The allocation context where code is being written, or null.
+  Value context;
   // Local storage identities of the written functions, above any a source
   // function of the module uses.
   int32_t storages = 1 << 30;

@@ -4,6 +4,7 @@ import (
 	"math/big"
 
 	"sec/internal/ast"
+	"sec/internal/sema/constant"
 )
 
 // RoundedConversionPlan is the compiler-resolved explicit numeric or unit
@@ -105,12 +106,6 @@ func (a *Analyzer) planRoundedConversion(expr ast.Expression, valueExpr, modeExp
 		transform, coordinates := explicitUnitTransform(effectiveUnitSemantics(source), effectiveUnitSemantics(target))
 		if !coordinates {
 			a.addErrorAtToken(token, "cannot convert %s to %s: the units have no fixed relation", typeDisplayName(source), typeDisplayName(target))
-			return invalid, display
-		}
-		if transform.logarithmic != nil && !isIntegerType(target) {
-			a.reportCapabilityUnavailable(token,
-				"This compiler rounds a conversion through a logarithm or exponential to integer target carriers.",
-				"rounded logarithmic conversion to %s is not implemented yet", typeDisplayName(target))
 			return invalid, display
 		}
 		if transform.logarithmic != nil {
@@ -215,7 +210,7 @@ func (a *Analyzer) planRoundedConversion(expr ast.Expression, valueExpr, modeExp
 }
 
 // resolveRoundedLogarithm plans `T<U>(value, RoundingMode.M)` through a log or
-// exp: the exact mathematical result is rounded once to the integer target. A
+// exp: the exact mathematical result is rounded once to the target. A
 // constant is decided by certified enclosures; otherwise the conversion keeps
 // the failures its value interval does not exclude.
 //
@@ -223,10 +218,16 @@ func (a *Analyzer) planRoundedConversion(expr ast.Expression, valueExpr, modeExp
 func (a *Analyzer) resolveRoundedLogarithm(expr, valueExpr ast.Expression, transform unitTransform, target, source Type, mode string) bool {
 	token := expressionToken(expr)
 	plan := RoundedConversionPlan{Source: source, Target: target, Mode: mode, Logarithmic: transform.logarithmic}
+	if fixed, declared := fixedDecimalScaleContract(target); declared && target.Kind == DecimalType {
+		plan.FixedScale = &fixed.Value
+	}
 	if value, constant := a.constantCoordinate(valueExpr, source); constant {
 		if !transform.inDomain(value) {
 			a.reportLogarithmDomain(expr, valueExpr.String()+" is "+ratDisplay(value), target, source)
 			return false
+		}
+		if !isIntegerType(target) {
+			return a.resolveLogarithmicCarrierConstant(expr, valueExpr, transform, plan, value)
 		}
 		result, known := transform.nearest(value, mode)
 		for _, width := range a.conversionWidths() {
@@ -255,11 +256,13 @@ func (a *Analyzer) resolveRoundedLogarithm(expr, valueExpr ast.Expression, trans
 		if isIntegerType(source) {
 			low, high, _ = a.scalarValueInterval(valueExpr, sourceAt)
 		}
-		for _, failure := range logarithmicConversionFailures(transform, targetAt, sourceAt, low, high, mode) {
+		at := plan
+		at.Target = targetAt
+		for _, failure := range a.roundedLogarithmFailures(transform, at, sourceAt, low, high) {
 			found[failure] = true
 		}
 		low, high, _ = scalarIntegerDomain(sourceAt)
-		for _, failure := range logarithmicConversionFailures(transform, targetAt, sourceAt, low, high, mode) {
+		for _, failure := range a.roundedLogarithmFailures(transform, at, sourceAt, low, high) {
 			relation[failure] = true
 		}
 	}
@@ -272,4 +275,150 @@ func (a *Analyzer) resolveRoundedLogarithm(expr, valueExpr ast.Expression, trans
 	}
 	a.roundedConversions[expr] = plan
 	return true
+}
+
+// resolveLogarithmicCarrierConstant decides a constant rounded conversion
+// through a log or exp whose target is a decimal or a binary float.
+//
+// Rules: rules/types/units.md — §§ 22.5(1)–(3), 30(4)–(5).
+func (a *Analyzer) resolveLogarithmicCarrierConstant(expr, valueExpr ast.Expression, transform unitTransform, plan RoundedConversionPlan, value *big.Rat) bool {
+	switch a.roundLogarithmicConstant(transform, &plan, value) {
+	case logarithmRounded:
+		a.roundedConversions[expr] = plan
+		return true
+	case logarithmOutside:
+		a.addErrorAtTokenWithMetadata(expressionToken(expr), "", "Use a wider numeric carrier or a larger target unit.",
+			"%s rounds to a value outside %s (%s)", valueExpr.String(), typeDisplayName(plan.Target), ConversionFailureOutOfRange)
+	default:
+		a.reportCapabilityUnavailable(expressionToken(expr),
+			"The magnitude of the result is beyond what this compiler evaluates. Use a value nearer to the reference, or a target with a fixed scale.",
+			"%s converted to %s cannot be evaluated at compile time", valueExpr.String(), typeDisplayName(plan.Target))
+	}
+	return false
+}
+
+// logarithmRounding is the outcome of rounding one exact logarithmic result.
+type logarithmRounding uint8
+
+const (
+	logarithmRounded logarithmRounding = iota
+	logarithmOutside
+	logarithmUndecided
+)
+
+// roundLogarithmicConstant rounds the exact result once into the plan's decimal
+// or binary-float target. A rational result is rounded as it is; an irrational
+// one is enclosed until both ends of the enclosure round alike, so no
+// intermediate log or pow is ever rounded.
+//
+// Rules: rules/types/units.md — §§ 22.3(3)–(4), 22.5(1)–(3), 30(4).
+func (a *Analyzer) roundLogarithmicConstant(transform unitTransform, plan *RoundedConversionPlan, value *big.Rat) logarithmRounding {
+	outcome := func(inside bool) logarithmRounding {
+		if inside {
+			return logarithmRounded
+		}
+		return logarithmOutside
+	}
+	// An offset says that a zero result has a known sign: a logarithm that is
+	// zero is +0, whatever the sign of a zero source would mean elsewhere.
+	attempt := *plan
+	attempt.Offset = big.NewRat(1, 1)
+	round := func(of *big.Rat) (RoundedConversionPlan, bool) {
+		rounded := attempt
+		inside := a.roundCarrierConstant(&rounded, of, 0)
+		return rounded, inside
+	}
+	accept := func(rounded RoundedConversionPlan) {
+		plan.Decimal, plan.Value, plan.NegativeZero = rounded.Decimal, rounded.Value, rounded.NegativeZero
+	}
+	exact, exactness := transform.exact(value)
+	if exactness == constant.ExactRational {
+		rounded, inside := round(exact)
+		accept(rounded)
+		return outcome(inside)
+	}
+	enclose, extreme := transform.enclosure(value)
+	result := logarithmUndecided
+	if constant.SettleRounding(enclose, func(low, high *big.Rat) bool {
+		if low.Sign() != high.Sign() || low.Sign() == 0 {
+			return false
+		}
+		first, firstInside := round(low)
+		second, secondInside := round(high)
+		if firstInside != secondInside || firstInside && !first.sameRounding(second) {
+			return false
+		}
+		accept(first)
+		result = outcome(firstInside)
+		return true
+	}) {
+		return result
+	}
+	switch {
+	case *extreme > 0:
+		return logarithmOutside
+	case *extreme < 0 && (plan.Target.Kind == FloatType || plan.FixedScale != nil && *plan.FixedScale < 1<<15):
+		// Nonzero, and far below the smallest value of the target.
+		tiny := new(big.Rat).SetFrac(big.NewInt(int64(transform.logarithmic.target.scale.Sign())), new(big.Int).Lsh(big.NewInt(1), 1<<17))
+		rounded, inside := round(tiny)
+		accept(rounded)
+		return outcome(inside)
+	}
+	return logarithmUndecided
+}
+
+// sameRounding reports that two roundings of one plan gave the same value.
+//
+// Rules: rules/types/units.md — § 30(4).
+func (plan RoundedConversionPlan) sameRounding(other RoundedConversionPlan) bool {
+	if plan.Decimal != nil || other.Decimal != nil {
+		return plan.Decimal != nil && other.Decimal != nil && plan.Decimal.Scale == other.Decimal.Scale && plan.Decimal.Coefficient.Cmp(other.Decimal.Coefficient) == 0
+	}
+	if plan.Value != nil || other.Value != nil {
+		return plan.Value != nil && other.Value != nil && plan.Value.Cmp(other.Value) == 0 && plan.NegativeZero == other.NegativeZero
+	}
+	// The width of the target is not selected yet, so no value is published.
+	return true
+}
+
+// roundedLogarithmFailures classifies a run-time rounded conversion through a log
+// or exp. Rounding removes PrecisionLoss; a decimal or binary-float target can
+// still be left at either end of the source interval.
+//
+// Rules: rules/types/units.md — §§ 22.1(2)–(4), 22.3(1)–(4), 22.5(11), 30(5).
+func (a *Analyzer) roundedLogarithmFailures(transform unitTransform, plan RoundedConversionPlan, source Type, low, high *big.Int) []ConversionFailureKind {
+	if isIntegerType(plan.Target) {
+		return logarithmicConversionFailures(transform, plan.Target, source, low, high, plan.Mode)
+	}
+	found := map[ConversionFailureKind]bool{ConversionFailureNonFinite: source.Kind == FloatType, ConversionFailureOutOfRange: low == nil}
+	if low == nil {
+		found[ConversionFailureInvalidDomain] = transform.logarithmic.Path == LogarithmicFromLinear
+		return orderedConversionFailures(found)
+	}
+	for _, end := range []*big.Int{low, high} {
+		bound := new(big.Rat).SetInt(end)
+		if !transform.inDomain(bound) {
+			// The domain starts at the first integer on the positive side.
+			found[ConversionFailureInvalidDomain] = true
+			bound.SetInt64(int64(transform.logarithmic.source.scale.Sign()))
+		}
+		at := plan
+		if a.roundLogarithmicConstant(transform, &at, bound) != logarithmRounded || at.FixedScale == nil && !wholeDigitsFit(at) {
+			found[ConversionFailureOutOfRange] = true
+		}
+	}
+	return orderedConversionFailures(found)
+}
+
+// wholeDigitsFit reports that every whole number up to a rounded decimal end of
+// an interval fits the coefficient, so no value between the ends loses a digit.
+//
+// Rules: rules/types/units.md — § 30(5); rules/foundations/operators.md — § 27.2(3).
+func wholeDigitsFit(plan RoundedConversionPlan) bool {
+	if plan.Decimal == nil {
+		return true
+	}
+	value, known := decimalValueRat(*plan.Decimal)
+	limit := new(big.Int).Lsh(big.NewInt(1), uint(decimalCoefficientBits(plan.Target)-1))
+	return known && value.Abs(value).Cmp(new(big.Rat).SetInt(limit)) < 0
 }

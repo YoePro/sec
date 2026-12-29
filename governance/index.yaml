@@ -1,7 +1,6 @@
-schema_version: 1
+schema_version: 2
 purpose: >-
-  Registry for the canonical split implementation-governance ledger. Each
-  integration is owned by exactly one listed fragment.
+  Registry for the canonical split implementation-governance ledger. Each integration is owned by exactly one listed fragment.
 status_values:
   implemented: The described scope is integrated and verified.
   partial: A usable vertical slice is integrated, with listed work remaining.
@@ -9,103 +8,195 @@ status_values:
 legacy_migration:
   completed: "2026-10-10"
   policy: >-
-    The legacy root implementation-status.yaml was fully migrated into the
-    fragments and deleted. All entries belong in exactly one fragment.
+    The legacy root implementation-status.yaml was fully migrated into the fragments and deleted. All entries belong in exactly one fragment.
 # Fragments count as compiler implementation unless they set
 # implementation_scope: library.
 fragments:
   - path: allocation.yaml
     owns: allocation semantics and allocation lowering
+    point_prefix: ALLOC
+    next_point_id: 115
   - path: analysis.yaml
     owns: standalone and interprocedural program analyses
+    point_prefix: ANALYSIS
+    next_point_id: 775
   - path: ast.yaml
     owns: abstract syntax tree structure and presentation
+    point_prefix: AST
+    next_point_id: 1
   - path: attributes.yaml
     owns: attributes, target selection, and compiler-visible metadata
+    point_prefix: ATTR
+    next_point_id: 35
   - path: collections.yaml
     owns: collection APIs, shaped values, and iteration semantics
+    point_prefix: COLL
+    next_point_id: 171
   - path: compiler.yaml
     owns: compiler pipeline, linking, initialization, and artifacts
+    point_prefix: COMP
+    next_point_id: 274
   - path: concurrency_atomics.yaml
     owns: atomic operations and concurrency memory ordering
+    point_prefix: ATOM
+    next_point_id: 43
   - path: concurrency_await.yaml
     owns: await expressions and task outcome observation
+    point_prefix: AWAIT
+    next_point_id: 22
   - path: concurrency_blocking.yaml
     owns: blocking operations and blocking-context policy
+    point_prefix: BLOCK
+    next_point_id: 14
   - path: concurrency_channels.yaml
     owns: channels, sends, receives, and channel lifecycle
+    point_prefix: CHAN
+    next_point_id: 36
   - path: concurrency_cancellation.yaml
     owns: cancellation model, requests, and propagation
+    point_prefix: CANCEL
+    next_point_id: 39
   - path: concurrency_events.yaml
     owns: event members, subscription lifecycle, synchronous dispatch and event lowering
+    point_prefix: EVENT
+    next_point_id: 26
   - path: concurrency_ipc.yaml
     owns: inter-process communication, process-shared storage/synchronization, and capability-transfer semantics
+    point_prefix: IPC
+    next_point_id: 89
   - path: concurrency_memory_model.yaml
     owns: shared-memory visibility and concurrency memory-model rules
+    point_prefix: CMEM
+    next_point_id: 8
   - path: concurrency_model.yaml
     owns: umbrella concurrency and runtime-model semantics
+    point_prefix: CONC
+    next_point_id: 29
   - path: concurrency_mutex.yaml
     owns: mutexes, locking, and mutual-exclusion semantics
+    point_prefix: MUTEX
+    next_point_id: 21
   - path: concurrency_process.yaml
     owns: process creation, lifecycle, and process boundaries
+    point_prefix: PROC
+    next_point_id: 63
   - path: concurrency_scheduling.yaml
     owns: scheduling policy, execution contexts, and scheduling guarantees
+    point_prefix: SCHED
+    next_point_id: 27
   - path: concurrency_select.yaml
     owns: select expressions, cases, and selection semantics
+    point_prefix: SELECT
+    next_point_id: 23
   - path: concurrency_spawn.yaml
     owns: cross-kind spawn syntax, dispatch, and creation-failure boundary
+    point_prefix: SPAWN
+    next_point_id: 25
   - path: concurrency_structured.yaml
     owns: structured-concurrency scopes and child-lifetime rules
+    point_prefix: STRUCTCONC
+    next_point_id: 1
   - path: concurrency_task.yaml
     owns: tasks, task handles, and task outcomes
+    point_prefix: TASK
+    next_point_id: 38
   - path: concurrency_thread.yaml
     owns: threads and thread-creation boundaries
+    point_prefix: THREAD
+    next_point_id: 39
   - path: concurrency_thread_local.yaml
     owns: thread-local declarations, access, and lifetime
+    point_prefix: TLS
+    next_point_id: 34
   - path: control_flow.yaml
     owns: statements, loops, matching, try, defer, and flow facts
+    point_prefix: CF
+    next_point_id: 422
   - path: core.yaml
     owns: compiler-known fundamentals and trusted core surfaces
+    point_prefix: CORE
+    next_point_id: 88
   - path: declarations.yaml
     owns: declarations, members, modules, names, scopes, and visibility
+    point_prefix: DECL
+    next_point_id: 671
   - path: errors.yaml
     owns: Result/error handling, panic, assertions, and unreachable behavior
+    point_prefix: ERR
+    next_point_id: 219
   - path: errors_diagnostics.yaml
     owns: compiler, lexer, parser, and semantic diagnostic definitions and output
+    point_prefix: DIAG
+    next_point_id: 100
   - path: ffi.yaml
     owns: foreign-function interface contracts and boundary behavior
+    point_prefix: FFI
+    next_point_id: 72
   - path: formatting.yaml
     owns: source formatting, formatting fixes, and formatter behavior
+    point_prefix: FMT
+    next_point_id: 215
   - path: generics.yaml
     owns: generic declarations, specialization, and monomorphization
+    point_prefix: GEN
+    next_point_id: 169
   - path: governance.yaml
     owns: governance, rulebook consistency, and implementation traceability
+    point_prefix: GOV
+    next_point_id: 119
   - path: lexer.yaml
     owns: lexical structure, tokens, literals, and source spelling
+    point_prefix: LEX
+    next_point_id: 129
   - path: lifetime.yaml
     owns: lifetime, reference validity, borrowing, copy/move, and destruction
+    point_prefix: LIFE
+    next_point_id: 268
   - path: lowering.yaml
     owns: Semantic IR, Sec MLIR, ABI, and target-lowering-only work
+    point_prefix: LOWER
+    next_point_id: 869
   - path: memory.yaml
     owns: storage, layout, allocation domains, arenas, raw pointers, and unsafe
+    point_prefix: MEM
+    next_point_id: 469
   - path: parser.yaml
     owns: grammar consumption, parser recovery, and parse diagnostics
+    point_prefix: PARSE
+    next_point_id: 139
   - path: platform.yaml
     owns: target profiles, hardware access, interrupts, and inline assembly
+    point_prefix: PLAT
+    next_point_id: 304
   - path: sema.yaml
     owns: frontend semantic analysis and semantic diagnostics
+    point_prefix: SEMA
+    next_point_id: 90
   - path: stdlib.yaml
     owns: standard-library implementation and catalog status
     # The standard library is not part of the compiler implementation;
     # yamlstatus keeps library fragments out of its statistics.
     implementation_scope: library
+    point_prefix: STDLIB
+    next_point_id: 68
   - path: testing.yaml
     owns: language and compiler testing infrastructure, conformance evidence, and test-tooling status
+    point_prefix: TEST
+    next_point_id: 92
   - path: tooling.yaml
     owns: shared tooling infrastructure and cross-tooling coordination
+    point_prefix: TOOL
+    next_point_id: 101
   - path: tooling_lsp.yaml
     owns: language-server behavior, protocol integration, and editor actions
+    point_prefix: LSP
+    next_point_id: 182
   - path: tooling_projects.yaml
     owns: user-project discovery, configuration, and project-file tooling
+    point_prefix: PROJ
+    next_point_id: 89
   - path: types.yaml
     owns: type system, type contracts, units, and built-in type semantics
+    point_prefix: TYPE
+    next_point_id: 432
+default_target_version: "0.1.1"

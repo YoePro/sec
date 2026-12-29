@@ -1,0 +1,155 @@
+module main
+
+// Text across a C boundary (ffi.md §§ 28-31). Each wrapper states the encoding,
+// the terminator, what an embedded zero does, how much fits and who owns the
+// storage. No string is converted on its own.
+
+unsafe extern "C" fn strlen(text: RawPtr[c::char]) c::ulong
+unsafe extern "C" fn strnlen(text: RawPtr[c::char], limit: c::ulong) c::ulong
+unsafe extern "C" fn strcpy(target: RawPtr[c::char], source: RawPtr[c::char]) RawPtr[c::char]
+unsafe extern "C" fn memcmp(left: RawPtr[c::char], right: RawPtr[c::char], size: c::ulong) c::int
+unsafe extern "C" fn memcpy(target: RawPtr[byte], source: RawPtr[c::char], size: c::ulong) RawPtr[byte]
+
+type TextError union error {
+    EmbeddedZero(uint)
+    TooLong(uint)
+    NoStorage
+    NotUtf8
+}
+
+// UTF-8 without a terminator: the length counts bytes and a zero is data.
+fn Utf8Bytes(text: string) Result[byte[], TextError] {
+    let bytes := try text.ToByteArray() {
+        Err(_) => return Err(TextError.NoStorage)
+    }
+    return Ok(bytes)
+}
+
+// UTF-8 and one terminating zero, owned by the caller. An embedded zero is
+// refused and never cuts the text off.
+fn Utf8Zero(text: string) Result[byte[], TextError] {
+    let mut index: uint := 0
+    while index < text.SizeOf {
+        if text.ByteAt(index) == 0 {
+            return Err(TextError.EmbeddedZero(index))
+        }
+        index += 1
+    }
+    let mut bytes := try Utf8Bytes(text)
+    try bytes.Append(0) {
+        Err(_) => return Err(TextError.NoStorage)
+    }
+    return Ok(bytes)
+}
+
+// Foreign UTF-8 with a zero among the first limit bytes becomes a string of its
+// own; the foreign storage stays with C.
+unsafe fn FromUtf8Zero(text: RawPtr[c::char], limit: uint) Result[string, TextError] {
+    let mut size: uint := 0
+    unsafe { size = uint(strnlen(text, c::ulong(limit))) }
+    if size == limit {
+        return Err(TextError.TooLong(limit))
+    }
+    let mut bytes: byte[]
+    let mut index: uint := 0
+    while index < size {
+        try bytes.Append(0) {
+            Err(_) => return Err(TextError.NoStorage)
+        }
+        index += 1
+    }
+    if size > 0 {
+        unsafe { discard memcpy(bytes.Ptr, text, c::ulong(size)) }
+    }
+    let value := try string.FromByteArray(ref bytes) {
+        Err(_) => return Err(TextError.NotUtf8)
+    }
+    return Ok(value)
+}
+
+fn Length(text: string) Result[uint, TextError] {
+    let zero := try Utf8Zero(text)
+    unsafe {
+        return Ok(uint(strlen(RawPtr[c::char](zero.Ptr))))
+    }
+}
+
+fn RoundTrip(text: string, limit: uint) Result[string, TextError] {
+    let zero := try Utf8Zero(text)
+    let mut buffer: c::char[16]
+    unsafe {
+        discard strcpy(buffer.Ptr, RawPtr[c::char](zero.Ptr))
+        return FromUtf8Zero(buffer.Ptr, limit)
+    }
+}
+
+fn Same(left: string, right: string) Result[bool, TextError] {
+    if left.SizeOf != right.SizeOf {
+        return Ok(false)
+    }
+    let a := try Utf8Bytes(left)
+    let b := try Utf8Bytes(right)
+    unsafe {
+        return Ok(memcmp(RawPtr[c::char](a.Ptr), RawPtr[c::char](b.Ptr), c::ulong(left.SizeOf)) == 0)
+    }
+}
+
+fn Invalid() Result[string, TextError] {
+    let latin: byte[2] := [229, 0]
+    unsafe {
+        return FromUtf8Zero(RawPtr[c::char](latin.Ptr), 2)
+    }
+}
+
+fn main() int {
+    match Length("åäö!") {
+        Ok(size) => {
+            if size != 7 { return 1 }
+        }
+        Err(_) => return 2
+    }
+    match Length("a\0b") {
+        Err(TextError.EmbeddedZero(index)) => {
+            if index != 1 { return 3 }
+        }
+        Err(_) => return 4
+        Ok(_) => return 4
+    }
+    match RoundTrip("smörgås", 16) {
+        Ok(text) => {
+            if text != "smörgås" { return 5 }
+        }
+        Err(_) => return 6
+    }
+    match RoundTrip("", 16) {
+        Ok(text) => {
+            if text != "" { return 7 }
+        }
+        Err(_) => return 8
+    }
+    match RoundTrip("abcdef", 6) {
+        Err(TextError.TooLong(limit)) => {
+            if limit != 6 { return 9 }
+        }
+        Err(_) => return 10
+        Ok(_) => return 10
+    }
+    match Invalid() {
+        Err(TextError.NotUtf8) => {}
+        Err(_) => return 11
+        Ok(_) => return 11
+    }
+    match Same("a\0b", "a\0c") {
+        Ok(same) => {
+            if same { return 12 }
+        }
+        Err(_) => return 13
+    }
+    match Same("a\0b", "a\0b") {
+        Ok(same) => {
+            if !same { return 14 }
+        }
+        Err(_) => return 15
+    }
+    return 0
+}

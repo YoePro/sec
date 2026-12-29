@@ -21,7 +21,7 @@ func TestProjectWorkspaceLSPValidationParity(t *testing.T) {
 	} {
 		text := string(data) + suffix
 		_, shared := projectconfig.Resolve(text)
-		editor := planSelectionDiagnostics(text)
+		editor := planSelectionDiagnostics("", text)
 		if (len(shared) == 0) != (len(editor) == 0) {
 			t.Fatalf("different validation: %v %v", shared, editor)
 		}

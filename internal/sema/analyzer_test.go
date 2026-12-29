@@ -7167,6 +7167,54 @@ fn Test() void {
 	assertSemaErrors(t, errors, expected)
 }
 
+// Break, continue and fallthrough are invalid only when their target lies
+// outside the deferred body.
+//
+// Rules:
+//   - rules/control-flow/defer.md — § 17
+func TestDeferAllowsControlFlowOfItsOwnLoopsAndSwitches(t *testing.T) {
+	errors := analyzeSource(t, `
+fn Use(v: int) void {
+	discard v
+}
+fn Test(v: int) void {
+	for _ in 0..2 {
+		defer {
+			for j in 0..2 {
+				if j == 1 { continue }
+				if j == 2 { break }
+			}
+			switch v {
+				case 1:
+					fallthrough
+				default:
+					Use(v)
+			}
+		}
+	}
+}
+`)
+	assertSemaErrors(t, errors, nil)
+	errors = analyzeSource(t, `
+fn Test() void {
+	for _ in 0..2 {
+		defer {
+			break
+		}
+		defer {
+			for _ in 0..2 {
+			}
+			continue
+		}
+	}
+}
+`)
+	assertSemaErrors(t, errors, []string{
+		"break is not allowed inside defer at 5:4",
+		"continue is not allowed inside defer at 10:4",
+	})
+}
+
 func TestDeferRejectsReturn(t *testing.T) {
 	input := `
 fn Test() void {

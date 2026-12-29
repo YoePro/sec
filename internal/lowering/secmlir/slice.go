@@ -37,7 +37,7 @@ func (e *emitter) emitSlice(function *semantic.Function, op semantic.Operation, 
 		semantic.OpSliceBorrowShared: "borrow_shared", semantic.OpSliceBorrowMutable: "borrow_mut",
 		semantic.OpSliceReborrowShared: "reborrow_shared", semantic.OpSliceReborrowMutable: "reborrow_mut",
 		semantic.OpSliceCopyShared: "copy_shared", semantic.OpSliceMoveMutable: "move_mut",
-		semantic.OpSliceLength: "len", semantic.OpSliceIndexInBounds: "index_in_bounds",
+		semantic.OpSliceLength: "len", semantic.OpSliceDataPointer: "data_ptr", semantic.OpSliceIndexInBounds: "index_in_bounds",
 		semantic.OpSliceElementPlace: "element_place", semantic.OpSliceFill: "fill",
 	}
 	// MD-126: construction from a string Place and its rune count are string

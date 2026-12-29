@@ -22,6 +22,9 @@ type cType struct {
 	requirement layout.LayoutRequirement
 	c           string
 	declaration string
+	// bitfield makes the type a member `c name:width`, or `c :width`.
+	bitfield, unnamed bool
+	width             uint16
 }
 
 func scalarType(name string, kind layout.ScalarKind, bits uint16, c string) cType {
@@ -40,6 +43,7 @@ var (
 	typeI256   = scalarType("int256", layout.ScalarSigned, 256, "")
 	typeF32    = scalarType("float32", layout.ScalarFloat, 32, "float")
 	typeF64    = scalarType("float64", layout.ScalarFloat, 64, "double")
+	typeLD     = scalarType("c::long_double", layout.ScalarFloat, 128, "long double")
 	typePtr    = cType{requirement: layout.LayoutRequirement{TypeIdentity: "RawPtr", Kind: layout.LayoutDescriptor, Descriptor: "rawptr"}, c: "void *"}
 	typeString = cType{requirement: layout.LayoutRequirement{TypeIdentity: "string", Kind: layout.LayoutDescriptor, Descriptor: "string"}}
 )
@@ -50,13 +54,39 @@ func structType(name string, fields ...cType) cType {
 	for index, field := range fields {
 		requirement.Fields = append(requirement.Fields, layout.FieldRequirement{Name: fmt.Sprintf("f%d", index), Requirement: field.requirement})
 		declaration += field.declaration
-		if field.requirement.Kind == layout.LayoutArray {
+		if field.bitfield {
+			last := &requirement.Fields[len(requirement.Fields)-1]
+			if field.unnamed {
+				requirement.Fields = requirement.Fields[:len(requirement.Fields)-1]
+				requirement.UnnamedBitfields = append(requirement.UnnamedBitfields, layout.UnnamedBitfieldRequirement{Before: len(requirement.Fields), Width: field.width, Requirement: field.requirement})
+				body += fmt.Sprintf("%s :%d; ", field.c, field.width)
+				continue
+			}
+			last.Bitfield = &layout.BitfieldRequirement{Width: field.width}
+			body += fmt.Sprintf("%s f%d:%d; ", field.c, index, field.width)
+		} else if field.requirement.Kind == layout.LayoutArray {
 			body += fmt.Sprintf("%s f%d[%s]; ", field.c, index, field.requirement.Count)
 		} else {
 			body += fmt.Sprintf("%s f%d; ", field.c, index)
 		}
 	}
 	return cType{requirement: requirement, c: "struct " + name, declaration: declaration + fmt.Sprintf("struct %s { %s};\n", name, body)}
+}
+
+// alignedType is a struct with its own minAlign, _Alignas-like in C.
+func alignedType(name string, alignment int64, fields ...cType) cType {
+	value := structType(name, fields...)
+	value.requirement.MinAlign = big.NewInt(alignment)
+	value.declaration = strings.Replace(value.declaration, "struct "+name+" {", fmt.Sprintf("struct __attribute__((aligned(%d))) %s {", alignment, name), 1)
+	return value
+}
+
+// unionType is a C union of the same members a structType would hold.
+func unionType(name string, members ...cType) cType {
+	value := structType(name, members...)
+	value.requirement.Overlapping, value.c = true, "union "+name
+	value.declaration = strings.Replace(value.declaration, "struct "+name+" {", "union "+name+" {", 1)
+	return value
 }
 
 func arrayType(element cType, count int64) cType {
@@ -148,7 +178,7 @@ func transport(info abi.ABIArgSpec, word uint64) string {
 var (
 	floatVector = regexp.MustCompile(`<2 x float>`)
 	arrayText   = regexp.MustCompile(`\[(\d+) x (\w+)\]`)
-	tokenText   = regexp.MustCompile(`\b(i\d+|float|double|ptr|void)\b`)
+	tokenText   = regexp.MustCompile(`\b(i\d+|float|double|x86_fp80|fp128|ptr|void)\b`)
 )
 
 // clangTransport normalizes one LLVM IR parameter or result the same way.
@@ -173,6 +203,10 @@ func clangTransport(text string, word uint64) string {
 			units = append(units, "f32")
 		case "double":
 			units = append(units, "f64")
+		case "x86_fp80":
+			units = append(units, "f80")
+		case "fp128":
+			units = append(units, "f128")
 		case "ptr":
 			units = append(units, "w")
 		case "void":
@@ -209,7 +243,7 @@ func splitArguments(text string) []string {
 	return out
 }
 
-var structText = regexp.MustCompile(`%struct\.\w+`)
+var structText = regexp.MustCompile(`%(struct|union)\.\w+`)
 
 // homogeneousMembers expands a struct clang keeps as one IR type.
 func homogeneousMembers(t *testing.T, fixture modelFixture, test abiCase, name string) string {
@@ -235,7 +269,7 @@ func homogeneousMembers(t *testing.T, fixture modelFixture, test abiCase, name s
 			if part.Class != abi.FloatingClass {
 				return "%struct." + name
 			}
-			text += map[uint64]string{32: "float ", 64: "double "}[part.WidthBits]
+			text += map[uint64]string{32: "float ", 64: "double ", 80: "x86_fp80 ", 128: "fp128 "}[part.WidthBits]
 		}
 		return text
 	}
@@ -255,6 +289,11 @@ func sameTransport(plan, clang string, value cType, model string) bool {
 	case plan == "ptr" && strings.HasPrefix(model, "wasm"):
 		// WebAssembly has no argument stack: byval is the address of a copy.
 		return clang == "byval"
+	case plan == "byval" && kind == layout.LayoutScalar && floating:
+		return clang == "f80"
+	case clang == "f128" && (strings.HasPrefix(model, "wasm") || kind == layout.LayoutScalar):
+		// The backend splits binary128 into words or passes its address.
+		return strings.Trim(plan, "w ") == "" || plan == "ptr"
 	case kind == layout.LayoutScalar && floating:
 		return clang == fmt.Sprintf("f%d", value.requirement.WidthBits) && strings.Trim(plan, "w ") == ""
 	case plan == "byval" && kind == layout.LayoutScalar:
@@ -275,12 +314,13 @@ type abiCase struct {
 	parameters []cType
 }
 
-func abiCases() []abiCase {
+func abiCases(longDouble bool) []abiCase {
 	pointer := func(value cType) *cType { return &value }
 	one := func(name string, value cType) abiCase {
 		return abiCase{name: name, result: pointer(value), parameters: []cType{value}}
 	}
 	inner := structType("Inner", typeF32, typeF32)
+	raised := alignedType("Raised", 16, typeI64)
 	cases := []abiCase{
 		one("i8", typeI8), one("u16", typeU16), one("i32", typeI32), one("u32", typeU32), one("i64", typeI64), one("f32", typeF32), one("f64", typeF64), one("ptr", typePtr),
 		one("i128", typeI128),
@@ -308,6 +348,50 @@ func abiCases() []abiCase {
 		one("sp", structType("Sp", typePtr, typeI32)),
 		one("s128", structType("S128", typeI128)),
 		one("large", structType("Large", arrayType(typeI32, 40))),
+		// The Arm conventions place a value by its members, so only a member
+		// with a raised alignment starts at an even register.
+		one("raised", raised),
+		one("raised words", alignedType("RaisedWords", 16, typeI32, typeI32, typeI32)),
+		one("raised floats", alignedType("RaisedFloats", 16, typeF64, typeF64)),
+		one("raised member", structType("RaisedMember", raised)),
+		one("raised past registers", alignedType("RaisedWide", 32, typeI32)),
+		one("union one float", unionType("UnionF", typeF32)),
+		one("union int double", unionType("UnionID", typeI32, typeF64)),
+		one("union floats", unionType("UnionFF", typeF32, structType("UnionPair", typeF32, typeF32))),
+		one("union homogeneous", unionType("UnionH", arrayType(typeF64, 4), typeF64, structType("UnionDD", typeF64, typeF64))),
+		one("union bytes", unionType("UnionB", arrayType(typeU8, 5), typeI16)),
+		one("union in struct", structType("Holder", typeF32, unionType("UnionHeld", typeF32, typeF32))),
+		one("union after int", structType("Tagged", typeI32, unionType("UnionTagged", typeI32, typeF64))),
+		one("large union", unionType("UnionLarge", arrayType(typeI32, 40), typeF64)),
+		one("bitfield", structType("BitOne", bitfieldType(typeU32, 3))),
+		one("bitfields", structType("BitThree", bitfieldType(typeU32, 1), bitfieldType(typeU32, 3), bitfieldType(typeU32, 28))),
+		one("bitfield and float", structType("BitFloat", typeF64, bitfieldType(typeI32, 5))),
+		one("floats around an unnamed bitfield", structType("BitGap", typeF32, unnamedBitfieldType(typeI32, 0), typeF32)),
+		one("floats around unnamed bits", structType("BitUnnamed", typeF32, unnamedBitfieldType(typeI32, 3), typeF32)),
+		one("bitfield union", unionType("BitUnion", bitfieldType(typeU32, 3))),
+		one("bitfield union member", unionType("BitUnionTwo", bitfieldType(typeU16, 9), typeI8)),
+		one("nested bitfield", structType("BitNested", structType("BitInner", bitfieldType(typeI64, 40)))),
+	}
+	if longDouble {
+		pair := structType("LongPair", typeLD, typeLD)
+		cases = append(cases,
+			one("long double", typeLD),
+			one("long double struct", structType("LongOne", typeLD)),
+			one("long double nested", structType("LongNested", structType("LongInner", arrayType(typeLD, 1)))),
+			one("long double pair", pair),
+			one("long double four", structType("LongFour", arrayType(typeLD, 4))),
+			one("long double five", structType("LongFive", arrayType(typeLD, 5))),
+			one("long double after int", structType("LongTagged", typeI32, typeLD)),
+			one("long double before double", structType("LongMixed", typeLD, typeF64)),
+			one("long double union", unionType("LongUnion", typeLD, typeI64)),
+			one("long double and double union", unionType("LongUnionD", typeLD, typeF64)),
+			one("long double and words union", unionType("LongUnionW", typeLD, arrayType(typeI64, 2))),
+			one("long double, double and int union", unionType("LongUnionT", typeLD, typeF64, typeI64)),
+			one("long double, int and double union", unionType("LongUnionO", typeI64, typeF64, typeLD)),
+			one("long double and struct union", unionType("LongUnionS", typeLD, structType("LongHeld", typeF32, typeI32, typeI64))),
+			one("long double equal union", unionType("LongUnionL", typeLD, typeLD)),
+			abiCase{name: "long double pressure", result: pointer(typeLD), parameters: []cType{typeI32, typeLD, typeF64, typeLD, typeI64, pair, typeLD, typeLD, typeLD, typeLD, typeLD, typeLD, typeF64, typeI32}},
+		)
 	}
 	words := structType("Words", typeI64, typeI64)
 	mixed := structType("Pair", typeI64, typeF64)
@@ -347,13 +431,19 @@ func TestCTransportMatchesClang(t *testing.T) {
 			fixture := fixtureFor(t, definition)
 			plan, _ := definition.ScalarPlan()
 			word := uint64(plan.PointerWidthBits / 8)
-			cases := abiCases()
+			cases := abiCases(plan.CABI.LongDoubleStorage == 128)
 			seed := rand.New(rand.NewSource(25))
 			scalars := []cType{typeI8, typeI16, typeI32, typeI64, typeF32, typeF64, typePtr}
+			if plan.CABI.LongDoubleStorage == 128 {
+				scalars = append(scalars, typeLD)
+			}
 			for index := range 200 {
 				var values []cType
 				for argument := range 1 + seed.Intn(6) {
 					var fields []cType
+					if index >= 150 {
+						fields = randomBitfields(seed, scalars[:4])
+					}
 					for range 1 + seed.Intn(4) {
 						field := scalars[seed.Intn(len(scalars))]
 						if seed.Intn(5) == 0 {
@@ -361,7 +451,19 @@ func TestCTransportMatchesClang(t *testing.T) {
 						}
 						fields = append(fields, field)
 					}
-					values = append(values, structType(fmt.Sprintf("R%d_%d", index, argument), fields...))
+					name := fmt.Sprintf("R%d_%d", index, argument)
+					switch seed.Intn(4) {
+					case 0:
+						values = append(values, unionType(name, fields...))
+					case 1:
+						held := unionType(name+"_u", fields...)
+						values = append(values, structType(name, scalars[seed.Intn(len(scalars))], held))
+					default:
+						values = append(values, structType(name, fields...))
+					}
+					if fixture.resolver.Resolve(values[len(values)-1].requirement).Completeness == layout.LayoutUnsupported {
+						values = append(values[:len(values)-1], typeI32) // C compilers disagree about it.
+					}
 				}
 				cases = append(cases, abiCase{name: fmt.Sprintf("random %d", index), result: &values[0], parameters: values})
 			}
@@ -380,7 +482,7 @@ func TestCTransportMatchesClang(t *testing.T) {
 				planned, err := fixture.plan(abi.ConventionC, test.result, test.parameters...)
 				if err != nil {
 					var unsupported *abi.UnsupportedTransportError
-					if errors.As(err, &unsupported) && strings.Contains(err.Error(), "128-bit") {
+					if errors.As(err, &unsupported) && (strings.Contains(err.Error(), "128-bit") || strings.Contains(err.Error(), "C bitfields")) {
 						continue
 					}
 					t.Fatalf("%s: %v", test.name, err)
@@ -430,7 +532,7 @@ func TestCTransportMatchesClang(t *testing.T) {
 				expected := splitArguments(arguments[index])
 				clangSide := func(text string) string {
 					text = structText.ReplaceAllStringFunc(text, func(name string) string {
-						return homogeneousMembers(t, fixture, cases[index], strings.TrimPrefix(name, "%struct."))
+						return homogeneousMembers(t, fixture, cases[index], name[strings.Index(name, ".")+1:])
 					})
 					return clangTransport(text, word)
 				}
@@ -440,7 +542,8 @@ func TestCTransportMatchesClang(t *testing.T) {
 				if spec.Return != nil {
 					info, _ := spec.Return.Info.Snapshot()
 					if info.Kind == abi.Indirect {
-						if plan.CABI.Name[:4] == "wasm" && strings.Contains(functions[index], "i128") {
+						if plan.CABI.Name[:4] == "wasm" && strings.Contains(functions[index], "i128") ||
+							plan.CABI.Name != "aapcs64" && strings.Contains(functions[index], "fp128") {
 							// The backend turns a 128-bit result into storage.
 						} else if len(expected) == 0 || clangSide(expected[0]) != "sret" {
 							mismatch("result", "sret", arguments[index])

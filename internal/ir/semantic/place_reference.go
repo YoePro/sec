@@ -164,7 +164,7 @@ func placeConsumer(kind OpKind) bool {
 		OpDynamicArrayLength, OpDynamicArrayIndexInBounds, OpDynamicArrayElementPlace,
 		// P18 growth and storage transitions of an owner Place (§§ 58–67).
 		OpDynamicArrayHasBacking, OpDynamicArrayHasCapacity, OpDynamicArrayGrowBacking, OpDynamicArrayAppendPrepared, OpDynamicArrayAppendRangePrepared,
-		OpDynamicArrayClear, OpDynamicArrayRemoveAt, OpDynamicArrayMoveLast, OpDynamicArrayPayloadSize, OpDynamicArrayCapacity,
+		OpDynamicArrayClear, OpDynamicArrayRemoveAt, OpDynamicArrayMoveLast, OpDynamicArrayPayloadSize, OpDynamicArrayCapacity, OpDynamicArrayDataPointer,
 		OpStorageEstablishDomain, OpStorageAdvanceEpoch, OpStorageEndDomain, OpStorageReclaim:
 		return true
 	}
@@ -669,7 +669,7 @@ func verifyPlaceReferenceFunction(module *Module, fn *Function, blocks map[Block
 	for _, b := range fn.Blocks {
 		for index, op := range b.Operations {
 			_, reborrow, _ := sliceConstructionKind(op.Kind)
-			observes := op.Kind == OpSliceLength || op.Kind == OpSliceFill || op.Kind == OpStringViewByteLength || op.Kind == OpStringViewDecodeNext || op.Kind == OpStringViewText
+			observes := op.Kind == OpSliceLength || op.Kind == OpSliceDataPointer || op.Kind == OpSliceFill || op.Kind == OpStringViewByteLength || op.Kind == OpStringViewDecodeNext || op.Kind == OpStringViewText
 			if op.Kind != OpReferenceDerefPlace && op.Kind != OpReferenceCompare && !observes && op.Kind != OpSliceIndexInBounds && op.Kind != OpSliceElementPlace && !reborrow {
 				continue
 			}

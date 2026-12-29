@@ -67,9 +67,9 @@ protocol in this phase.
 Plan coverage is **migration-envelopes-only**. The renderer/assembler validate the
 closed model, point conservation, envelopes and complete candidate integrity.
 They do not prove the semantic conversion of the other integration fields.
-The body converter must still preserve every source field/evidence record under
-the explicit 95-field map, reconcile approved anomalies and produce the complete
-migration report. A caller must not substitute a point-only body for that work.
+The [body converter](MIGRATION_BODIES.md) preserves every source field/evidence record under
+the explicit 95-field map or blocks for source review. The separate complete
+migration report and approval of source corrections remain required. A caller must not substitute a point-only body for that work.
 
 The full `--update` preview/write orchestrator must bind source snapshots, run
 that independent semantic accounting, and use the existing shared

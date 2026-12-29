@@ -50,6 +50,9 @@ func verifyAllocationEffectBlocks(blocks []*Block, entry BlockID, functions map[
 				if callee == nil {
 					return fmt.Errorf("@noAlloc call to %s has no allocation-free contract", op.Callee)
 				}
+				if callee.CallableSlot != 0 && op.AllocationContext != nil && op.AllocationContext.Origin == ContextAbsent {
+					continue // Sema proved every target of the value allocation-free (§ 6(4a))
+				}
 				if err := verifyAllocationEffectContract(callee, functions, plans, seen); err != nil {
 					return err
 				}

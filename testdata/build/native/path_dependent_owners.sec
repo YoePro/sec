@@ -1,0 +1,247 @@
+// Owners that only some paths move or replace: early exits, loops, fields,
+// refills and results of match and try. Each value ends exactly once, in reverse
+// order of declaration (rules/memory/ownership.md §§ 21-22;
+// rules/memory/destruction.md §§ 8-9).
+module main
+
+@noCopy
+type Res struct {
+    id: int,
+    log: RawPtr[int],
+}
+
+impl Res {
+    free {
+        unsafe {
+            self.log.Write(self.log.Read() * 10 + self.id)
+        }
+    }
+}
+
+fn drop(->r: Res) int {
+    return r.id
+}
+
+fn poke(at: RawPtr[int]) void {
+    unsafe {
+        at.Write(0)
+    }
+}
+
+fn peek(at: RawPtr[int]) int {
+    unsafe {
+        return at.Read()
+    }
+}
+
+fn f1(n: int, at: RawPtr[int]) int {
+    let r := Res{id: 1, log: at}
+    let s := Res{id: 2, log: at}
+    for i in 0..5 {
+        if i == n {
+            if n == 3 {
+                return drop(<-r)
+            }
+            discard drop(<-s)
+            break
+        }
+    }
+    return 9
+}
+
+fn checks1(at: RawPtr[int]) int {
+    if f1(3, at) != 1 || peek(at) != 12 {
+        return 1
+    }
+    poke(at)
+    if f1(1, at) != 9 || peek(at) != 21 {
+        return 2
+    }
+    poke(at)
+    if f1(8, at) != 9 || peek(at) != 21 {
+        return 3
+    }
+    return 0
+}
+
+fn pick(first: bool, at: RawPtr[int]) Res {
+    let a := Res{id: 1, log: at}
+    let b := Res{id: 2, log: at}
+    if first {
+        return a
+    }
+    return b
+}
+
+fn chosen(n: int, at: RawPtr[int]) int {
+    let r := match Option[int].Some(n) {
+        Some(v) where v > 3 => Res{id: 3, log: at}
+        Some(_) => pick(true, at)
+        None => pick(false, at)
+    }
+    return r.id
+}
+
+fn checks2(at: RawPtr[int]) int {
+    if pick(true, at).id != 1 {
+        return 1
+    }
+    if peek(at) != 21 {
+        return 2
+    }
+    poke(at)
+    if chosen(1, at) != 1 || peek(at) != 21 {
+        return 3
+    }
+    poke(at)
+    if chosen(5, at) != 3 || peek(at) != 3 {
+        return 4
+    }
+    return 0
+}
+
+type Pair struct {
+    a: Res,
+    b: Res,
+}
+
+fn f3(take: bool, at: RawPtr[int]) int {
+    let mut p := Pair{a: Res{id: 1, log: at}, b: Res{id: 2, log: at}}
+    if take {
+        discard drop(<-p.a)
+    }
+    p.a = Res{id: 3, log: at}
+    return p.a.id
+}
+
+fn checks3(at: RawPtr[int]) int {
+    if f3(true, at) != 3 || peek(at) != 123 {
+        return 1
+    }
+    poke(at)
+    if f3(false, at) != 3 || peek(at) != 123 {
+        return 2
+    }
+    return 0
+}
+
+fn maker(ok: bool, at: RawPtr[int]) Result[Res, ArithmeticError] {
+    if ok {
+        return Ok(Res{id: 1, log: at})
+    }
+    return Err(ArithmeticError.Overflow)
+}
+
+fn f4(ok: bool, at: RawPtr[int]) int {
+    let r := try maker(ok, at) {
+        Err(_) => Res{id: 7, log: at}
+    }
+    defer {
+        unsafe {
+            at.Write(at.Read() * 10 + 5)
+        }
+    }
+    return r.id
+}
+
+fn checks4(at: RawPtr[int]) int {
+    if f4(true, at) != 1 {
+        return 1
+    }
+    let one := peek(at)
+    poke(at)
+    if f4(false, at) != 7 {
+        return 2
+    }
+    if one != 51 || peek(at) != 57 {
+        return 3
+    }
+    return 0
+}
+
+fn branch(take: bool, log: RawPtr[int]) int {
+    let r := Res{id: 1, log: log}
+    if take {
+        discard drop(<-r)
+    }
+    return 0
+}
+
+fn part(take: bool, log: RawPtr[int]) int {
+    let mut p := Pair{a: Res{id: 2, log: log}, b: Res{id: 3, log: log}}
+    if take {
+        discard drop(<-p.a)
+    }
+    return p.b.id
+}
+
+fn refill(take: bool, log: RawPtr[int]) int {
+    let mut r := Res{id: 4, log: log}
+    for i in 0..1 {
+        if take {
+            discard drop(<-r)
+            r = Res{id: 5 + i, log: log}
+        }
+    }
+    return r.id
+}
+
+fn matched(value: Option[int], log: RawPtr[int]) int {
+    let r := Res{id: 7, log: log}
+    match value {
+        Some(n) => {
+            discard drop(<-r)
+            return n
+        }
+        None => return 0
+    }
+}
+
+fn checks5(at: RawPtr[int]) int {
+    discard branch(true, at)
+    discard branch(false, at)
+    if peek(at) != 11 {
+        return 1
+    }
+    poke(at)
+    discard part(true, at)
+    if peek(at) != 23 {
+        return 2
+    }
+    poke(at)
+    discard part(false, at)
+    if peek(at) != 32 && peek(at) != 23 {
+        return 3
+    }
+    poke(at)
+    discard refill(true, at)
+    if peek(at) != 456 {
+        return 4
+    }
+    poke(at)
+    discard matched(Some(1), at)
+    discard matched(None, at)
+    if peek(at) != 77 {
+        return 5
+    }
+    return 0
+}
+
+fn main() int {
+    let mut log := 0
+    unsafe {
+        let at := log.Ptr
+        let results := [checks1(at), reset(checks2, at), reset(checks3, at), reset(checks4, at), reset(checks5, at)]
+        for i, result in results {
+            if result != 0 {
+                return int(i) * 10 + result
+            }
+        }
+    }
+    return 0
+}
+
+fn reset(check: fn(RawPtr[int]) int, at: RawPtr[int]) int {
+    poke(at)
+    return check(at)
+}

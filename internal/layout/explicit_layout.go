@@ -62,6 +62,25 @@ func powerOfTwo(value *big.Int) bool {
 	return value != nil && value.Sign() > 0 && value.BitLen()-1 == int(value.TrailingZeroBits())
 }
 
+// explicitFieldAlignment is the alignment a stored field is placed by: that of
+// its type capped by pack(N), then raised by the minima the cap may not lower,
+// which it also returns.
+// Rules: rules/memory/layout.md — §§ 28(5)-(7), 47.3(4).
+func explicitFieldAlignment(path string, pack *big.Int, field FieldRequirement, child ResolvedLayout) (effective, minimum *big.Int, err error) {
+	if field.MinAlign != nil && !powerOfTwo(field.MinAlign) {
+		return nil, nil, fmt.Errorf("%s minAlign(%s) is not a positive power of two", path, field.MinAlign)
+	}
+	effective = new(big.Int).Set(child.AlignBytes)
+	if pack != nil && effective.Cmp(pack) > 0 {
+		effective.Set(pack)
+	}
+	minimum = maxMinimum(child.ExplicitMinAlign, field.MinAlign)
+	if minimum != nil && minimum.Cmp(effective) > 0 {
+		effective.Set(minimum)
+	}
+	return effective, minimum, nil
+}
+
 // resolveExplicitStruct places a struct with MD-019 modifiers. Each field's
 // effective alignment is its type alignment capped by pack(N), then raised by
 // every minimum the cap may not lower: the field type's own explicit minima
@@ -107,19 +126,11 @@ func (r *Resolver) resolveExplicitStruct(base ResolvedLayout, key string, requir
 	for index, child := range children {
 		field := requirement.Fields[index]
 		path := base.TypeIdentity + "." + field.Name
-		if field.MinAlign != nil && !powerOfTwo(field.MinAlign) {
-			return invalid(fmt.Sprintf("%s minAlign(%s) is not a positive power of two", path, field.MinAlign))
-		}
-		effective := new(big.Int).Set(child.AlignBytes)
-		if requirement.Pack != nil && effective.Cmp(requirement.Pack) > 0 {
-			effective.Set(requirement.Pack)
-		}
-		fieldMinimum := maxMinimum(child.ExplicitMinAlign, field.MinAlign)
-		if fieldMinimum != nil && fieldMinimum.Cmp(effective) > 0 {
-			effective.Set(fieldMinimum)
+		effective, fieldMinimum, err := explicitFieldAlignment(path, requirement.Pack, field, child)
+		if err != nil {
+			return invalid(err.Error())
 		}
 		var offset *big.Int
-		var err error
 		if field.ByteOffset != nil {
 			offset = new(big.Int).Set(field.ByteOffset)
 			switch {
@@ -143,6 +154,7 @@ func (r *Resolver) resolveExplicitStruct(base ResolvedLayout, key string, requir
 		minimum = maxMinimum(minimum, fieldMinimum)
 	}
 	if requirement.MinAlign != nil && requirement.MinAlign.Cmp(alignment) > 0 {
+		base.MemberAlign = new(big.Int).Set(alignment)
 		alignment.Set(requirement.MinAlign)
 	}
 	size, err := r.arithmetic.AlignUp(base.TypeIdentity, cursor, alignment)

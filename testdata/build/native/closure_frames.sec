@@ -1,0 +1,155 @@
+// Closures whose environment does not fit the function value, or that change a
+// value they own: the environment lies in the frame that makes the closure
+// (lambda-functions.md §§ 18, 24-27; layout.md § 23A).
+module main
+
+type Pair struct { a: int, b: int }
+
+type Counter struct { count: int }
+
+let mut Log: int := 0
+
+fn Apply(f: fn(int) int, v: int) int { return f(v) }
+fn Forward(f: fn(int) int, v: int) int { return Apply(f, v) + f(0) }
+fn Twice(f: mut fn(int) int) int { return f(1) + f(1) }
+fn Again(-> f: mut fn(int) int) int { return Twice(<-f) }
+fn Each(items: ref int[], f: fn(int) bool) int {
+	let mut n := 0
+	for item in items {
+		if f(item) { n += 1 }
+	}
+	return n
+}
+
+impl Counter {
+	fn Add(by: fn(int) int) void { self.count += by(self.count) }
+}
+
+// More captures than one word: scalars, a string, a struct and an array.
+fn Large(a: int, b: int, name: string) int {
+	let p := Pair { a: 7, b: 8 }
+	let items: int[3] := [1, 2, 3]
+	let f := capture(a, b) fn(v: int) int { return a * v + b }
+	let g := capture(name, p, items, a) fn(v: int) int {
+		if name != "ab" { return -1 }
+		return p.a + p.b + items[2] + a + v
+	}
+	let copy := f
+	return f(4) + copy(1) + Forward(f, 2) + g(1) + Apply(g, 0)
+}
+
+// A closure per iteration, and one written as an argument.
+fn Looped(a: int, b: int) int {
+	let mut sum := 0
+	for i in 0..3 {
+		let f := capture(a, b, i) fn(v: int) int { return a * v + b + i }
+		sum += f(i)
+		sum += Apply(capture(a, b, i) fn(v: int) int { return a + b + i + v }, 1)
+	}
+	return sum
+}
+
+// A closure that changes its own copy leaves the captured binding alone.
+fn State() int {
+	let mut n := 10
+	let mut next := capture(n) fn() int {
+		n += 1
+		return n
+	}
+	let first := next()
+	let second := next()
+	return first * 10000 + second * 100 + n
+}
+
+fn StateOfParts() int {
+	let mut p := Pair { a: 1, b: 2 }
+	let mut calls := 0
+	let mut step := capture(p, calls) fn(v: int) int {
+		calls += 1
+		p.a += v
+		p.b = p.a * calls
+		return p.b
+	}
+	discard step(1)
+	discard step(1)
+	return step(1) + p.a + calls
+}
+
+fn Handed() int {
+	let mut n := 0
+	let mut f := capture(n) fn(v: int) int {
+		n += v
+		return n
+	}
+	discard f(5)
+	let direct := Twice(capture(n) fn(v: int) int {
+		n += v
+		return n
+	})
+	return Again(<-f) * 10 + direct
+}
+
+// Borrowed captures beside owned ones.
+fn Mixed() int {
+	let mut total := 0
+	let by := 3
+	let name := "x"
+	let mut add := capture(ref mut total, by, name) fn(v: int) void {
+		if name == "x" { *total += v * by }
+	}
+	add(1)
+	add(2)
+	return total
+}
+
+fn Generic[T](-> v: T, w: int, z: int) int {
+	let f := capture(w, z) fn(-> u: T) int {
+		discard u
+		return w + z
+	}
+	return f(<-v)
+}
+
+fn Nested(a: int, b: int) int {
+	let outer := capture(a, b) fn(v: int) int {
+		let inner := capture(a, b, v) fn(w: int) int { return a + b + v + w }
+		return inner(1) + Apply(inner, 2)
+	}
+	return outer(10)
+}
+
+fn Deferred(a: int, b: int) void {
+	for i in 0..2 {
+		defer {
+			let f := capture(a, b, i) fn() int { return a + b + i }
+			Log += f()
+		}
+	}
+}
+
+fn main() int {
+	if Large(2, 3, "ab") != 11 + 5 + 7 + 3 + 21 + 20 { return 1 }
+	if Looped(2, 3) != 30 + 30 { return 2 }
+	if State() != 11 * 10000 + 12 * 100 + 10 { return 3 }
+	if StateOfParts() != 12 + 1 { return 4 }
+	if Handed() != 130 + 3 { return 5 }
+	if Mixed() != 9 { return 6 }
+	if Generic("s", 1, 2) + Generic(true, 3, 4) != 10 { return 7 }
+	if Nested(1, 2) != 14 + 15 { return 8 }
+	Deferred(1, 2)
+	if Log != 12 { return 9 }
+	let mut items: int[] := []
+	for i in 1..5 {
+		match items.Append(i) {
+			Ok => {}
+			Err(_) => { return 10 }
+		}
+	}
+	let low := 2
+	let high := 4
+	if Each(ref items[..], capture(low, high) fn(v: int) bool { return v >= low && v <= high }) != 3 { return 11 }
+	let mut c := Counter { count: 5 }
+	c.Add(capture(low, high) fn(v: int) int { return v * low + high })
+	if c.count != 19 { return 12 }
+	return 0
+}

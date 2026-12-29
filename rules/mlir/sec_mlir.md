@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-07
-- **Last updated:** 2026-11-21 (metadata header; last substantive update 2026-09-23)
+- **Last updated:** 2026-12-29 (embedded MLIR bodies); 2026-11-21 (metadata header; last substantive update 2026-09-23)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/mlir/sec_mlir.md`
@@ -2815,3 +2815,15 @@ canonical facts.
 A lowering path that cannot preserve a requested debug contract must reject the
 request or remain explicitly incomplete. It must not silently claim truthful
 `Full` metadata.
+
+---
+
+# Embedded MLIR function bodies
+
+A Sec function may carry an authored MLIR body (`rules/memory/unsafe.md` § 56). The
+Sec dialect owns the boundary: semantic-to-physical and physical-to-semantic
+representation transitions, typed target queries and compile-time region
+selection, semantic calls, ownership and borrow transitions, verifiers and the
+body integration into the compiler-owned callable. Raw MLIR is inserted into that
+callable and follows the one lowering track; it grants no raw LLVM alternative and
+invents no operation.

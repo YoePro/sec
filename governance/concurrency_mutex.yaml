@@ -1,12 +1,13 @@
-schema_version: 1
+schema_version: 2
 area: concurrency-mutex
 purpose: Mutexes, locking, and mutual-exclusion semantics.
 integrations:
   - id: concurrency.mutex-v2
     area: mutex-language-surface
-    status: partial
-    reviewed: "2026-09-22"
-    revised: "2026-11-21"
+    audit:
+      reviewed: "2026-09-22"
+    lifecycle:
+      revised: "2026-11-21"
     rules:
       - rules/declarations/functions.md
       - rules/memory/ownership.md
@@ -102,47 +103,77 @@ integrations:
       - cmd/lsp/mutex_target_capabilities_test.go
       - testdata/sema/mutex_target/acquisitions.sec
     implemented:
-      - Sema rejects a live MutexGuard[T] across await and select while accepting a guard explicitly consumed before the boundary.
-      - basic acquisition uses the canonical Lock and TryLock names across Sema, blocking diagnostics, existing call sites and tests; shared compiler member facts provide the matching result types, signatures, completion, hover and synthetic navigation, and lowercase aliases are rejected
-      - Mutex[T] and MutexGuard[T] have exact loader-proven opaque @noCopy core declarations and matching reserved compiler templates, each with one type parameter and no public storage fields; concrete and inferred owners retain the no-copy policy independently of T, explicit moves and shared-reference copies remain valid, and ordinary struct construction cannot fabricate synchronization or acquisition state; guard destruction and execution-bound movement remain separate obligations
-      - Lock resolves exactly the zero-argument, duration and ref Context overloads, returning MutexGuard[T], Option[MutexGuard[T]] and Result[MutexGuard[T], ContextError] respectively; TryLock remains zero-argument only; canonical temporal conversion admits time quantity literals but rejects implicit conversion of typed quantities, wrong dimensions and inexact nanoseconds; Context calls preserve ordinary shared-borrow checks without consuming or retaining the Context, and shared compiler facts expose the selected result and complete signatures to LSP; runtime wait/commit behavior remains separate work
-      - Sema rejects proven same-execution reacquisition by Lock or TryLock using canonical synchronization-resource identity, with both acquisitions in CLI/LSP diagnostics; local guard moves, replacement, lexical lifetime and successful Option/Result extraction preserve held-resource evidence, while released or consumed guards, disjoint resources and unresolved aliases do not produce false self-lock proofs; mutable writes and calls conservatively invalidate stale resource provenance
-      - Execution-bound guard escape checks reject task/thread spawn arguments, receivers, known closure environments (including nested captured callables), child results, channel sends and static/thread-local stores that carry MutexGuard capabilities; canonical type/Place/capture facts preserve references, named types, aggregates and acquisition provenance, while ordinary same-execution calls/returns and local closures remain valid; opaque callable/aggregate and unresolved generic dependencies require positive guard-freedom evidence and report S1125 Unproven when that evidence is unavailable, preventing capture erasure from permitting transfer; rejected spawn transfers restore source ownership/borrows, canonical escape facts retain known and unknown boundaries, CLI/LSP share the proof classification and navigable guard origins, and a spawned call returning a function keeps the complete callable result type
-      - Standalone task and thread joins apply the shared live-MutexGuard boundary check after join-operand/lifecycle validation, with a related guard declaration. Consumed, discarded and scope-ended guards do not diagnose; moved bindings and multiple live guards do. Selected join branches commit a ready capability without a duplicate join-wait diagnostic; the enclosing select remains the suspension boundary. Source-backed Sema/CLI/LSP tests verify parity and prevent invalid IR artifacts; guard diagnostics are ordered by binding name (2026-11-10).
-      - "Verified and closed on 2026-11-17: complete protected-T consumption is already prohibited by the shared ordinary receiver/ownership rules (mutex.md sections 33(4), 36(1-2); functions.md section 22; ownership.md section 9). Ordinary methods cannot consume complete self by argument transfer, return or discard, and constructed/recovered consuming-receiver declarations cannot publish that contract. MutexGuard[T] remains nominally distinct from T: moving a guard cannot initialize, return or constructor-convert it to an owned protected T. New source regressions verify six invalid operations and preserve same-execution guard moves, ordinary owned-T transfers and copies of protected scalar fields at all three analysis depths on 32/64-bit plans. Added mutex rule traceability to the existing shared receiver checks. This closes an already-satisfied older requirement through verification; it adds no forwarding or runtime behavior. Complete accessible member forwarding/lifetime support and guard release lowering remain separate remaining items."
-      - "Ordinary source-declared protected fields, properties and non-consuming methods now share the normal member/Place/overload pipeline through MutexGuard[T], ref MutexGuard[T] and ref mut MutexGuard[T]. Forwarding retains the nominal guard expression and protected declaring-owner facts; field/property writes and mutating methods/getters require mutable guard access, private visibility and fallible-setter try requirements remain active, and owner/method generic arguments and overloads resolve normally. Direct field and reference-valued property access retain guard-root lifetime/borrow facts, including computed getters: escaping a local protected reference and releasing a still-borrowed guard are rejected with source provenance. Protected partial moves require a separate restoration/release proof and do not inherit ordinary local-owner permission. Source regressions cover valid operations, 15 authority/visibility/try/lifetime failures and four cross-module access failures at all analysis depths on 32/64-bit plans. The broad forwarding requirement remains open for compiler-known protected member dispatch; this frontend slice does not implement guard release or mutex IR/runtime support."
-      - Target/profile mutex contracts are frozen in CompilationPlan scalar facts independently for blocking, try, timeout and context acquisition. Trusted producer evidence is validated, detached, target/profile-bound, deterministically inspectable and included by semantic meaning in memory/runtime/execution reuse fingerprints. Target definitions project the same facts into existing compiler/LSP analyzer construction. Sema rejects explicit Unsupported contracts with mandatory S1253 mutex.target-capability naming the selected profile, reason and evidence; accepted overloads retain detached selected-plan evidence and the canonical guard/Option/ContextError result type. Missing facts remain Unknown, including on every registered hosted target, and neither ordinary atomics nor IPCMutex support implies ordinary Mutex support. Supported acquisition contracts grant no extra ISR/nonblocking permission or physical lowering capability. Runtime acquisition, guard release, winner/cancellation handling and lowering consumption remain with their separate owners (verified 2026-11-21).
+      - id: MUTEX-000001
+        description: Sema rejects a live MutexGuard[T] across await and select while accepting a guard explicitly consumed before the boundary.
+      - id: MUTEX-000002
+        description: basic acquisition uses the canonical Lock and TryLock names across Sema, blocking diagnostics, existing call sites and tests; shared compiler member facts provide the matching result types, signatures, completion, hover and synthetic navigation, and lowercase aliases are rejected
+      - id: MUTEX-000003
+        description: Mutex[T] and MutexGuard[T] have exact loader-proven opaque @noCopy core declarations and matching reserved compiler templates, each with one type parameter and no public storage fields; concrete and inferred owners retain the no-copy policy independently of T, explicit moves and shared-reference copies remain valid, and ordinary struct construction cannot fabricate synchronization or acquisition state; guard destruction and execution-bound movement remain separate obligations
+      - id: MUTEX-000004
+        description: Lock resolves exactly the zero-argument, duration and ref Context overloads, returning MutexGuard[T], Option[MutexGuard[T]] and Result[MutexGuard[T], ContextError] respectively; TryLock remains zero-argument only; canonical temporal conversion admits time quantity literals but rejects implicit conversion of typed quantities, wrong dimensions and inexact nanoseconds; Context calls preserve ordinary shared-borrow checks without consuming or retaining the Context, and shared compiler facts expose the selected result and complete signatures to LSP; runtime wait/commit behavior remains separate work
+      - id: MUTEX-000005
+        description: Sema rejects proven same-execution reacquisition by Lock or TryLock using canonical synchronization-resource identity, with both acquisitions in CLI/LSP diagnostics; local guard moves, replacement, lexical lifetime and successful Option/Result extraction preserve held-resource evidence, while released or consumed guards, disjoint resources and unresolved aliases do not produce false self-lock proofs; mutable writes and calls conservatively invalidate stale resource provenance
+      - id: MUTEX-000006
+        description: Execution-bound guard escape checks reject task/thread spawn arguments, receivers, known closure environments (including nested captured callables), child results, channel sends and static/thread-local stores that carry MutexGuard capabilities; canonical type/Place/capture facts preserve references, named types, aggregates and acquisition provenance, while ordinary same-execution calls/returns and local closures remain valid; opaque callable/aggregate and unresolved generic dependencies require positive guard-freedom evidence and report S1125 Unproven when that evidence is unavailable, preventing capture erasure from permitting transfer; rejected spawn transfers restore source ownership/borrows, canonical escape facts retain known and unknown boundaries, CLI/LSP share the proof classification and navigable guard origins, and a spawned call returning a function keeps the complete callable result type
+      - id: MUTEX-000007
+        description: Standalone task and thread joins apply the shared live-MutexGuard boundary check after join-operand/lifecycle validation, with a related guard declaration. Consumed, discarded and scope-ended guards do not diagnose; moved bindings and multiple live guards do. Selected join branches commit a ready capability without a duplicate join-wait diagnostic; the enclosing select remains the suspension boundary. Source-backed Sema/CLI/LSP tests verify parity and prevent invalid IR artifacts; guard diagnostics are ordered by binding name (2026-11-10).
+      - id: MUTEX-000008
+        description: 'Verified and closed on 2026-11-17: complete protected-T consumption is already prohibited by the shared ordinary receiver/ownership rules (mutex.md sections 33(4), 36(1-2); functions.md section 22; ownership.md section 9). Ordinary methods cannot consume complete self by argument transfer, return or discard, and constructed/recovered consuming-receiver declarations cannot publish that contract. MutexGuard[T] remains nominally distinct from T: moving a guard cannot initialize, return or constructor-convert it to an owned protected T. New source regressions verify six invalid operations and preserve same-execution guard moves, ordinary owned-T transfers and copies of protected scalar fields at all three analysis depths on 32/64-bit plans. Added mutex rule traceability to the existing shared receiver checks. This closes an already-satisfied older requirement through verification; it adds no forwarding or runtime behavior. Complete accessible member forwarding/lifetime support and guard release lowering remain separate remaining items.'
+      - id: MUTEX-000009
+        description: 'Ordinary source-declared protected fields, properties and non-consuming methods now share the normal member/Place/overload pipeline through MutexGuard[T], ref MutexGuard[T] and ref mut MutexGuard[T]. Forwarding retains the nominal guard expression and protected declaring-owner facts; field/property writes and mutating methods/getters require mutable guard access, private visibility and fallible-setter try requirements remain active, and owner/method generic arguments and overloads resolve normally. Direct field and reference-valued property access retain guard-root lifetime/borrow facts, including computed getters: escaping a local protected reference and releasing a still-borrowed guard are rejected with source provenance. Protected partial moves require a separate restoration/release proof and do not inherit ordinary local-owner permission. Source regressions cover valid operations, 15 authority/visibility/try/lifetime failures and four cross-module access failures at all analysis depths on 32/64-bit plans. The broad forwarding requirement remains open for compiler-known protected member dispatch; this frontend slice does not implement guard release or mutex IR/runtime support.'
+      - id: MUTEX-000010
+        description: Target/profile mutex contracts are frozen in CompilationPlan scalar facts independently for blocking, try, timeout and context acquisition. Trusted producer evidence is validated, detached, target/profile-bound, deterministically inspectable and included by semantic meaning in memory/runtime/execution reuse fingerprints. Target definitions project the same facts into existing compiler/LSP analyzer construction. Sema rejects explicit Unsupported contracts with mandatory S1253 mutex.target-capability naming the selected profile, reason and evidence; accepted overloads retain detached selected-plan evidence and the canonical guard/Option/ContextError result type. Missing facts remain Unknown, including on every registered hosted target, and neither ordinary atomics nor IPCMutex support implies ordinary Mutex support. Supported acquisition contracts grant no extra ISR/nonblocking permission or physical lowering capability. Runtime acquisition, guard release, winner/cancellation handling and lowering consumption remain with their separate owners (verified 2026-11-21).
     partial:
-      - Complete direct forwarding for fields/properties/methods and lifetime-aware references.
+      - id: MUTEX-000011
+        description: Complete direct forwarding for fields/properties/methods and lifetime-aware references.
     remaining:
-      - Implement deterministic guard destruction/release lowering.
-      - Integrate acquire/release synchronization with memory-model facts.
-    required_tests:
-      - id: mutex-camelcase-api
-        expectation: Lock and TryLock are canonical; legacy lowercase public spellings are not offered as the public source API.
-      - id: mutex-basic-lock-type
-        expectation: Lock() has static type MutexGuard[T].
-      - id: mutex-try-lock-type
-        expectation: TryLock() has static type Option[MutexGuard[T]].
-      - id: mutex-timeout-type
-        expectation: Lock(duration) has static type Option[MutexGuard[T]].
-      - id: mutex-context-type
-        expectation: Lock(ref Context) has static type Result[MutexGuard[T], ContextError].
-      - id: mutex-no-lockerror
-        expectation: Ordinary portable lock acquisition does not synthesize LockError.
-      - id: guard-forwarding
-        expectation: Accessible fields/properties/non-consuming methods resolve through MutexGuard[T] with correct mutability/lifetime.
-      - id: guard-no-complete-move
-        expectation: Complete protected T cannot be consumed/moved through a guard.
-      - id: guard-no-unlock-member
-        expectation: Completion does not expose public Unlock/Value/Get on MutexGuard[T].
-      - id: guard-suspension-reject
-        expectation: Live guard across await/suspending join/select is rejected.
-      - id: guard-spawn-reject
-        expectation: Move/borrow/capture of live guard across spawn is rejected.
-      - id: mutex-nonreentrant
-        expectation: Statically provable same-execution reacquisition while guard is live is rejected.
-    verification:
+      - id: MUTEX-000012
+        description: Implement deterministic guard destruction/release lowering.
+      - id: MUTEX-000013
+        description: Integrate acquire/release synchronization with memory-model facts.
+    specification:
+      required_tests:
+        - id: mutex-camelcase-api
+          expectation: Lock and TryLock are canonical; legacy lowercase public spellings are not offered as the public source API.
+        - id: mutex-basic-lock-type
+          expectation: Lock() has static type MutexGuard[T].
+        - id: mutex-try-lock-type
+          expectation: TryLock() has static type Option[MutexGuard[T]].
+        - id: mutex-timeout-type
+          expectation: Lock(duration) has static type Option[MutexGuard[T]].
+        - id: mutex-context-type
+          expectation: Lock(ref Context) has static type Result[MutexGuard[T], ContextError].
+        - id: mutex-no-lockerror
+          expectation: Ordinary portable lock acquisition does not synthesize LockError.
+        - id: guard-forwarding
+          expectation: Accessible fields/properties/non-consuming methods resolve through MutexGuard[T] with correct mutability/lifetime.
+        - id: guard-no-complete-move
+          expectation: Complete protected T cannot be consumed/moved through a guard.
+        - id: guard-no-unlock-member
+          expectation: Completion does not expose public Unlock/Value/Get on MutexGuard[T].
+        - id: guard-suspension-reject
+          expectation: Live guard across await/suspending join/select is rejected.
+        - id: guard-spawn-reject
+          expectation: Move/borrow/capture of live guard across spawn is rejected.
+        - id: mutex-nonreentrant
+          expectation: Statically provable same-execution reacquisition while guard is live is rejected.
+      normative:
+        - Mutex[T] and MutexGuard[T] are @noCopy compiler-known/source-visible generic types.
+        - Mutex[T] owns exactly one protected T and one synchronization identity.
+        - MutexGuard[T] represents exactly one exclusive acquisition and releases on deterministic destruction.
+        - Public acquisition surface is Lock(), TryLock(), Lock(duration), Lock(ref Context).
+        - Lock() returns MutexGuard[T].
+        - TryLock() returns Option[MutexGuard[T]].
+        - Lock(duration) returns Option[MutexGuard[T]].
+        - Lock(ref Context) returns Result[MutexGuard[T], ContextError].
+        - There is no portable LockError and no Lock(timeout, context) overload in v0.1.
+        - MutexGuard[T] forwards accessible members to protected T.
+        - Guard-specific lookup precedes protected-T lookup.
+        - The complete protected T cannot be moved out.
+        - No public Unlock/Value/Get guard API exists.
+        - Mutex is non-reentrant.
+        - Live guards cannot cross spawn/await/suspending join/select.
+    verifications:
       - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./internal/lowering/secmlir -count=1 -timeout=120s
         result: "Passed 2026-11-21: full emitter/integration suite 19.568s with the real Sec MLIR tool configured. This verifies neighboring lowering regressions, not executable mutex lowering."
       - command: go test ./cmd/compiler ./cmd/lsp -run 'TestMutex|TestTaskSpawn|TestThreadSpawn' -count=1 -timeout=120s
@@ -197,39 +228,33 @@ integrations:
         result: passed on 2026-10-16; canonical naming, shared-reference calls, retained Lock/TryLock result types and blocking distinction, guard suspension regressions, and LSP hover/completion/navigation
       - command: go test ./internal/sema -run 'Test(AwaitRejectsLiveMutexGuard|AwaitAllowsConsumedMutexGuard|SelectRejectsLiveMutexGuard|SelectAllowsMovedMutexGuard)' -count=1
         result: passed on 2026-09-22
-    rulebook: rules/concurrency/mutex.md
-    normative:
-      - Mutex[T] and MutexGuard[T] are @noCopy compiler-known/source-visible generic types.
-      - Mutex[T] owns exactly one protected T and one synchronization identity.
-      - MutexGuard[T] represents exactly one exclusive acquisition and releases on deterministic destruction.
-      - Public acquisition surface is Lock(), TryLock(), Lock(duration), Lock(ref Context).
-      - Lock() returns MutexGuard[T].
-      - TryLock() returns Option[MutexGuard[T]].
-      - Lock(duration) returns Option[MutexGuard[T]].
-      - Lock(ref Context) returns Result[MutexGuard[T], ContextError].
-      - There is no portable LockError and no Lock(timeout, context) overload in v0.1.
-      - MutexGuard[T] forwards accessible members to protected T.
-      - Guard-specific lookup precedes protected-T lookup.
-      - The complete protected T cannot be moved out.
-      - No public Unlock/Value/Get guard API exists.
-      - Mutex is non-reentrant.
-      - Live guards cannot cross spawn/await/suspending join/select.
-    corrections_applied:
-      - rules/corrections/applied/mutex-v2-cross-rulebook-correction-20260907.md
-
+    documents:
+      primary:
+        path: rules/concurrency/mutex.md
+    corrections:
+      applied:
+        - rules/corrections/applied/mutex-v2-cross-rulebook-correction-20260907.md
   - id: semantic-ir.mutex-v2
     area: semantic-ir-mutex-context-facts
-    status: planned
     remaining:
-      - Preserve mutex identity, protected T, acquisition mode, duration/context, commit outcome, guard identity/owner, forwarded access, release, cancellation/deadline registration and source provenance.
-      - Keep ContextError distinct from terminal execution cancellation.
-      - Use semantic_ir.md as owner of concrete opcode names.
-
+      - id: MUTEX-000014
+        description: Preserve mutex identity, protected T, acquisition mode, duration/context, commit outcome, guard identity/owner, forwarded access, release, cancellation/deadline registration and source provenance.
+      - id: MUTEX-000015
+        description: Keep ContextError distinct from terminal execution cancellation.
+      - id: MUTEX-000016
+        description: Use semantic_ir.md as owner of concrete opcode names.
+    implemented: []
+    partial: []
   - id: lowering.mutex-v2
     area: mutex-context-lowering
-    status: planned
     remaining:
-      - Implement exactly-once acquisition/release and acquire/release synchronization.
-      - Implement one-winner semantics among acquisition, timeout/context event and current-execution cancellation.
-      - Implement ContextSource registration cleanup.
-      - Consume CompilationPlan lock/cancellation capabilities.
+      - id: MUTEX-000017
+        description: Implement exactly-once acquisition/release and acquire/release synchronization.
+      - id: MUTEX-000018
+        description: Implement one-winner semantics among acquisition, timeout/context event and current-execution cancellation.
+      - id: MUTEX-000019
+        description: Implement ContextSource registration cleanup.
+      - id: MUTEX-000020
+        description: Consume CompilationPlan lock/cancellation capabilities.
+    implemented: []
+    partial: []

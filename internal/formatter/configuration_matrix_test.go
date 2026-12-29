@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"sec/internal/cst"
+	"sec/internal/lexer"
 )
 
 // boundaryCall returns a function whose call line is exactly columns wide
@@ -101,8 +104,14 @@ func TestConfigurationMatrix(t *testing.T) {
 }
 
 // tabIndentedLine reports the first line whose indentation holds a tab,
-// skipping lines inside multiline raw strings, which are literal data.
+// skipping lines inside multiline raw strings and MLIR bodies, whose text is
+// kept as written (formatter.md § 33).
 func tabIndentedLine(text string) (string, bool) {
+	for _, element := range cst.Build(text, "").Elements {
+		if element.Kind == cst.Token && element.Token.Type == lexer.MLIR_BODY {
+			text = strings.Replace(text, element.Text, "", 1)
+		}
+	}
 	inRaw := false
 	for _, line := range strings.Split(text, "\n") {
 		skip := inRaw

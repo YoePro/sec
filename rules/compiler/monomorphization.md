@@ -2,7 +2,7 @@
 
 - Status: Canonical normative rulebook
 - Created: 2026-09-04
-- Last updated: 2026-12-01 (§§ 5.4, 12.5 interface member effect guarantees, MD-053); 2026-11-01 (§§ 5.3, 11 error parameters, MD-120); 2026-10-27 (MD-117 type-pack specialization identity, § 9.1)
+- Last updated: 2026-12-29 (§ 25 MLIR function bodies); 2026-12-01 (§§ 5.4, 12.5 interface member effect guarantees, MD-053); 2026-11-01 (§§ 5.3, 11 error parameters, MD-120); 2026-10-27 (MD-117 type-pack specialization identity, § 9.1)
 - Document revision: 1.0
 - Language version: Sec 0.1
 - Canonical path: `rules/compiler/monomorphization.md`
@@ -1381,3 +1381,11 @@ A valid generic template plus one canonical complete substitution creates or reu
 Distinct semantic specializations may share physical implementation when all applicable semantics and `CompilationPlan` contracts remain preserved. Sharing may use minimal already-resolved realization parameters, but it does not introduce runtime generic type meaning or a universal runtime generic environment.
 
 Generic identity, analysis identity, plan realization, ABI identity, binary symbol identity, machine entry, and implementation body remain separate compiler concepts. This separation permits aggressive implementation reuse, precise diagnostics, incremental compilation, separate compilation, and target-specific realization without weakening Sec's static generic model.
+
+---
+
+## 25. MLIR function bodies
+
+Monomorphization specializes an MLIR function body like any generic body, using the
+concrete canonical types and plan-dependent layouts. Dialect identity and version
+are part of the specialization cache identity (`rules/projects/modules.md` § 28).

@@ -201,12 +201,14 @@ private:
     if (!free)
       return error(plan) << "names an unknown free function @" << symbol.getValue();
     FunctionType signature = free.getFunctionType();
-    auto receiver = signature.getNumInputs() == 1 ? dyn_cast<sec::RefMutType>(signature.getInput(0)) : sec::RefMutType();
+    // An allocating free first takes the ambient context (P19 §§ 56-58).
+    unsigned context = signature.getNumInputs() != 0 && isa<sec::AllocContextType>(signature.getInput(0)) ? 1 : 0;
+    auto receiver = signature.getNumInputs() == context + 1 ? dyn_cast<sec::RefMutType>(signature.getInput(context)) : sec::RefMutType();
     if (!receiver || receiver.getElementType() != plan.type || signature.getNumResults() != 0)
       return error(plan) << "needs a free function over a mutable reference to its type, returning nothing";
     if (free.isExternal())
       return success();
-    Value self = free.getArgument(0);
+    Value self = free.getArgument(context);
     WalkResult body = free.walk([&](Operation *op) {
       Value place;
       if (auto destroy = dyn_cast<sec::OwnDestroyPlaceOp>(op))
@@ -218,7 +220,7 @@ private:
         return WalkResult::interrupt();
       }
       auto call = dyn_cast<func::CallOp>(op);
-      if (call && call.getCallee() == free.getSymName() && call.getNumOperands() == 1 && call.getOperand(0) == self) {
+      if (call && call.getCallee() == free.getSymName() && call.getNumOperands() == context + 1 && call.getOperand(context) == self) {
         op->emitOpError("frees the value its custom free is already destroying");
         return WalkResult::interrupt();
       }

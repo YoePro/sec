@@ -327,7 +327,7 @@ bool mayResetArena(Operation *call, Value except = {}) {
 SmallVector<Value, 2> usedReferences(Operation *op) {
   SmallVector<Value, 2> used;
   bool observes = isa<sec::PlaceDerefOp, sec::RefCompareOp, sec::RefReborrowSharedOp, sec::RefReborrowMutOp, sec::InterfaceViewOp, sec::InterfaceUpcastOp,
-                      sec::SliceLenOp, sec::SliceFillOp, sec::SliceIndexInBoundsOp, sec::SliceElementPlaceOp,
+                      sec::SliceLenOp, sec::SliceDataPtrOp, sec::SliceFillOp, sec::SliceIndexInBoundsOp, sec::SliceElementPlaceOp,
                       sec::SliceReborrowSharedOp, sec::SliceReborrowMutOp, sec::StringViewDecodeNextOp,
                       sec::StringViewByteLenOp, sec::StringViewTextOp>(op);
   for (Value operand : op->getOperands()) {

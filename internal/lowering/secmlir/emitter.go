@@ -35,6 +35,10 @@ type emitter struct {
 	layoutPlan    string
 	layoutRecords map[semantic.LayoutRefID]bool
 	layoutSites   []layoutSite
+	// selfPointer and views carry the pointers whose pointee holds the same
+	// pointer type, and the number of their typed views (self_pointers.go).
+	selfPointer map[semantic.TypeID]bool
+	views       uint32
 }
 
 // Emit verifies Semantic IR version 1 and emits deterministic Sec MLIR schema
@@ -59,6 +63,11 @@ func Emit(module *semantic.Module, plan layout.ResolvedScalarPlan) ([]byte, erro
 func (e *emitter) validatePackage14ArrayBoundaries() error {
 	for _, function := range e.module.Functions {
 		if function == nil || !function.Extern {
+			continue
+		}
+		if record, ok := e.module.CallABIOf(function.CallABI); ok && record.Resolved {
+			// The selected C ABI has classified every value, arrays inside a
+			// C struct included (rules/platform/ffi.md § 21).
 			continue
 		}
 		if e.typeContainsFixedArray(function.ReturnType, map[semantic.TypeID]bool{}) {
@@ -148,6 +157,7 @@ func (e *emitter) emitModule() error {
 	if err := e.emitLayoutTable(); err != nil {
 		return err
 	}
+	e.emitIncompleteForeignTypes()
 	if err := e.emitCallABITable(); err != nil {
 		return err
 	}
@@ -202,7 +212,7 @@ func (e *emitter) emitModule() error {
 func (e *emitter) emitFunction(function *semantic.Function) error {
 	symbol := e.functions[function.ID]
 	e.out.WriteString("  func.func ")
-	if function.DefaultFactory || function.StaticTeardown || function.CallbackOf != "" || function.Extern || function.Imported || function.InterfaceSlot != nil || function.InterfaceAdapterOf != "" || e.exportSymbols && (function.Specialization != nil || function.TypePack != nil) {
+	if function.DefaultFactory || function.StaticTeardown || function.CallbackOf != "" || function.Extern || function.Imported || function.InterfaceSlot != nil || function.InterfaceAdapterOf != "" || function.CallableSlot != 0 || function.CallableAdapterOf != "" || e.exportSymbols && (function.Specialization != nil || function.TypePack != nil) {
 		e.out.WriteString("private ")
 	}
 	fmt.Fprintf(&e.out, "@%s(", symbol)
@@ -300,6 +310,7 @@ func (e *emitter) emitFunction(function *semantic.Function) error {
 	if err := e.emitInterfaceSlotAttribute(function); err != nil {
 		return err
 	}
+	e.emitCallableSlotAttribute(function)
 	if len(function.Parameters) > 0 {
 		e.out.WriteString(", sec.parameter_names = [")
 		for index, parameter := range function.Parameters {
@@ -323,7 +334,7 @@ func (e *emitter) emitFunction(function *semantic.Function) error {
 		e.out.WriteString(", sec.subtest = " + subtestAttribute(function.Subtest))
 	}
 	e.out.WriteByte('}')
-	if function.Extern || function.Imported || function.InterfaceSlot != nil {
+	if function.Extern || function.Imported || function.InterfaceSlot != nil || function.CallableSlot != 0 {
 		e.emitLocation(function.Location)
 		e.out.WriteByte('\n')
 		return nil
@@ -361,11 +372,16 @@ func (e *emitter) emitFunction(function *semantic.Function) error {
 			e.out.WriteString(":\n")
 		}
 		for _, operation := range block.Operations {
+			viewed, results, err := e.viewSelfPointers(operation, values)
+			if err != nil {
+				return err
+			}
 			start := e.out.Len()
-			if err := e.emitOperation(function, operation, values, storages); err != nil {
+			if err := e.emitOperation(function, viewed, values, storages); err != nil {
 				return err
 			}
 			e.noteLayoutSite(operation, start)
+			e.out.WriteString(results)
 		}
 	}
 	e.out.WriteString("  }")
@@ -435,6 +451,14 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		if operation.Float != nil && operation.Float.Canonical {
 			// The canonical binary payload rounded once by the frontend; the
 			// lowering never reparses the lexeme (package20.md §§ 74, 76).
+			if operation.Float.Format > 64 {
+				// C long double: the pattern is wider than the bits attribute
+				// (dialect v25 § 17).
+				fmt.Fprintf(&e.out, "\"sec.const.float\"() <{lexeme = %s, wide_bits = %s}> ", mlirString(operation.FloatLexeme), mlirString("0x"+operation.Float.Hex()))
+				e.emitOperationAttributes(operation, false)
+				e.out.WriteString(" : () -> ")
+				return e.finishResultOperation(operation)
+			}
 			fmt.Fprintf(&e.out, "\"sec.const.float\"() <{bits = %d : i64, lexeme = %s}> ", int64(operation.Float.Bits), mlirString(operation.FloatLexeme))
 		} else {
 			if e.schemaVersion >= 16 {
@@ -708,6 +732,8 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		return e.emitSemanticIntegerOperation(operation, "sec.int.neg_checked", "", "", values)
 	case semantic.OpIntBitNot:
 		return e.emitSemanticIntegerOperation(operation, "sec.int.bit_not", "", "", values)
+	case semantic.OpCallableFunction, semantic.OpCallableClosure, semantic.OpCallableCapture, semantic.OpCallableStrengthen:
+		return e.emitCallableValue(function.ID, operation, values)
 	case semantic.OpCallbackAddress:
 		return e.emitCallbackAddress(operation, values)
 	case semantic.OpVarArgPromote:
@@ -870,6 +896,8 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		return e.emitUnionUnwrap(operation, "sec.union.unwrap_field", values)
 	case semantic.OpStructConstruct:
 		return e.emitStructConstruct(operation, values)
+	case semantic.OpForeignUnionConstruct:
+		return e.emitForeignUnionConstruct(operation, values)
 	case semantic.OpStructSpreadFields:
 		return e.emitStructSpreadFields(operation, values)
 	case semantic.OpStructExtractField:
@@ -955,7 +983,7 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		semantic.OpSliceBorrowShared, semantic.OpSliceBorrowMutable,
 		semantic.OpSliceReborrowShared, semantic.OpSliceReborrowMutable,
 		semantic.OpSliceCopyShared, semantic.OpSliceMoveMutable,
-		semantic.OpSliceLength, semantic.OpSliceFill, semantic.OpSliceIndexInBounds, semantic.OpSliceElementPlace,
+		semantic.OpSliceLength, semantic.OpSliceDataPointer, semantic.OpSliceFill, semantic.OpSliceIndexInBounds, semantic.OpSliceElementPlace,
 		semantic.OpStringViewBorrow, semantic.OpStringViewDecodeNext, semantic.OpStringViewByteLength, semantic.OpStringViewText:
 		return e.emitSlice(function, operation, values)
 	case semantic.OpPlaceValueRoot, semantic.OpPlaceStorageRoot, semantic.OpPlaceStaticRoot, semantic.OpPlaceField,
@@ -975,12 +1003,12 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 	case semantic.OpDynamicArrayEmpty, semantic.OpDynamicArrayAllocate, semantic.OpDynamicArrayLength,
 		semantic.OpDynamicArrayHasBacking, semantic.OpDynamicArrayHasCapacity, semantic.OpDynamicArrayIndexInBounds,
 		semantic.OpDynamicArrayElementPlace, semantic.OpDynamicArrayAppendPrepared, semantic.OpDynamicArrayAppendRangePrepared, semantic.OpDynamicArrayGrowBacking,
-		semantic.OpDynamicArrayClear, semantic.OpDynamicArrayRemoveAt, semantic.OpDynamicArrayMoveLast, semantic.OpDynamicArrayPayloadSize, semantic.OpDynamicArrayCapacity,
+		semantic.OpDynamicArrayClear, semantic.OpDynamicArrayRemoveAt, semantic.OpDynamicArrayMoveLast, semantic.OpDynamicArrayPayloadSize, semantic.OpDynamicArrayCapacity, semantic.OpDynamicArrayDataPointer,
 		semantic.OpStorageEstablishDomain, semantic.OpStorageAdvanceEpoch, semantic.OpStorageEndDomain, semantic.OpStorageReclaim:
 		return e.emitDynamicArray(function, operation, values)
 	case semantic.OpArenaCreateBorrowed, semantic.OpArenaCreateDefault, semantic.OpArenaCreateOwnedFixed, semantic.OpArenaCreateGrowable,
 		semantic.OpArenaNew, semantic.OpArenaAlloc, semantic.OpArenaReset, semantic.OpArenaRelease, semantic.OpArenaDestroy, semantic.OpArenaHasResetHeadroom,
-		semantic.OpAllocationContextFromArena, semantic.OpAllocationContextTarget, semantic.OpAllocationContextCompilerLocal:
+		semantic.OpAllocationContextFromArena, semantic.OpAllocationContextTarget, semantic.OpAllocationContextCompilerLocal, semantic.OpAllocationContextAbsent:
 		return e.emitArena(function, operation, values)
 	default:
 		return &UnsupportedLoweringError{Feature: string(operation.Kind), Function: function.ID}
@@ -1566,7 +1594,7 @@ func (e *emitter) typeText(id semantic.TypeID) (string, error) {
 			return "", &UnsupportedLoweringError{Feature: "raw-pointer types require schema 20"}
 		}
 		// RawPtr[void] has no pointee interpretation (§ 3(3)).
-		if e.isVoid(typeValue.Element) {
+		if e.isVoid(typeValue.Element) || e.selfPointers()[id] {
 			text = "!sec.raw_ptr<none>"
 			break
 		}
@@ -1580,6 +1608,11 @@ func (e *emitter) typeText(id semantic.TypeID) (string, error) {
 			return "", &UnsupportedLoweringError{Feature: fmt.Sprintf("C function pointers require schema %d", callABISchema)}
 		}
 		text = "!sec.c_signature<" + mlirString(typeValue.Identity) + ">"
+	case semantic.TypeCallable:
+		if e.schemaVersion < callableSchema {
+			return "", &UnsupportedLoweringError{Feature: fmt.Sprintf("function values require schema %d", callableSchema)}
+		}
+		text = "!sec.callable<" + mlirString(typeValue.Identity) + ">"
 	case semantic.TypeInterface:
 		if e.schemaVersion < interfaceSchema {
 			return "", &UnsupportedLoweringError{Feature: fmt.Sprintf("interface views require schema %d", interfaceSchema)}
@@ -1628,6 +1661,12 @@ func (e *emitter) typeText(id semantic.TypeID) (string, error) {
 		if typeValue.TargetSize || typeValue.Name == "float" {
 			text = "!sec.float"
 		} else if typeValue.BitWidth == 32 || typeValue.BitWidth == 64 {
+			text = fmt.Sprintf("f%d", typeValue.BitWidth)
+		} else if typeValue.BitWidth == 80 || typeValue.BitWidth == 128 {
+			// C long double in x87 or binary128 (dialect v25 § 17).
+			if e.schemaVersion < callableSchema {
+				return "", &UnsupportedLoweringError{Feature: fmt.Sprintf("C long double requires schema %d", callableSchema)}
+			}
 			text = fmt.Sprintf("f%d", typeValue.BitWidth)
 		}
 	case semantic.TypeRegister:
@@ -1678,7 +1717,11 @@ func (e *emitter) typeText(id semantic.TypeID) (string, error) {
 			fmt.Fprintf(&cases, "#sec.enum_case<ordinal = %d, name = %s, value = %s>", enumCase.ID, mlirString(enumCase.Name), mlirString(enumCaseText(enumCase)))
 		}
 		cases.WriteByte(']')
-		text = fmt.Sprintf("!sec.enum<identity = %s, underlying = %s, representation = %s, bitWidth = %d, cases = %s>", mlirString(typeValue.Identity), underlying, mlirString(string(definition.RepresentationKind)), definition.BitWidth, cases.String())
+		representation := string(definition.RepresentationKind)
+		if definition.ForeignABI != "" {
+			representation = "open-integer"
+		}
+		text = fmt.Sprintf("!sec.enum<identity = %s, underlying = %s, representation = %s, bitWidth = %d, cases = %s>", mlirString(typeValue.Identity), underlying, mlirString(representation), definition.BitWidth, cases.String())
 	case semantic.TypeUnion:
 		definition, ok := e.unionDefinition(id)
 		if !ok {
@@ -1916,7 +1959,7 @@ func (e *emitter) scalarKind(id semantic.TypeID) (string, bool) {
 	case semantic.TypeDecimal128:
 		return "decimal128", true
 	case semantic.TypeFloat:
-		return typeValue.Name, typeValue.Name == "float" || typeValue.Name == "float32" || typeValue.Name == "float64" || typeValue.Name == "c::float" || typeValue.Name == "c::double"
+		return typeValue.Name, typeValue.Name == "float" || typeValue.Name == "float32" || typeValue.Name == "float64" || typeValue.Name == "c::float" || typeValue.Name == "c::double" || typeValue.Name == "c::long_double"
 	case semantic.TypeInt, semantic.TypeUint:
 		return typeValue.Name, typeValue.Name != ""
 	default:
@@ -1982,7 +2025,13 @@ func orderedBlocks(function *semantic.Function) (*semantic.Block, []*semantic.Bl
 	return entry, ordered, nil
 }
 
-func valueName(id semantic.ValueID) string     { return "%v" + strconv.FormatUint(uint64(id), 10) }
+func valueName(id semantic.ValueID) string {
+	if id >= firstPointerView {
+		return "%p" + strconv.FormatUint(uint64(id-firstPointerView), 10)
+	}
+	return "%v" + strconv.FormatUint(uint64(id), 10)
+}
+
 func storageName(id semantic.StorageID) string { return "%s" + strconv.FormatUint(uint64(id), 10) }
 
 func mlirString(value string) string {
@@ -2264,5 +2313,9 @@ func (e *emitter) emitUnitConversion(operation semantic.Operation, values map[se
 // "bits:<unsigned decimal>", distinct from an integer leaf.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package20.md — §§ 74, 76.
 func staticFloatLeaf(value semantic.FloatConstant) string {
+	if value.High != 0 {
+		wide := new(big.Int).Lsh(new(big.Int).SetUint64(value.High), 64)
+		return "bits:" + wide.Or(wide, new(big.Int).SetUint64(value.Bits)).String()
+	}
 	return fmt.Sprintf("bits:%d", value.Bits)
 }

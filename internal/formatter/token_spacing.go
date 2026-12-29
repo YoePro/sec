@@ -74,6 +74,9 @@ func tokenSpacingEdits(text string, parsed cst.ParsedDocument) []formatterReplac
 // Rules: rules/tooling/formatter.md — §6(4–7),§8(6–8),§11(1,4),§21(5),§22(11–13).
 func canonicalTokenGap(left, right cst.Element) (string, bool) {
 	switch {
+	case left.Token.Type == lexer.MLIR_BODY || right.Token.Type == lexer.MLIR_BODY || left.HasRole(cst.MLIRBodyOpen):
+		// § 33: the text and its braces stay together byte for byte.
+		return "", false
 	case left.HasRole(cst.ForeignQualifierSeparator) || right.HasRole(cst.ForeignQualifierSeparator):
 		return "", true
 	case left.HasRole(cst.MemberAccessSeparator) || right.HasRole(cst.MemberAccessSeparator):

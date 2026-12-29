@@ -34,27 +34,36 @@ fi
 `--html` generates implementation statistics; `books` separately publishes
 rulebook pages. Neither operation deploys or reloads a web server.
 
-## Governance v2 development
+## Current governance workflow (schema v2)
 
-V2-09 now includes an isolated, read-only [point-list conversion phase](../../internal/governance/MIGRATION_POINTS.md).
-It preserves task text and legacy IDs and generates deterministic tentative IDs;
-it does not enable full migration or a production cutover.
-The [registry and fragment-envelope phase](../../internal/governance/MIGRATION_ENVELOPES.md)
-now converts prefixes, counters, scopes, schema versions and the approved default,
-with closed rendering and complete candidate assembly checks for converted bodies.
-Full body conversion and semantic audit remain separate migration gates.
+The production index and all registered fragments use **schema 2** after the
+owner-authorized 2026-12-29 cutover. The default target version is **0.1.1**.
+See the [installed migration report](../../governance/yamlstatus-v2-cutover-result.md)
+and [schema contract](../../governance/governance-schema-v2.md).
 
-Compatible integration editing commands now dispatch schema 2 through the shared
-engine. See [V2_LEGACY_EDITING.md](V2_LEGACY_EDITING.md) for the exact compatibility
-map, evidence requirements, formatting and transactional boundaries. Production
-governance remains schema 1 until the separately authorized migration.
+```sh
+bin/yamlstatus check
+bin/yamlstatus --listfiles -json
+bin/yamlstatus -detailed -target 0.1.1 -scope all -json
+bin/yamlstatus -file governance.yaml
+bin/yamlstatus point show GOV-000108
+bin/yamlstatus point mark-done -result "PASS: actual point-specific checks" -success -write POINT-ID
+```
 
-The approved [schema contract](../../governance/governance-schema-v2.md) and
-[rollout plan](../../governance/yamlstatus-v2-implementation-plan.md) govern the
-incremental v2 work. Implementation is tracked in `governance/governance.yaml`;
-existing production data remain v1. Complete v2 operations validate their own
-workspace contracts without implicitly migrating production data. The initial
-syntax foundation alone does not authorize v2 writes.
+Use persistent point IDs when completing work; integration status is derived
+from its state lists. Read-only commands never migrate data. Compatible
+integration/reference edits still use the shared engine; see
+[V2_LEGACY_EDITING.md](V2_LEGACY_EDITING.md). V1 standalone compatibility remains
+available without weakening validation of the registered v2 workspace.
+
+The temporary converter and full semantic report remain available until final
+owner acceptance. A repeat `--update` validates the complete v2 workspace and
+returns a no-op. Conversion phase documents describe the completed preparation;
+they do not imply that production is still v1 or authorize another migration.
+
+The following sections document individual engine/API boundaries and their
+verification history. Narrow model readers still certify only their declared
+coverage; CLI commands compose the required workspace/global checks.
 
 V2-03's [register-contract review](../../governance/yamlstatus-v2-register-audit.md)
 records the current decision/bug schemas, the absent decision archive, historical
@@ -103,8 +112,7 @@ Its coverage is **fragment-local-only**. Cross-file uniqueness, registered ID
 origins and counters, dependency graphs, current decision/bug lookup, readiness
 and mutation-time evidence checks require later stages. Successful local reading
 does not certify those facts. The complete synthetic example and closed-boundary
-tests run alongside the existing v1 CLI suite; production data stay in v1 until
-the separately planned migration is implemented and approved.
+tests run alongside the v1 compatibility suite and the production v2 readers.
 
 Existing v1 standalone statistics, legacy input shapes, Y01 index checking and
 Y14 listfiles JSON keep their current contracts. Single-document loading now
@@ -318,7 +326,7 @@ process death merely to perform a fictitious recovery.
 This closes local V2-02 acceptance. It is not power-loss/storage certification,
 cross-checkout coordination, protection against uncooperative editors, v2 global
 identity/schema validation, rewiring of ordinary v1 mutations, or approval of
-the separately planned production migration.
+any separately authorized production migration.
 
 ### V2-04 registry discovery API
 
@@ -351,8 +359,8 @@ global ID/legacy uniqueness, issued-ID counters, origin history, dependencies,
 readiness or complete mixed-schema v2 conformance. Those checks remain separate
 V2-04 work. Discovery neither allocates IDs nor changes source data; shared-lease
 acquisition may create operational lock artifacts. It is tested with actual
-half-publication and retained backups but is not yet a new v2 CLI query mode or
-a production migration. V2-03's data reconciliation remains independently open.
+half-publication and retained backups. Registered CLI readers compose it with
+the later identity, integrity and query layers; discovery alone never migrates data.
 
 ### V2-04 global identity validation API
 
@@ -486,8 +494,8 @@ semantic validation. Stale backups, changed inputs or newly unregistered files
 fail closed. Readers cannot observe half-publication; cooperating writers use
 successive counters. Separate Git checkouts still need manual coordination.
 
-This is an internal v2 engine API tested on synthetic ledgers. Existing v1 CLI
-commands and the production ledger are unchanged. It does not perform migration,
+This engine API is tested on synthetic ledgers and reused by registered v2
+operations. V1 compatibility remains separate. It does not perform migration,
 claims/readiness checks, decision/bug lookup or the complete V2-06 command set.
 
 ### V2-04 composed integrity API and acceptance
@@ -531,7 +539,7 @@ counter. This intentionally does not promise coordination across unseen Git
 checkouts. Existing v1/Y01/Y14 regression suites remain part of the full
 `go test ./internal/governance ./cmd/yamlstatus` gate.
 
-These engine APIs and tests complete the V2-04 boundary. The live ledger remains v1 until the separate migration gates. Registered v2
+These engine APIs and tests complete the V2-04 boundary. The live ledger is now v2 after the authorized cutover. Registered v2
 read commands now use these APIs (see V2_READ_COMMANDS.md); external-register,
 readiness and mutation features retain their own owners.
 
@@ -561,10 +569,10 @@ as its lowest default and reports `migration-default` provenance. It does not
 materialize that default or invent historical implementation versions. This
 policy is deliberately separate from ordinary configured index defaults.
 
-The actual converter and production migration remain V2-09/V2-10 work. SemVer
+The converter and production migration belong to V2-09/V2-10. SemVer
 exact/cumulative filtering, derived status, reporting, additive references and
-controlled move/default-change version pinning remain separate V2-05/V2-06
-requirements. No existing v1 CLI output or live fragment is converted by these
+controlled move/default-change version pinning are composed by the corresponding
+V2-05/V2-06 services, rather than inferred by this target resolver. No existing v1 CLI output or live fragment is converted by these
 read-only helpers.
 
 ### V2-05 SemVer version selection API
@@ -876,3 +884,28 @@ moves preserve canonical/legacy identity, state, history, target and old inherit
 references across owners/fragments/scopes. Multi-file writes use the same staged
 transaction, with unchanged origin counters and guarded readers/inputs. See
 [V2_POINT_PLANNING.md](V2_POINT_PLANNING.md) for flags and the regression matrix.
+
+### Shared engine and future adapters
+
+The reusable validation, query, decision and mutation APIs are reviewed in
+[ADAPTER_BOUNDARY.md](../../internal/governance/ADAPTER_BOUNDARY.md), including
+local lock/claim limits, Git history and the future MCP boundary. The external
+adapter contract test uses the engine directly, without CLI parsing or another
+persistence path. Live schema migration and converter removal retain their
+separate V2-10/V2-11 acceptance gates.
+
+### Explicit schema migration
+
+`yamlstatus --update [-dir governance] [-repo-ref REF] [-json]` previews the full
+v1-to-v2 conversion. Add `--write` to apply the complete reviewed workspace
+through the common journal/recovery engine; `--keep-bak` retains originals.
+A complete valid v2 workspace is checked and left unchanged. Mixed/invalid data,
+source-review discrepancies, stale inputs and backup collisions fail closed.
+These flags cannot be combined with selection, statistics or repair options.
+The JSON envelope includes the full semantic report, source fingerprint and
+explicit publication/recovery outcome. Raw source bytes are not serialized;
+private-root masking follows the migration report policy. A blocked report
+still produces JSON and exits nonzero. See
+[the migration update contract](../../internal/governance/MIGRATION_UPDATE.md)
+for coverage, result schema, failure handling and read-only rehearsal.
+Production V2-10 cutover still requires explicit owner review and authorization.

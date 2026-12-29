@@ -585,9 +585,10 @@ config.telemetry
 ```text
 optimization;
 debug information;
-warnings;
+diagnostics;
 LTO;
 stripping;
+ownership bookkeeping;
 inspection output;
 toolchain location;
 build orchestration.
@@ -598,6 +599,8 @@ build orchestration.
 § 23(4) Build features that intentionally affect source inclusion use typed compile-time parameters.
 
 § 23(5) Compiler options belong to BuildProfile/compilation request rather than ordinary runtime program state.
+
+§ 23(6) (MD-164) `rules/projects/projects.md` § 22(6) lists the project options of Sec 0.1.1 with their types, values and defaults. The effective options are resolved before the CompilationPlan freezes. There is no backend option.
 
 ---
 

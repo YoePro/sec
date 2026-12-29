@@ -7,6 +7,7 @@ import (
 	"sec/internal/ast"
 	"sec/internal/lexer"
 	lspserver "sec/internal/lsp/server"
+	"sec/internal/sema"
 )
 
 type renameParams struct {
@@ -30,11 +31,13 @@ type renameTarget struct {
 // resolveRenameTarget resolves the symbol under pos semantically and rejects
 // what prepare-rename must reject: keywords and non-identifiers, positions
 // without exactly one Sema definition, compiler-known members, and symbols
-// declared in read-only trusted core sources other than the edited document.
+// declared in read-only trusted core sources other than the edited document. A
+// new name that an MLIR body cannot take is rejected here; prepare-rename has none.
 //
 // Rules:
 //   - rules/tooling/lsp.md — "Rename" (semantic rename; prepare-rename rejections)
-func resolveRenameTarget(uri string, text string, pos position, overlay sourceOverlay) (renameTarget, error) {
+func resolveRenameTarget(uri string, text string, pos position, newName string, overlay sourceOverlay) (renameTarget, error) {
+	pos, _, _ = mlirValueSource(uri, text, pos)
 	use, ok := sourceTokenAtPosition(uri, text, pos)
 	if !ok || use.Type != lexer.IDENT {
 		return renameTarget{}, fmt.Errorf("only an identifier can be renamed")
@@ -61,6 +64,9 @@ func resolveRenameTarget(uri string, text string, pos position, overlay sourceOv
 		program.SourceProvenance[definition.File] == ast.SourceCore {
 		return renameTarget{}, fmt.Errorf("%s is declared in read-only trusted core source", use.Lexeme)
 	}
+	if err := rejectMLIRParameterRename(program, definition, newName); err != nil {
+		return renameTarget{}, err
+	}
 	return renameTarget{use: use, definition: definition}, nil
 }
 
@@ -70,9 +76,12 @@ func prepareRenameForSource(uri string, text string, pos position, overlay sourc
 	if binding, ok := importRenameAt(uri, text, pos, overlay); ok {
 		return prepareRenameResult{Range: tokenRange(text, binding.use), Placeholder: binding.qualifier}, nil
 	}
-	target, err := resolveRenameTarget(uri, text, pos, overlay)
+	target, err := resolveRenameTarget(uri, text, pos, "", overlay)
 	if err != nil {
 		return prepareRenameResult{}, err
+	}
+	if _, value, ok := mlirValueSource(uri, text, pos); ok {
+		return prepareRenameResult{Range: value, Placeholder: target.use.Lexeme}, nil
 	}
 	return prepareRenameResult{Range: tokenRange(text, target.use), Placeholder: target.use.Lexeme}, nil
 }
@@ -92,20 +101,24 @@ func renameForSource(uri string, text string, pos position, newName string, over
 	if binding, ok := importRenameAt(uri, text, pos, overlay); ok {
 		return renameImport(uri, text, binding, newName, overlay)
 	}
-	target, err := resolveRenameTarget(uri, text, pos, overlay)
+	target, err := resolveRenameTarget(uri, text, pos, newName, overlay)
 	if err != nil {
 		return workspaceEdit{}, err
 	}
 	if err := validateRenameName(target.use.Lexeme, newName); err != nil {
 		return workspaceEdit{}, err
 	}
-	locations := referencesForSource(uri, text, pos, true, overlay)
+	locations, values := symbolLocations(uri, text, pos, true, overlay)
 	if len(locations) == 0 {
 		return workspaceEdit{}, fmt.Errorf("no references of %s were found", target.use.Lexeme)
 	}
 	changes := map[string][]textEdit{}
 	for _, reference := range locations {
 		changes[reference.URI] = append(changes[reference.URI], textEdit{Range: reference.Range, NewText: newName})
+	}
+	for _, value := range values {
+		spelled := strings.TrimPrefix(sema.MLIRValueName(newName), "%")
+		changes[value.URI] = append(changes[value.URI], textEdit{Range: value.Range, NewText: spelled})
 	}
 
 	if err := rejectRenameErrors(uri, text, changes, target.use.Lexeme, newName, overlay); err != nil {

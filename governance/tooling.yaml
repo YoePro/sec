@@ -1,13 +1,15 @@
-schema_version: 1
+schema_version: 2
 area: tooling
 purpose: Shared tooling infrastructure and cross-tooling coordination.
 integrations:
   - id: tooling.cli
     area: command-line-interface-help-and-analyse
-    status: partial
-    integrated: "2026-10-17"
-    revised: "2026-11-19"
-    document_revision: "1.3"
+    lifecycle:
+      integrated: "2026-10-17"
+      revised: "2026-11-19"
+    documents:
+      primary:
+        revision: "1.3"
     rules:
       - rules/tooling/cli.md
       - rules/compiler/compiler_analysis.md
@@ -19,22 +21,35 @@ integrations:
       - cmd/compiler/analyse_isr_test.go
       - testdata/tooling/analyse_cli/isr_prerequisites.sec
     implemented:
-      - "BUG-000020 fixed 2026-11-03: successful JSON analysis now emits already family/focus-filtered Sema advisories through the same canonical reporter as human output. A2001 recommendations retain diagnostic IDs, severity, repair information and source positions instead of appearing only in summary counts. Mixed-family acceptance verifies pitfalls-only and parameter-usage-only output, focused occurrences, silent clean input and mandatory rejection; the schema/version and Sema inference stay unchanged."
-      - "2026-10-26: completed the individually selectable closure-analysis registration: `closures` is the single canonical name in cli.md revision 1.1 and the shared parser/help/human/JSON registry. `sec analyse closures` uses existing Sema creation/capture/callable-target facts via a detached, deterministically ordered snapshot query, and --verbose exposes creation sites, environment presence, capture mode/transfer/source and closed/open/unknown indirect-target precision. Default output remains silent for clean input; --all includes the family; function focus, --json, rejection of the singular alias and mandatory language errors use the existing command contracts. This closes the CLI registration item without claiming completion of the broader closure-analysis semantic backlog."
-      - "MD-017 (2026-10-17): one command registry renders the usage synopsis, `sec help`, `sec --help`, `sec help <command>` and `sec <command> --help`; unknown commands, help topics, options and analysis names get nearest-name suggestions and a pointer to `sec help` (TestCLIHelpForms)"
-      - "`sec analyse [--all | <analysis>] [-f|--function <callable>] [-d|--depth interactive|standard|deep] [--info|--verbose|--json] [--target] [inputs]`: the current directory when no input is named; the analysis-name registry (isr, deadlocks, data-races, pitfalls, parameter-usage, stack, closures) is shared by parser, help, human and JSON output; unknown names never fall back to --all (TestAnalyseFamilySelection, TestAnalyseCLI)"
-      - "presentation: the default prints only diagnostics, findings and limitations and is silent on a clean run; --info adds a short summary; --verbose prints the full fact report plus the summary once; --json writes one versioned sec.analysis-report (v1) on stdout, also for rejected programs, reusing emitted diagnostic occurrences (TestAnalysePresentationModes, TestAnalyseJSONReport)"
-      - "function focus: -f/--function resolves a canonical callable ID, Type.Method or unique short name (ambiguous overloads are rejected with candidates) and reports findings of the root and every reachable callee with the call path; the whole program is still analysed, so no dependency is omitted (TestAnalyseFunctionFocus)"
-      - "depth: -d/--depth selects the Sema analysis budget (default deep); a reduced depth is reported as a limitation (TestAnalyseDepthSelection)"
-      - "Exact function-focus ownership (2026-11-03): parser-owned function/signature and block endpoints flow through Sema Function and CallableNode facts, including source-backed init/free wrappers and annotated accessors. Source findings select the innermost containing named callable, never the preceding declaration; module-level tokens, other files and unknown extents cannot leak into it. Shared generic source ranges prefer a reachable canonical instance deterministically, while displayed callable facts are filtered by exact reachable IDs rather than source coincidence. Open and mixed target sets retain their declared contracts and visible incomplete-result limitations in default/JSON output. Regression sources verify nested and same-line declarations, deferred/closure bodies, lifecycle/accessor wrappers, direct/transitive/self/mutual recursion, concrete generic instances, closed/open/mixed indirect targets, short/long selector equivalence and mandatory foreign-contract failures outside the focus. Existing overload ambiguity and JSON/help behavior remain covered."
-      - "Analysis agreement conformance (2026-11-11; cli.md section 7 and MD-017 correction section 11(9)-(11)): source-backed canonical reports agree for cold Sema, genuine warm PitfallCache hits, post-edit invalidation/restoration and four concurrent shared-cache consumers, across linux-amd64/linux-armv7, Interactive/Standard/Deep and every available family. Focused findings and owner warnings equal the applicable whole-unit subset. Temporary trimpath-built optimized and unoptimized compiler executables match public CLI stdout/stderr and exit codes for help, human/JSON, focused and target-specific analysis, clean findings, incomplete depth, mandatory rejection and unavailable/unknown analyses. This validates existing compiler cache/report APIs; persistent CLI workspace caching remains compiler-workspace work, not an implemented command feature."
-      - "Explicit ISR prerequisite inspection (2026-11-11): sec analyse isr runs ordinary mandatory compilation checks and presents existing canonical panic/allocation summaries and cause/call paths with --verbose, scoped through the shared callable resolver. Unknown allocation remains distinct from absent allocation evidence. Human output always explains missing ISR profile/proof requirements; JSON v1 reports incomplete with executed/complete:false and a limitation note; the selected analysis exits 1 even for effect-free code, while rejected source still exits 3 with canonical diagnostics. Default/all retain their existing unavailable-family treatment; this is not an ISR safety proof or completion of sema.isr-analysis."
+      - id: TOOL-000001
+        description: 'BUG-000020 fixed 2026-11-03: successful JSON analysis now emits already family/focus-filtered Sema advisories through the same canonical reporter as human output. A2001 recommendations retain diagnostic IDs, severity, repair information and source positions instead of appearing only in summary counts. Mixed-family acceptance verifies pitfalls-only and parameter-usage-only output, focused occurrences, silent clean input and mandatory rejection; the schema/version and Sema inference stay unchanged.'
+      - id: TOOL-000002
+        description: '2026-10-26: completed the individually selectable closure-analysis registration: `closures` is the single canonical name in cli.md revision 1.1 and the shared parser/help/human/JSON registry. `sec analyse closures` uses existing Sema creation/capture/callable-target facts via a detached, deterministically ordered snapshot query, and --verbose exposes creation sites, environment presence, capture mode/transfer/source and closed/open/unknown indirect-target precision. Default output remains silent for clean input; --all includes the family; function focus, --json, rejection of the singular alias and mandatory language errors use the existing command contracts. This closes the CLI registration item without claiming completion of the broader closure-analysis semantic backlog.'
+      - id: TOOL-000003
+        description: 'MD-017 (2026-10-17): one command registry renders the usage synopsis, `sec help`, `sec --help`, `sec help <command>` and `sec <command> --help`; unknown commands, help topics, options and analysis names get nearest-name suggestions and a pointer to `sec help` (TestCLIHelpForms)'
+      - id: TOOL-000004
+        description: '`sec analyse [--all | <analysis>] [-f|--function <callable>] [-d|--depth interactive|standard|deep] [--info|--verbose|--json] [--target] [inputs]`: the current directory when no input is named; the analysis-name registry (isr, deadlocks, data-races, pitfalls, parameter-usage, stack, closures) is shared by parser, help, human and JSON output; unknown names never fall back to --all (TestAnalyseFamilySelection, TestAnalyseCLI)'
+      - id: TOOL-000005
+        description: 'presentation: the default prints only diagnostics, findings and limitations and is silent on a clean run; --info adds a short summary; --verbose prints the full fact report plus the summary once; --json writes one versioned sec.analysis-report (v1) on stdout, also for rejected programs, reusing emitted diagnostic occurrences (TestAnalysePresentationModes, TestAnalyseJSONReport)'
+      - id: TOOL-000006
+        description: 'function focus: -f/--function resolves a canonical callable ID, Type.Method or unique short name (ambiguous overloads are rejected with candidates) and reports findings of the root and every reachable callee with the call path; the whole program is still analysed, so no dependency is omitted (TestAnalyseFunctionFocus)'
+      - id: TOOL-000007
+        description: 'depth: -d/--depth selects the Sema analysis budget (default deep); a reduced depth is reported as a limitation (TestAnalyseDepthSelection)'
+      - id: TOOL-000008
+        description: 'Exact function-focus ownership (2026-11-03): parser-owned function/signature and block endpoints flow through Sema Function and CallableNode facts, including source-backed init/free wrappers and annotated accessors. Source findings select the innermost containing named callable, never the preceding declaration; module-level tokens, other files and unknown extents cannot leak into it. Shared generic source ranges prefer a reachable canonical instance deterministically, while displayed callable facts are filtered by exact reachable IDs rather than source coincidence. Open and mixed target sets retain their declared contracts and visible incomplete-result limitations in default/JSON output. Regression sources verify nested and same-line declarations, deferred/closure bodies, lifecycle/accessor wrappers, direct/transitive/self/mutual recursion, concrete generic instances, closed/open/mixed indirect targets, short/long selector equivalence and mandatory foreign-contract failures outside the focus. Existing overload ambiguity and JSON/help behavior remain covered.'
+      - id: TOOL-000009
+        description: 'Analysis agreement conformance (2026-11-11; cli.md section 7 and MD-017 correction section 11(9)-(11)): source-backed canonical reports agree for cold Sema, genuine warm PitfallCache hits, post-edit invalidation/restoration and four concurrent shared-cache consumers, across linux-amd64/linux-armv7, Interactive/Standard/Deep and every available family. Focused findings and owner warnings equal the applicable whole-unit subset. Temporary trimpath-built optimized and unoptimized compiler executables match public CLI stdout/stderr and exit codes for help, human/JSON, focused and target-specific analysis, clean findings, incomplete depth, mandatory rejection and unavailable/unknown analyses. This validates existing compiler cache/report APIs; persistent CLI workspace caching remains compiler-workspace work, not an implemented command feature.'
+      - id: TOOL-000010
+        description: 'Explicit ISR prerequisite inspection (2026-11-11): sec analyse isr runs ordinary mandatory compilation checks and presents existing canonical panic/allocation summaries and cause/call paths with --verbose, scoped through the shared callable resolver. Unknown allocation remains distinct from absent allocation evidence. Human output always explains missing ISR profile/proof requirements; JSON v1 reports incomplete with executed/complete:false and a limitation note; the selected analysis exits 1 even for effect-free code, while rejected source still exits 3 with canonical diagnostics. Default/all retain their existing unavailable-family treatment; this is not an ISR safety proof or completion of sema.isr-analysis.'
     remaining:
-      - "known hole (verified 2026-11-11): complete ISR root/profile binding and its required blocking, stack, race, deadlock, runtime and foreign-safety proof producers before explicit isr can return successful verification; the selector now inspects canonical panic/allocation prerequisites with visible incomplete status and exit 1. Implement separately selectable deadlocks and data-races using their canonical analysis producers; same-resource reacquisition remains a mandatory compilation check and supporting resource/overlap facts do not constitute these complete analyses."
-      - "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) sec contracts generate and sec contracts validate: register both in the command registry and help, generate identities and declaration fingerprints from a selected plan as a draft without proof or trust, validate schema, identity, compatibility and trust without executing foreign code, --json output (cli.md § 11; test T64)"
-    required_tests:
-      - "MD-045 T64: Generated metadata draft -> IDs generated, but no invented evidence or automatic trust."
-    verification:
+      - id: TOOL-000011
+        description: 'known hole (verified 2026-11-11): complete ISR root/profile binding and its required blocking, stack, race, deadlock, runtime and foreign-safety proof producers before explicit isr can return successful verification; the selector now inspects canonical panic/allocation prerequisites with visible incomplete status and exit 1. Implement separately selectable deadlocks and data-races using their canonical analysis producers; same-resource reacquisition remains a mandatory compilation check and supporting resource/overlap facts do not constitute these complete analyses.'
+      - id: TOOL-000012
+        description: 'MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) sec contracts generate and sec contracts validate: register both in the command registry and help, generate identities and declaration fingerprints from a selected plan as a draft without proof or trust, validate schema, identity, compatibility and trust without executing foreign code, --json output (cli.md § 11; test T64)'
+    specification:
+      required_tests:
+        - description: "MD-045 T64: Generated metadata draft -> IDs generated, but no invented evidence or automatic trust."
+    verifications:
       - command: go test -race -p 4 ./cmd/compiler -run ^TestAnalyseISRPrerequisiteInspection$ -count=1 -timeout=90s
         result: passed 2026-11-11 (71.361s); explicit ISR inspection retains incomplete/failure status at every depth, canonical panic/allocation paths, unknown allocation, focus isolation and mandatory semantic source rejection.
       - command: go vet -p 4 ./cmd/compiler
@@ -99,14 +114,18 @@ integrations:
         - testdata/tooling/analyse_cli/clean.sec
         - testdata/tooling/analyse_cli/advisory.sec
         - testdata/tooling/analyse_cli/rejected.sec
-
+    partial: []
   - id: tooling.borrowing
     area: diagnostics-lsp-formatter-traceability-borrowing
-    status: implemented
-    integrated: "2026-08-28"
-    revised: "2026-11-18"
-    document_revision: "2.0"
-    repository_baseline: 069c111
+    lifecycle:
+      integrated: "2026-08-28"
+      revised: "2026-11-18"
+    documents:
+      primary:
+        revision: "2.0"
+    repository:
+      baseline:
+        reference: 069c111
     summary: Borrowing tooling presents canonical compiler-owned borrow authority, overlap, origin/holder and lifetime facts through registered diagnostics, source navigation and hover. Explicit reference-lifetime restructuring is admitted only after current-source and whole-program Sema validation, uses the shared formatter, and does not silently change API or ownership semantics.
     rules:
       - rules/memory/borrowing.md
@@ -125,26 +144,38 @@ integrations:
       - cmd/lsp/borrow_actions_test.go
       - cmd/lsp/ownership_actions_test.go
     implemented:
-      - "Source traceability to rules/memory/borrowing.md verified (2026-11-10): compiler sources carry 100 § citations in 52 files (internal/, cmd/), and every cited section number exists in the current rulebook headings"
-      - Current frontend already emits several borrow-conflict diagnostics with a previous/source location and exposes foundational semantic facts to LSP/formatter infrastructure.
-      - Formatter preserves established ref/ref mut syntax in functions and supported patterns.
-      - Active rulebooks and governance use the canonical borrowing.md revision-2 path; the replaced borrowing.md rulebook has been removed.
-      - "Borrow-conflict diagnostics distinguish ownership availability from access authority using canonical Place availability: an available Place is explicitly described as still owned while an active borrow blocks access, and is available is explained as an ownership query rather than a borrow-status test. Shared/mutable borrow creation, owner reads/writes, move/discard, loop-carried conflicts and Arena backing reads share the explanation, with original primary messages and related borrow locations preserved through CLI human/JSON and LSP diagnostics."
-      - Borrow-conflict diagnostics expose named source links to borrow creation and the current holder, including moved holders and the previous-iteration origin in loop-carried conflicts. CLI and LSP project these compiler-owned links without a parallel borrow model.
-      - "Borrow conflicts identify creation/holder and conflicting access and explain canonical Place overlap: equal storage, whole/sub-Place containment, or conservative dynamic/range/property/alternative provenance. Call-bounded reservations and defer retention use the same compiler-owned explanation and navigable origins without an LSP overlap model."
-      - Stable mandatory semantic IDs S1159–S1167 identify shared/mutable borrow creation conflicts, owner-read conflicts, mutation/replacement conflicts, ownership-ending move/discard/destruction conflicts, loop-carried conflicts, invalid mutable authority, unknown borrow provenance and escaping borrowed Arena carriers (2026-10-15). Semantic producers select explicit categories; loop-carried facts select their dedicated ID without parsing message text. Existing origin/holder/overlap mentor explanations and ordinary reference/closure escape IDs remain intact. CLI human/JSON and LSP preserve the same identities, help and source links, including call reservations, defer retention, Arena backing access and mutable authority. Unknown-provenance classification is tested at the canonical Place producer without fabricating a referent origin. Conflict rendering is extracted into a focused sibling file.
-      - "borrow syntax under formatting (2026-11-08/09): capture(ref ...)/capture(ref mut ...), ref/ref mut pattern bindings (payload and named-field), borrow expressions and parameter borrows are preserved and normalized to single spaces, comments between the words are kept, and formatting is idempotent (TestFormatBorrowCaptureSpacing, TestFormatBorrowExpressionAndPatternSpacing)"
-      - "2026-11-11: borrow hover (borrowing.md §§ 11, 15). ResolvedBorrowsAt (internal/sema/borrow_facts_at.go) joins the published reference plan at a creation site with the holder registerBorrow bound it to and that holder's resolved ReferenceLifetimeEnds; hover over the ref expression, an implicit call-site borrow or the holder's declaration shows a **Borrow** section (cmd/lsp/borrow_hover.go): shared/mutable kind with implicit or temporary marking, referent Place and alternative origins, provenance, reborrow parent holder, read-only/exclusive authority, holder, the live-range end (last required use before a statement, scope exit/rebinding, or end of call) and validity (proven with proof provenance, or dynamic epoch dependency and invalidation domain, address stability, pin). No edit is offered (TestBorrowHover, TestBorrowHoverReportsOneLiveRangeEnd)."
-      - "2026-11-18: Safe borrowing code actions complete. An explicit refactor.rewrite moves an existing standalone discard of a direct local reference holder before a conflicting access in the same AST block. It consumes current registered Sema conflict IDs and ResolvedBorrowsAt holder/origin facts, never rendered diagnostic prose or an LSP borrow model. Current ID/range, exact declaration identity, unambiguous single-line siblings and parser-owned comment attachments gate candidates. The complete module/import/target/unsaved-overlay snapshot must have exactly the current borrow error, and the canonical compiler must accept the entire formatted replacement with no errors. Later/deferred holder use, unrelated errors, stale/forged diagnostics, different scopes, unknown or temporary holders and ambiguous/comment-bearing edits withhold the action. No API, copy/move operator or owned-value destruction is inserted or changed. Only an existing reference-ending operation moves; the title states that operation explicitly. LSP context.only prevents offering it for quickfix or source.fixAll/save requests. Shared formatter/project settings produce the edit; Unicode/CRLF and protocol/overlay behavior are tested."
+      - id: TOOL-000013
+        description: 'Source traceability to rules/memory/borrowing.md verified (2026-11-10): compiler sources carry 100 § citations in 52 files (internal/, cmd/), and every cited section number exists in the current rulebook headings'
+      - id: TOOL-000014
+        description: Current frontend already emits several borrow-conflict diagnostics with a previous/source location and exposes foundational semantic facts to LSP/formatter infrastructure.
+      - id: TOOL-000015
+        description: Formatter preserves established ref/ref mut syntax in functions and supported patterns.
+      - id: TOOL-000016
+        description: Active rulebooks and governance use the canonical borrowing.md revision-2 path; the replaced borrowing.md rulebook has been removed.
+      - id: TOOL-000017
+        description: 'Borrow-conflict diagnostics distinguish ownership availability from access authority using canonical Place availability: an available Place is explicitly described as still owned while an active borrow blocks access, and is available is explained as an ownership query rather than a borrow-status test. Shared/mutable borrow creation, owner reads/writes, move/discard, loop-carried conflicts and Arena backing reads share the explanation, with original primary messages and related borrow locations preserved through CLI human/JSON and LSP diagnostics.'
+      - id: TOOL-000018
+        description: Borrow-conflict diagnostics expose named source links to borrow creation and the current holder, including moved holders and the previous-iteration origin in loop-carried conflicts. CLI and LSP project these compiler-owned links without a parallel borrow model.
+      - id: TOOL-000019
+        description: 'Borrow conflicts identify creation/holder and conflicting access and explain canonical Place overlap: equal storage, whole/sub-Place containment, or conservative dynamic/range/property/alternative provenance. Call-bounded reservations and defer retention use the same compiler-owned explanation and navigable origins without an LSP overlap model.'
+      - id: TOOL-000020
+        description: Stable mandatory semantic IDs S1159–S1167 identify shared/mutable borrow creation conflicts, owner-read conflicts, mutation/replacement conflicts, ownership-ending move/discard/destruction conflicts, loop-carried conflicts, invalid mutable authority, unknown borrow provenance and escaping borrowed Arena carriers (2026-10-15). Semantic producers select explicit categories; loop-carried facts select their dedicated ID without parsing message text. Existing origin/holder/overlap mentor explanations and ordinary reference/closure escape IDs remain intact. CLI human/JSON and LSP preserve the same identities, help and source links, including call reservations, defer retention, Arena backing access and mutable authority. Unknown-provenance classification is tested at the canonical Place producer without fabricating a referent origin. Conflict rendering is extracted into a focused sibling file.
+      - id: TOOL-000021
+        description: 'borrow syntax under formatting (2026-11-08/09): capture(ref ...)/capture(ref mut ...), ref/ref mut pattern bindings (payload and named-field), borrow expressions and parameter borrows are preserved and normalized to single spaces, comments between the words are kept, and formatting is idempotent (TestFormatBorrowCaptureSpacing, TestFormatBorrowExpressionAndPatternSpacing)'
+      - id: TOOL-000022
+        description: '2026-11-11: borrow hover (borrowing.md §§ 11, 15). ResolvedBorrowsAt (internal/sema/borrow_facts_at.go) joins the published reference plan at a creation site with the holder registerBorrow bound it to and that holder''s resolved ReferenceLifetimeEnds; hover over the ref expression, an implicit call-site borrow or the holder''s declaration shows a **Borrow** section (cmd/lsp/borrow_hover.go): shared/mutable kind with implicit or temporary marking, referent Place and alternative origins, provenance, reborrow parent holder, read-only/exclusive authority, holder, the live-range end (last required use before a statement, scope exit/rebinding, or end of call) and validity (proven with proof provenance, or dynamic epoch dependency and invalidation domain, address stability, pin). No edit is offered (TestBorrowHover, TestBorrowHoverReportsOneLiveRangeEnd).'
+      - id: TOOL-000023
+        description: '2026-11-18: Safe borrowing code actions complete. An explicit refactor.rewrite moves an existing standalone discard of a direct local reference holder before a conflicting access in the same AST block. It consumes current registered Sema conflict IDs and ResolvedBorrowsAt holder/origin facts, never rendered diagnostic prose or an LSP borrow model. Current ID/range, exact declaration identity, unambiguous single-line siblings and parser-owned comment attachments gate candidates. The complete module/import/target/unsaved-overlay snapshot must have exactly the current borrow error, and the canonical compiler must accept the entire formatted replacement with no errors. Later/deferred holder use, unrelated errors, stale/forged diagnostics, different scopes, unknown or temporary holders and ambiguous/comment-bearing edits withhold the action. No API, copy/move operator or owned-value destruction is inserted or changed. Only an existing reference-ending operation moves; the title states that operation explicitly. LSP context.only prevents offering it for quickfix or source.fixAll/save requests. Shared formatter/project settings produce the edit; Unicode/CRLF and protocol/overlay behavior are tested.'
     remaining: []
-    required_tests:
-      - borrow conflict diagnostic includes related borrow origin
-      - loop-carried diagnostic explains previous iteration
-      - is available plus borrow conflict diagnostic distinguishes ownership presence from access authority
-      - LSP hover shows shared versus mutable borrow and canonical referent Place
-      - LSP handles finite alternative origins conservatively without presenting one false definitive origin
-      - formatter round-trips ref/ref mut function, match, and capture syntax
-    verification:
+    specification:
+      required_tests:
+        - description: borrow conflict diagnostic includes related borrow origin
+        - description: loop-carried diagnostic explains previous iteration
+        - description: is available plus borrow conflict diagnostic distinguishes ownership presence from access authority
+        - description: LSP hover shows shared versus mutable borrow and canonical referent Place
+        - description: LSP handles finite alternative origins conservatively without presenting one false definitive origin
+        - description: formatter round-trips ref/ref mut function, match, and capture syntax
+    verifications:
       - command: go test ./cmd/lsp -run "^(TestBorrowCodeActions|TestOwnershipCodeActions)" -count=1; go test -race ./cmd/lsp -run "^(TestBorrowCodeActions|TestOwnershipCodeActionsProtocolOverlay|TestOwnershipCodeActionsSelectedTarget|TestLSPFormattingUsesProjectFormatConfiguration)" -count=1; go vet ./cmd/lsp
         result: "2026-11-18: complete selected borrowing and existing ownership-action regression groups passed (132.829s). Final race run passed (483.754s), including real protocol kind filtering, unsaved sibling rejection, selected-target ownership validation and shared formatting configuration. Final active-source-only edit-locator positive cases passed normally (18.944s); vet passed. Shared/mutable references, Unicode and CRLF, single exact existing discard, later/deferred use, no eligible discard, unrelated errors, comments, inline siblings, nested scopes, stale/forged/duplicate diagnostics and incomplete snapshots are covered. Canonical CLI check reproduces S1162 with exit 3 before the same reference-discard reorder and accepts the reordered program with exit 0 and no diagnostics. Governance check reports 0 problems in 47 fragments, canonical tooling.yaml without type hazards, and 34 borrowing evidence paths with none missing. tooling.borrowing remaining 1 to 0/status implemented; tooling.yaml 20 to 19. No new remaining or partial move."
       - command: go test ./cmd/lsp -count=1
@@ -207,14 +238,18 @@ integrations:
         - cmd/compiler/ownership_mentor_test.go
         - cmd/lsp/ownership_mentor_test.go
         - testdata/tooling/borrow_overlap_mentor_invalid.sec
-
+    partial: []
   - id: tooling.copy-move
     area: formatter-lsp-diagnostics-analysis
-    status: implemented
-    integrated: "2026-08-28"
-    revised: "2026-11-11"
-    document_revision: "2.0"
-    repository_baseline: 069c111
+    lifecycle:
+      integrated: "2026-08-28"
+      revised: "2026-11-11"
+    documents:
+      primary:
+        revision: "2.0"
+    repository:
+      baseline:
+        reference: 069c111
     rules:
       - rules/memory/copy_move.md
       - rules/tooling/formatter.md
@@ -232,26 +267,38 @@ integrations:
       - cmd/lsp/large_copy_advice_test.go
       - testdata/tooling/large_copy_advice.sec
     implemented:
-      - "2026-10-28: completed consuming-syntax formatting through the shared formatter, CLI and LSP. Parser-owned roles attach capture(...) to its keyword, separate the following fn and its return type, and retain consuming parameters, call/union/Option/Result/struct/array payload markers, projected operands, mixed copy/move captures and optional return <-value. Formatting never infers a move for an ordinary call, fresh temporary, copy capture or unmarked return. Golden and AST ownership snapshots cover 2/4/6-space indentation, LF/CRLF, ordinary/fix modes, comments/literals, malformed-region preservation and idempotence; actual CLI check/write/check and applied LSP edits produce the same golden bytes. This closes the formatting item; richer ownership inspection and proven-safe fixes remain separate items below."
-      - Formatter preserves established :<- and <- move operators.
-      - LSP exposes initial move-related semantic facts and selected S1007 quick fixes.
-      - Frontend already reports several move/copy safety errors with related source locations.
-      - Ordinary by-value calls with non-copyable or unproven-copy reusable arguments explain the copy contract and recommend API redesign to ref/ref mut, a suitable slice/view, or an explicitly consuming parameter with a marked caller. They retain S1007 and compiler-owned source/API links, and LSP does not turn this advice into an automatic ownership edit.
-      - S1007 explains missing explicit transfer to consuming parameters and owning struct/union/Option/Result payloads, suggests the source-specific <- marker, and links API ownership contracts and source ownership origins. Local Ok/Err payloads use the shared construction validation; invalid inferred and named-union construction does not commit a source move or cascade use-after-move diagnostics.
-      - Use-after-ownership diagnostics explain the affected value, earlier ownership-ending action and why the later use cannot access an owned value. Canonical definite, partial and conditional state drives repair guidance and source links; Result.Ok()/Err() retain projection-specific inspection advice and the registered S1088 identity. CLI and LSP share these facts without automatic ownership repairs.
-      - "Explicit move quick fixes proved safe (2026-11-03; copy_move.md §29(4)): ownershipCodeActions matches the current Sema-owned S1007 identity and exact range before considering a :=/:<- or =/<- operator edit. The edited active snapshot replaces its overlay entry and is parsed, assembled and analyzed with the same selected target and unsaved sibling sources. Every retained assembled-source error blocks the action; a lower error count is not treated as ownership proof. Later uses, live borrows, deferred use, malformed source, stale/forged diagnostics and sibling errors withhold edits. Valid whole-value moves and custom-free replacement are admitted only after successful Sema validation. Unsupported projected-source operator locations remain withheld. Duplicate diagnostics share one validation per operator; source snapshots remain immutable. The cohesive logic is extracted from main.go, existing syntax-only tests remain on the syntax helper, and real source plus protocol tests verify semantic admission, Unicode/CRLF ranges and 32/64-bit target isolation. No API redesign, automatic argument/signature rewrite, new ownership semantics or backend/runtime completion is claimed."
-      - "2026-11-11: completed reverse escape/parameter-usage copy-cost advice integration. A2001 and detailed LSP hover share known estimated size, call-local read/non-retention/ownership/identity evidence and explicit optional API-design wording. Canonical copy classification admits only proven trivial or semantic copies; noCopy/move-only/non-copyable or unresolved conditional types receive no AvoidCopyCost claim. Existing escape, consumption and explicit lifecycle blockers remain independent of cost and preserve semantic demand. Source, CLI check/analyse JSON and LSP regressions verify legal copies remain valid, transitive read-only calls receive advice, owning/retaining operations are blocked, advisory settings are presentation-only and no ownership/signature edit is offered. Estimates remain cost evidence, not ABI/layout guarantees."
-      - "2026-11-11: transfer-site ownership hover (copy_move.md § 29(1)-(2)). Hover over a copy or move source reads Sema's ResolvedTransferPlans only and shows the operation (trivial copy, semantic copy, move, partial move), the copy classification of the transferred type, the owning destination (initialization/assignment Place, consuming or by-value parameter of the selected callee with argument position, return, construction payload, closure capture, match result) and the source state after the transfer. Observations get no section and no edit is offered (cmd/lsp/ownership_operation_hover.go; TestOwnershipOperationHover)"
-      - "2026-11-11: later-use availability hover (copy_move.md § 29(2), (4)). checkPlaceAvailableForRead snapshots every accepted local/parameter read as a ResolvedPlaceUse (internal/sema/place_use_facts.go; ResolvedPlaceUseAt): the accepted move that last initialized the root on the analyzed path (whole-root let/= initialization clears or replaces it), the moved/discarded parts of the enclosing owner with their sites and conditional flag, and whether an enclosing loop starts after the root's declaration. The LSP **Availability** section (cmd/lsp/place_use_hover.go) shows availability or partial owner state, the value origin, and for non-trivially-copyable values a consequence preview listing later reads/transfers of the same root in the same callable in source order plus the loop-repetition note. The preview is information only, never a validity proof, and no edit is derived from it (TestPlaceUseHover)."
+      - id: TOOL-000024
+        description: '2026-10-28: completed consuming-syntax formatting through the shared formatter, CLI and LSP. Parser-owned roles attach capture(...) to its keyword, separate the following fn and its return type, and retain consuming parameters, call/union/Option/Result/struct/array payload markers, projected operands, mixed copy/move captures and optional return <-value. Formatting never infers a move for an ordinary call, fresh temporary, copy capture or unmarked return. Golden and AST ownership snapshots cover 2/4/6-space indentation, LF/CRLF, ordinary/fix modes, comments/literals, malformed-region preservation and idempotence; actual CLI check/write/check and applied LSP edits produce the same golden bytes. This closes the formatting item; richer ownership inspection and proven-safe fixes remain separate items below.'
+      - id: TOOL-000025
+        description: Formatter preserves established :<- and <- move operators.
+      - id: TOOL-000026
+        description: LSP exposes initial move-related semantic facts and selected S1007 quick fixes.
+      - id: TOOL-000027
+        description: Frontend already reports several move/copy safety errors with related source locations.
+      - id: TOOL-000028
+        description: Ordinary by-value calls with non-copyable or unproven-copy reusable arguments explain the copy contract and recommend API redesign to ref/ref mut, a suitable slice/view, or an explicitly consuming parameter with a marked caller. They retain S1007 and compiler-owned source/API links, and LSP does not turn this advice into an automatic ownership edit.
+      - id: TOOL-000029
+        description: S1007 explains missing explicit transfer to consuming parameters and owning struct/union/Option/Result payloads, suggests the source-specific <- marker, and links API ownership contracts and source ownership origins. Local Ok/Err payloads use the shared construction validation; invalid inferred and named-union construction does not commit a source move or cascade use-after-move diagnostics.
+      - id: TOOL-000030
+        description: Use-after-ownership diagnostics explain the affected value, earlier ownership-ending action and why the later use cannot access an owned value. Canonical definite, partial and conditional state drives repair guidance and source links; Result.Ok()/Err() retain projection-specific inspection advice and the registered S1088 identity. CLI and LSP share these facts without automatic ownership repairs.
+      - id: TOOL-000031
+        description: 'Explicit move quick fixes proved safe (2026-11-03; copy_move.md §29(4)): ownershipCodeActions matches the current Sema-owned S1007 identity and exact range before considering a :=/:<- or =/<- operator edit. The edited active snapshot replaces its overlay entry and is parsed, assembled and analyzed with the same selected target and unsaved sibling sources. Every retained assembled-source error blocks the action; a lower error count is not treated as ownership proof. Later uses, live borrows, deferred use, malformed source, stale/forged diagnostics and sibling errors withhold edits. Valid whole-value moves and custom-free replacement are admitted only after successful Sema validation. Unsupported projected-source operator locations remain withheld. Duplicate diagnostics share one validation per operator; source snapshots remain immutable. The cohesive logic is extracted from main.go, existing syntax-only tests remain on the syntax helper, and real source plus protocol tests verify semantic admission, Unicode/CRLF ranges and 32/64-bit target isolation. No API redesign, automatic argument/signature rewrite, new ownership semantics or backend/runtime completion is claimed.'
+      - id: TOOL-000032
+        description: '2026-11-11: completed reverse escape/parameter-usage copy-cost advice integration. A2001 and detailed LSP hover share known estimated size, call-local read/non-retention/ownership/identity evidence and explicit optional API-design wording. Canonical copy classification admits only proven trivial or semantic copies; noCopy/move-only/non-copyable or unresolved conditional types receive no AvoidCopyCost claim. Existing escape, consumption and explicit lifecycle blockers remain independent of cost and preserve semantic demand. Source, CLI check/analyse JSON and LSP regressions verify legal copies remain valid, transitive read-only calls receive advice, owning/retaining operations are blocked, advisory settings are presentation-only and no ownership/signature edit is offered. Estimates remain cost evidence, not ABI/layout guarantees.'
+      - id: TOOL-000033
+        description: '2026-11-11: transfer-site ownership hover (copy_move.md § 29(1)-(2)). Hover over a copy or move source reads Sema''s ResolvedTransferPlans only and shows the operation (trivial copy, semantic copy, move, partial move), the copy classification of the transferred type, the owning destination (initialization/assignment Place, consuming or by-value parameter of the selected callee with argument position, return, construction payload, closure capture, match result) and the source state after the transfer. Observations get no section and no edit is offered (cmd/lsp/ownership_operation_hover.go; TestOwnershipOperationHover)'
+      - id: TOOL-000034
+        description: '2026-11-11: later-use availability hover (copy_move.md § 29(2), (4)). checkPlaceAvailableForRead snapshots every accepted local/parameter read as a ResolvedPlaceUse (internal/sema/place_use_facts.go; ResolvedPlaceUseAt): the accepted move that last initialized the root on the analyzed path (whole-root let/= initialization clears or replaces it), the moved/discarded parts of the enclosing owner with their sites and conditional flag, and whether an enclosing loop starts after the root''s declaration. The LSP **Availability** section (cmd/lsp/place_use_hover.go) shows availability or partial owner state, the value origin, and for non-trivially-copyable values a consequence preview listing later reads/transfers of the same root in the same callable in source order plus the loop-repetition note. The preview is information only, never a validity proof, and no edit is derived from it (TestPlaceUseHover).'
     remaining: []
-    required_tests:
-      - "formatter round-trips Consume(<-resource), Field: <-resource, Some(<-resource), capture(<-value), and return <-value"
-      - LSP marks a -> parameter and the corresponding <- call argument as one ownership transfer
-      - diagnostic for Consume(resource) explains that the callee takes ownership and suggests Consume(<-resource)
-      - diagnostic for ordinary by-value move-only argument explains that the parameter copies and suggests ref/slice/view or API redesign
-      - large-copy advisory references known size/use facts and never changes program validity
-      - use-after-Result.Ok()/Err() diagnostic identifies the consuming projection call
-    verification:
+    specification:
+      required_tests:
+        - description: "formatter round-trips Consume(<-resource), Field: <-resource, Some(<-resource), capture(<-value), and return <-value"
+        - description: LSP marks a -> parameter and the corresponding <- call argument as one ownership transfer
+        - description: diagnostic for Consume(resource) explains that the callee takes ownership and suggests Consume(<-resource)
+        - description: diagnostic for ordinary by-value move-only argument explains that the parameter copies and suggests ref/slice/view or API redesign
+        - description: large-copy advisory references known size/use facts and never changes program validity
+        - description: use-after-Result.Ok()/Err() diagnostic identifies the consuming projection call
+    verifications:
       - command: go test -p 4 ./internal/sema -count=1 -timeout=120s; go test -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run 'LargeCopyAdvice|ParameterInsight|ParameterRecommendation' -count=1 -timeout=120s; go test -p 4 ./cmd/compiler ./cmd/lsp -run 'OwnershipMentor|OwnershipUseOrigin|ParameterContract' -count=1 -timeout=120s; go vet -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp
         result: "passed on 2026-11-11: full Sema 21.481s; focused Sema/compiler/LSP 0.028s/2.461s/27.539s; ownership compiler/LSP 21.055s/4.328s; vet passed. Source regression reproduces prior noCopy AvoidCopyCost false claim; legal-copy advice has canonical ID, optional evidence and no automatic ownership edit."
       - command: go test -race ./cmd/lsp -run 'Ownership(CodeActions|MoveSyntaxEdit|Mentor|UseOrigin)|MoveBorrowed|DefaultCodeActionsProtocol|TestRequestQueue' -count=1 -timeout=180s
@@ -322,14 +369,18 @@ integrations:
         - cmd/lsp/ownership_mentor_test.go
         - testdata/tooling/ownership_call_mentor_invalid.sec
         - testdata/tooling/ownership_call_mentor_valid.sec
-
+    partial: []
   - id: tooling.destruction
     area: diagnostics-lsp-formatter-traceability-destruction
-    status: partial
-    integrated: "2026-09-04"
-    revised: "2026-10-16"
-    document_revision: "2.0"
-    repository_baseline: 069c111
+    lifecycle:
+      integrated: "2026-09-04"
+      revised: "2026-10-16"
+    documents:
+      primary:
+        revision: "2.0"
+    repository:
+      baseline:
+        reference: 069c111
     rules:
       - rules/memory/destruction.md
       - rules/tooling/diagnostics.md
@@ -350,27 +401,41 @@ integrations:
       - cmd/lsp/main_test.go
       - testdata/formatter/destruction_syntax.compact.expected.sec
     implemented:
-      - "Source traceability to rules/memory/destruction.md verified (2026-11-10): compiler sources carry 50 § citations in 30 files (internal/, cmd/), and every cited section number exists in the current rulebook headings"
-      - Current frontend already emits selected move/resource/defer diagnostics with related source locations.
-      - Formatter/LSP already preserve several ownership/move constructs and expose initial ownership facts.
-      - Shared Sema accepts repeated discard of already unavailable discardable Places and retains resolved operand facts, so LSP diagnostics do not duplicate stale use-after-discard logic.
-      - Custom-free partial-move diagnostics name the free declaration, explain that cleanup requires complete self with every owned field available, and suggest moving the complete value or redesigning ownership. S1085 and its links/help are shared by all compiler frontend gates and LSP.
-      - CST formatting preserves discard, defer, free and explicit moves in declarations, assignments, consuming parameters, calls, payloads, captures and returns. Consuming parameter and capture markers attach to their binding; both vertical styles retain redundant discard, comments and literals without inserting or removing cleanup operations. CLI and LSP use the same formatter.
-      - Destruction/use-after-move diagnostics expose named navigation links to move, discard, consuming call, Result projection, release or represented return origins and the source ownership declaration. Loop/conditional/mixed-path witnesses retain uncertainty rather than claiming one operation occurred on every path; unavailable source locations produce no fabricated links.
-      - Optional redundant-discard advice A2006 (ownership.redundant-discard) is information by default and follows the shared project off/info/warning/error policy (2026-10-16). After mandatory semantic analysis succeeds, proven no-op discards of already unavailable direct bindings or stored fields retain source links to the earlier ownership-ending action. Conditional availability, reinitialization, backedge probes, dead paths, deferred bodies and computed/ambiguous projections do not establish this advice. Promotion happens after mandatory analysis, never changes ownership transitions and supplies no automatic edit; invalid semantic snapshots withhold the advisory. All-depth/reanalysis, real CLI project policy, unsaved LSP severity/reload and mandatory use-after diagnostics are verified.
-      - "stale destruction rulebook paths (verified 2026-11-09): no code, test, governance or rulebook reference names the retired rules/memory/destruction.txt except destruction.md's own Replaces line; yamlstatus -paths reports 0 missing references after removing references to consolidated corrections and retired readiness tests"
-      - "2026-11-11: destruction hover (destruction.md §§ 3, 6.1, 9-12, 33). ResolvedDestructionAt (internal/sema/destruction_facts_at.go) joins the owned cleanup registration of a declaration, owned parameter or pattern binding with its destruction plan graph, its validated cleanup cancellations and the defer-body uses recordDeferPlace retains. Hover over the binding's declaration shows a **Destruction** section (cmd/lsp/destruction_hover.go): classification (struct with custom free and reverse field order, fixed array, active variant, compiler-known resource, named unsupported boundary), release authority for resource plans, cleanup owner and activation point, projected terminal uses as partial state, pending deferred uses, and the expected terminal action stated per recorded terminal site (moved/returned/discarded/released) with scope-exit destruction otherwise. Per-path conditional resolution stays with cleanup CFG planning and the separate conditional-cleanup item; no edit is offered (TestDestructionHover)."
-      - "2026-11-11: destruction mentor diagnostics verified and locked by regression. Use after move (S1088), use after discard (S4001), conditional unavailability (S1089) and replacement of a borrowed owner (S1162) name the affected value, carry the ownership-establishing declaration and the earlier move/discard/borrow as related locations, and give a safe source fix (use before the action, keep until last use, restructure control flow, end the conflicting borrow) (TestDestructionMentorDiagnostics)."
+      - id: TOOL-000035
+        description: 'Source traceability to rules/memory/destruction.md verified (2026-11-10): compiler sources carry 50 § citations in 30 files (internal/, cmd/), and every cited section number exists in the current rulebook headings'
+      - id: TOOL-000036
+        description: Current frontend already emits selected move/resource/defer diagnostics with related source locations.
+      - id: TOOL-000037
+        description: Formatter/LSP already preserve several ownership/move constructs and expose initial ownership facts.
+      - id: TOOL-000038
+        description: Shared Sema accepts repeated discard of already unavailable discardable Places and retains resolved operand facts, so LSP diagnostics do not duplicate stale use-after-discard logic.
+      - id: TOOL-000039
+        description: Custom-free partial-move diagnostics name the free declaration, explain that cleanup requires complete self with every owned field available, and suggest moving the complete value or redesigning ownership. S1085 and its links/help are shared by all compiler frontend gates and LSP.
+      - id: TOOL-000040
+        description: CST formatting preserves discard, defer, free and explicit moves in declarations, assignments, consuming parameters, calls, payloads, captures and returns. Consuming parameter and capture markers attach to their binding; both vertical styles retain redundant discard, comments and literals without inserting or removing cleanup operations. CLI and LSP use the same formatter.
+      - id: TOOL-000041
+        description: Destruction/use-after-move diagnostics expose named navigation links to move, discard, consuming call, Result projection, release or represented return origins and the source ownership declaration. Loop/conditional/mixed-path witnesses retain uncertainty rather than claiming one operation occurred on every path; unavailable source locations produce no fabricated links.
+      - id: TOOL-000042
+        description: Optional redundant-discard advice A2006 (ownership.redundant-discard) is information by default and follows the shared project off/info/warning/error policy (2026-10-16). After mandatory semantic analysis succeeds, proven no-op discards of already unavailable direct bindings or stored fields retain source links to the earlier ownership-ending action. Conditional availability, reinitialization, backedge probes, dead paths, deferred bodies and computed/ambiguous projections do not establish this advice. Promotion happens after mandatory analysis, never changes ownership transitions and supplies no automatic edit; invalid semantic snapshots withhold the advisory. All-depth/reanalysis, real CLI project policy, unsaved LSP severity/reload and mandatory use-after diagnostics are verified.
+      - id: TOOL-000043
+        description: 'stale destruction rulebook paths (verified 2026-11-09): no code, test, governance or rulebook reference names the retired rules/memory/destruction.txt except destruction.md''s own Replaces line; yamlstatus -paths reports 0 missing references after removing references to consolidated corrections and retired readiness tests'
+      - id: TOOL-000044
+        description: '2026-11-11: destruction hover (destruction.md §§ 3, 6.1, 9-12, 33). ResolvedDestructionAt (internal/sema/destruction_facts_at.go) joins the owned cleanup registration of a declaration, owned parameter or pattern binding with its destruction plan graph, its validated cleanup cancellations and the defer-body uses recordDeferPlace retains. Hover over the binding''s declaration shows a **Destruction** section (cmd/lsp/destruction_hover.go): classification (struct with custom free and reverse field order, fixed array, active variant, compiler-known resource, named unsupported boundary), release authority for resource plans, cleanup owner and activation point, projected terminal uses as partial state, pending deferred uses, and the expected terminal action stated per recorded terminal site (moved/returned/discarded/released) with scope-exit destruction otherwise. Per-path conditional resolution stays with cleanup CFG planning and the separate conditional-cleanup item; no edit is offered (TestDestructionHover).'
+      - id: TOOL-000045
+        description: '2026-11-11: destruction mentor diagnostics verified and locked by regression. Use after move (S1088), use after discard (S4001), conditional unavailability (S1089) and replacement of a borrowed owner (S1162) name the affected value, carry the ownership-establishing declaration and the earlier move/discard/borrow as related locations, and give a safe source fix (use before the action, keep until last use, restructure control flow, end the conflicting borrow) (TestDestructionMentorDiagnostics).'
     remaining:
-      - "diagnose conditional cleanup requiring forbidden runtime bookkeeping and suggest static restructuring or explicit discard convergence (blocked by decision MD-154: no bookkeeping policy surface exists yet)"
-    required_tests:
-      - use-after-destruction/move diagnostic links to earlier terminal ownership action
-      - custom-free partial-move diagnostic identifies free and suggests moving whole value or redesigning ownership
-      - conditional-destruction policy diagnostic explains differing paths and suggests discard convergence when valid
-      - already unavailable discard remains valid under every advisory severity policy
-      - LSP hover can show non-trivial destruction and cleanup owner without implying null/Option semantics
-      - formatter round-trips free, defer, discard, and ownership move syntax without semantic change
-    verification:
+      - id: TOOL-000046
+        description: 'MD154-000004: Register a mandatory error for actual forbidden dynamic ownership bookkeeping, using existing structured path witnesses and frozen policy provenance; identify the Place, conflicting paths and safe restructuring or explicit discard convergence where applicable; surface the same result in LSP.'
+    specification:
+      required_tests:
+        - description: use-after-destruction/move diagnostic links to earlier terminal ownership action
+        - description: custom-free partial-move diagnostic identifies free and suggests moving whole value or redesigning ownership
+        - description: conditional-destruction policy diagnostic explains differing paths and suggests discard convergence when valid
+        - description: already unavailable discard remains valid under every advisory severity policy
+        - description: LSP hover can show non-trivial destruction and cleanup owner without implying null/Option semantics
+        - description: formatter round-trips free, defer, discard, and ownership move syntax without semantic change
+        - description: "MD154-000004: Stable registered diagnostic, source/policy and path evidence, meaningful mentor help, no diagnostic for statically resolved cases, no suppression by diagnostic preset or optional LSP analysis settings in compiler checks."
+    verifications:
       - command: GOCACHE=/tmp/sec-go-cache go test ./internal/formatter ./cmd/compiler ./cmd/lsp -run '^Test(DestructionSyntax|VerticalSpacing|FmtVerticalSpacing|LSPVerticalSpacing|FormatModuleStatic|FmtModuleStatic|LSPModuleStatic)' -count=1 -timeout=120s
         result: passed on 2026-11-04 (0.252s, 0.027s, 0.022s); Claude-reported CLI golden mismatch reproduced and fixed by separating compact/structured destruction goldens. All three surfaces retain ownership/cleanup tokens with the selected vertical style; no destruction semantics changed.
       - command: go test ./internal/sema ./cmd/compiler ./cmd/lsp -race -run 'TestRedundantDiscard|TestOwnershipNavigation|Test.*Discard|Test.*Destruction' -count=1
@@ -424,14 +489,18 @@ integrations:
         - testdata/tooling/custom_free_partial_move_invalid.sec
         - testdata/formatter/destruction_syntax.sec
         - testdata/formatter/destruction_syntax.expected.sec
-
+    partial: []
   - id: tooling.lifetime-analysis
     area: diagnostics-lsp-analysis-tooling
-    status: partial
-    integrated: "2026-08-29"
-    revised: "2026-12-08"
-    document_revision: "2.0"
-    repository_baseline: fafd8cb
+    lifecycle:
+      integrated: "2026-08-29"
+      revised: "2026-12-08"
+    documents:
+      primary:
+        revision: "2.0"
+    repository:
+      baseline:
+        reference: fafd8cb
     summary: Lifetime inspection is integrated with Interactive, Standard and Deep using one detached, deterministically ordered Sema LifetimeFacts snapshot. sec analyse --verbose and LSP holder hover share origin, returned-reference source, Arena epoch/invalidation and retained-borrow end descriptions. Mandatory returned-local and use-after-invalidation diagnostics retain Error severity at every depth, including CLI JSON and unsaved project configuration changes. Inspection neither adds proof nor changes allocation, hardware or lifetime semantics; proof-backed code actions and the separately tracked mapping-owner work remain open.
     rules:
       - rules/memory/lifetime_analysis.md
@@ -454,20 +523,26 @@ integrations:
       - testdata/tooling/lifetime_depth.sec
       - testdata/tooling/lifetime_depth_invalid.sec
     implemented:
-      - "2026-11-11: shared lifetime facts (no second LSP engine). recordLifetimeBinding retains, for every accepted `let` reference holder, its origin and storage, the call whose returned-reference summary was instantiated over the actual arguments (ResolvedCallReferenceOf) with the resulting origin Places, and the Arena domain/epoch it depends on; recordArenaEffect retains each domain's Reset/Release sites. ResolvedLifetimeAt (internal/sema/lifetime_facts_at.go) joins them with the holder's resolved ReferenceLifetimeEnds. The LSP **Lifetime** hover (cmd/lsp/lifetime_hover.go) shows returned-reference source, origin, Arena generation, the later invalidating Reset/Release sites and the retained-borrow end, from these facts only (TestLifetimeHover)."
-      - "2026-11-11: lifetime mentor diagnostics. The stale Arena reference use was an unregistered raw error naming only the allocation; it is now S1222 arena.use-after-invalidation (ProofInvalid) with the rejected use as primary span, the allocation origin labelled with its epoch, the Reset/Release that ended the epoch on the analyzed path as a related location (or help stating that a callee invalidated it, never an invented site), and restructurings: read/copy before the operation, allocate after it, or keep an owned value. Returned-local references (S1128) already name the local origin, the formation site and the returned dependency with owned/caller-backed alternatives; defer retention diagnostics name the delayed use. CLI JSON and LSP carry the second related location (TestArenaUseAfterInvalidationMentor, TestArenaMultiOriginCLI, TestDeferredArenaContinuationCLI and their LSP counterparts)."
-      - integrate lifetime findings with existing Interactive/Standard/Deep analysis surfaces while mandatory safety proof always runs
+      - id: TOOL-000047
+        description: '2026-11-11: shared lifetime facts (no second LSP engine). recordLifetimeBinding retains, for every accepted `let` reference holder, its origin and storage, the call whose returned-reference summary was instantiated over the actual arguments (ResolvedCallReferenceOf) with the resulting origin Places, and the Arena domain/epoch it depends on; recordArenaEffect retains each domain''s Reset/Release sites. ResolvedLifetimeAt (internal/sema/lifetime_facts_at.go) joins them with the holder''s resolved ReferenceLifetimeEnds. The LSP **Lifetime** hover (cmd/lsp/lifetime_hover.go) shows returned-reference source, origin, Arena generation, the later invalidating Reset/Release sites and the retained-borrow end, from these facts only (TestLifetimeHover).'
+      - id: TOOL-000048
+        description: '2026-11-11: lifetime mentor diagnostics. The stale Arena reference use was an unregistered raw error naming only the allocation; it is now S1222 arena.use-after-invalidation (ProofInvalid) with the rejected use as primary span, the allocation origin labelled with its epoch, the Reset/Release that ended the epoch on the analyzed path as a related location (or help stating that a callee invalidated it, never an invented site), and restructurings: read/copy before the operation, allocate after it, or keep an owned value. Returned-local references (S1128) already name the local origin, the formation site and the returned dependency with owned/caller-backed alternatives; defer retention diagnostics name the delayed use. CLI JSON and LSP carry the second related location (TestArenaUseAfterInvalidationMentor, TestArenaMultiOriginCLI, TestDeferredArenaContinuationCLI and their LSP counterparts).'
+      - id: TOOL-000049
+        description: integrate lifetime findings with existing Interactive/Standard/Deep analysis surfaces while mandatory safety proof always runs
     partial:
-      - "Started (moved to partial 2026-11-20; the text records the done part and what remains): hover/navigation of the mapping owner of a reference into runtime-mapped storage: mapping views are Sec 0.5 hardware (platform rulebooks); returned-reference source, generation/epoch and retained-borrow dependency hover are implemented"
+      - id: TOOL-000050
+        description: 'Started (moved to partial 2026-11-20; the text records the done part and what remains): hover/navigation of the mapping owner of a reference into runtime-mapped storage: mapping views are Sec 0.5 hardware (platform rulebooks); returned-reference source, generation/epoch and retained-borrow dependency hover are implemented'
     remaining:
-      - code actions are offered only when semantically proven and never invent hidden allocation or weaken hardware/volatile behavior
-    required_tests:
-      - returned-local-reference diagnostic explains stack/local lifetime and suggests owned or caller-backed alternative
-      - arena reset diagnostic identifies invalidating reset
-      - mapping/view diagnostic identifies mapping owner
-      - defer diagnostic identifies delayed use
-      - LSP and compiler report the same lifetime cause chain
-    verification:
+      - id: TOOL-000051
+        description: code actions are offered only when semantically proven and never invent hidden allocation or weaken hardware/volatile behavior
+    specification:
+      required_tests:
+        - description: returned-local-reference diagnostic explains stack/local lifetime and suggests owned or caller-backed alternative
+        - description: arena reset diagnostic identifies invalidating reset
+        - description: mapping/view diagnostic identifies mapping owner
+        - description: defer diagnostic identifies delayed use
+        - description: LSP and compiler report the same lifetime cause chain
+    verifications:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go vet -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/traceability -count=1; go run ./cmd/yamlstatus check; go run ./cmd/yamlstatus fmt -check governance/tooling.yaml; go run ./cmd/yamlstatus -paths -id tooling.lifetime-analysis
         result: Passed on 2026-12-08; vet clean, traceability 0.702s without baseline additions, 0 ledger problems/47 fragments, canonical YAML and 30 valid owner paths. One original checklist point moved intact. No lifetime inference, allocation policy, Sec library or runtime changes; proof-backed code actions and mapping-owner partial stay open.
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run "TestLifetimeFactsAtEveryDepth|TestAnalyseLifetime|TestLifetimePresentationAtEveryDepth|^TestLifetimeHover$|BorrowHover" -count=1 -timeout=180s
@@ -490,12 +565,13 @@ integrations:
         - cmd/compiler/defer_arena_continuation_test.go
         - cmd/lsp/arena_multi_origin_test.go
         - cmd/lsp/defer_arena_continuation_test.go
-
   - id: tooling.semantic-ir-v2
     area: semantic-ir-debugging-lsp-diagnostics
-    status: implemented
-    revised: "2026-12-08"
-    repository_baseline: 998d8d1
+    lifecycle:
+      revised: "2026-12-08"
+    repository:
+      baseline:
+        reference: 998d8d1
     summary: "Compiler-owned debug and editor facts are shared by sec analyse and LSP: iterator and interface resolution, collection metadata, ownership and reference origins, effect and panic causes, task/thread transfer provenance, and Arena domains, represented epochs and allocation contexts. Arena observations are detached and source ordered; one shared display feeds verbose CLI and hover, preserving the complete domain identity across moves. Allocation-context evidence reuses the existing canonical selection and origin descriptions. Unsaved source replacement refreshes epoch and origin facts. No editor inference, physical allocation proof or runtime creation-success guarantee is introduced. All remaining points for this integration are implemented."
     rules:
       - rules/compiler/semantic_ir.md
@@ -537,26 +613,38 @@ integrations:
       - cmd/compiler/allocation_context_origins_test.go
       - cmd/lsp/allocation_context_origins_test.go
     implemented:
-      - textual Semantic IR printer exists
-      - existing compiler/LSP paths consume several shared compiler-known and semantic facts
-      - "shaped semantic metadata (2026-10-03): sema.ShapedFactsOf exposes rank, static shape, Len, dense row-major strides, and contiguity from the same compiler-known registry functions that publish the Rank/Shape/Len/Strides/IsContiguous members, and LSP hover on a vector, matrix, tensor, or tensor_view binding presents them, stating a runtime shape for rank-only views instead of inventing extents (TestHoverPresentsShapedFactsForBindings)"
-      - "Iterator resolution is exposed through detached, deterministically source-ordered Sema snapshot facts: source type, explicit Iterator[T] conformance, yielded type, concrete Next target/result, callable identity and declaration location. LSP hover on the for keyword, binding and iterator source and sec analyse share the same description; generic templates explicitly defer the concrete target to specialization, and invalid conformance, duck typing and immutable-source loops publish no valid resolution."
-      - LSP iterator hover and call hierarchy consume Sema-owned iterator plans and call-graph edges; cross-target interface code lenses consume detached, deterministic InterfaceConformances facts with exact declaration identity, substituted interface identity, compiler validity state and structured member failures. LSP no longer scans Implements or parses conformance diagnostic messages; prefix-name collisions, generic/inherited conformance, unknown requirements, invalid Iterator conformance and snapshot replacement are covered.
-      - Collection metadata is exposed through detached, deterministic Sema CollectionFactsOf facts and shared Display text. LSP type hover presents list/set/map element or key/value types, dynamic versus bounded logical capacity, runtime Len, iteration order and canonical registry operations/results including structural mutation and dynamic-only Reserve/WithCapacity. References use compiler receiver normalization; no runtime count, bucket layout, allocation context or borrow state is invented. Type-hover rendering was extracted from cmd/lsp/main.go into a focused sibling file.
-      - "Versioned Semantic IR JSON transport (2026-11-04; semantic_ir.md §§97,106–107): Serialize verifies and emits a deterministic sec.semantic-ir envelope; Deserialize rejects incompatible transport/operation versions, unknown or duplicate fields, malformed input and duplicate type records, reconstructs the canonical type interning index without changing IDs, and verifies before returning a detached module. Full exported module/operation facts, exact constants, source locations, target widths, aggregate definitions, reference/ownership/cleanup metadata are retained. sec emit-ir --json publishes the same verified module as text output and feeds existing Sec MLIR lowering; errors publish no partial artifact. The format is documented in internal/ir/semantic/serialization.md. BUG-000022 fixes null-block rejection in the shared static Place identity walk. Cache source/plan freshness policy and long-term external compatibility are not introduced."
-      - "2026-11-17: effect and panic/check cause chains (semantic_ir.md § 109(1)-(3); lsp.md § 24.4(2)). Panic and check causes were already exposed from the canonical call graph with registered reasons, introducing sites and call-site paths (LSP panic hover, @noPanic hover, sec analyse). Non-panic effects now get the same chains from one shared query, CallGraph.EffectCauses: for every reachable memory, volatile, atomic-fence, nondeterministic-input or later registered kind, the shortest synchronous path and the introducing source site. LSP callable hover shows 'Effect <kind>: here at L:C' or 'via A -> B (introduced at file:L:C)', and sec analyse reports the same chain (internal/sema/effect_cause_paths.go, cmd/lsp/call_graph_hover.go, cmd/compiler/analyse.go; testdata/tooling/effect_cause_chains.sec; TestEffectCauseChainHover, TestAnalyseEffectCauseChains)."
-      - "2026-11-17: ownership/availability/Place provenance (semantic_ir.md § 109(1)-(3)). LSP already presented the resolved transfer at a source expression (copy classification, trivial/semantic copy or move, owning destination and parameter, source state after; ownership_operation_hover.go) and the availability at an accepted read (the move that last initialized the root, unavailable parts of the owner with where they moved, loop repetition and later uses; place_use_hover.go). sec analyse now reports the same facts in an ownership section: every accepted move with source Place, destination and post-move state, and every read under partial aggregate state with the moved parts and their sites (Analyzer.ResolvedPartialPlaceUses; cmd/compiler/analyse_ownership.go; testdata/tooling/ownership_transitions.sec; TestAnalyseOwnershipTransitions)."
-      - expose task/thread transfer provenance
-      - expose Arena domain/epoch/allocation context (maybe. Make this the last point to implement)
+      - id: TOOL-000052
+        description: textual Semantic IR printer exists
+      - id: TOOL-000053
+        description: existing compiler/LSP paths consume several shared compiler-known and semantic facts
+      - id: TOOL-000054
+        description: 'shaped semantic metadata (2026-10-03): sema.ShapedFactsOf exposes rank, static shape, Len, dense row-major strides, and contiguity from the same compiler-known registry functions that publish the Rank/Shape/Len/Strides/IsContiguous members, and LSP hover on a vector, matrix, tensor, or tensor_view binding presents them, stating a runtime shape for rank-only views instead of inventing extents (TestHoverPresentsShapedFactsForBindings)'
+      - id: TOOL-000055
+        description: 'Iterator resolution is exposed through detached, deterministically source-ordered Sema snapshot facts: source type, explicit Iterator[T] conformance, yielded type, concrete Next target/result, callable identity and declaration location. LSP hover on the for keyword, binding and iterator source and sec analyse share the same description; generic templates explicitly defer the concrete target to specialization, and invalid conformance, duck typing and immutable-source loops publish no valid resolution.'
+      - id: TOOL-000056
+        description: LSP iterator hover and call hierarchy consume Sema-owned iterator plans and call-graph edges; cross-target interface code lenses consume detached, deterministic InterfaceConformances facts with exact declaration identity, substituted interface identity, compiler validity state and structured member failures. LSP no longer scans Implements or parses conformance diagnostic messages; prefix-name collisions, generic/inherited conformance, unknown requirements, invalid Iterator conformance and snapshot replacement are covered.
+      - id: TOOL-000057
+        description: Collection metadata is exposed through detached, deterministic Sema CollectionFactsOf facts and shared Display text. LSP type hover presents list/set/map element or key/value types, dynamic versus bounded logical capacity, runtime Len, iteration order and canonical registry operations/results including structural mutation and dynamic-only Reserve/WithCapacity. References use compiler receiver normalization; no runtime count, bucket layout, allocation context or borrow state is invented. Type-hover rendering was extracted from cmd/lsp/main.go into a focused sibling file.
+      - id: TOOL-000058
+        description: 'Versioned Semantic IR JSON transport (2026-11-04; semantic_ir.md §§97,106–107): Serialize verifies and emits a deterministic sec.semantic-ir envelope; Deserialize rejects incompatible transport/operation versions, unknown or duplicate fields, malformed input and duplicate type records, reconstructs the canonical type interning index without changing IDs, and verifies before returning a detached module. Full exported module/operation facts, exact constants, source locations, target widths, aggregate definitions, reference/ownership/cleanup metadata are retained. sec emit-ir --json publishes the same verified module as text output and feeds existing Sec MLIR lowering; errors publish no partial artifact. The format is documented in internal/ir/semantic/serialization.md. BUG-000022 fixes null-block rejection in the shared static Place identity walk. Cache source/plan freshness policy and long-term external compatibility are not introduced.'
+      - id: TOOL-000059
+        description: '2026-11-17: effect and panic/check cause chains (semantic_ir.md § 109(1)-(3); lsp.md § 24.4(2)). Panic and check causes were already exposed from the canonical call graph with registered reasons, introducing sites and call-site paths (LSP panic hover, @noPanic hover, sec analyse). Non-panic effects now get the same chains from one shared query, CallGraph.EffectCauses: for every reachable memory, volatile, atomic-fence, nondeterministic-input or later registered kind, the shortest synchronous path and the introducing source site. LSP callable hover shows ''Effect <kind>: here at L:C'' or ''via A -> B (introduced at file:L:C)'', and sec analyse reports the same chain (internal/sema/effect_cause_paths.go, cmd/lsp/call_graph_hover.go, cmd/compiler/analyse.go; testdata/tooling/effect_cause_chains.sec; TestEffectCauseChainHover, TestAnalyseEffectCauseChains).'
+      - id: TOOL-000060
+        description: '2026-11-17: ownership/availability/Place provenance (semantic_ir.md § 109(1)-(3)). LSP already presented the resolved transfer at a source expression (copy classification, trivial/semantic copy or move, owning destination and parameter, source state after; ownership_operation_hover.go) and the availability at an accepted read (the move that last initialized the root, unavailable parts of the owner with where they moved, loop repetition and later uses; place_use_hover.go). sec analyse now reports the same facts in an ownership section: every accepted move with source Place, destination and post-move state, and every read under partial aggregate state with the moved parts and their sites (Analyzer.ResolvedPartialPlaceUses; cmd/compiler/analyse_ownership.go; testdata/tooling/ownership_transitions.sec; TestAnalyseOwnershipTransitions).'
+      - id: TOOL-000061
+        description: expose task/thread transfer provenance
+      - id: TOOL-000062
+        description: expose Arena domain/epoch/allocation context (maybe. Make this the last point to implement)
     remaining: []
-    required_tests:
-      - compiler and LSP show same Iterator conformance/Next target
-      - IR printer deterministic
-      - ownership/Arena/effect provenance visible
-      - stale cached Semantic IR rejected
-      - source locations survive lowering
-      - collection hover consumes deterministic detached Sema metadata for dynamic and bounded list/set/map and reference receivers, including logical capacity units, runtime length, iteration order and exact registry reservation/result/mutation facts
-    verification:
+    specification:
+      required_tests:
+        - description: compiler and LSP show same Iterator conformance/Next target
+        - description: IR printer deterministic
+        - description: ownership/Arena/effect provenance visible
+        - description: stale cached Semantic IR rejected
+        - description: source locations survive lowering
+        - description: collection hover consumes deterministic detached Sema metadata for dynamic and bounded list/set/map and reference receivers, including logical capacity units, runtime length, iteration order and exact registry reservation/result/mutation facts
+    verifications:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run "TestArenaProvenance|TestAnalyseArenaProvenance|^TestArenaHover$" -count=1 -timeout=120s
         result: Passed on 2026-12-08 (1.229s/11.301s/61.488s), including detached facts at every depth, moved domain identity and reset epoch, actual CLI, shared hover descriptions and unsaved snapshot replacement.
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go vet -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/traceability -count=1
@@ -623,12 +711,14 @@ integrations:
         - internal/sema/collection_tooling_test.go
         - cmd/lsp/collection_hover_test.go
         - testdata/tooling/collection_metadata.sec
-
+    partial: []
   - id: tooling.compiler-analysis
     area: analysis-diagnostics-lsp-reports
-    status: implemented
-    revised: "2026-10-13"
-    repository_baseline: 998d8d1
+    lifecycle:
+      revised: "2026-10-13"
+    repository:
+      baseline:
+        reference: 998d8d1
     rules:
       - rules/compiler/compiler.md
       - rules/compiler/compiler_analysis.md
@@ -636,20 +726,27 @@ integrations:
       - rules/projects/projects.md
       - rules/tooling/lsp.md
     implemented:
-      - show Iterator[T] conformance/Next target from the shared analysis engine
-      - LSP uses project-selected interactive/standard/deep Sema budgets from the nearest manifest snapshot, including unsaved overlays and all valid TOML string/table/dotted-key forms. The effective depth is fixed for each analysis and cache identity includes it, so changed budgets cannot reuse incompatible facts. Existing configuration/watch notifications invalidate jobs and refresh diagnostics/actions; reduced budgets preserve mandatory safety proofs. Manifest-depth parsing was extracted into cmd/lsp/analysis_depth.go.
-      - Invalid and Unproven are distinct in compiler human/JSON diagnostics and LSP text plus structured data.proof_state. LSP transports the exact Sema-owned ProofState independently of mandatory severity, never infers it from message/ID/severity and omits data when no proof metadata exists. Cross-target grouping preserves different proof outcomes and their separate applicability. Diagnostic protocol types were extracted from cmd/lsp/main.go to a focused sibling file.
-      - Pitfall findings carry the exact Sema primary diagnostic identity and source span, including causes inside outer presentation expressions. LSP owner-backed code actions reuse the complete canonical occurrence (range, severity, proof data, help and related links) rather than fabricating one from pitfall text; missing or stale owners withhold actions. Optional policy cannot demote a normative owner. Suppressed findings remain explanation-only in sec analyse and produce no LSP diagnostic/action or duplicate diagnostic count.
-      - "sec analyse projects compiler-owned call graph, effect/panic/allocation causes, iterator, escape, parameter-usage and pitfall facts without a second analysis model. Reports record the actual analyzer snapshot depth instead of claiming Deep unconditionally, and diagnostic counts follow canonical owner severity/proof and mandatory registry policy: information is advisory, not warning. Source-qualified filtering and deterministic, read-only report projection are verified, including agreement with CLI JSON occurrence counts."
-      - "All represented analysis diagnostic provenance is exposed through a detached Sema DiagnosticProvenance view: canonical related ownership/lifetime/bounds/stack locations and ordered escape/allocation cause notes with source points, domain-specific arguments, unknown behavior and explicit incomplete-chain markers. CLI human/JSON and LSP consume that same view without rebuilding cause semantics; missing source points remain text-only and primary/related navigation is deduplicated. Incomplete cause markers now survive JSON as well as human/LSP output. Four duplicated transport renderers were replaced by two common renderers."
+      - id: TOOL-000063
+        description: show Iterator[T] conformance/Next target from the shared analysis engine
+      - id: TOOL-000064
+        description: LSP uses project-selected interactive/standard/deep Sema budgets from the nearest manifest snapshot, including unsaved overlays and all valid TOML string/table/dotted-key forms. The effective depth is fixed for each analysis and cache identity includes it, so changed budgets cannot reuse incompatible facts. Existing configuration/watch notifications invalidate jobs and refresh diagnostics/actions; reduced budgets preserve mandatory safety proofs. Manifest-depth parsing was extracted into cmd/lsp/analysis_depth.go.
+      - id: TOOL-000065
+        description: Invalid and Unproven are distinct in compiler human/JSON diagnostics and LSP text plus structured data.proof_state. LSP transports the exact Sema-owned ProofState independently of mandatory severity, never infers it from message/ID/severity and omits data when no proof metadata exists. Cross-target grouping preserves different proof outcomes and their separate applicability. Diagnostic protocol types were extracted from cmd/lsp/main.go to a focused sibling file.
+      - id: TOOL-000066
+        description: Pitfall findings carry the exact Sema primary diagnostic identity and source span, including causes inside outer presentation expressions. LSP owner-backed code actions reuse the complete canonical occurrence (range, severity, proof data, help and related links) rather than fabricating one from pitfall text; missing or stale owners withhold actions. Optional policy cannot demote a normative owner. Suppressed findings remain explanation-only in sec analyse and produce no LSP diagnostic/action or duplicate diagnostic count.
+      - id: TOOL-000067
+        description: 'sec analyse projects compiler-owned call graph, effect/panic/allocation causes, iterator, escape, parameter-usage and pitfall facts without a second analysis model. Reports record the actual analyzer snapshot depth instead of claiming Deep unconditionally, and diagnostic counts follow canonical owner severity/proof and mandatory registry policy: information is advisory, not warning. Source-qualified filtering and deterministic, read-only report projection are verified, including agreement with CLI JSON occurrence counts.'
+      - id: TOOL-000068
+        description: 'All represented analysis diagnostic provenance is exposed through a detached Sema DiagnosticProvenance view: canonical related ownership/lifetime/bounds/stack locations and ordered escape/allocation cause notes with source points, domain-specific arguments, unknown behavior and explicit incomplete-chain markers. CLI human/JSON and LSP consume that same view without rebuilding cause semantics; missing source points remain text-only and primary/related navigation is deduplicated. Incomplete cause markers now survive JSON as well as human/LSP output. Four duplicated transport renderers were replaced by two common renderers.'
     remaining: []
-    required_tests:
-      - LSP honors TOML and unsaved-overlay analysis depth; compatible snapshots reuse cache, budget changes replace it, configuration reload refreshes findings, and mandatory borrow/allocation proof diagnostics remain consistent across depths
-      - owner proof states survive JSON LSP transport independently of severity, absent proof metadata is omitted, real stack/bounds producers preserve Invalid versus Unproven, and cross-target grouping never merges different proof states
-      - pitfall owner-backed actions exactly match the primary occurrence under off/info/warning/error, preserve inner-cause spans and mentor links, reject stale owner identity and keep suppressed findings out of diagnostics/actions/counts
-      - analysis report depth and diagnostic classes/counts agree with the producing Sema snapshot and CLI occurrences, report projection is deterministic/read-only, and unselected source diagnostics do not enter counts
-      - mixed-domain cause chains retain ordered notes/metadata and incomplete markers in CLI human/JSON and LSP, remain detached/deterministic, preserve owner proof/identity and existing links, deduplicate shared sources and map unsaved astral Unicode positions correctly
-    verification:
+    specification:
+      required_tests:
+        - description: LSP honors TOML and unsaved-overlay analysis depth; compatible snapshots reuse cache, budget changes replace it, configuration reload refreshes findings, and mandatory borrow/allocation proof diagnostics remain consistent across depths
+        - description: owner proof states survive JSON LSP transport independently of severity, absent proof metadata is omitted, real stack/bounds producers preserve Invalid versus Unproven, and cross-target grouping never merges different proof states
+        - description: pitfall owner-backed actions exactly match the primary occurrence under off/info/warning/error, preserve inner-cause spans and mentor links, reject stale owner identity and keep suppressed findings out of diagnostics/actions/counts
+        - description: analysis report depth and diagnostic classes/counts agree with the producing Sema snapshot and CLI occurrences, report projection is deterministic/read-only, and unselected source diagnostics do not enter counts
+        - description: mixed-domain cause chains retain ordered notes/metadata and incomplete markers in CLI human/JSON and LSP, remain detached/deterministic, preserve owner proof/identity and existing links, deduplicate shared sources and map unsaved astral Unicode positions correctly
+    verifications:
       - command: go test ./internal/sema ./cmd/compiler ./cmd/lsp -count=1
         result: passed on 2026-10-13; complete Sema/compiler/LSP suites pass after consolidating diagnostic provenance and replacing four domain-specific transport renderers with common CLI/LSP renderers
       - command: go vet ./internal/sema ./cmd/compiler ./cmd/lsp
@@ -721,12 +818,14 @@ integrations:
         - internal/sema/diagnostic_provenance_test.go
         - cmd/compiler/diagnostic_provenance_test.go
         - cmd/lsp/diagnostic_provenance_test.go
-
+    partial: []
   - id: tooling.compiler-core
     area: compiler-cli-lsp-target-info-and-diagnostics
-    status: partial
-    revised: "2026-12-07"
-    repository_baseline: 998d8d1
+    lifecycle:
+      revised: "2026-12-07"
+    repository:
+      baseline:
+        reference: 998d8d1
     rules:
       - rules/compiler/compiler.md
       - rules/tooling/cli.md
@@ -750,17 +849,26 @@ integrations:
       - cmd/lsp/diagnostic_classification_test.go
       - cmd/lsp/proof_diagnostics_test.go
     implemented:
-      - "Resolved-plan/target-info inspection (2026-11-26; cli.md § 10; compiler.md § 64(3)): `sec platform target list [--json]` lists registered targets; `sec platform target info [--target os-arch] [--json]` reports one target's frozen plan from canonical registry/plan facts (identity, triple, ABI/C ABI, profile and family, status, pointer width, endianness, data layout, scalar alignments, atomic storage minima or unresolved, logical epoch width and Arena exhaustion outcome, address domains, allocation capabilities, atomic/IPC/mutex fact counts, physical-thread capability, compiler stage support, fingerprints) without host capability, project resolution, guessing or mutation; new layout.AtomicCapabilities.Facts() accessor. Test: TestPlatformTargetInspection."
-      - developer lex/token/parse/ast/sema/diagnostics/emit/build commands exist in partial form
-      - LSP shares several target-aware bootstrap/frontend services
-      - diagnostics registry exposes machine-readable data in the current implementation
-      - "Compiler rulebook inventory separation (2026-11-04; compiler.md §§1(12–13),64(2),82–83,93(5),94(15)): removed the temporary implementation/capability catalogue and made current command/option inventories belong to executable CLI registry/help and implementation availability/evidence to the owning governance fragments. Stabilized user-facing forms remain owned by tooling/cli.md. Active references to the retired root ledger now name governance/index.yaml and its canonical fragments; the sole remaining root-ledger mention explicitly prohibits recreation. All 437 numbered paragraph IDs and their order are retained. The rulebook status index is synchronized; no executable capability or language contract is added."
-      - distinguish configuration/source/target/compiler-capability/toolchain/link/ICE diagnostics
-      - "@target/@when/config editor support from canonical compiler services (2026-12-10; attributes.md §§ 13-28, 31, 81, 82(3); projects.md §§ 24-25): @target selector names and os/arch values complete from the shared platform target registry (cmd/lsp/attributes.go targetSelectorValues over platformtarget.Definitions); @when completes config.<name> from the manifest's typed parameters resolved by project.ParseManifestParameters for the editor's selected Target/Variant (whenConfigCompletionItems, lspManifestParameters); hover on excluded source reports the required selection and the plan facts from Sema (SourceExclusionAt), and hover on config.<name> in an @when shows its type and current plan value or that it is not declared from Sema's own source-selection facts (CompileTimeParameterAt, compileTimeParameterHover); @target/@when/config diagnostics are the Sema source-selection diagnostics published by the LSP. Tests: TestExcludedSourceHoverAndWhenConfigCompletion, TestLSPManifestParametersFollowSelectedPlan, the @target cases of TestAttributeCompletion (cmd/lsp/attributes_test.go)."
+      - id: TOOL-000069
+        description: 'Resolved-plan/target-info inspection (2026-11-26; cli.md § 10; compiler.md § 64(3)): `sec platform target list [--json]` lists registered targets; `sec platform target info [--target os-arch] [--json]` reports one target''s frozen plan from canonical registry/plan facts (identity, triple, ABI/C ABI, profile and family, status, pointer width, endianness, data layout, scalar alignments, atomic storage minima or unresolved, logical epoch width and Arena exhaustion outcome, address domains, allocation capabilities, atomic/IPC/mutex fact counts, physical-thread capability, compiler stage support, fingerprints) without host capability, project resolution, guessing or mutation; new layout.AtomicCapabilities.Facts() accessor. Test: TestPlatformTargetInspection.'
+      - id: TOOL-000070
+        description: developer lex/token/parse/ast/sema/diagnostics/emit/build commands exist in partial form
+      - id: TOOL-000071
+        description: LSP shares several target-aware bootstrap/frontend services
+      - id: TOOL-000072
+        description: diagnostics registry exposes machine-readable data in the current implementation
+      - id: TOOL-000073
+        description: 'Compiler rulebook inventory separation (2026-11-04; compiler.md §§1(12–13),64(2),82–83,93(5),94(15)): removed the temporary implementation/capability catalogue and made current command/option inventories belong to executable CLI registry/help and implementation availability/evidence to the owning governance fragments. Stabilized user-facing forms remain owned by tooling/cli.md. Active references to the retired root ledger now name governance/index.yaml and its canonical fragments; the sole remaining root-ledger mention explicitly prohibits recreation. All 437 numbered paragraph IDs and their order are retained. The rulebook status index is synchronized; no executable capability or language contract is added.'
+      - id: TOOL-000074
+        description: distinguish configuration/source/target/compiler-capability/toolchain/link/ICE diagnostics
+      - id: TOOL-000075
+        description: '@target/@when/config editor support from canonical compiler services (2026-12-10; attributes.md §§ 13-28, 31, 81, 82(3); projects.md §§ 24-25): @target selector names and os/arch values complete from the shared platform target registry (cmd/lsp/attributes.go targetSelectorValues over platformtarget.Definitions); @when completes config.<name> from the manifest''s typed parameters resolved by project.ParseManifestParameters for the editor''s selected Target/Variant (whenConfigCompletionItems, lspManifestParameters); hover on excluded source reports the required selection and the plan facts from Sema (SourceExclusionAt), and hover on config.<name> in an @when shows its type and current plan value or that it is not declared from Sema''s own source-selection facts (CompileTimeParameterAt, compileTimeParameterHover); @target/@when/config diagnostics are the Sema source-selection diagnostics published by the LSP. Tests: TestExcludedSourceHoverAndWhenConfigCompletion, TestLSPManifestParametersFollowSelectedPlan, the @target cases of TestAttributeCompletion (cmd/lsp/attributes_test.go).'
     remaining:
-      - provide one shared compiler workspace/CompilationPlan model to CLI and LSP
-      - invalidate plan-dependent LSP facts on project/registry/config changes
-    verification:
+      - id: TOOL-000076
+        description: provide one shared compiler workspace/CompilationPlan model to CLI and LSP
+      - id: TOOL-000077
+        description: invalidate plan-dependent LSP facts on project/registry/config changes
+    verifications:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/traceability -count=1 && GOTMPDIR="$HOME/.cache/sec-gotmp" go vet -p 4 ./internal/diagnostics ./cmd/compiler ./cmd/lsp
         result: passed on 2026-12-07; traceability 0.254s and vet clean. Focused diagnostics acceptance only; no full compiler/native acceptance claim.
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./cmd/lsp -run "TestDiagnosticClassesLSP|TestProofDiagnosticWireData|TestCanonicalFixProjection|TestParserDiagnosticIncludesCode|TestStructuredParserDiagnosticUsesFocusedCodeAndTokenRange" -count=1 -timeout=90s
@@ -773,28 +881,39 @@ integrations:
         result: passed on 2026-11-04; all 437 paragraph IDs retained in exact order, temporary implementation catalogue removed, and the only remaining implementation-status.yaml mention is explicitly historical/retired.
       - command: GOCACHE=/tmp/sec-go-cache go test ./cmd/compiler -run '^TestCLIHelpForms$' -count=1 -timeout=120s
         result: passed on 2026-11-04 (0.010s); existing shared CLI help forms remain unchanged.
-    governance_reconciliation:
-      - CLI implementation and invocation/help facts remain with tooling.cli and tooling.compiler-core in governance/tooling.yaml; target/CompilationPlan support stays with compiler.platform-model in governance/platform.yaml.
-      - Source/bootstrap selection remains with frontend.compiler-source-selection and frontend.compiler-pipeline; backend implementation and retirement remain with compiler.backend-architecture in governance/compiler.yaml. No temporary hypothetical inventory is promoted to a verified implementation claim.
-
+    reconciliations:
+      - kind: governance
+        description: CLI implementation and invocation/help facts remain with tooling.cli and tooling.compiler-core in governance/tooling.yaml; target/CompilationPlan support stays with compiler.platform-model in governance/platform.yaml.
+      - kind: governance
+        description: Source/bootstrap selection remains with frontend.compiler-source-selection and frontend.compiler-pipeline; backend implementation and retirement remain with compiler.backend-architecture in governance/compiler.yaml. No temporary hypothetical inventory is promoted to a verified implementation claim.
+    partial: []
   - id: tooling.compiler-pipeline
     area: cli-lsp-inspection-test-pipeline
-    status: partial
-    revised: "2026-11-19"
-    repository_baseline: 998d8d1
+    lifecycle:
+      revised: "2026-11-19"
+    repository:
+      baseline:
+        reference: 998d8d1
     implemented:
-      - "Inspection boundaries are documented in README and command help: emit-mlir always emits LLVM dialect MLIR, while emit-sec-mlir emits the Sec dialect with its schema attribute. Both file and stdout output identify boundary and selected target in parser-compatible MLIR comments. Requested legacy verification now runs against temporary output before publication, preserving existing destinations and suppressing stdout on verifier failure."
-      - sec check now dispatches explicit file/directory/glob inputs and a selected or host target through the shared parser, project/version/module/import resolution and mandatory Sema analysis. It stops before lowering readiness, IR/code generation, backend tool discovery, verification and linking; no artifacts or source edits are produced. Human/JSON diagnostics preserve the shared frontend results, and CLI help/README document this boundary.
-      - Semantic IR and Sec MLIR unsupported boundaries publish a shared typed ImplementationCapability fact with feature, exact package/schema boundary, available callable identity and optional source position. CLI human/JSON transport recognizes these facts through wrapped/joined failures, retaining the unsupported-lowering category while exposing diagnostic_class=compiler-capability and domain metadata. Source proof outcomes and target/tool/verification failures are never reclassified from text. Valid guarded try source passes check and fails explicitly at the current Sec MLIR schema boundary before external tools or artifact publication.
-      - Sema SelectTests owns the existing --run name-selection semantics over detached ResolvedTestMetadata with structured module/path TestIdentity. sec test and the documented LSP sec/tests request consume that selector; the editor request exposes the active file current/unsaved validated test view, names and compiler-supplied source spans mapped to UTF-16, without a second test parser/model or runner. Slash/Unicode/regex characters remain literal identity path components. Metadata registration was extracted from analyzer.go into test_selection.go.
-      - "Deterministic source and provenance metadata across emitted artifacts (2026-11-19, compiler_pipeline.md § 86, projects.md § 34): Semantic IR and Sec MLIR carry root-relative source identities in their source lists and every location (tooling.project-discovery-and-boundary); SecFinalizeForLLVM names the LLVM dialect module after sec.module_id and TranslateToLLVMIR writes it as the LLVM IR ModuleID and source_filename (mlir-translate otherwise writes LLVMDialectModule for every object), so each object of a multi-module program names its Sec module; imported module objects are built in canonical identity order. A multi-module program emits byte-identical Semantic IR, Sec MLIR and LLVM IR across runs and Project locations, and links byte-identical executables."
+      - id: TOOL-000078
+        description: 'Inspection boundaries are documented in README and command help: emit-mlir always emits LLVM dialect MLIR, while emit-sec-mlir emits the Sec dialect with its schema attribute. Both file and stdout output identify boundary and selected target in parser-compatible MLIR comments. Requested legacy verification now runs against temporary output before publication, preserving existing destinations and suppressing stdout on verifier failure.'
+      - id: TOOL-000079
+        description: sec check now dispatches explicit file/directory/glob inputs and a selected or host target through the shared parser, project/version/module/import resolution and mandatory Sema analysis. It stops before lowering readiness, IR/code generation, backend tool discovery, verification and linking; no artifacts or source edits are produced. Human/JSON diagnostics preserve the shared frontend results, and CLI help/README document this boundary.
+      - id: TOOL-000080
+        description: Semantic IR and Sec MLIR unsupported boundaries publish a shared typed ImplementationCapability fact with feature, exact package/schema boundary, available callable identity and optional source position. CLI human/JSON transport recognizes these facts through wrapped/joined failures, retaining the unsupported-lowering category while exposing diagnostic_class=compiler-capability and domain metadata. Source proof outcomes and target/tool/verification failures are never reclassified from text. Valid guarded try source passes check and fails explicitly at the current Sec MLIR schema boundary before external tools or artifact publication.
+      - id: TOOL-000081
+        description: Sema SelectTests owns the existing --run name-selection semantics over detached ResolvedTestMetadata with structured module/path TestIdentity. sec test and the documented LSP sec/tests request consume that selector; the editor request exposes the active file current/unsaved validated test view, names and compiler-supplied source spans mapped to UTF-16, without a second test parser/model or runner. Slash/Unicode/regex characters remain literal identity path components. Metadata registration was extracted from analyzer.go into test_selection.go.
+      - id: TOOL-000082
+        description: 'Deterministic source and provenance metadata across emitted artifacts (2026-11-19, compiler_pipeline.md § 86, projects.md § 34): Semantic IR and Sec MLIR carry root-relative source identities in their source lists and every location (tooling.project-discovery-and-boundary); SecFinalizeForLLVM names the LLVM dialect module after sec.module_id and TranslateToLLVMIR writes it as the LLVM IR ModuleID and source_filename (mlir-translate otherwise writes LLVMDialectModule for every object), so each object of a multi-module program names its Sec module; imported module objects are built in canonical identity order. A multi-module program emits byte-identical Semantic IR, Sec MLIR and LLVM IR across runs and Project locations, and links byte-identical executables.'
     remaining:
-      - share CompilationPlan/workspace/source/module/test facts between CLI and LSP
-    required_tests:
-      - sec check succeeds with no backend executables available, validates selected target width, preserves parser/ownership/borrow diagnostics and invalid manifest errors, accepts file/directory/glob inputs and creates no artifacts
-      - typed Semantic IR/Sec MLIR capabilities retain boundary/feature/callable/source metadata through wraps and joins, never fabricate source proof states, stay distinct from source/target/tool errors, and publish no artifact for unsupported valid source
-      - real CLI and LSP test discovery/regex selection return identical structured identities, detached deterministic paths and UTF-16 ranges, handle no matches and invalid filters, reflect unsaved edits and withhold invalid-source metadata
-    verification:
+      - id: TOOL-000083
+        description: share CompilationPlan/workspace/source/module/test facts between CLI and LSP
+    specification:
+      required_tests:
+        - description: sec check succeeds with no backend executables available, validates selected target width, preserves parser/ownership/borrow diagnostics and invalid manifest errors, accepts file/directory/glob inputs and creates no artifacts
+        - description: typed Semantic IR/Sec MLIR capabilities retain boundary/feature/callable/source metadata through wraps and joins, never fabricate source proof states, stay distinct from source/target/tool errors, and publish no artifact for unsupported valid source
+        - description: real CLI and LSP test discovery/regex selection return identical structured identities, detached deterministic paths and UTF-16 ranges, handle no matches and invalid filters, reflect unsaved edits and withhold invalid-source metadata
+    verifications:
       - command: go test ./internal/mlir -count=1; SEC_MLIR_BIN=build/sec-mlir/bin go test ./cmd/compiler -run 'TestCrossModule|TestNativeTrack|TestProjectMove|EmitLLVM|EmitMLIR|EmitSecMLIR|BuildCLI|Capability|MLIREmission|LabeledLLVM|Package1[0-8]|StaticInitialization|FloatClamp|Checked' -count=1; llvm-lit build/sec-mlir/test
         result: "Passed 2026-11-19: TestCrossModuleArtifactsAreDeterministic (identical IR, Sec MLIR, LLVM IR and executables across runs and locations; LLVM ModuleID and source_filename name the Sec module), TestNameLLVMModule, lit 241/241 with pipeline-command expecting module @main. Remaining 2 to 1."
       - command: go test -race ./cmd/lsp -run 'LSPTestSelectionMatchesCLI' -count=1
@@ -855,12 +974,14 @@ integrations:
         - cmd/lsp/test_discovery_test.go
         - testdata/tooling/identity_selection_valid_test.sec
         - testdata/tooling/identity_selection_invalid_test.sec
-
+    partial: []
   - id: tooling.arena
     area: arena-diagnostics-lsp-reports
-    status: partial
-    revised: "2026-11-11"
-    repository_baseline: 814a584
+    lifecycle:
+      revised: "2026-11-11"
+    repository:
+      baseline:
+        reference: 814a584
     rules:
       - rules/memory/allocation.md
       - rules/memory/arena.md
@@ -896,28 +1017,38 @@ integrations:
       - testdata/sema/arena_nested_invalid.sec
       - testdata/sema/arena_nested_valid.sec
     implemented:
-      - "Byte-accurate capacity-demand reports (2026-11-26; arena.md §§ 114-115; P19 §§ 79-81, 130): Sema publishes ArenaDemandReports (one per callable creating Arena domains, the same constant/unknown/unbounded bound and derivation as the Semantic IR demand summary) and `sec analyse arena-demand` presents them: the verbose 'arena demand' section lists each domain's peak bytes, derivation and fixed backing; a constant peak above the backing is an advisory finding (allocation may return AllocationError) shown by default; JSON carries arena_demand entries. Unknown or unbounded demand is never turned into a number; strict severity follows MD-152 (decided 2026-12-13; arena.md § 114A(6)), owned by the P19-13/P19-26 remainders. Test: TestAnalyseArenaDemand (testdata/sema/arena_demand_report.sec)."
-      - LSP completion for represented Arena compiler-known members
-      - LSP hover for direct Arena effects and propagated allocation cause paths
-      - "2026-11-11: completed allocation-context origin presentation. AllocationContextFact preserves selected and created domain source tokens from the canonical GeneratedIdentities registry without decoding IDs or resolving receiver names. Shared descriptions used by sec analyse and operation/callable LSP hover show the lexical context origin across owner moves and synchronous transitive calls. Distinct same-spelled Arena owners retain distinct origins. Created-domain provenance remains separate from unresolved backing; implicit contexts retain actual profile/availability/storage-origin facts without an invented source location. Missing provenance stays explicitly unresolved. Source/CLI/LSP tests verify detached facts, stable domain identity with refreshed source positions on reanalysis, unsaved edits and unchanged safety semantics; no physical allocation, capacity proof or runtime routing is claimed."
-      - "2026-11-11: completed Reset/Release blocker cause-chain presentation for canonical represented dependencies. The existing legality predicate is extracted into deterministic borrow/defer/reference-carrier witnesses, preserving exactly the prior admission rules and one mandatory Invalid diagnostic per rejected operation. S1126/S1127 retain the live dependency as their first link and add source-spanned retention or nested-child backing witnesses. CLI human/JSON output and LSP relatedInformation share the ordered chain. A detached source-qualified ArenaInvalidationBlockersAt projection feeds operation hover with the same proof, source links and practical repair help; it reuses finalized Sema diagnostics without an editor lifetime engine. Missing blockers are not a positive NLL, capacity or unrepresented dependency proof. Tests cover deferred uses, retained borrows, moved owners, nested Arenas, same-domain alternatives, stable witness order, detached/reset facts, unsaved source changes, valid controls and call-precondition failures."
-      - "2026-11-11: Arena hover (arena.md §§ 4.2, 10-12, 44, 77). noteArenaCreation records each domain's constructor, capacity argument with its constant value and FromBuffer backing Place; noteArenaUse records the domain and represented epoch at the declaration and at every Arena operation receiver. ResolvedArenaAt (internal/sema/arena_facts_at.go) feeds the **Arena** hover (cmd/lsp/arena_hover.go): domain, creating constructor and site, owned/growable/borrowed backing, provider (selected target/profile provider, none for borrowed backing), requested capacity, epoch at that point (Reset count on the analyzed path) and allocation profile. An Arena parameter's domain is shown as caller-created without an invented backing (TestArenaHover)."
+      - id: TOOL-000084
+        description: 'Byte-accurate capacity-demand reports (2026-11-26; arena.md §§ 114-115; P19 §§ 79-81, 130): Sema publishes ArenaDemandReports (one per callable creating Arena domains, the same constant/unknown/unbounded bound and derivation as the Semantic IR demand summary) and `sec analyse arena-demand` presents them: the verbose ''arena demand'' section lists each domain''s peak bytes, derivation and fixed backing; a constant peak above the backing is an advisory finding (allocation may return AllocationError) shown by default; JSON carries arena_demand entries. Unknown or unbounded demand is never turned into a number; strict severity follows MD-152 (decided 2026-12-13; arena.md § 114A(6)), owned by the P19-13/P19-26 remainders. Test: TestAnalyseArenaDemand (testdata/sema/arena_demand_report.sec).'
+      - id: TOOL-000085
+        description: LSP completion for represented Arena compiler-known members
+      - id: TOOL-000086
+        description: LSP hover for direct Arena effects and propagated allocation cause paths
+      - id: TOOL-000087
+        description: '2026-11-11: completed allocation-context origin presentation. AllocationContextFact preserves selected and created domain source tokens from the canonical GeneratedIdentities registry without decoding IDs or resolving receiver names. Shared descriptions used by sec analyse and operation/callable LSP hover show the lexical context origin across owner moves and synchronous transitive calls. Distinct same-spelled Arena owners retain distinct origins. Created-domain provenance remains separate from unresolved backing; implicit contexts retain actual profile/availability/storage-origin facts without an invented source location. Missing provenance stays explicitly unresolved. Source/CLI/LSP tests verify detached facts, stable domain identity with refreshed source positions on reanalysis, unsaved edits and unchanged safety semantics; no physical allocation, capacity proof or runtime routing is claimed.'
+      - id: TOOL-000088
+        description: '2026-11-11: completed Reset/Release blocker cause-chain presentation for canonical represented dependencies. The existing legality predicate is extracted into deterministic borrow/defer/reference-carrier witnesses, preserving exactly the prior admission rules and one mandatory Invalid diagnostic per rejected operation. S1126/S1127 retain the live dependency as their first link and add source-spanned retention or nested-child backing witnesses. CLI human/JSON output and LSP relatedInformation share the ordered chain. A detached source-qualified ArenaInvalidationBlockersAt projection feeds operation hover with the same proof, source links and practical repair help; it reuses finalized Sema diagnostics without an editor lifetime engine. Missing blockers are not a positive NLL, capacity or unrepresented dependency proof. Tests cover deferred uses, retained borrows, moved owners, nested Arenas, same-domain alternatives, stable witness order, detached/reset facts, unsaved source changes, valid controls and call-precondition failures.'
+      - id: TOOL-000089
+        description: '2026-11-11: Arena hover (arena.md §§ 4.2, 10-12, 44, 77). noteArenaCreation records each domain''s constructor, capacity argument with its constant value and FromBuffer backing Place; noteArenaUse records the domain and represented epoch at the declaration and at every Arena operation receiver. ResolvedArenaAt (internal/sema/arena_facts_at.go) feeds the **Arena** hover (cmd/lsp/arena_hover.go): domain, creating constructor and site, owned/growable/borrowed backing, provider (selected target/profile provider, none for borrowed backing), requested capacity, epoch at that point (Reset count on the analyzed path) and allocation profile. An Arena parameter''s domain is shown as caller-created without an invented backing (TestArenaHover).'
     remaining:
-      - show task/thread/foreign dependencies
-      - show physical planning/proof-based check elimination in analysis mode
-      - provide mentor diagnostics for lifecycle, impossible allocation, alignment, provider and cleanup-order failures
-      - ensure compiler/LSP/sec analyse parity and incremental invalidation
-    verification:
+      - id: TOOL-000090
+        description: show task/thread/foreign dependencies
+      - id: TOOL-000091
+        description: show physical planning/proof-based check elimination in analysis mode
+      - id: TOOL-000092
+        description: provide mentor diagnostics for lifecycle, impossible allocation, alignment, provider and cleanup-order failures
+      - id: TOOL-000093
+        description: ensure compiler/LSP/sec analyse parity and incremental invalidation
+    verifications:
       - command: go test -p 4 ./internal/sema ./internal/ir/semantic -count=1 -timeout=120s; go test -p 4 ./cmd/compiler ./cmd/lsp -run 'ArenaInvalidation|NestedArena|ArenaMultiOrigin' -count=1 -timeout=120s; go test -p 4 -race ./internal/sema ./cmd/lsp -run 'ArenaInvalidationBlocker' -count=1 -timeout=120s; go vet -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp
         result: "Passed 2026-11-11: full Sema/Semantic IR 24.847s/9.397s; CLI/LSP dependency suites 22.983s/10.670s; blocker race Sema/LSP 1.166s/24.373s; vet passed. More precise nested CLI/LSP source-link count assertions were rerun after tightening. Existing Invalid identities and primary dependency links remain intact while causal retention links, source-qualified hover, detached copies and valid controls are verified."
       - command: go test -p 4 ./internal/sema ./internal/ir/semantic -count=1 -timeout=120s; go test -p 4 ./cmd/compiler ./cmd/lsp -run 'AllocationContext|AllocationOperationHover|AnalyseAllocation|AllocationHoverCanonicalParity' -count=1 -timeout=120s; go test -p 4 -race ./internal/sema ./cmd/compiler ./cmd/lsp -run '^TestAllocationContextOrigins' -count=1 -timeout=120s; go vet -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp
         result: "Passed 2026-11-11: full Sema/Semantic IR 21.147s/8.163s; broad allocation CLI/LSP 1.563s/47.820s; focused origin race tests 1.108s/10.271s/70.076s; vet passed. Earlier broad allocation race run passed compiler 10.062s but LSP reached its 180s timeout during TestAllocationHoverCanonicalParity; that broad race run is not claimed passing. Canonical source origins, moves, distinct receivers, created-versus-backing separation, transitive paths, missing metadata and refreshed immutable snapshots are verified."
-
+    partial: []
   - id: tooling.workspace-harness
     area: tooling-workspace-harness
-    status: implemented
-    integrated: "2026-11-21"
-    revised: "2026-11-26"
+    lifecycle:
+      integrated: "2026-11-21"
+      revised: "2026-11-26"
     summary: Optional deterministic project tooling with a shared confined C-binding service, reviewable typed change plans and a separate sec-mcp adapter over local stdio. The adapter is an independent Go module; ordinary compiler/LSP builds have no MCP SDK dependency, AI runtime, account or MCP-client requirement. Trusted startup flags choose the explicit project root and exact approved plans; inspection, validation, planning and diff are read-only by default. MD-139 selection edits and cross-surface harness acceptance are complete. Canonical target catalogs and profile/binding resolvers remain authoritative; absent provider qualification stays absent. This does not alter MD-021, MD-139 or MD-151 semantics.
     rules:
       - rules/corrections/applied/sec-harness-design-notes-0.1.100-2026-11-20-20261121.md
@@ -966,15 +1097,22 @@ integrations:
       - testdata/tooling/sec_mcp/common.sec
       - testdata/tooling/sec_mcp/linux.sec
     implemented:
-      - "Implemented 2026-11-21 (harness notes § 6(1) steps 1-2 for MD-021): the C-binding configuration is a shared typed service: cbindings.Operation requests with deterministic results (Apply), the read-only resolution view (cbindingplan.Resolve, sec platform c-bindings resolve --json) and the CLI commands of notes § 4(1), all on the owning schema/validation code without a second TOML parser or editor; CLI and LSP resolve bindings through the same package."
-      - "Transactional plan/diff/apply completed 2026-11-25 (harness notes sections 5(2)-(7), CLI section 8(7)): shared PlanChange/ApplyChange APIs produce deterministic detached version-1 proposals binding the exact named file, typed operation, input/output SHA-256, contextual unified patch and validation consequences. Every existing package/environment/module mutation supports read-only --plan/--plan --json; apply-plan PLAN.json --approve PLAN_SHA256 takes separate caller approval, rejects modified/noncanonical plans and changed inputs, and regenerates the same edit through cbindings.Apply before atomic replacement. Existing direct mutation commands use the same service. No-op plans never rewrite the file; comments and permissions are preserved. The extracted replacement primitive serializes cooperating in-process commits, checks the final expected hash or absence, and removes temporaries after rejection (BUG-000052); no cross-process compare-and-swap claim. Subprocess CLI/help, deterministic JSON, all six edit kinds, stale/deleted input, missing approval, forged previews/output/validation, invalid TOML/path, duplicate application and concurrent-commit regressions pass. Structural validation alone never proves a selected target capability; subsequent workspace, transport, project-edit and acceptance stages are evidenced below."
-      - "Harness safety model completed 2026-11-25 (notes sections 5(1),5(5)-(7)): cbindings.Workspace is a closed project-confined service facade with inspect/validate/plan/diff/apply tool metadata that truthfully declares read-only versus mutating behavior and required authorization. Only a trusted host can choose the explicit root or install a WorkspaceAuthorizer; nil is read-only and model/tool input cannot grant approval. The exact selected root must contain a valid canonical project manifest; all configuration reads, temporary creation, final hash checks and replacement use an OS directory-root handle and the single named C-binding config. Project-bound plan hashes prevent cross-project approval reuse; foreign/absolute/traversal/non-whitelisted plans are rejected before authorization or I/O. Symlink escapes before or after review, including during authorization, are blocked; unsupported containment hosts fail closed. Structural validation never proves target/provider capability. Existing typed editor, transaction validation and atomic replacement are shared with CLI, without a second parser/editor or general shell/network/write tools. Source-free service regressions cover metadata/detached inspection, missing/denied authorization, exact trusted approval, invalid roots/manifests, modified plans, project/file isolation, live symlink replacement, closed/zero workspaces, concurrency and unchanged canonical validation. Subsequent MCP transport and full harness acceptance are evidenced below."
-      - "Local stdio MCP adapter completed 2026-11-26 (notes sections 2(1)-(4),4(2),6(1) step 4): optional cmd/sec-mcp is a separate Go module pinned to official MCP Go SDK v1.8.0. Typed SDK tools expose the existing Workspace inspect/validate/plan/diff APIs by default; apply is registered only when trusted --approve launch flags name exact reviewed project-bound plan hashes. JSON cannot grant approval or override the launch-selected --project root. Tool schemas and read/write/destructive/closed-world hints project the shared service contract; canonical validation, plans, patches and file edits remain in the owning C-binding service, without shelling out to sec or adding a parser/editor. SDK client tests cover actual initialization/discovery/schema/structured-error behavior, six mutation kinds, service parity, immutable launch policy, forged/stale/cross-project/path/symlink inputs and read-only preservation. Child-process stdio tests cover read-only review, approved restart, clean stdin EOF and protocol-only stdout. The root compiler/LSP dependency graph has zero MCP SDK packages; no MCP dependency is added to root go.mod/go.sum. Subsequent Variant resolution, acceptance and profile/provider selection tooling are evidenced below."
-      - "Initial harness scoping resolved 2026-11-26 (notes section 8, implementation choices): the optional executable is named sec-mcp, with --project ROOT and repeatable exact --approve PLAN_SHA256 startup flags. No harness-specific TOML section or separate configuration file is introduced; the service lifetime is local stdio with shutdown on EOF, and no longer-running network server is needed for this initial workflow. Existing project/compiler configuration authorities retain their responsibilities. The concrete choices, build/client setup and scope are documented in cmd/sec-mcp/README.md."
-      - "MD-139 configuration completed 2026-11-26 (notes sections 3,5,6(1) step 5): internal/platform/projectconfig supplies typed read/resolve/plan/diff/apply for existing Variant, Target and Target-specific Variant scopes in .sec/sec.toml. Omitted fields preserve local selections; clearing restores inheritance. project.ParseManifest, ResolvePlanSelection and target.ResolveTargetProfile own validation and scope/provider provenance. Unknown scopes, invalid keys/modes, profile reclassification and unqualified provider activation are rejected. The pre-existing TOML splice, diff and rooted atomic algorithms are extracted to internal/configedit and shared with C-binding edits. Exact project-bound approval, canonical proposal regeneration, stale-input checks, comment/permission preservation and no-op behavior apply equally to both domains. sec platform project and project.* MCP tools call the same service; project.resolve returns canonical target/profile facts and the shared selected C-binding plan/fingerprint. Empty provider catalogs remain empty; this closes tooling, not MD-151 qualification or backend work."
-      - "Harness acceptance completed 2026-11-26 (notes section 7): acceptance_test.go builds a temporary trimpath CLI and launches real stdio MCP sessions, comparing semantic inspection, deterministic plan/diff/apply output, canonical edits, diagnostics and selected profile/binding scope provenance, target triple/ABI, modules, layers and fingerprint. Negative protocol/service/transaction tests cover unknown project/scope, traversal/symlink escape, stale or forged hashes/plans, invalid TOML, unknown keys, duplicate names, invalid ABI/module selection, unsupported provider activation, no permission, interrupted writes and repeated application; rejected operations preserve file bytes. Unix subprocess tests force a temporary-file write failure using a file-size resource limit and verify original preservation and temporary cleanup. Compiler pre-analysis and unsaved LSP manifest tests agree with the shared canonical profile/provider rules; existing binding-plan CLI/LSP suites remain compatible. Ordinary compiler/LSP dependency graphs retain zero MCP SDK packages and need no AI runtime/client. Actual read-only stdio use against the checkout resolves Target sec / Variant linux-amd64 without writes."
+      - id: TOOL-000094
+        description: 'Implemented 2026-11-21 (harness notes § 6(1) steps 1-2 for MD-021): the C-binding configuration is a shared typed service: cbindings.Operation requests with deterministic results (Apply), the read-only resolution view (cbindingplan.Resolve, sec platform c-bindings resolve --json) and the CLI commands of notes § 4(1), all on the owning schema/validation code without a second TOML parser or editor; CLI and LSP resolve bindings through the same package.'
+      - id: TOOL-000095
+        description: 'Transactional plan/diff/apply completed 2026-11-25 (harness notes sections 5(2)-(7), CLI section 8(7)): shared PlanChange/ApplyChange APIs produce deterministic detached version-1 proposals binding the exact named file, typed operation, input/output SHA-256, contextual unified patch and validation consequences. Every existing package/environment/module mutation supports read-only --plan/--plan --json; apply-plan PLAN.json --approve PLAN_SHA256 takes separate caller approval, rejects modified/noncanonical plans and changed inputs, and regenerates the same edit through cbindings.Apply before atomic replacement. Existing direct mutation commands use the same service. No-op plans never rewrite the file; comments and permissions are preserved. The extracted replacement primitive serializes cooperating in-process commits, checks the final expected hash or absence, and removes temporaries after rejection (BUG-000052); no cross-process compare-and-swap claim. Subprocess CLI/help, deterministic JSON, all six edit kinds, stale/deleted input, missing approval, forged previews/output/validation, invalid TOML/path, duplicate application and concurrent-commit regressions pass. Structural validation alone never proves a selected target capability; subsequent workspace, transport, project-edit and acceptance stages are evidenced below.'
+      - id: TOOL-000096
+        description: 'Harness safety model completed 2026-11-25 (notes sections 5(1),5(5)-(7)): cbindings.Workspace is a closed project-confined service facade with inspect/validate/plan/diff/apply tool metadata that truthfully declares read-only versus mutating behavior and required authorization. Only a trusted host can choose the explicit root or install a WorkspaceAuthorizer; nil is read-only and model/tool input cannot grant approval. The exact selected root must contain a valid canonical project manifest; all configuration reads, temporary creation, final hash checks and replacement use an OS directory-root handle and the single named C-binding config. Project-bound plan hashes prevent cross-project approval reuse; foreign/absolute/traversal/non-whitelisted plans are rejected before authorization or I/O. Symlink escapes before or after review, including during authorization, are blocked; unsupported containment hosts fail closed. Structural validation never proves target/provider capability. Existing typed editor, transaction validation and atomic replacement are shared with CLI, without a second parser/editor or general shell/network/write tools. Source-free service regressions cover metadata/detached inspection, missing/denied authorization, exact trusted approval, invalid roots/manifests, modified plans, project/file isolation, live symlink replacement, closed/zero workspaces, concurrency and unchanged canonical validation. Subsequent MCP transport and full harness acceptance are evidenced below.'
+      - id: TOOL-000097
+        description: 'Local stdio MCP adapter completed 2026-11-26 (notes sections 2(1)-(4),4(2),6(1) step 4): optional cmd/sec-mcp is a separate Go module pinned to official MCP Go SDK v1.8.0. Typed SDK tools expose the existing Workspace inspect/validate/plan/diff APIs by default; apply is registered only when trusted --approve launch flags name exact reviewed project-bound plan hashes. JSON cannot grant approval or override the launch-selected --project root. Tool schemas and read/write/destructive/closed-world hints project the shared service contract; canonical validation, plans, patches and file edits remain in the owning C-binding service, without shelling out to sec or adding a parser/editor. SDK client tests cover actual initialization/discovery/schema/structured-error behavior, six mutation kinds, service parity, immutable launch policy, forged/stale/cross-project/path/symlink inputs and read-only preservation. Child-process stdio tests cover read-only review, approved restart, clean stdin EOF and protocol-only stdout. The root compiler/LSP dependency graph has zero MCP SDK packages; no MCP dependency is added to root go.mod/go.sum. Subsequent Variant resolution, acceptance and profile/provider selection tooling are evidenced below.'
+      - id: TOOL-000098
+        description: 'Initial harness scoping resolved 2026-11-26 (notes section 8, implementation choices): the optional executable is named sec-mcp, with --project ROOT and repeatable exact --approve PLAN_SHA256 startup flags. No harness-specific TOML section or separate configuration file is introduced; the service lifetime is local stdio with shutdown on EOF, and no longer-running network server is needed for this initial workflow. Existing project/compiler configuration authorities retain their responsibilities. The concrete choices, build/client setup and scope are documented in cmd/sec-mcp/README.md.'
+      - id: TOOL-000099
+        description: 'MD-139 configuration completed 2026-11-26 (notes sections 3,5,6(1) step 5): internal/platform/projectconfig supplies typed read/resolve/plan/diff/apply for existing Variant, Target and Target-specific Variant scopes in .sec/sec.toml. Omitted fields preserve local selections; clearing restores inheritance. project.ParseManifest, ResolvePlanSelection and target.ResolveTargetProfile own validation and scope/provider provenance. Unknown scopes, invalid keys/modes, profile reclassification and unqualified provider activation are rejected. The pre-existing TOML splice, diff and rooted atomic algorithms are extracted to internal/configedit and shared with C-binding edits. Exact project-bound approval, canonical proposal regeneration, stale-input checks, comment/permission preservation and no-op behavior apply equally to both domains. sec platform project and project.* MCP tools call the same service; project.resolve returns canonical target/profile facts and the shared selected C-binding plan/fingerprint. Empty provider catalogs remain empty; this closes tooling, not MD-151 qualification or backend work.'
+      - id: TOOL-000100
+        description: 'Harness acceptance completed 2026-11-26 (notes section 7): acceptance_test.go builds a temporary trimpath CLI and launches real stdio MCP sessions, comparing semantic inspection, deterministic plan/diff/apply output, canonical edits, diagnostics and selected profile/binding scope provenance, target triple/ABI, modules, layers and fingerprint. Negative protocol/service/transaction tests cover unknown project/scope, traversal/symlink escape, stale or forged hashes/plans, invalid TOML, unknown keys, duplicate names, invalid ABI/module selection, unsupported provider activation, no permission, interrupted writes and repeated application; rejected operations preserve file bytes. Unix subprocess tests force a temporary-file write failure using a file-size resource limit and verify original preservation and temporary cleanup. Compiler pre-analysis and unsaved LSP manifest tests agree with the shared canonical profile/provider rules; existing binding-plan CLI/LSP suites remain compatible. Ordinary compiler/LSP dependency graphs retain zero MCP SDK packages and need no AI runtime/client. Actual read-only stdio use against the checkout resolves Target sec / Variant linux-amd64 without writes.'
     remaining: []
-    verification:
+    verifications:
       - command: go test ./internal/platform/cbindingplan -count=1; go test ./cmd/compiler -run 'StringMaterializationAuthority|StringEnumConversionRepairsCLI|StringRangesCompilerCLI|StringRangeTryCompilerCLI|StringUTF8Positions' -count=1 -timeout=120s
         result: "Passed on 2026-11-26: BUG-000053 fixed the ordinary-source adapter accidentally requiring a project manifest after rooted resolution extraction. Standalone source analysis again gets no binding plan when no manifest exists; the explicit workspace API remains strict. Root confinement and the shared snapshot resolver are preserved."
       - command: go run ./cmd/yamlstatus check
@@ -1005,6 +1143,8 @@ integrations:
         result: "Passed on 2026-11-25 (3.620s): existing shared Variant binding resolution remains compatible."
       - command: go test -race -p 3 ./internal/platform/cbindings ./internal/platform/cbindingplan ./cmd/compiler -run 'CBindings|CBinding|ChangePlan|ChangePatch|CLIHelp|TestApply' -count=1 -timeout=120s
         result: "Passed on 2026-11-25: C-binding service 1.057s and compiler 8.185s, including public subprocess plan/apply/help; cbindingplan had no matching tests in this focused run and is covered by the complete package runs."
-    excluded:
-      - model hosting, automatic code generation, autonomous background agents, remote write access, generalized source rewriting or prompt-driven changes to compiler truth (notes § 6(2))
-      - remote HTTP transport and multi-user authorization in the first release (notes § 6(3))
+    specification:
+      excluded:
+        - model hosting, automatic code generation, autonomous background agents, remote write access, generalized source rewriting or prompt-driven changes to compiler truth (notes § 6(2))
+        - remote HTTP transport and multi-user authorization in the first release (notes § 6(3))
+    partial: []

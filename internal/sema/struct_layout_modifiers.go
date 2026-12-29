@@ -377,6 +377,9 @@ func expressionMentionsIdentifier(expr ast.Expression, names []string) bool {
 //   - rules/declarations/struct.md — § 15A(4)-(5)
 //   - rules/memory/layout.md — §§ 28(6), 29(5), 47.3(4)
 func (a *Analyzer) validateStructFieldPlacements(typ Type, structType *ast.StructType, facts StructLayoutModifiers) {
+	if hasForeignBitfields(typ) {
+		return // The C ABI places these fields; ffi.md § 23 compares the offsets.
+	}
 	// lowestNext is the smallest offset a later explicit field may take:
 	// the end of the furthest field whose extent is known, or the start of
 	// an explicitly placed field of unknown size.
@@ -516,6 +519,9 @@ func maxBig(left, right *big.Int) *big.Int {
 //   - rules/declarations/struct.md — § 15A(7)
 //   - rules/memory/layout.md — § 27(3)-(4)
 func (a *Analyzer) checkMisalignedFieldBorrow(expr ast.Expression, token lexer.Token) bool {
+	if a.rejectBitfieldAddress(expr, token) {
+		return true
+	}
 	guaranteed, crossesPack, known := a.guaranteedPlaceAlignment(expr)
 	if !crossesPack {
 		return false

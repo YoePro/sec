@@ -906,6 +906,7 @@ func documentHighlightsForSource(uri string, text string, pos position, overlays
 	program, analyzer, release := cachedLSPAnalysis(uri, text, program, firstSourceOverlay(overlays))
 	defer release()
 
+	pos, _, _ = mlirValueSource(uri, text, pos)
 	use, ok := sourceTokenAtPosition(uri, text, pos)
 	if !ok {
 		return []documentHighlight{}
@@ -932,6 +933,11 @@ func documentHighlightsForSource(uri string, text string, pos position, overlays
 			kind = documentHighlightWrite
 		}
 		highlights = append(highlights, documentHighlight{Range: tokenRange(text, token), Kind: kind})
+	}
+	if parameter, ok := mlirParameterDeclaredAt(program, definition); ok {
+		for _, rng := range parameter.ranges(text) {
+			highlights = append(highlights, documentHighlight{Range: rng, Kind: documentHighlightRead})
+		}
 	}
 	return highlights
 }
@@ -999,6 +1005,7 @@ func definitionsForSource(uri string, text string, pos position, overlays ...sou
 	program, analyzer, release := cachedLSPAnalysis(uri, text, program, firstSourceOverlay(overlays))
 	defer release()
 
+	pos, _, _ = mlirValueSource(uri, text, pos)
 	use, ok := sourceTokenAtPosition(uri, text, pos)
 	if !ok {
 		return nil
@@ -1493,6 +1500,9 @@ func semanticTokenType(token lexer.Token, classification map[string]string) stri
 		return "operator"
 	case lexer.UNDERSCORE:
 		return "keyword"
+	case lexer.MLIR_BODY:
+		// lsp.md § 37: MLIR text is left to MLIR tooling.
+		return ""
 	case lexer.COMMA, lexer.SEMICOLON, lexer.QUESTION, lexer.AT, lexer.HASH,
 		lexer.LPAREN, lexer.RPAREN, lexer.LBRACE, lexer.RBRACE, lexer.LBRACKET, lexer.RBRACKET:
 		return ""
@@ -1850,7 +1860,7 @@ func selfMemberHoverContents(target sema.Type, name string, functions map[string
 // rules/declarations/struct.md section 4 and rules/tooling/lsp.md's Hover and
 // One semantic source of truth requirements. Values are never decoded here.
 func structFieldHover(field sema.StructField) string {
-	signature := fmt.Sprintf("field %s: %s", field.Name, lspTypeName(field.Type))
+	signature := fmt.Sprintf("field %s: %s%s", field.Name, structFieldTypeName(field), bitfieldWidthDisplay(field))
 	if len(field.Tags) > 0 {
 		entries := make([]string, 0, len(field.Tags))
 		for _, tag := range field.Tags {
@@ -1858,7 +1868,7 @@ func structFieldHover(field sema.StructField) string {
 		}
 		signature += " `" + strings.Join(entries, " ") + "`"
 	}
-	return "```sec\n" + signature + "\n```"
+	return "```sec\n" + signature + "\n```" + bitfieldHoverSuffix(field)
 }
 
 // functionHoverContents renders resolved overloads and uses parser-owned

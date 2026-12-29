@@ -86,6 +86,11 @@ type Parser struct {
 	recoveredSyntax []ast.Node
 	// nestedImpls are the impls written inside the current top-level impl.
 	nestedImpls []*ast.ImplStatement
+	// foreignStructHeader lets the next struct type leave out its body, as
+	// `extern "C" type Name struct` may.
+	foreignStructHeader bool
+	// unsafeCallable is set between `unsafe` and the function that it modifies.
+	unsafeCallable bool
 	// syntaxRanges is opt-in source provenance, independent of semantic analysis.
 	// Rules: rules/tooling/formatter.md — §5.
 	syntaxRanges map[ast.Node]SyntaxRange
@@ -424,6 +429,9 @@ func (p *Parser) parseStatementCore() ast.Statement {
 		return p.parseInterfaceDeclaration()
 
 	case lexer.EXTERN:
+		if p.externDeclaresType() {
+			return p.parseForeignTypeDeclaration()
+		}
 		return p.parseExternFunctionDeclaration()
 
 	case lexer.FN:
@@ -561,6 +569,9 @@ func (p *Parser) parseStatementCore() ast.Statement {
 		return p.parseExpressionOrAssignmentStatement()
 
 	case lexer.IDENT:
+		if p.curToken.Lexeme == contextualMLIR && p.peekToken.Type == lexer.IMPORT {
+			return p.parseMLIRImportStatement()
+		}
 		if p.isCheckedUnreachableStatement() {
 			return p.parseUnreachableStatement()
 		}
@@ -2730,6 +2741,15 @@ func (p *Parser) parseTypeDeclStatement() ast.Statement {
 		return stmt
 	}
 
+	if p.foreignStructHeader && p.peekToken.Type == lexer.UNION {
+		p.nextToken()
+		stmt.StructType = p.parseForeignUnionType()
+		if stmt.StructType == nil {
+			return nil
+		}
+		return stmt
+	}
+
 	if p.peekToken.Type == lexer.UNION {
 		p.nextToken()
 		stmt.Union = true
@@ -3284,6 +3304,8 @@ func (p *Parser) invalidEnumValue(start lexer.Token, diagnosticStart int, recove
 // Rules: rules/compiler/parser_recovery.md §§7,11,14,25,28,30,38,42–46.
 func (p *Parser) parseFunctionDeclarationCore() *ast.FunctionDeclaration {
 	defer p.withRecoveryContext(RecoveryContextFunction)()
+	unsafeCallable := p.unsafeCallable
+	p.unsafeCallable = false
 	fn := &ast.FunctionDeclaration{Token: p.curToken}
 	// Retain the actual endpoint, including nested bodies and same-line declarations.
 	// Rules: rules/tooling/cli.md — §5.3; rules/analysis/call_graph.md — Callable node.
@@ -3316,6 +3338,13 @@ func (p *Parser) parseFunctionDeclarationCore() *ast.FunctionDeclaration {
 	fn.ExecutionRequirements = p.parseExecutionRequirements()
 
 	p.skipPeekComments()
+	if p.peekToken.Type == lexer.MLIR {
+		if !unsafeCallable {
+			p.reportMLIRBodyPlacement("function %s needs `unsafe` before `fn` to have an MLIR body at %d:%d", fn.Name.Value, p.peekToken.Line, p.peekToken.Column)
+		}
+		fn.MLIRBody = p.parseMLIRFunctionBody()
+		return fn
+	}
 	if p.peekToken.Type != lexer.LBRACE {
 		if fn.ReturnType != nil && !fn.ReturnType.Invalid {
 			p.reportUnimplementedFunction(fn)
@@ -3426,6 +3455,7 @@ func (p *Parser) parseFunctionSignature(allowVariadic bool) *ast.FunctionDeclara
 
 	p.parseRequiredFunctionReturnType(fn)
 	fn.ExecutionRequirements = p.parseExecutionRequirements()
+	p.rejectMLIRFunctionBody("%s is only a signature and cannot have an MLIR body at %d:%d", fn.Name.Value)
 
 	return fn
 }
@@ -4045,8 +4075,14 @@ func (p *Parser) parseStructStatement() ast.Statement {
 func (p *Parser) parseStructType() *ast.StructType {
 	defer p.withRecoveryContext(RecoveryContextStruct)()
 	structType := &ast.StructType{Token: p.curToken}
+	bodyOptional := p.foreignStructHeader
+	p.foreignStructHeader = false
 	structType.LayoutModifiers = p.parseStructLayoutModifiers()
 
+	if bodyOptional && p.peekToken.Type != lexer.LBRACE {
+		structType.Bodyless = true
+		return structType
+	}
 	if !p.expectPeek(lexer.LBRACE) {
 		return nil
 	}
@@ -4407,7 +4443,7 @@ func (p *Parser) parseStructFields() []*ast.StructField {
 			p.reportNewKeywordName(p.curToken, "a field name")
 			return fields
 		}
-		if p.curToken.Type != lexer.IDENT {
+		if p.curToken.Type != lexer.IDENT && !(p.curToken.Type == lexer.UNDERSCORE && p.peekToken.Type == lexer.COLON) {
 			p.addError("expected struct field name, got %q", p.curToken.Lexeme)
 			return fields
 		}
@@ -4480,6 +4516,14 @@ func (p *Parser) parseStructFields() []*ast.StructField {
 				owner = "field " + field.Name.Value
 			}
 			p.reportLegacyInlineContract(contractStart, owner)
+		}
+		field.Bitfield = p.parseBitfieldWidth()
+		if field.Token.Type == lexer.UNDERSCORE && field.Bitfield == nil {
+			p.addError("a stored field needs a name; _ names only a C bitfield such as _: c::uint bit[4], at %d:%d", field.Token.Line, field.Token.Column)
+			if p.skipMalformedStructField() {
+				continue
+			}
+			return fields
 		}
 		field.LayoutModifiers = p.parseStructFieldLayoutModifiers()
 		p.attachDocumentation(documentation, field)
@@ -4917,6 +4961,8 @@ func (p *Parser) parseTypeReferenceCore() *ast.TypeReference {
 			p.addDiagnostic(compilerdiagnostics.ParserInvalidTypeReference, foreign.Token, nil, &foreign.Token,
 				"c::callback(callable) is an expression, not a type; the type of its value is c::fn(...) R")
 			foreign.Valid = false
+		} else if foreign.Form == contextualFlex {
+			return p.parseForeignFlexibleTypeReference(foreign)
 		} else if foreign.Form != "" {
 			return p.parseForeignFunctionTypeReference(foreign)
 		}
@@ -7125,7 +7171,7 @@ func (p *Parser) attachDocumentation(documentation []lexer.Token, node ast.Node)
 //   - rules/foundations/grammar.md — declaration grammar
 func isDocumentableDeclaration(node ast.Node) bool {
 	switch node.(type) {
-	case *ast.ModuleStatement, *ast.ImportStatement,
+	case *ast.ModuleStatement, *ast.ImportStatement, *ast.MLIRImportStatement,
 		*ast.TypeDeclStatement, *ast.UnitDeclStatement, *ast.EnumDeclaration,
 		*ast.EnumValue, *ast.UnionVariant, *ast.InterfaceDeclaration, *ast.InterfaceProperty,
 		*ast.InterfaceEvent, *ast.StructStatement, *ast.StructField,

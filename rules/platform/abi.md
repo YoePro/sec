@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-16
-- **Last updated:** 2026-08-16
+- **Last updated:** 2026-12-29 (§ 15 alignment of a raised aggregate); 2026-12-29 (MLIR function bodies); 2026-08-16
 - **Document revision:** 1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/platform/abi.md`
@@ -418,6 +418,25 @@ Each `ABIModel` owns its canonical aggregate algorithm.
 Aggregate classification may produce multiple ABI parts without changing the
 aggregate's semantic type.
 
+An ABI may place an aggregate argument by the alignment of its members rather
+than by the alignment of the aggregate. The Arm procedure call standards do: a
+`minAlign` on the struct itself raises its storage, not its place among the
+arguments. The resolved layout therefore records both alignments, and the
+`ABIModel` selects the one its convention uses.
+
+The members of a C union are classified together, each at the offset it has. An
+ABI that merges the classes of overlapping parts merges all members; one that
+knows homogeneous aggregates counts the longest member; the RISC-V convention
+never passes a union, or a struct that holds one, by its members.
+
+Under the System V convention for x86-64 a `long double` in x87's 80-bit format is passed in memory and returned in an x87 register, also as the only member of a struct. A larger struct with one is in memory. A C union that places an integer over its lower eight bytes loses the x87 class. Such a union is in memory, except where integers also reach its upper eight bytes, and on Darwin, which passes the upper half in a floating register.
+
+A bitfield is an integer part at the bytes it occupies. A struct with a bitfield
+of non-zero width, also an unnamed one, is no homogeneous aggregate. WebAssembly
+passes an aggregate of one bitfield as its base type. The RISC-V conventions with
+floating registers flatten each bitfield as a member of its own; a small struct
+with both a floating member and bitfields is not supported there yet.
+
 ---
 
 ## 16. References and pointer-like values
@@ -558,6 +577,29 @@ resolved C ABI identity and must not drift.
 
 FFI remains responsible for deciding whether a particular C-facing source form
 is legal.
+
+The C ABI model of a target states how its C compilers represent an enum
+(`rules/platform/ffi.md` § 19). A target whose compilers disagree states no rule,
+and a C enum has no representation there.
+
+The model also states how its C compilers place bitfields
+(`rules/platform/ffi.md` § 20):
+
+- **Type units** (System V, RISC-V, WebAssembly). A bitfield starts at the next
+  free bit, unless it would then cross a unit of its base type; in that case it
+  starts at the next unit. A named bitfield raises the alignment of the struct to
+  that of its base type. A zero-width bitfield moves the next one to a new unit.
+- **Type units, aligned** (Arm). The same placement, but an unnamed bitfield,
+  also one of zero width, raises the alignment too.
+- **Allocation units** (Microsoft). A bitfield takes a whole unit of its base
+  type. The next one shares it while there is room and its base type has the same
+  size. A zero-width bitfield ends an open unit and otherwise has no effect.
+
+Bit 0 is the least significant bit of the first byte on every little-endian
+target. A model without a rule has no bitfields. Where the C compilers of a target
+disagree, the layout is refused instead of guessed: a bitfield that crosses a unit
+under `pack`, and with allocation units also a zero-width bitfield in a union or
+under `pack`, and a `pack` between one byte and the alignment of the base type.
 
 ---
 
@@ -1293,3 +1335,11 @@ Integrated 2026-11-20 from `rules/corrections/applied/MD-021-c-binding-environme
 **§ 46(1)** A binding environment filters on the plan's ABI and C-runtime facts; it never changes the plan's ABI, triple or C runtime to make itself fit. An explicit incompatible selection is an error.
 
 **§ 46(2)** `c_runtime_version` is the target's verified C-runtime API/ABI baseline, never the host's installed runtime. An environment with `c_runtime_versions` requires a verified version; an unknown version does not satisfy a bounded range.
+
+---
+
+## 47. MLIR function bodies
+
+The ABI of a function with an MLIR body is the ordinary ABI of its Sec signature
+for the selected CompilationPlan; the body names no ABI component itself
+(`rules/memory/unsafe.md` § 56.3).

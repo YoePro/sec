@@ -48,3 +48,49 @@ func TestCLIPlanActivatesSelectedTrust(t *testing.T) {
 		t.Fatalf("unselected Target activated: %q", problems)
 	}
 }
+
+// The contract file at the root of the selected binding package makes its
+// package eligible. A file that is not valid is an error only for a project
+// that authorizes a package, and no file is read without a selected binding.
+// Rules: rules/platform/ffi.md — §§ 57.5, 57.6; rules/projects/projects.md — § 54(3)-(4).
+func TestCLIPlanFindsSelectedContractPackage(t *testing.T) {
+	linux, _ := parseCompilerTarget("linux-amd64")
+	const manifest = "[project]\nname = \"demo\"\n\n[variant.linux]\nos = \"linux\"\narch = \"amd64\"\nabi = \"gnu\"\nc_runtime = \"glibc\"\n"
+	const trust = "\n[analysis.trust]\nexternal_contracts = [\"vendor.crypto-bindings\"]\n"
+	const bindings = "schema_version = 1\n\n[bindings]\nid = \"vendor.c\"\nversion = \"1.0.0\"\nsource_root = \"bindings\"\n\n[modules]\ncommon = []\n\n[environments.linux-glibc]\nos = \"linux\"\narch = \"amd64\"\nabi = \"gnu\"\nc_runtime = \"glibc\"\nmodules = []\n"
+	const contracts = "schema_version = 1\n\n[package]\nid = \"vendor.crypto-bindings\"\nversion = \"1.2.0\"\n"
+	for _, test := range []struct {
+		name, manifest, bindings, contracts string
+		want                                []string
+	}{
+		{"eligible", manifest + trust, bindings, contracts, nil},
+		{"another package", manifest + trust, bindings, strings.Replace(contracts, "crypto", "other", 1), []string{"C1008"}},
+		{"invalid file", manifest + trust, bindings, contracts + "trust = \"Verified\"\n", []string{"C1005", "C1008"}},
+		{"invalid file, nothing authorized", manifest, bindings, contracts + "trust = \"Verified\"\n", nil},
+		{"no selected binding", manifest + trust, "", contracts, []string{"C1008"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			for file, text := range map[string]string{".sec/sec.toml": test.manifest, ".sec/platform/c-bindings.toml": test.bindings, "analysis-contracts.toml": test.contracts} {
+				if text == "" {
+					continue
+				}
+				path := filepath.Join(root, filepath.FromSlash(file))
+				if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			problems := resolveCLIPlanTrust(root, test.manifest, "", "linux", linux)
+			matches := len(problems) == len(test.want)
+			for index := range test.want {
+				matches = matches && strings.Contains(problems[index], test.want[index])
+			}
+			if !matches {
+				t.Errorf("problems = %q, want %q", problems, test.want)
+			}
+		})
+	}
+}

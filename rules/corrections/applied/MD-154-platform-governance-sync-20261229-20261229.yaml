@@ -1,0 +1,18 @@
+# Merge into governance/platform.yaml, platform.target-profiles.
+# Preserve existing evidence and unrelated work. Target version 0.1.1.
+schema_version: 1
+area: platform
+purpose: Resolve the ownership bookkeeping policy in the canonical CompilationPlan.
+integrations:
+  - id: platform.target-profiles
+    area: platform-and-target-profiles
+    status: partial
+    revised: "2026-12-29"
+    rules:
+      - rules/platform/target_profiles.md
+      - rules/projects/projects.md
+      - rules/memory/destruction.md
+    remaining:
+      - "MD154-000001: Resolve ownership_bookkeeping allowed/forbidden with allowed default independent of target family, non-weakenable mandatory platform/target prohibition, existing scope precedence and provenance; freeze and fingerprint the effective policy, independent of MD-152 bounded_memory; expose it to all plan consumers."
+    required_tests:
+      - "MD154-000001: Hosted/RTOS/BareMetal defaults, legal profile/Variant/Target overrides, mandatory prohibition conflict, malformed settings, independent bounded-memory combinations, frozen plan and cache identity."

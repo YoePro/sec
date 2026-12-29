@@ -53,6 +53,9 @@ const (
 	// LayoutRegister is the exact-byte storage of a detached register[N]
 	// value (layout.md § 17(6)-(8)).
 	LayoutRegister LayoutKind = "register"
+	// LayoutOpaque is an incomplete C struct: only its address has a layout
+	// (rules/platform/ffi.md § 17).
+	LayoutOpaque LayoutKind = "opaque"
 )
 
 // LayoutStability states the scope of a proven representation guarantee.
@@ -117,6 +120,13 @@ type LayoutRequirement struct {
 	// Fields are the stored-field requirements of an aggregate, in
 	// declaration order.
 	Fields []FieldRequirement
+	// Overlapping marks a C union: every field starts at byte 0.
+	// Rules: rules/platform/ffi.md — § 18.
+	Overlapping bool `json:",omitempty"`
+	// UnnamedBitfields are the `_` bitfields of a C struct in declaration
+	// order; they have no field.
+	// Rules: rules/platform/ffi.md — § 20.
+	UnnamedBitfields []UnnamedBitfieldRequirement `json:",omitempty"`
 	// Carrier is the representation a named or constrained type reuses, and
 	// Validity its nominal/contract validity predicate (P24-18).
 	Carrier  *LayoutRequirement
@@ -129,6 +139,9 @@ type LayoutRequirement struct {
 	// EnumBitWidth is N of a bit-backed enum `enum E bit[N]`; zero for every
 	// other enum. Such an enum is open over 0 ..= 2^N - 1 (layout.md § 14(3a)).
 	EnumBitWidth uint16
+	// EnumOpen marks an extern "C" enum: every value of its carrier is valid.
+	// Rules: rules/memory/layout.md — § 14; rules/platform/ffi.md — § 19.
+	EnumOpen bool `json:",omitempty"`
 	// RegisterBitWidth is N of a register[N] type and RegisterByteOrder its
 	// written "little-endian" or "big-endian"; empty is the plan's own order.
 	RegisterBitWidth  uint16
@@ -176,6 +189,8 @@ type FieldRequirement struct {
 	// minAlign(N) and byteOffset(N); nil when not written.
 	MinAlign   *big.Int
 	ByteOffset *big.Int
+	// Bitfield marks a C bitfield of the base type Requirement.
+	Bitfield *BitfieldRequirement `json:",omitempty"`
 }
 
 // ResolvedFieldLayout keeps field identity distinct from its offset.
@@ -184,6 +199,8 @@ type ResolvedFieldLayout struct {
 	Name   string
 	Offset *big.Int
 	Layout LayoutID
+	// Bitfield places a C bitfield within its storage; nil for other fields.
+	Bitfield *ResolvedBitfield `json:",omitempty"`
 }
 
 // ResolvedLayout is one immutable published layout.
@@ -201,6 +218,14 @@ type ResolvedLayout struct {
 	// is distinct from the physical width (layout.md § 18(5)).
 	ValidBitPattern string
 	Fields          []ResolvedFieldLayout
+	// Overlapping tells that the fields are members of a C union: they share
+	// one storage and nothing in it says which member was stored.
+	Overlapping bool `json:",omitempty"`
+	// Bitfields tells that the struct or union declares C bitfields, also when
+	// all of them are unnamed; OccupiedBitfields that one has a width above
+	// zero. C calling conventions depend on both.
+	Bitfields         bool `json:",omitempty"`
+	OccupiedBitfields bool `json:",omitempty"`
 	// Element and Count describe a fixed array; Variants an enum/union;
 	// Descriptor names the descriptor family (slice, string, reference).
 	Element LayoutID
@@ -233,7 +258,11 @@ type ResolvedLayout struct {
 	// atomic minimum anywhere in the by-value layout (layout.md §§ 27(6),
 	// 28(6)-(7), 47.3(4)); nil when there is none.
 	ExplicitMinAlign *big.Int
-	Stability        LayoutStability
+	// MemberAlign is the alignment a struct's fields give it, set when its own
+	// minAlign raises AlignBytes above it. Some C calling conventions place
+	// arguments by it (rules/platform/abi.md § 15).
+	MemberAlign *big.Int `json:",omitempty"`
+	Stability   LayoutStability
 	// StabilityReason records the owning guarantee or missing proof. PlanKey
 	// and Contract retain the exact scope; no cross-plan compatibility follows.
 	StabilityReason string
@@ -256,9 +285,16 @@ func (l ResolvedLayout) clone() ResolvedLayout {
 		if l.Fields[index].Offset != nil {
 			l.Fields[index].Offset = new(big.Int).Set(l.Fields[index].Offset)
 		}
+		if l.Fields[index].Bitfield != nil {
+			bitfield := *l.Fields[index].Bitfield
+			l.Fields[index].Bitfield = &bitfield
+		}
 	}
 	if l.Count != nil {
 		l.Count = new(big.Int).Set(l.Count)
+	}
+	if l.MemberAlign != nil {
+		l.MemberAlign = new(big.Int).Set(l.MemberAlign)
 	}
 	if l.ExplicitMinAlign != nil {
 		l.ExplicitMinAlign = new(big.Int).Set(l.ExplicitMinAlign)

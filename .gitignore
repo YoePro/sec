@@ -11,3 +11,9 @@ codex.md
 # Local yamlstatus operational state and durable lock coordination.
 /governance/.yamlstatus/
 /governance/yamlstatus.lock/
+
+/bak/
+
+/governance/**/*.yaml.bak
+
+/governance/**/*.yml.bak

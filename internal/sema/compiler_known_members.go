@@ -920,6 +920,9 @@ func compilerKnownSizedType(typ Type) bool {
 	if typ.Kind == ReferenceType && typ.Element != nil && typ.Element.Kind == GenericTypePackType {
 		return false
 	}
+	if dereferenceType(typ).ForeignIncomplete {
+		return false // rules/platform/ffi.md § 17
+	}
 	switch typ.Kind {
 	case InvalidType, VoidType, NeverType, GenericType, GenericTypePackType, InterfaceType, VariadicPackType:
 		return false

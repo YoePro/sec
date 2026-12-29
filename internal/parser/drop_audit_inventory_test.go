@@ -16,7 +16,7 @@ import (
 // Rules: rules/compiler/parser_recovery.md §§11,14.7,81–82.
 func TestReviewedDropSites(t *testing.T) {
 	reviewed := map[string]int{
-		"parseTypeDeclStatement":          12,
+		"parseTypeDeclStatement":          13,
 		"parseUnitDeclStatement":          1,
 		"parseInterfaceDeclaration":       4,
 		"parseInterfaceEvent":             1,

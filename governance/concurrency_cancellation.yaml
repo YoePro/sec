@@ -1,11 +1,11 @@
-schema_version: 1
+schema_version: 2
 area: concurrency-cancellation
 purpose: Cancellation model, requests, and propagation.
 integrations:
   - id: concurrency.cancellation-v2
     area: cooperative-execution-cancellation
-    status: partial
-    revised: "2026-11-22"
+    lifecycle:
+      revised: "2026-11-22"
     rules:
       - rules/platform/platform_model.md
       - rules/platform/target_profiles.md
@@ -27,32 +27,53 @@ integrations:
       - cmd/lsp/thread_current_target_test.go
       - testdata/sema/physical_thread/current.sec
     implemented:
-      - Task[T] and Thread[T] expose the shared compiler-known fn RequestCancel() void member through Sema and LSP.
-      - RequestCancel calls enforce the exact zero-argument signature, return void, and do not consume or resolve the owning handle lifecycle obligation.
-      - LSP completion and hover project the canonical member identity, exact signature, and cooperative idempotent non-consuming semantics from Sema's registry.
-      - "current-execution surface (2026-11-09, execution_context.go, TestExecutionContextSurface): Task.Current() TaskContext and Thread.Current() ThreadContext with the bool CancelRequested property in CamelCase (lowercase spellings get the canonical-name help), Task.Yield()/Thread.Yield() void, exact zero-argument signatures; CancelRequested is never selectable"
-      - "Thread.Current target capability completed 2026-11-22 (cancellation.md §§11,24): immutable physical-thread identity evidence is bound to the selected CompilationPlan and projected through target definitions into shared compiler/LSP Sema construction. Explicit Unsupported facts produce mandatory S1254 thread.physical-capability with target/profile, reason, source and repair instead of a TaskContext/host fallback. Successful calls retain ThreadContext and detached selected-plan facts; missing evidence remains Unknown and never grants runtime lowering permission. Profile/target changes reject stale snapshots, including explicit Unknown producers; semantic fingerprints include physical-thread meaning without evidence-text churn. Three analysis depths, 32/64-bit plans, repeat analysis, logical-task independence, canonical JSON/editor transport and registry non-inference are covered. Runtime current-thread access, thread creation/scheduling and cancellation lowering remain separate work."
+      - id: CANCEL-000001
+        description: Task[T] and Thread[T] expose the shared compiler-known fn RequestCancel() void member through Sema and LSP.
+      - id: CANCEL-000002
+        description: RequestCancel calls enforce the exact zero-argument signature, return void, and do not consume or resolve the owning handle lifecycle obligation.
+      - id: CANCEL-000003
+        description: LSP completion and hover project the canonical member identity, exact signature, and cooperative idempotent non-consuming semantics from Sema's registry.
+      - id: CANCEL-000004
+        description: 'current-execution surface (2026-11-09, execution_context.go, TestExecutionContextSurface): Task.Current() TaskContext and Thread.Current() ThreadContext with the bool CancelRequested property in CamelCase (lowercase spellings get the canonical-name help), Task.Yield()/Thread.Yield() void, exact zero-argument signatures; CancelRequested is never selectable'
+      - id: CANCEL-000005
+        description: 'Thread.Current target capability completed 2026-11-22 (cancellation.md §§11,24): immutable physical-thread identity evidence is bound to the selected CompilationPlan and projected through target definitions into shared compiler/LSP Sema construction. Explicit Unsupported facts produce mandatory S1254 thread.physical-capability with target/profile, reason, source and repair instead of a TaskContext/host fallback. Successful calls retain ThreadContext and detached selected-plan facts; missing evidence remains Unknown and never grants runtime lowering permission. Profile/target changes reject stale snapshots, including explicit Unknown producers; semantic fingerprints include physical-thread meaning without evidence-text churn. Three analysis depths, 32/64-bit plans, repeat analysis, logical-task independence, canonical JSON/editor transport and registry non-inference are covered. Runtime current-thread access, thread creation/scheduling and cancellation lowering remain separate work.'
     remaining:
-      - Implement runtime request/observation state and wakeup integration.
-      - Implement cancellation-point registration and commit races.
-      - Integrate deterministic cleanup and terminal outcome publication.
-      - Integrate completion synchronization after cancelled termination.
-    required_tests:
-      - id: task-request-cancel
-        expectation: Task[T].RequestCancel() is void, idempotent, non-consuming and distinct from terminal completion.
-      - id: thread-request-cancel
-        expectation: Thread[T].RequestCancel() has symmetric cooperative semantics.
-      - id: task-current-cancel-requested
-        expectation: Task.Current().CancelRequested follows logical task identity across permitted worker migration.
-      - id: thread-current-cancel-requested
-        expectation: Thread.Current().CancelRequested observes the physical thread identity and remains distinct from task cancellation.
-      - id: cancel-cleanup
-        expectation: cancel executes defer/destruction cleanup and yields terminal Cancelled rather than normal T.
-      - id: cancel-in-defer-reject
-        expectation: cancel inside defer is rejected specifically.
-      - id: cancellation-point-single-winner
-        expectation: operation commit and current-execution cancellation cannot both win or lose ownership state.
-    verification:
+      - id: CANCEL-000006
+        description: Implement runtime request/observation state and wakeup integration.
+      - id: CANCEL-000007
+        description: Implement cancellation-point registration and commit races.
+      - id: CANCEL-000008
+        description: Integrate deterministic cleanup and terminal outcome publication.
+      - id: CANCEL-000009
+        description: Integrate completion synchronization after cancelled termination.
+    specification:
+      required_tests:
+        - id: task-request-cancel
+          expectation: Task[T].RequestCancel() is void, idempotent, non-consuming and distinct from terminal completion.
+        - id: thread-request-cancel
+          expectation: Thread[T].RequestCancel() has symmetric cooperative semantics.
+        - id: task-current-cancel-requested
+          expectation: Task.Current().CancelRequested follows logical task identity across permitted worker migration.
+        - id: thread-current-cancel-requested
+          expectation: Thread.Current().CancelRequested observes the physical thread identity and remains distinct from task cancellation.
+        - id: cancel-cleanup
+          expectation: cancel executes defer/destruction cleanup and yields terminal Cancelled rather than normal T.
+        - id: cancel-in-defer-reject
+          expectation: cancel inside defer is rejected specifically.
+        - id: cancellation-point-single-winner
+          expectation: operation commit and current-execution cancellation cannot both win or lose ownership state.
+      normative:
+        - Task[T] and Thread[T] owning handles expose fn RequestCancel() void.
+        - RequestCancel is idempotent, non-consuming, and has no effect after terminal completion.
+        - Task.Current().CancelRequested observes logical task cancellation.
+        - Thread.Current().CancelRequested observes physical thread cancellation.
+        - Task and Thread cancellation identities remain distinct.
+        - bare cancel is a terminating statement and runs deterministic cleanup.
+        - bare cancel targets the current logical Task when one exists, otherwise an explicit cancellable Thread.
+        - cancel is invalid outside cancellable execution and inside defer.
+        - cancellation points preserve exactly-one operation/cancellation commit.
+        - current-execution cancellation is terminal control flow rather than a generic runtime error.
+    verifications:
       - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./internal/ir/semantic ./internal/lowering/secmlir -count=1 -timeout=120s
         result: "Passed 2026-11-22: complete Semantic IR 10.175s and emitter/integration 21.793s with real Sec MLIR configured. No physical Thread.Current runtime/lowering implementation is claimed."
       - command: go test ./cmd/compiler ./cmd/lsp -run 'TestExecutionContext|TestExecutionContextRequirements|TestMainTaskContext|TestMutexTarget|TestTask.*Context|TestThreadCurrent' -count=1 -timeout=120s
@@ -63,26 +84,18 @@ integrations:
         result: "Passed 2026-11-22: layout 1.011s, target 1.009s, Sema 1.676s, CLI JSON transport 1.061s and LSP transport 1.069s. Three depths and 32/64-bit plans preserve ThreadContext/logical-task separation, selected-plan evidence, reanalysis and query isolation. Explicit Unsupported produces S1254 with target/profile/reason; stale snapshots are rejected even for explicit Unknown. Every registry target remains Unknown without trusted producer evidence."
       - command: go test ./internal/sema ./cmd/lsp -run 'RequestCancel|CancellationRequest' -count=1
         result: passed with Task and Thread registration, exact call arity, non-consuming lifecycle use, completion, and semantic hover coverage
-    rulebook: rules/concurrency/cancellation.md
-    normative:
-      - Task[T] and Thread[T] owning handles expose fn RequestCancel() void.
-      - RequestCancel is idempotent, non-consuming, and has no effect after terminal completion.
-      - Task.Current().CancelRequested observes logical task cancellation.
-      - Thread.Current().CancelRequested observes physical thread cancellation.
-      - Task and Thread cancellation identities remain distinct.
-      - bare cancel is a terminating statement and runs deterministic cleanup.
-      - bare cancel targets the current logical Task when one exists, otherwise an explicit cancellable Thread.
-      - cancel is invalid outside cancellable execution and inside defer.
-      - cancellation points preserve exactly-one operation/cancellation commit.
-      - current-execution cancellation is terminal control flow rather than a generic runtime error.
-    corrections_applied:
-      - rules/corrections/applied/cancellation-v2-cross-rulebook-correction-20260907.md
-      - rules/corrections/applied/MD-129-spawn-parent-cancellation-correction-2026-11-24-20261124.md
-
+    documents:
+      primary:
+        path: rules/concurrency/cancellation.md
+    corrections:
+      applied:
+        - rules/corrections/applied/cancellation-v2-cross-rulebook-correction-20260907.md
+        - rules/corrections/applied/MD-129-spawn-parent-cancellation-correction-2026-11-24-20261124.md
+    partial: []
   - id: frontend.cancellation-effect-v1
     area: inferred-cancellable-execution-effect
-    status: partial
-    revised: "2026-11-30"
+    lifecycle:
+      revised: "2026-11-30"
     code:
       - internal/sema/type_compatibility.go
       - internal/sema/analyzer_lambda.go
@@ -172,89 +185,58 @@ integrations:
       - testdata/sema/execution_requirement_diagnostics/invalid.sec
       - testdata/tooling/execution_requirement_syntax_invalid.sec
     implemented:
-      - "MD-138 canonical requirement identity (2026-11-29; types.md § 33(7); cancellation.md § 24A(7); correction § 6(1)-(2)): function types carry the normalized requirement set (vocabulary order, task subsumes cancellable) in sameFunctionType, canonicalTypeIdentity and display; clauses on function types now resolve (only interface-member clauses keep the capability boundary); a declared function, method or lambda gives its value that set; an inferred contract stays bound to its callable body (FunctionRequirementBody) with its own `require(inferred:...)` identity and is never treated as the proven empty set; order and the implied cancellable do not change identity (TestCallableRequirementIdentity; T02, T40)."
-      - "MD-138 conversion compatibility (2026-11-29; cancellation.md § 24A(7)-(8); correction § 6(3)-(8)): initialization compares signature and capability without the requirement dimension and then requires D implies S; a declared source is checked immediately, an inferred source is recorded at the conversion (let, assignment, return, struct field, call argument after overload selection) and verified once the fixed point resolves it, so NeedsTask to plain fn() void is rejected also for a known target, through a binding and inside a task, while none->task, cancellable->task and thread->task,thread are valid; overloads compare requirement identity of callable parameters only; capability and requirement are checked independently. Invoking through a function type with a declared contract now requires that contract in the caller (§ 6(5)); the open-target/transport rules of the indirect-invocation item stay open (TestCallableRequirementCompatibility, TestDeclaredCallableTypeInvocationRequiresContract; T18-T21, T26-T27, T37)."
-      - "MD-138 explicit contract verification (2026-11-29; cancellation.md § 24A(4)-(6)): a require clause on a body-bearing native function, method or lambda is its contract (clauses on function types, interface members and bodiless/foreign declarations keep the named capability boundary). Thread.Current() now contributes thread, alongside Task.Current/Task.Yield -> task and cancel -> cancellable; each callable's summary is a normalized fixed point over synchronous and deferred calls (task implies cancellable), where a declared callee contributes its declared contract. An insufficient declaration is diagnosed at the clause with the first originating operation or callee and the missing entry; a stronger declaration is kept and becomes the callable's requirements at every root check, so main calling a require(task) function is rejected and a spawned task satisfies it; nothing is strengthened or weakened (internal/sema/execution_requirement_contracts.go; TestExplicitExecutionContractsAccepted, TestInsufficientExecutionContractsRejected, TestDeclaredExecutionContractCheckedAtCallers; T11-T14, T16-T17)."
-      - "MD-138 LSP (2026-11-29; lsp.md § 13(3); cancellation.md § 59(8)): Sema publishes ExecutionContractOf (declared clause and normalized inferred summary); callable hover shows `Execution requirements: require(...) (declared)` with `Body requires: ... (inferred)` when weaker, or the inferred contract marked inferred; signature help for ordinary resolved calls (new) puts a declared clause in the label and documents inferred requirements; completion inside an open require( clause offers exactly task, thread and cancellable (cmd/lsp/execution_requirement_tooling.go; TestExecutionContractTooling). Existing nested-call and fixed-overload signature tests now expect the inner/fixed callable's own signature."
-      - "per-callable inferred requirements (2026-11-09): `cancel` records a cancellable-execution requirement and Task.Current()/Task.Yield() a logical-task requirement on the containing callable, lambdas included; the former lexical rejection of cancel in every named function is removed (cancellation.md §§ 19-20)"
-      - "requirements propagate through synchronous and deferred call-graph edges, recursion included, and are checked from every root: ordinary program entry rejects both (scheduling.md § 22), a spawned thread rejects only the logical-task requirement, a spawned task satisfies both; spawn edges start new roots; the diagnostic lands on main's first call on the path naming the requiring callable and operation, or on the operation itself (TestExecutionContextRequirements)"
-      - "test bodies run like ordinary program entry (owner decision 2026-11-09, testing.md § 9.7): every test body node is checked as an entry, so Task.Current()/Task.Yield()/cancel reached from a test without spawning are rejected (TestExecutionContextRequirementsInTests)"
-      - "MD-138 parser/AST completed 2026-11-24 (grammar.md sections 27(6),32(5),73(3),101(4),101A): optional require clauses on native function declarations/signatures, function types, interface methods and lambdas. AST retains ordered contextual entries, keyword/delimiter/comma tokens, repeated invalid clauses and returned-type grouping. Right-recursive attachment and parentheses are tested; malformed empty/repeated/unknown/expression/parameterized/misplaced/unclosed clauses recover to following declarations. Foreign declarations and c::fn gain no new clause syntax, and no MLIR body syntax was enabled. Lookahead leaves following documentation comments untouched. Native body, interface-member and function-type contracts are active under the implemented semantic items; unsupported declaration forms remain explicitly gated rather than silently erasing requirements."
-      - "MD-138 formatter completed 2026-11-24 (formatter.md sections 11,16(13a),25,29): parser-owned CST requirement lists use canonical require(task, thread) spacing, preferred-width breaking and multiline trailing commas, including comment-bearing lists. Formatting retains explicit presence, ordered and implied entries, callable ownership and returned-type grouping; no inferred clause is introduced. Nested callable parameter and requirement lists are laid out using non-overlapping edits and reparsed positions. Round-trip AST attachment, idempotence, indentation widths 2/4/6 and malformed-source preservation cover T03, T08-T10 and the source-preservation part of T40; semantic identity remains its separate point."
-      - >-
-        MD-138 interfaces completed 2026-11-30 (interfaces.md §§5–6,9;
-        cancellation.md §24A(7),(9), T28–T30): interface methods retain a fixed
-        normalized require contract, with an omitted clause context-free.
-        Compatible context-free, cancellable and task-requiring implementations
-        satisfy a task contract; stronger independent requirements are rejected.
-        Declared contracts are checked structurally and inferred contracts after
-        the mandatory execution fixed point, updating canonical conformance
-        validity and related declaration/help diagnostics. Inherited normalized
-        identities compare exactly and conflicts never become overloads or merge
-        requirements. Interface, generic-interface, constraint and static calls
-        retain their declared contract; selecting a weaker concrete constraint
-        method cannot erase it. Analyzer reuse clears old summaries. Shared LSP
-        signatures, hover/completion labels and compiler/LSP diagnostics consume
-        these facts. Source-backed positive, negative, inheritance, edit/reuse,
-        open dispatch and concrete specialization tests run at every analysis
-        depth; runtime/IR and the remaining root/spawn verticals retain their
-        own Remaining items.
-      - >-
-        MD-138 generics and monomorphization completed 2026-11-30 (generics.md
-        §28; monomorphization.md §8.3; cancellation.md §24A(9), T15/T30):
-        substitution retains normalized callable contracts, explicit
-        declarations and unknown-versus-empty state; requirement slices are
-        detached between templates and concrete callable/interface/storage
-        instances. Concrete generic graph nodes have independent fixed-point
-        summaries, including recursion and constraint calls. A pending inferred
-        callable transported through a generic result keeps an
-        invocation-contract dependency even when its runtime target set is
-        unavailable; the solver and mandatory root/explicit-contract checks
-        consume it without inventing an executable edge. Transport alone has no
-        invocation requirement. Plain fn types in generic declarations remain
-        context-free and reject erasure even inside a task; type parameters are
-        not effect variables. Canonical function-identity queries select the
-        actual specialization for LSP signature help rather than a
-        declaration-token match. Source-backed tests cover every analysis depth,
-        reuse, independent int/bool instances,
-        recursive/declared/indirect/constraint/method contracts, generic
-        storage, returns and inferred-callable transport, plus metadata
-        isolation and compiler/LSP parity. Unrepresented spawned child-context
-        proof remains an explicit capability boundary under the separate spawn
-        item; runtime and IR remain separate owners.
-      - >-
-        MD-138 incremental analysis completed 2026-11-30 (cancellation.md
-        §56(11), monomorphization.md §8.3; T42/T44): exported function-value and
-        interface invocation contracts include normalized execution requirements
-        in their identity, with unresolved inferred bodies distinct from fixed
-        empty contracts. Detached snapshots preserve the requirement set;
-        canonical validation rejects unsupported, duplicated and non-normalized
-        entries. Workspace call-graph checkpoint version 8 invalidates older
-        producers. Existing source/overlay/target/epoch cache identities
-        conservatively invalidate dependents, and repeated Analyzer runs rebuild
-        inferred summaries and specializations. Enabled-cache tests edit sibling
-        and imported callees, add/remove inferred and declared contracts,
-        refresh diagnostics and signature help, and verify compatible snapshot
-        reuse. All three analysis depths reject stale callable conversions and
-        inferred invocations after edits; require clauses do not disable
-        independent @noPanic checks. This uses current whole-snapshot
-        invalidation; it does not claim selective ModuleSurface reuse or future
-        separate compilation, which retain their existing module/generic owners.
-      - "MD-138 indirect invocation and roots (cancellation.md § 24A(6), (9)): calls through a declared callable type use its contract (replaces the open-target erasure of MD-138); transporting a callable without invoking it adds no requirement; inference does not cross closure construction; every root and fixed-contract boundary is checked, ordinary entry gets no invented task; mandatory checks independent of analysis depth and folding (T22-T25, T38-T39, T45)"
-      - "MD-138 spawn boundaries completed (2026-11-30; spawn.md §§ 8(6), 16(6), 25(3); cancellation.md § 24A(10); T31-T36): direct, declared callback, transported inferred, generic and compiler-known child invocation contracts are checked per spawn site after the mandatory fixed point, without requiring a discovered runtime target or propagating child requirements to the creator. Argument/receiver/capture preparation keeps creator-side requirements. Eager/deferred threads satisfy thread/cancellable but not task; tasks satisfy task/cancellable and require positive selected-target physical identity evidence for thread; process contracts get no invented task, cancellable thread or bootstrap and retain the independent process capability gate. Missing static proof is a compile-time diagnostic, never a creation error variant. Source-backed Sema tests cover 32/64-bit plans, all depths, Analyzer reuse, unreachable sites, strong callback contracts, target supported/unknown/unsupported/absent, and CLI/LSP source witnesses. BUG-000066 fixes creator leakage; no runtime or ABI change."
-      - "MD-138 diagnostics (diagnostics.md § 29(7); cancellation.md § 60(5)): registered IDs for unknown/unsupported entry, empty clause, repeated entry, repeated clause, insufficient explicit contract, erasing conversion, unsatisfied invocation context and spawn-child mismatch, with originating chains and correcting help"
+      - id: CANCEL-000010
+        description: 'MD-138 canonical requirement identity (2026-11-29; types.md § 33(7); cancellation.md § 24A(7); correction § 6(1)-(2)): function types carry the normalized requirement set (vocabulary order, task subsumes cancellable) in sameFunctionType, canonicalTypeIdentity and display; clauses on function types now resolve (only interface-member clauses keep the capability boundary); a declared function, method or lambda gives its value that set; an inferred contract stays bound to its callable body (FunctionRequirementBody) with its own `require(inferred:...)` identity and is never treated as the proven empty set; order and the implied cancellable do not change identity (TestCallableRequirementIdentity; T02, T40).'
+      - id: CANCEL-000011
+        description: 'MD-138 conversion compatibility (2026-11-29; cancellation.md § 24A(7)-(8); correction § 6(3)-(8)): initialization compares signature and capability without the requirement dimension and then requires D implies S; a declared source is checked immediately, an inferred source is recorded at the conversion (let, assignment, return, struct field, call argument after overload selection) and verified once the fixed point resolves it, so NeedsTask to plain fn() void is rejected also for a known target, through a binding and inside a task, while none->task, cancellable->task and thread->task,thread are valid; overloads compare requirement identity of callable parameters only; capability and requirement are checked independently. Invoking through a function type with a declared contract now requires that contract in the caller (§ 6(5)); the open-target/transport rules of the indirect-invocation item stay open (TestCallableRequirementCompatibility, TestDeclaredCallableTypeInvocationRequiresContract; T18-T21, T26-T27, T37).'
+      - id: CANCEL-000012
+        description: 'MD-138 explicit contract verification (2026-11-29; cancellation.md § 24A(4)-(6)): a require clause on a body-bearing native function, method or lambda is its contract (clauses on function types, interface members and bodiless/foreign declarations keep the named capability boundary). Thread.Current() now contributes thread, alongside Task.Current/Task.Yield -> task and cancel -> cancellable; each callable''s summary is a normalized fixed point over synchronous and deferred calls (task implies cancellable), where a declared callee contributes its declared contract. An insufficient declaration is diagnosed at the clause with the first originating operation or callee and the missing entry; a stronger declaration is kept and becomes the callable''s requirements at every root check, so main calling a require(task) function is rejected and a spawned task satisfies it; nothing is strengthened or weakened (internal/sema/execution_requirement_contracts.go; TestExplicitExecutionContractsAccepted, TestInsufficientExecutionContractsRejected, TestDeclaredExecutionContractCheckedAtCallers; T11-T14, T16-T17).'
+      - id: CANCEL-000013
+        description: 'MD-138 LSP (2026-11-29; lsp.md § 13(3); cancellation.md § 59(8)): Sema publishes ExecutionContractOf (declared clause and normalized inferred summary); callable hover shows `Execution requirements: require(...) (declared)` with `Body requires: ... (inferred)` when weaker, or the inferred contract marked inferred; signature help for ordinary resolved calls (new) puts a declared clause in the label and documents inferred requirements; completion inside an open require( clause offers exactly task, thread and cancellable (cmd/lsp/execution_requirement_tooling.go; TestExecutionContractTooling). Existing nested-call and fixed-overload signature tests now expect the inner/fixed callable''s own signature.'
+      - id: CANCEL-000014
+        description: 'per-callable inferred requirements (2026-11-09): `cancel` records a cancellable-execution requirement and Task.Current()/Task.Yield() a logical-task requirement on the containing callable, lambdas included; the former lexical rejection of cancel in every named function is removed (cancellation.md §§ 19-20)'
+      - id: CANCEL-000015
+        description: 'requirements propagate through synchronous and deferred call-graph edges, recursion included, and are checked from every root: ordinary program entry rejects both (scheduling.md § 22), a spawned thread rejects only the logical-task requirement, a spawned task satisfies both; spawn edges start new roots; the diagnostic lands on main''s first call on the path naming the requiring callable and operation, or on the operation itself (TestExecutionContextRequirements)'
+      - id: CANCEL-000016
+        description: 'test bodies run like ordinary program entry (owner decision 2026-11-09, testing.md § 9.7): every test body node is checked as an entry, so Task.Current()/Task.Yield()/cancel reached from a test without spawning are rejected (TestExecutionContextRequirementsInTests)'
+      - id: CANCEL-000017
+        description: 'MD-138 parser/AST completed 2026-11-24 (grammar.md sections 27(6),32(5),73(3),101(4),101A): optional require clauses on native function declarations/signatures, function types, interface methods and lambdas. AST retains ordered contextual entries, keyword/delimiter/comma tokens, repeated invalid clauses and returned-type grouping. Right-recursive attachment and parentheses are tested; malformed empty/repeated/unknown/expression/parameterized/misplaced/unclosed clauses recover to following declarations. Foreign declarations and c::fn gain no new clause syntax, and no MLIR body syntax was enabled. Lookahead leaves following documentation comments untouched. Native body, interface-member and function-type contracts are active under the implemented semantic items; unsupported declaration forms remain explicitly gated rather than silently erasing requirements.'
+      - id: CANCEL-000018
+        description: 'MD-138 formatter completed 2026-11-24 (formatter.md sections 11,16(13a),25,29): parser-owned CST requirement lists use canonical require(task, thread) spacing, preferred-width breaking and multiline trailing commas, including comment-bearing lists. Formatting retains explicit presence, ordered and implied entries, callable ownership and returned-type grouping; no inferred clause is introduced. Nested callable parameter and requirement lists are laid out using non-overlapping edits and reparsed positions. Round-trip AST attachment, idempotence, indentation widths 2/4/6 and malformed-source preservation cover T03, T08-T10 and the source-preservation part of T40; semantic identity remains its separate point.'
+      - id: CANCEL-000019
+        description: 'MD-138 interfaces completed 2026-11-30 (interfaces.md §§5–6,9; cancellation.md §24A(7),(9), T28–T30): interface methods retain a fixed normalized require contract, with an omitted clause context-free. Compatible context-free, cancellable and task-requiring implementations satisfy a task contract; stronger independent requirements are rejected. Declared contracts are checked structurally and inferred contracts after the mandatory execution fixed point, updating canonical conformance validity and related declaration/help diagnostics. Inherited normalized identities compare exactly and conflicts never become overloads or merge requirements. Interface, generic-interface, constraint and static calls retain their declared contract; selecting a weaker concrete constraint method cannot erase it. Analyzer reuse clears old summaries. Shared LSP signatures, hover/completion labels and compiler/LSP diagnostics consume these facts. Source-backed positive, negative, inheritance, edit/reuse, open dispatch and concrete specialization tests run at every analysis depth; runtime/IR and the remaining root/spawn verticals retain their own Remaining items.'
+      - id: CANCEL-000020
+        description: 'MD-138 generics and monomorphization completed 2026-11-30 (generics.md §28; monomorphization.md §8.3; cancellation.md §24A(9), T15/T30): substitution retains normalized callable contracts, explicit declarations and unknown-versus-empty state; requirement slices are detached between templates and concrete callable/interface/storage instances. Concrete generic graph nodes have independent fixed-point summaries, including recursion and constraint calls. A pending inferred callable transported through a generic result keeps an invocation-contract dependency even when its runtime target set is unavailable; the solver and mandatory root/explicit-contract checks consume it without inventing an executable edge. Transport alone has no invocation requirement. Plain fn types in generic declarations remain context-free and reject erasure even inside a task; type parameters are not effect variables. Canonical function-identity queries select the actual specialization for LSP signature help rather than a declaration-token match. Source-backed tests cover every analysis depth, reuse, independent int/bool instances, recursive/declared/indirect/constraint/method contracts, generic storage, returns and inferred-callable transport, plus metadata isolation and compiler/LSP parity. Unrepresented spawned child-context proof remains an explicit capability boundary under the separate spawn item; runtime and IR remain separate owners.'
+      - id: CANCEL-000021
+        description: 'MD-138 incremental analysis completed 2026-11-30 (cancellation.md §56(11), monomorphization.md §8.3; T42/T44): exported function-value and interface invocation contracts include normalized execution requirements in their identity, with unresolved inferred bodies distinct from fixed empty contracts. Detached snapshots preserve the requirement set; canonical validation rejects unsupported, duplicated and non-normalized entries. Workspace call-graph checkpoint version 8 invalidates older producers. Existing source/overlay/target/epoch cache identities conservatively invalidate dependents, and repeated Analyzer runs rebuild inferred summaries and specializations. Enabled-cache tests edit sibling and imported callees, add/remove inferred and declared contracts, refresh diagnostics and signature help, and verify compatible snapshot reuse. All three analysis depths reject stale callable conversions and inferred invocations after edits; require clauses do not disable independent @noPanic checks. This uses current whole-snapshot invalidation; it does not claim selective ModuleSurface reuse or future separate compilation, which retain their existing module/generic owners.'
+      - id: CANCEL-000022
+        description: 'MD-138 indirect invocation and roots (cancellation.md § 24A(6), (9)): calls through a declared callable type use its contract (replaces the open-target erasure of MD-138); transporting a callable without invoking it adds no requirement; inference does not cross closure construction; every root and fixed-contract boundary is checked, ordinary entry gets no invented task; mandatory checks independent of analysis depth and folding (T22-T25, T38-T39, T45)'
+      - id: CANCEL-000023
+        description: 'MD-138 spawn boundaries completed (2026-11-30; spawn.md §§ 8(6), 16(6), 25(3); cancellation.md § 24A(10); T31-T36): direct, declared callback, transported inferred, generic and compiler-known child invocation contracts are checked per spawn site after the mandatory fixed point, without requiring a discovered runtime target or propagating child requirements to the creator. Argument/receiver/capture preparation keeps creator-side requirements. Eager/deferred threads satisfy thread/cancellable but not task; tasks satisfy task/cancellable and require positive selected-target physical identity evidence for thread; process contracts get no invented task, cancellable thread or bootstrap and retain the independent process capability gate. Missing static proof is a compile-time diagnostic, never a creation error variant. Source-backed Sema tests cover 32/64-bit plans, all depths, Analyzer reuse, unreachable sites, strong callback contracts, target supported/unknown/unsupported/absent, and CLI/LSP source witnesses. BUG-000066 fixes creator leakage; no runtime or ABI change.'
+      - id: CANCEL-000024
+        description: 'MD-138 diagnostics (diagnostics.md § 29(7); cancellation.md § 60(5)): registered IDs for unknown/unsupported entry, empty clause, repeated entry, repeated clause, insufficient explicit contract, erasing conversion, unsatisfied invocation context and spawn-child mismatch, with originating chains and correcting help'
     remaining:
-      - "MD-138 Semantic IR (semantic_ir.md § 52(7); cancellation.md § 57(6); spawn.md § 26(4)): carry requirement sets on callable values and function types, invocation contracts, call-site context proofs and spawn-boundary validation; verifier rejects erasure and unsatisfied invocation; no runtime mask or hidden ABI parameter (T43)"
-    required_tests:
-      - id: direct-cancel-effect
-        expectation: Function containing cancel is callable only from valid cancellable execution.
-      - id: transitive-cancel-effect
-        expectation: Caller of cancellation-dependent helper inherits the requirement.
-      - id: callable-cancel-effect
-        expectation: Storing a cancellation-dependent function in a callable does not erase the requirement.
-      - id: task-current-specific-effect
-        expectation: Task.Current cannot be satisfied merely by a physical Thread context.
-    verification:
+      - id: CANCEL-000025
+        description: 'MD-138 Semantic IR (semantic_ir.md § 52(7); cancellation.md § 57(6); spawn.md § 26(4)): carry requirement sets on callable values and function types, invocation contracts, call-site context proofs and spawn-boundary validation; verifier rejects erasure and unsatisfied invocation; no runtime mask or hidden ABI parameter (T43)'
+    specification:
+      required_tests:
+        - id: direct-cancel-effect
+          expectation: Function containing cancel is callable only from valid cancellable execution.
+        - id: transitive-cancel-effect
+          expectation: Caller of cancellation-dependent helper inherits the requirement.
+        - id: callable-cancel-effect
+          expectation: Storing a cancellation-dependent function in a callable does not erase the requirement.
+        - id: task-current-specific-effect
+          expectation: Task.Current cannot be satisfied merely by a physical Thread context.
+      normative:
+        - Functions containing cancel require current cancellable execution.
+        - The requirement propagates transitively through calls.
+        - The requirement is compiler-inferred with no @cancellable source annotation in v0.1.
+        - "Sec 0.1.1 (MD-138, rules/corrections/applied/MD-138-callable-execution-requirements-v0.1.1-correction-2026-11-24-20261124.md): a callable may declare its execution requirements with require(task|thread|cancellable); inference stays the default, function types carry the normalized requirement set and conversions require D implies S."
+        - Callable/function values preserve the requirement and cannot erase it.
+        - Task.Current carries a specific current-logical-task requirement.
+        - Thread.Current carries a physical-thread capability requirement.
+    verifications:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -short -p 4 ./internal/parser ./internal/diagnostics ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir ./internal/traceability -count=1 -timeout=180s
         result: "Passed 2026-11-30: complete short parser 42.146s, diagnostics 0.010s, IR 14.004s, emitter 3.023s, traceability 0.310s; final complete short Sema rerun 33.096s after updating legacy exact-message assertions for the new origin witness. Registry, all-depth semantic, syntax recovery and protocol diagnostics tests pass. Governance check and owner path validation pass; no full compiler/LSP/repository suite claimed."
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -race -p 4 ./internal/sema ./cmd/lsp -run "^TestExecutionRequirement.*Diagnostic|^TestSpawnExecutionRequirements|^TestTaskYieldContext|^TestExecutionContextRequirements" -count=1 -timeout=120s
@@ -297,19 +279,11 @@ integrations:
         result: "Passed 2026-11-24: parser 24.910s, AST 0.001s, CST 0.008s, formatter 1.899s, traceability 0.247s. Focused ExecutionRequirement race tests passed (formatter 1.260s, CST 1.010s); go vet ./internal/cst ./internal/formatter passed. Includes nested width-overlap regression and invalid-clause preservation. One whole formatter point closed; explicit Sema contract gate remains until semantic points are implemented."
       - command: go test -short -p 4 ./internal/parser ./internal/ast ./internal/cst ./internal/formatter ./internal/sema ./internal/ir/semantic ./internal/traceability -count=1 -timeout=150s
         result: "Passed 2026-11-24: parser 34.697s, AST 0.001s, CST 0.016s, formatter 3.839s, Sema 34.385s, Semantic IR 10.562s, traceability 0.321s. Focused parser/Sema tests also pass after adding a callable-parameter clause (0.002s/0.003s); focused race tests pass (1.018s/1.030s), vet passes. Initial broad run exposed documentation-comment consumption and formatter spacing regressions, corrected with non-consuming suffix lookahead; that long mutation run was interrupted for diagnosis and is not claimed passed. Existing documentation and vertical-spacing regressions pass after the fix. Parser/AST point closed; execution-contract semantics and formatter/LSP support remain separate points."
-    normative:
-      - Functions containing cancel require current cancellable execution.
-      - The requirement propagates transitively through calls.
-      - The requirement is compiler-inferred with no @cancellable source annotation in v0.1.
-      - "Sec 0.1.1 (MD-138, rules/corrections/applied/MD-138-callable-execution-requirements-v0.1.1-correction-2026-11-24-20261124.md): a callable may declare its execution requirements with require(task|thread|cancellable); inference stays the default, function types carry the normalized requirement set and conversions require D implies S."
-      - Callable/function values preserve the requirement and cannot erase it.
-      - Task.Current carries a specific current-logical-task requirement.
-      - Thread.Current carries a physical-thread capability requirement.
-
+    partial: []
   - id: concurrency.context-v1
     area: context-cancellation-surface
-    status: partial
-    revised: "2026-11-11"
+    lifecycle:
+      revised: "2026-11-11"
     rules:
       - rules/concurrency/mutex.md
       - rules/concurrency/cancellation.md
@@ -339,23 +313,41 @@ integrations:
       - testdata/sema/context_borrow_escape_invalid.sec
       - cmd/lsp/type_definition_test.go
     implemented:
-      - canonical opaque @noCopy Context and the closed ContextError error enum Cancelled and DeadlineExceeded have source-visible core declarations and matching reserved compiler identities, sufficient for the mutex Context overload; ContextSource, Context operations, runtime cancellation state and propagation are not implemented by this declaration slice
-      - "Context/ContextSource source surface completed 2026-11-11 (cancellation.md sections 35-38,43): canonical trusted opaque @noCopy ContextSource declaration, reserved nominal core identity, move-only classification and destruction requirement; malformed trusted declarations, untrusted replacement, representation fabrication and implicit copies are rejected. Shared registry provides Context.Background, WithCancel, WithTimeout(duration), WithDeadline(Instant), IsCancelled: bool, Error: Option[ContextError], Deadline: Option[Instant], and ContextSource.Context: ref Context plus non-consuming Cancel() void callable on immutable bindings/shared references. Exact type/value arity, temporal distinctions and read-only property syntax are enforced; the borrowed Context retains source origin for ordinary local-reference escape checking. Shared LSP completion, hover and warm/cold member navigation cover all nine members. Ordinary functions named Context retain normal overload resolution. Runtime helper effects remain conservatively unknown, and emit-ir still fails closed at unsupported type Context; runtime state, parent/child lifetime dependencies, deadlines and lowering remain separately tracked."
-      - "Context/ContextSource LSP hover/completion/navigation completed 2026-11-11: all nine public members project exact signatures, temporal and borrowed result types, cancellation-authority separation, stable identities and rule references from the shared Sema registry; instance/type-qualified completion excludes opposite-scope operations and Context has no Cancel. Warm source navigation and cold member-ID navigation share registry metadata. Borrowed Context and ContextSource receiver hover and typeDefinition reach their real opaque core declarations. Sema type navigation now unwraps unnamed references when no declaration exists for the wrapper, preserving named alias declarations and withholding targets for unresolved/generic/builtin-without-source types. This closes source presentation; runtime state and parent-child lifetime proofs remain separate."
+      - id: CANCEL-000026
+        description: canonical opaque @noCopy Context and the closed ContextError error enum Cancelled and DeadlineExceeded have source-visible core declarations and matching reserved compiler identities, sufficient for the mutex Context overload; ContextSource, Context operations, runtime cancellation state and propagation are not implemented by this declaration slice
+      - id: CANCEL-000027
+        description: 'Context/ContextSource source surface completed 2026-11-11 (cancellation.md sections 35-38,43): canonical trusted opaque @noCopy ContextSource declaration, reserved nominal core identity, move-only classification and destruction requirement; malformed trusted declarations, untrusted replacement, representation fabrication and implicit copies are rejected. Shared registry provides Context.Background, WithCancel, WithTimeout(duration), WithDeadline(Instant), IsCancelled: bool, Error: Option[ContextError], Deadline: Option[Instant], and ContextSource.Context: ref Context plus non-consuming Cancel() void callable on immutable bindings/shared references. Exact type/value arity, temporal distinctions and read-only property syntax are enforced; the borrowed Context retains source origin for ordinary local-reference escape checking. Shared LSP completion, hover and warm/cold member navigation cover all nine members. Ordinary functions named Context retain normal overload resolution. Runtime helper effects remain conservatively unknown, and emit-ir still fails closed at unsupported type Context; runtime state, parent/child lifetime dependencies, deadlines and lowering remain separately tracked.'
+      - id: CANCEL-000028
+        description: 'Context/ContextSource LSP hover/completion/navigation completed 2026-11-11: all nine public members project exact signatures, temporal and borrowed result types, cancellation-authority separation, stable identities and rule references from the shared Sema registry; instance/type-qualified completion excludes opposite-scope operations and Context has no Cancel. Warm source navigation and cold member-ID navigation share registry metadata. Borrowed Context and ContextSource receiver hover and typeDefinition reach their real opaque core declarations. Sema type navigation now unwraps unnamed references when no declaration exists for the wrapper, preserving named alias declarations and withholding targets for unresolved/generic/builtin-without-source types. This closes source presentation; runtime state and parent-child lifetime proofs remain separate.'
     remaining:
-      - Implement ownership/borrow/lifetime checks.
-      - Implement first-wins terminal state and coherent IsCancelled/Error observation.
-      - Implement parent-child cancellation propagation and deadline registration.
-    required_tests:
-      - id: context-first-terminal-cause
-        expectation: Whichever of cancellation/deadline commits first remains Context.Error permanently.
-      - id: context-error-coherence
-        expectation: After terminal commit, IsCancelled is true and Error is the committed Some(ContextError).
-      - id: context-no-cancel-method
-        expectation: Context has no Cancel completion/member; ContextSource does.
-      - id: contextsource-destruction-not-cancel
-        expectation: Destroying ContextSource ends child lifetime without synthesizing ContextError.Cancelled.
-    verification:
+      - id: CANCEL-000029
+        description: Implement ownership/borrow/lifetime checks.
+      - id: CANCEL-000030
+        description: Implement first-wins terminal state and coherent IsCancelled/Error observation.
+      - id: CANCEL-000031
+        description: Implement parent-child cancellation propagation and deadline registration.
+    specification:
+      required_tests:
+        - id: context-first-terminal-cause
+          expectation: Whichever of cancellation/deadline commits first remains Context.Error permanently.
+        - id: context-error-coherence
+          expectation: After terminal commit, IsCancelled is true and Error is the committed Some(ContextError).
+        - id: context-no-cancel-method
+          expectation: Context has no Cancel completion/member; ContextSource does.
+        - id: contextsource-destruction-not-cancel
+          expectation: Destroying ContextSource ends child lifetime without synthesizing ContextError.Cancelled.
+      normative:
+        - Context and ContextSource are @noCopy.
+        - Context does not expose Cancel().
+        - ContextSource owns one child Context, cancellation authority and registrations.
+        - ContextSource.Context is ref Context and cannot outlive the source.
+        - ContextSource.Cancel() is idempotent and leaves Context/source alive.
+        - Context.Error is Option[ContextError].
+        - ContextError is exactly Cancelled | DeadlineExceeded.
+        - Context terminal cause is first-wins and immutable.
+        - Parent cancellation propagates downward; child cancellation does not propagate upward.
+        - ContextSource destruction is not itself a cancellation event.
+    verifications:
       - command: go test -p 4 ./cmd/lsp -run '^TestTypeDefinition' -count=1 -timeout=120s
         result: "passed 2026-11-11 after final reference-wrapper query fix: complete typeDefinition suite 23.300s."
       - command: go test -race -p 4 ./cmd/lsp -run '^TestCancellationContextTypeNavigation$|^TestTypeDefinitionUsesResolvedSemaType$|^TestTypeDefinitionReturnsNothingForBuiltinType$' -count=1 -timeout=90s
@@ -378,31 +370,28 @@ integrations:
         result: passed on 2026-10-16; selected result facts, time-literal conversion, typed-quantity rejection, Context borrowing and non-retention, invalid arity/types, blocking effects, exact core error family, hover/navigation/completion and formatting
       - command: go test ./internal/parser ./internal/sema ./internal/ir/... ./cmd/compiler -count=1
         result: passed on 2026-10-16 after exact mutex duration/Context overload resolution and canonical Context/ContextError core registration
-    normative:
-      - Context and ContextSource are @noCopy.
-      - Context does not expose Cancel().
-      - ContextSource owns one child Context, cancellation authority and registrations.
-      - ContextSource.Context is ref Context and cannot outlive the source.
-      - ContextSource.Cancel() is idempotent and leaves Context/source alive.
-      - Context.Error is Option[ContextError].
-      - ContextError is exactly Cancelled | DeadlineExceeded.
-      - Context terminal cause is first-wins and immutable.
-      - Parent cancellation propagates downward; child cancellation does not propagate upward.
-      - ContextSource destruction is not itself a cancellation event.
-
+    partial: []
   - id: semantic-ir.cancellation-v2
     area: semantic-ir-cancellation-facts
-    status: planned
     remaining:
-      - Preserve task/thread identity, request/observe/cancel operations, inferred callable effect, cancellation-point commit, Context identity/cause/hierarchy/deadline and source provenance.
-      - Keep current-execution terminal cancellation distinct from ContextError and unsafe termination.
-      - Let semantic_ir.md own concrete operation names.
-
+      - id: CANCEL-000032
+        description: Preserve task/thread identity, request/observe/cancel operations, inferred callable effect, cancellation-point commit, Context identity/cause/hierarchy/deadline and source provenance.
+      - id: CANCEL-000033
+        description: Keep current-execution terminal cancellation distinct from ContextError and unsafe termination.
+      - id: CANCEL-000034
+        description: Let semantic_ir.md own concrete operation names.
+    implemented: []
+    partial: []
   - id: lowering.cancellation-v2
     area: cancellation-runtime-lowering
-    status: planned
     remaining:
-      - Implement cooperative request/observation/wakeup using CompilationPlan capabilities.
-      - Preserve deterministic cleanup and exactly-one terminal execution outcome.
-      - Preserve exactly-one Context terminal cause.
-      - Preserve cancellation-point ownership commit semantics.
+      - id: CANCEL-000035
+        description: Implement cooperative request/observation/wakeup using CompilationPlan capabilities.
+      - id: CANCEL-000036
+        description: Preserve deterministic cleanup and exactly-one terminal execution outcome.
+      - id: CANCEL-000037
+        description: Preserve exactly-one Context terminal cause.
+      - id: CANCEL-000038
+        description: Preserve cancellation-point ownership commit semantics.
+    implemented: []
+    partial: []

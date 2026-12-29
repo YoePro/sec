@@ -152,7 +152,7 @@ func noPanicEffectHelp(kind EffectKind) string {
 	case EffectMayPanicUnreachable:
 		return "checked unreachable panics if control reaches it. Make the path statically impossible, or handle the case explicitly."
 	case EffectMayPanicUnknownCallee:
-		return "This call's target is not known here (a function value, an interface method, or a generic constraint method), so whether it can panic cannot be proven. Call a known function or concrete method directly, or remove @noPanic."
+		return "This call's target is not known here (a function value, an interface method, or a generic constraint method), so whether it can panic cannot be proven. Call a known function or concrete method directly, or remove @noPanic. What an MLIR body does is never known."
 	case EffectMayPanicInvalidReference:
 		return "This use goes through an Arena-backed reference whose allocation may have been reset or released, so the compiler checks its generation at run time and panics with InvalidReferenceGeneration when it is stale. Keep the Arena live and unreset across the use, or remove @noPanic."
 	case EffectMayPanicArenaEpochExhaustion:

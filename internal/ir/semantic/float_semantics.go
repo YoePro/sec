@@ -70,7 +70,7 @@ func verifyFloatSemantics(module *Module, op Operation, values map[ValueID]Value
 		source = values[op.Operands[0]].Type
 	}
 	typ, ok := floatScalarType(module.Types, source)
-	if !ok || typ.Kind != TypeFloat || (typ.BitWidth != 32 && typ.BitWidth != 64 && !(typ.BitWidth == 0 && typ.TargetSize)) {
+	if !ok || typ.Kind != TypeFloat || (typ.BitWidth != 32 && typ.BitWidth != 64 && !wideFloatFormat(typ.BitWidth) && !(typ.BitWidth == 0 && typ.TargetSize)) {
 		return fmt.Errorf("%s has invalid float scalar provenance", op.Kind)
 	}
 	expected := resolvedFloatSemantics(module.Types, source, op)

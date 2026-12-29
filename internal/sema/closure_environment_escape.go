@@ -45,6 +45,8 @@ func (a *Analyzer) mayCarryCallableEnvironment(value ast.Expression) bool {
 			if identity, known := a.effectiveCallableIdentity(value.Value, symbol); known {
 				return identity.HasEnvironment
 			}
+		} else if value.Value == "None" {
+			return false // the empty Option holds no value
 		}
 	case *ast.StructLiteral:
 		for _, field := range value.Fields {
@@ -63,6 +65,9 @@ func (a *Analyzer) mayCarryCallableEnvironment(value ast.Expression) bool {
 	case *ast.CallExpression:
 		if name, ok := value.Callee.(*ast.Identifier); ok && (name.Value == "Ok" || name.Value == "Some" || name.Value == "Err") && len(value.Arguments) == 1 {
 			return a.mayCarryValue(value.Arguments[0])
+		}
+		if _, named := a.ResolvedNamedConversionOf(value); named {
+			return a.mayCarryValue(value.Arguments[0]) // the same value under another name
 		}
 	}
 	if identity, known := a.resolvedCallableIdentities[value]; known {

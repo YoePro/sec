@@ -19,7 +19,10 @@ void sec::lowerFloatRemainder(FloatBinaryOp op, IRRewriter &b) {
   Location loc = op.getLoc();
   Value x = op.getLeft(), y = op.getRight();
   auto type = cast<FloatType>(x.getType());
-  unsigned width = type.getWidth(), fractionBits = width == 32 ? 23 : 52;
+  unsigned width = type.getWidth(), fractionBits = type.getFPMantissaWidth() - 1;
+  // f80 stores the leading one below its exponent; the others imply it.
+  bool explicitOne = type.isF80();
+  unsigned exponentShift = fractionBits + explicitOne;
   auto integer = b.getIntegerType(width);
   Block *entry = op->getBlock();
   Block *continuation = b.splitBlock(entry, op->getIterator());
@@ -39,12 +42,17 @@ void sec::lowerFloatRemainder(FloatBinaryOp op, IRRewriter &b) {
     return arith::ConstantOp::create(b, loc, integer, b.getIntegerAttr(integer, value));
   };
   auto number = [&](int64_t value) { return constant(APInt(width, value, true)); };
-  Value z = number(0), one = number(1), shift = number(fractionBits);
+  Value z = number(0), one = number(1), shift = number(exponentShift);
   APInt signMask = APInt::getSignMask(width);
-  APInt fractionMask = APInt::getLowBitsSet(width, fractionBits);
+  APInt fractionMask = APInt::getLowBitsSet(width, exponentShift);
   APInt exponentMask = ~(signMask | fractionMask);
   Value hidden = constant(APInt::getOneBitSet(width, fractionBits));
-  Value fraction = constant(fractionMask), exponent = constant(exponentMask);
+  Value fraction = constant(fractionMask);
+  // The pattern of infinity, above every finite value.
+  APInt infinite = exponentMask;
+  if (explicitOne)
+    infinite.setBit(fractionBits);
+  Value exponent = constant(infinite);
   Value xb = arith::BitcastOp::create(b, loc, integer, x);
   Value yb = arith::BitcastOp::create(b, loc, integer, y);
   Value sign = arith::AndIOp::create(b, loc, xb, constant(signMask));
@@ -149,7 +157,7 @@ void sec::lowerFloatRemainder(FloatBinaryOp op, IRRewriter &b) {
       arith::SubIOp::create(b, loc, one, finalExponent), z);
   Value subBits = arith::ShRUIOp::create(b, loc, significand, safeShift);
   Value normalBits = arith::OrIOp::create(b, loc,
-      arith::SubIOp::create(b, loc, significand, hidden),
+      explicitOne ? significand : arith::SubIOp::create(b, loc, significand, hidden).getResult(),
       arith::ShLIOp::create(b, loc, finalExponent, shift));
   Value magnitude = arith::SelectOp::create(b, loc, subnormal, subBits, normalBits);
   Value signedBits = arith::OrIOp::create(b, loc, sign, magnitude);

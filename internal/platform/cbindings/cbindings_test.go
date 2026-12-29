@@ -122,7 +122,7 @@ func linuxRequest(runtime, version string) Request {
 // MD-021 § 8.5, § 9(2): glibc versus musl, arm64 versus amd64, Windows UCRT
 // and runtime-version handling.
 func TestResolveSelectsOneEnvironment(t *testing.T) {
-	candidates := []Candidate{{mustParse(t, hostedPackage), "compiler"}}
+	candidates := []Candidate{{Package: mustParse(t, hostedPackage), Origin: "compiler"}}
 	for name, check := range map[string]struct {
 		request     Request
 		environment string
@@ -161,7 +161,7 @@ func TestResolveSelectsOneEnvironment(t *testing.T) {
 func TestResolveSelectionAndConflicts(t *testing.T) {
 	first := mustParse(t, hostedPackage)
 	second := mustParse(t, strings.Replace(hostedPackage, `version = "1.0.0"`, `version = "1.1.0"`, 1))
-	both := []Candidate{{first, "compiler"}, {second, "compiler"}}
+	both := []Candidate{{Package: first, Origin: "compiler"}, {Package: second, Origin: "compiler"}}
 	request := linuxRequest("glibc", "2.39")
 	if _, diagnostics := Resolve(request, both); !hasDiagnostic(diagnostics, "c-bindings.ambiguous") {
 		t.Fatalf("two versions without a selector: %v", diagnostics)
@@ -187,10 +187,10 @@ func TestResolveSelectionAndConflicts(t *testing.T) {
 	}
 	request.Selector = nil
 	changed := mustParse(t, strings.Replace(hostedPackage, `common = ["c/common"]`, `common = ["c/common2"]`, 1))
-	if _, diagnostics := Resolve(request, []Candidate{{first, "compiler"}, {changed, "project"}}); !hasDiagnostic(diagnostics, "c-bindings.identity-conflict") {
+	if _, diagnostics := Resolve(request, []Candidate{{Package: first, Origin: "compiler"}, {Package: changed, Origin: "project"}}); !hasDiagnostic(diagnostics, "c-bindings.identity-conflict") {
 		t.Fatalf("project package with the compiler identity and other content: %v", diagnostics)
 	}
-	if resolution, diagnostics := Resolve(request, []Candidate{{first, "compiler"}, {mustParse(t, hostedPackage), "project"}}); len(diagnostics) != 0 || resolution.Origin != "compiler" {
+	if resolution, diagnostics := Resolve(request, []Candidate{{Package: first, Origin: "compiler"}, {Package: mustParse(t, hostedPackage), Origin: "project"}}); len(diagnostics) != 0 || resolution.Origin != "compiler" {
 		t.Fatalf("identical duplicate is deduplicated: %+v %v", resolution, diagnostics)
 	}
 }
@@ -199,12 +199,12 @@ func TestResolveSelectionAndConflicts(t *testing.T) {
 func TestResolutionFingerprintIsOrderIndependent(t *testing.T) {
 	reordered := strings.Replace(hostedPackage, `modules = ["c/linux/glibc/common", "c/linux/glibc/amd64"]`, "# comment\nmodules = [\"c/linux/glibc/amd64\", \"c/linux/glibc/common\"]", 1)
 	request := linuxRequest("glibc", "2.39")
-	a, _ := Resolve(request, []Candidate{{mustParse(t, hostedPackage), "compiler"}})
-	b, _ := Resolve(request, []Candidate{{mustParse(t, reordered), "compiler"}})
+	a, _ := Resolve(request, []Candidate{{Package: mustParse(t, hostedPackage), Origin: "compiler"}})
+	b, _ := Resolve(request, []Candidate{{Package: mustParse(t, reordered), Origin: "compiler"}})
 	if a == nil || b == nil || a.Fingerprint != b.Fingerprint {
 		t.Fatalf("fingerprints differ: %v %v", a, b)
 	}
-	other, _ := Resolve(linuxRequest("glibc", "2.31"), []Candidate{{mustParse(t, hostedPackage), "compiler"}})
+	other, _ := Resolve(linuxRequest("glibc", "2.31"), []Candidate{{Package: mustParse(t, hostedPackage), Origin: "compiler"}})
 	if other.Fingerprint == a.Fingerprint {
 		t.Fatal("a different runtime version kept the fingerprint")
 	}

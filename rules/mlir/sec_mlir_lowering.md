@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-09
-- **Last updated:** 2026-12-17 (P21-40: v17 decimal module incorporated); 2026-12-13 (P20 reconciliation; ordered normative modules v13–v16); 2026-11-21 (metadata header; last substantive update 2026-10-30)
+- **Last updated:** 2026-12-29 (embedded MLIR body lowering); 2026-12-17 (P21-40: v17 decimal module incorporated); 2026-12-13 (P20 reconciliation; ordered normative modules v13–v16); 2026-11-21 (metadata header; last substantive update 2026-10-30)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/mlir/sec_mlir_lowering.md`
@@ -1878,3 +1878,15 @@ source form. No numeric-conversion reason is a new public error type.
 
 No specification installation selects physical aggregate/reference/Arena layout,
 an allocator, a new source conversion, schema emission or an executable ABI.
+
+---
+
+# 33. Lowering embedded MLIR bodies
+
+Lowering emits the compiler-owned declaration with semantic entry and return types,
+integrates the authored body, resolves semantic calls through the canonical
+callable and ABI plans, selects the target alternative before target-specific
+checks, adds tracked cleanup on every normal return and lowers through the single
+native track with target ABI and layout. Mandatory verification stages
+(`rules/compiler/semantic_ir.md`, MLIR function bodies) apply in every build, and
+invalid IR introduced by a transformation is an internal compiler failure.

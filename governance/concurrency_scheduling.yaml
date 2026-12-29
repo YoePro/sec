@@ -1,15 +1,31 @@
-schema_version: 1
+schema_version: 2
 area: concurrency-scheduling
 purpose: Task and physical-thread scheduling semantics, yield, migration, priority, affinity, and scheduler integration.
 integrations:
   - id: concurrency.scheduling-v2
     area: concurrency
     feature: scheduling-and-yield
-    status: partial
-    reviewed: "2026-09-27"
-    revised: "2026-12-04"
-    document_revision: "2.0"
-    repository_baseline: main-reviewed-2026-09-27
+    audit:
+      reviewed: "2026-09-27"
+      findings:
+        - id: concurrency.scheduling-v2.task-yield-cancellation-unspecified
+          severity: high
+          description: Legacy scheduling.md describes Task.Yield but does not define whether pending current-task cancellation may commit there.
+        - id: concurrency.scheduling-v2.yield-cancellation-conflation
+          severity: medium
+          description: Legacy text does not precisely distinguish logical Task.Yield cancellation semantics from physical Thread.Yield.
+        - id: concurrency.scheduling-v2.legacy-ir-opcode-list
+          severity: medium
+          description: Legacy scheduling.md gives a concrete opcode list as if owned by the scheduling book rather than semantic_ir.md.
+    lifecycle:
+      revised: "2026-12-04"
+      synchronized: "2026-09-27"
+    documents:
+      primary:
+        revision: "2.0"
+    repository:
+      baseline:
+        reference: main-reviewed-2026-09-27
     summary: Canonical Sec 0.1 scheduling model distinguishing logical task scheduling from physical thread scheduling. Task.Yield() is a logical scheduling and current-task cancellation point. Thread.Yield() is only a physical scheduler hint and is not a cancellation point. Program entry always has physical ThreadContext but never receives an implicit root TaskContext. Task migration, native preemption, TLS provenance, priority, affinity, target scheduling capabilities, analysis, IR, lowering, and tooling are specified without imposing one scheduler algorithm. Migration permission, active affine restrictions and liveness-inventory completeness now have one explicit immutable model shared by resolved yield facts. Missing evidence remains Unknown; runtime policy/capability producers and physical enforcement remain open.
     rules:
       - rules/concurrency/scheduling.md
@@ -109,63 +125,111 @@ integrations:
       - testdata/sema/wait_execution.sec
       - testdata/sema/join_no_block_invalid.sec
     implemented:
-      - legacy scheduling.md already distinguishes logical tasks from physical threads
-      - legacy frontend has compiler-known ThreadPriority identity
-      - task migration is already represented conceptually by tasks.md
-      - Thread.Yield and Task.Yield have legacy documented but incomplete implementation status
-      - canonical scheduling.md revision 2.0 replaces the legacy unnumbered scheduling book
-      - tasks, threads, cancellation, blocking, select, concurrency memory/runtime model, Semantic IR, and LSP rulebooks are synchronized to the scheduling-v2 distinctions
-      - retired structured_concurrency.md is no longer an active scheduling dependency
-      - Task.Yield() has the exact static fn Yield() void source surface and CKM-TASK-YIELD identity in the shared compiler catalog. Sema rejects extra value/type arguments and instance calls, retaining the logical-task requirement. LSP completion, hover and warm/cold synthetic navigation use the catalog and explain scheduling/cancellation, no implicit main task and no synchronization/fairness guarantee. Source-backed Sema/CLI/LSP coverage is included; runtime commits and lowering remain separate (2026-11-10).
-      - Thread.Yield() has the exact static fn Yield() void source surface and distinct CKM-THREAD-YIELD identity in the shared compiler catalog. Sema rejects extra value/type arguments and instance calls. LSP completion, hover and warm/cold synthetic navigation explain the physical-thread scheduler hint, no implicit cancellation and no synchronization/fairness guarantee. Source-backed Sema/CLI/LSP coverage is included; runtime behavior and lowering remain separate (2026-11-10).
-      - Task.Yield logical-task requirements are validated through synchronous and deferred call-graph paths from program, test and physical-thread roots. Traversal retains every distinct first call from a root, so shared callees no longer suppress diagnostics at other invalid call sites, including function-value and defer paths; recursive graphs terminate and spawned tasks start separate valid roots. Mandatory S1213 concurrency.logical-task-context-required carries actionable task guidance and a related source operation for transitive requirements; Sema/CLI/LSP share the facts (2026-11-10).
-      - "Separate scheduling/cancellation operation facts completed 2026-11-11 (scheduling.md sections 7-15,50,55-56): successful canonical yield signature resolution publishes ResolvedSchedulingPoint with independent TaskSchedulingPoint, CurrentCancellationPoint and PhysicalSchedulerHint properties, stable compiler-known member ID and source token. Task.Yield has the two logical-task properties; Thread.Yield only the physical scheduler hint. Detached per-call and deterministically source-ordered snapshot queries expose facts without a second syntax/name classifier; repeated inference deduplicates and Analyzer reuse clears obsolete facts. Signature-invalid and instance calls get no facts; facts retained for a signature-valid call in an invalid execution context are not context/profile safety proof. sec analyse --verbose consumes these same facts with exact function focus and no default-output noise. Runtime first-commit races, target realization, migration proof and other wait operations remain with their separately tracked owning requirements."
-      - "Stale portable ThreadSchedulingError identity conformance verified 2026-11-11 (scheduling.md sections 34(1-3),56(3)): builtin/error registration already removed by the threads-v2 implementation; source-backed Sema and CLI reject undeclared use while accepting ordinary project-owned declarations and canonical ThreadAttachError. LSP exposes no stale completion, hover, definition or type-definition; navigation regression added. This closes the stale scheduling checklist duplicate without claiming new runtime scheduling behavior."
-      - "Ordinary-main Task.Current/Task.Yield rejection completed and verified 2026-11-11 (scheduling.md sections 21-22,50,57): the existing shared execution-requirement validator rejects both operations directly and through synchronous helpers, function values and deferred calls with S1213, source spans, spawn guidance and transitive operation witnesses. Dedicated source-backed regression coverage verifies six independent forbidden root calls on 32/64-bit scalar plans, accepted real task roots, and ordinary main/physical-thread Thread.Current and Thread.Yield controls. Compiler JSON and LSP share the diagnostics; invalid main cannot publish a Semantic IR artifact. No new runtime scheduling implementation or target realization is claimed."
-      - Target-independent ordinary-main task identity verified and stale duplicate closed (2026-11-17; scheduling.md section 22(1-5), applied scheduling correction sections 4-5). The existing shared execution-requirement validator already rejects direct and transitive Task.Current/Task.Yield calls in main independently of target/profile; no new runtime context semantics were required. New source-backed regression matrix verifies six forbidden root paths and a valid explicit task repair for every registered target identity at Interactive/Standard/Deep depth, preserving unresolved scalar facts rather than using the host. The diagnostic repair now correctly handles fallible task creation with try spawn before await; CLI regression checks that guidance, and existing CLI/LSP coverage preserves related operation locations and invalid IR artifact suppression. Removed the duplicate remaining entry and resolved legacy implicit-main-task finding. This is verification closure plus a diagnostic repair, not new scheduler/runtime lowering or target capability support.
-      - "2026-11-17 (governance sync, verified): Thread.Yield does not observe or commit cancellation (scheduling.md §§ 11-13): the signature-resolved fact for CKM-THREAD-YIELD is only PhysicalSchedulerHint, never TaskSchedulingPoint or CurrentCancellationPoint; it records no logical-task requirement; its compiler-known documentation says it is not a cancellation point; sec analyse reports it as a scheduler hint only. Preserving this through lowering is part of the Yield lowering item (internal/sema/scheduling_points.go, execution_context_members.go; TestResolvedSchedulingPoints in internal/sema/scheduling_points_test.go)."
-      - ThreadPriority/CpuSet/ThreadConfig synchronization with threads-v2 completed and verified (2026-11-22; scheduling.md sections 32-36, threads.md sections 4,6-7,10-11). Both books already agree and use the canonical thread-owned source types; no competing scheduling declarations or new coercions were needed. Source-backed Sema coverage at Interactive/Standard/Deep on 32/64-bit plans verifies all five portable priorities, explicit Default/Preferred/Required wrappers, nominal CpuSet affinity, named moved configurations and fresh inline configurations. Eight independently located negative controls reject bare priority/affinity, set[uint] affinity, numeric and crossed payloads, native priority variants and portable runtime SetPriority/SetAffinity mutation. CLI checks the shared fixtures and suppresses invalid IR artifacts; LSP diagnostics share those fixtures, with existing canonical enum and typed-field hover/completion coverage retained. This closes the whole source/rule synchronization item; target capability validation, runtime application and lowering remain in their existing separate items.
-      - "LSP scheduling presentation completed 2026-12-01 (scheduling.md sections 55-57): existing shared compiler catalogs supply exact Task.Yield/Thread.Yield signatures, logical-task scheduling/cancellation versus physical-thread scheduler-hint documentation and synthetic operation navigation, without synchronization/fairness guarantees or an implicit main task. Added canonical trusted core source declarations for ThreadPriority, CpuSet, ThreadConfig, ThreadSetting, ThreadStartMode and ThreadStorage using the already validated thread-owned shapes; this fixes the reproduced missing ThreadConfig navigation and gives all six types real declaration targets. The enabled-cache source regression verifies yield completion/navigation/hover, all six type declaration locations and context-independent Task.Yield completion in main followed by the precise S1213 diagnostic, with invalid/valid edits removing stale errors. Existing enum/configuration completion, stale-error absence and transitive context-diagnostic regressions complete the presentation matrix. Target capability validation, migration/TLS diagnostics, scheduler progress analysis, terminal thread members and runtime/IR/lowering retain their existing owning requirements; no unproduced safety or target fact is invented by the editor."
-      - "Explicit task migration model (2026-12-03; scheduling.md §§14-19,42-43,47-50): internal/sema/scheduling composes Unknown/Permitted/Forbidden producer permission, active thread-bound-reference/ThreadAttachment/execution-affine restrictions and explicit completeness of the owning liveness inventory. Empty or missing restrictions cannot establish unrestricted execution; Permitted requires qualified runtime permission plus a complete provenance-bearing inventory. Known prohibitions dominate even while other evidence is incomplete. Results keep policy, inventory completeness, canonical owner-provided identities and source/reason/provenance independently, with detached canonical witnesses, exact duplicate elimination and a safe Unknown zero/error result. JSON is inspectable but cannot install resolved evidence. Existing Sema yield facts carry the same model: Task.Yield starts Unknown with no invented policy/liveness proof; Thread.Yield is NotSchedulingPoint and never grants task migration from a native scheduler hint. Source-backed queries preserve cancellation-versus-scheduling distinctions, snapshots and reanalysis. This closes the whole permission/restriction modelling point; selected CompilationPlan producers, actual TLS/affine liveness solving, backend proof enforcement and runtime migration retain the existing separate open points. Forbidden is a requirement to preserve physical identity or reject, not proof that enforcement has happened; TaskID/TaskContext preservation, ownership and synchronization are not inferred from permission."
-      - "CompilationPlan scheduling declarations completed 2026-12-04 (scheduling.md sections 17-19, 27-28, 32-48): immutable layout.SchedulingCapabilities carry independent Unknown/Supported/Unsupported producer contracts for task runtime, physical-thread runtime, task migration permission, task suspension, worker blocking, timer/wait integration, thread priority, thread affinity, deferred thread start, ISR contexts and no-allocation/no-blocking constraints. Runtime-owned resource identities have explicit Known/Unknown bounds, including known zero, with provenance; absence never means unlimited resources or successful creation. Declarations are detached, canonical, bound to the complete selected scalar/profile contract, and reject malformed/duplicate/stale evidence atomically; JSON inspection cannot install or erase trusted contracts. Target projection preserves the same facts, and every currently registered target remains Unknown until verified producers exist. Memory/runtime/execution fingerprints include semantic declarations and known bounds, excluding descriptive evidence and explicit Unknown. Sema scheduling-point snapshots retain validated declarations and the plan fingerprint; only an explicit TaskMigration policy enters the existing migration resolver, with the TLS/affine inventory still incomplete. Thread.Yield stays a physical hint with no task migration boundary or cancellation semantics. General feature availability is not proof of any individual priority/affinity request, context-sensitive operation or runtime realization; those consumers and runtime/backend enforcement remain separately tracked."
-      - "Physical worker blocking versus logical task suspension analysis completed 2026-12-04 (scheduling.md sections 18, 27-28, 47-48; blocking.md sections 3-5, 16): exact SchedulingWaitContract records bind represented operation families and execution contexts to Unknown, task-suspension, physical-blocking or unsupported realization. Positive contracts require producer provenance; task suspension requires explicit suspension support and promises no hidden physical-blocking fallback, while task worker blocking requires selected-profile permission. Generic scheduling support never proves an individual wait realization. Contracts are immutable, canonical, profile-bound, inspection-only in JSON and part of semantic reuse fingerprints. Analyzer.WaitExecutions classifies direct canonical blocking facts under actual same-execution program/test, task and thread root contexts; unreached contexts, foreign calls, indirect targets and absent operation contracts retain explicit Unknown obligations. WaitExecutionSummary preserves deterministic shortest synchronous/deferred cause paths, terminates on recursion and excludes spawned-child effects. Invalid source snapshots and stale target evidence fail without affirmative partial output; detached results cannot mutate the graph. Every currently represented waiting producer is covered, including await, ordinary task/thread joins, channel send/receive, mutex Lock, ProcessObserver.Wait and non-default select. Joins now feed the canonical blocking summary and mandatory S1116 no-block checks; selected joins and nonwaiting default selection do not add primitive waits. Checkpoint version 12 rejects version-11 producers which omitted joins. Verbose sec analyse consumes the shared physical wait facts; CLI/LSP retain S1116, help and joining-source navigation. Current real targets still lack qualified wait realizations, so this is not runtime support, actual readiness/progress proof, future unrepresented-family coverage, global no-block certification, deadlock/race closure or native wait lowering. BUG-000071 separately records an existing lifecycle false positive in a returning creation-error handler; its fix stays under the existing task path-sensitive remaining item."
+      - id: SCHED-000001
+        description: legacy scheduling.md already distinguishes logical tasks from physical threads
+      - id: SCHED-000002
+        description: legacy frontend has compiler-known ThreadPriority identity
+      - id: SCHED-000003
+        description: task migration is already represented conceptually by tasks.md
+      - id: SCHED-000004
+        description: Thread.Yield and Task.Yield have legacy documented but incomplete implementation status
+      - id: SCHED-000005
+        description: canonical scheduling.md revision 2.0 replaces the legacy unnumbered scheduling book
+      - id: SCHED-000006
+        description: tasks, threads, cancellation, blocking, select, concurrency memory/runtime model, Semantic IR, and LSP rulebooks are synchronized to the scheduling-v2 distinctions
+      - id: SCHED-000007
+        description: retired structured_concurrency.md is no longer an active scheduling dependency
+      - id: SCHED-000008
+        description: Task.Yield() has the exact static fn Yield() void source surface and CKM-TASK-YIELD identity in the shared compiler catalog. Sema rejects extra value/type arguments and instance calls, retaining the logical-task requirement. LSP completion, hover and warm/cold synthetic navigation use the catalog and explain scheduling/cancellation, no implicit main task and no synchronization/fairness guarantee. Source-backed Sema/CLI/LSP coverage is included; runtime commits and lowering remain separate (2026-11-10).
+      - id: SCHED-000009
+        description: Thread.Yield() has the exact static fn Yield() void source surface and distinct CKM-THREAD-YIELD identity in the shared compiler catalog. Sema rejects extra value/type arguments and instance calls. LSP completion, hover and warm/cold synthetic navigation explain the physical-thread scheduler hint, no implicit cancellation and no synchronization/fairness guarantee. Source-backed Sema/CLI/LSP coverage is included; runtime behavior and lowering remain separate (2026-11-10).
+      - id: SCHED-000010
+        description: Task.Yield logical-task requirements are validated through synchronous and deferred call-graph paths from program, test and physical-thread roots. Traversal retains every distinct first call from a root, so shared callees no longer suppress diagnostics at other invalid call sites, including function-value and defer paths; recursive graphs terminate and spawned tasks start separate valid roots. Mandatory S1213 concurrency.logical-task-context-required carries actionable task guidance and a related source operation for transitive requirements; Sema/CLI/LSP share the facts (2026-11-10).
+      - id: SCHED-000011
+        description: 'Separate scheduling/cancellation operation facts completed 2026-11-11 (scheduling.md sections 7-15,50,55-56): successful canonical yield signature resolution publishes ResolvedSchedulingPoint with independent TaskSchedulingPoint, CurrentCancellationPoint and PhysicalSchedulerHint properties, stable compiler-known member ID and source token. Task.Yield has the two logical-task properties; Thread.Yield only the physical scheduler hint. Detached per-call and deterministically source-ordered snapshot queries expose facts without a second syntax/name classifier; repeated inference deduplicates and Analyzer reuse clears obsolete facts. Signature-invalid and instance calls get no facts; facts retained for a signature-valid call in an invalid execution context are not context/profile safety proof. sec analyse --verbose consumes these same facts with exact function focus and no default-output noise. Runtime first-commit races, target realization, migration proof and other wait operations remain with their separately tracked owning requirements.'
+      - id: SCHED-000012
+        description: 'Stale portable ThreadSchedulingError identity conformance verified 2026-11-11 (scheduling.md sections 34(1-3),56(3)): builtin/error registration already removed by the threads-v2 implementation; source-backed Sema and CLI reject undeclared use while accepting ordinary project-owned declarations and canonical ThreadAttachError. LSP exposes no stale completion, hover, definition or type-definition; navigation regression added. This closes the stale scheduling checklist duplicate without claiming new runtime scheduling behavior.'
+      - id: SCHED-000013
+        description: 'Ordinary-main Task.Current/Task.Yield rejection completed and verified 2026-11-11 (scheduling.md sections 21-22,50,57): the existing shared execution-requirement validator rejects both operations directly and through synchronous helpers, function values and deferred calls with S1213, source spans, spawn guidance and transitive operation witnesses. Dedicated source-backed regression coverage verifies six independent forbidden root calls on 32/64-bit scalar plans, accepted real task roots, and ordinary main/physical-thread Thread.Current and Thread.Yield controls. Compiler JSON and LSP share the diagnostics; invalid main cannot publish a Semantic IR artifact. No new runtime scheduling implementation or target realization is claimed.'
+      - id: SCHED-000014
+        description: Target-independent ordinary-main task identity verified and stale duplicate closed (2026-11-17; scheduling.md section 22(1-5), applied scheduling correction sections 4-5). The existing shared execution-requirement validator already rejects direct and transitive Task.Current/Task.Yield calls in main independently of target/profile; no new runtime context semantics were required. New source-backed regression matrix verifies six forbidden root paths and a valid explicit task repair for every registered target identity at Interactive/Standard/Deep depth, preserving unresolved scalar facts rather than using the host. The diagnostic repair now correctly handles fallible task creation with try spawn before await; CLI regression checks that guidance, and existing CLI/LSP coverage preserves related operation locations and invalid IR artifact suppression. Removed the duplicate remaining entry and resolved legacy implicit-main-task finding. This is verification closure plus a diagnostic repair, not new scheduler/runtime lowering or target capability support.
+      - id: SCHED-000015
+        description: '2026-11-17 (governance sync, verified): Thread.Yield does not observe or commit cancellation (scheduling.md §§ 11-13): the signature-resolved fact for CKM-THREAD-YIELD is only PhysicalSchedulerHint, never TaskSchedulingPoint or CurrentCancellationPoint; it records no logical-task requirement; its compiler-known documentation says it is not a cancellation point; sec analyse reports it as a scheduler hint only. Preserving this through lowering is part of the Yield lowering item (internal/sema/scheduling_points.go, execution_context_members.go; TestResolvedSchedulingPoints in internal/sema/scheduling_points_test.go).'
+      - id: SCHED-000016
+        description: ThreadPriority/CpuSet/ThreadConfig synchronization with threads-v2 completed and verified (2026-11-22; scheduling.md sections 32-36, threads.md sections 4,6-7,10-11). Both books already agree and use the canonical thread-owned source types; no competing scheduling declarations or new coercions were needed. Source-backed Sema coverage at Interactive/Standard/Deep on 32/64-bit plans verifies all five portable priorities, explicit Default/Preferred/Required wrappers, nominal CpuSet affinity, named moved configurations and fresh inline configurations. Eight independently located negative controls reject bare priority/affinity, set[uint] affinity, numeric and crossed payloads, native priority variants and portable runtime SetPriority/SetAffinity mutation. CLI checks the shared fixtures and suppresses invalid IR artifacts; LSP diagnostics share those fixtures, with existing canonical enum and typed-field hover/completion coverage retained. This closes the whole source/rule synchronization item; target capability validation, runtime application and lowering remain in their existing separate items.
+      - id: SCHED-000017
+        description: 'LSP scheduling presentation completed 2026-12-01 (scheduling.md sections 55-57): existing shared compiler catalogs supply exact Task.Yield/Thread.Yield signatures, logical-task scheduling/cancellation versus physical-thread scheduler-hint documentation and synthetic operation navigation, without synchronization/fairness guarantees or an implicit main task. Added canonical trusted core source declarations for ThreadPriority, CpuSet, ThreadConfig, ThreadSetting, ThreadStartMode and ThreadStorage using the already validated thread-owned shapes; this fixes the reproduced missing ThreadConfig navigation and gives all six types real declaration targets. The enabled-cache source regression verifies yield completion/navigation/hover, all six type declaration locations and context-independent Task.Yield completion in main followed by the precise S1213 diagnostic, with invalid/valid edits removing stale errors. Existing enum/configuration completion, stale-error absence and transitive context-diagnostic regressions complete the presentation matrix. Target capability validation, migration/TLS diagnostics, scheduler progress analysis, terminal thread members and runtime/IR/lowering retain their existing owning requirements; no unproduced safety or target fact is invented by the editor.'
+      - id: SCHED-000018
+        description: 'Explicit task migration model (2026-12-03; scheduling.md §§14-19,42-43,47-50): internal/sema/scheduling composes Unknown/Permitted/Forbidden producer permission, active thread-bound-reference/ThreadAttachment/execution-affine restrictions and explicit completeness of the owning liveness inventory. Empty or missing restrictions cannot establish unrestricted execution; Permitted requires qualified runtime permission plus a complete provenance-bearing inventory. Known prohibitions dominate even while other evidence is incomplete. Results keep policy, inventory completeness, canonical owner-provided identities and source/reason/provenance independently, with detached canonical witnesses, exact duplicate elimination and a safe Unknown zero/error result. JSON is inspectable but cannot install resolved evidence. Existing Sema yield facts carry the same model: Task.Yield starts Unknown with no invented policy/liveness proof; Thread.Yield is NotSchedulingPoint and never grants task migration from a native scheduler hint. Source-backed queries preserve cancellation-versus-scheduling distinctions, snapshots and reanalysis. This closes the whole permission/restriction modelling point; selected CompilationPlan producers, actual TLS/affine liveness solving, backend proof enforcement and runtime migration retain the existing separate open points. Forbidden is a requirement to preserve physical identity or reject, not proof that enforcement has happened; TaskID/TaskContext preservation, ownership and synchronization are not inferred from permission.'
+      - id: SCHED-000019
+        description: 'CompilationPlan scheduling declarations completed 2026-12-04 (scheduling.md sections 17-19, 27-28, 32-48): immutable layout.SchedulingCapabilities carry independent Unknown/Supported/Unsupported producer contracts for task runtime, physical-thread runtime, task migration permission, task suspension, worker blocking, timer/wait integration, thread priority, thread affinity, deferred thread start, ISR contexts and no-allocation/no-blocking constraints. Runtime-owned resource identities have explicit Known/Unknown bounds, including known zero, with provenance; absence never means unlimited resources or successful creation. Declarations are detached, canonical, bound to the complete selected scalar/profile contract, and reject malformed/duplicate/stale evidence atomically; JSON inspection cannot install or erase trusted contracts. Target projection preserves the same facts, and every currently registered target remains Unknown until verified producers exist. Memory/runtime/execution fingerprints include semantic declarations and known bounds, excluding descriptive evidence and explicit Unknown. Sema scheduling-point snapshots retain validated declarations and the plan fingerprint; only an explicit TaskMigration policy enters the existing migration resolver, with the TLS/affine inventory still incomplete. Thread.Yield stays a physical hint with no task migration boundary or cancellation semantics. General feature availability is not proof of any individual priority/affinity request, context-sensitive operation or runtime realization; those consumers and runtime/backend enforcement remain separately tracked.'
+      - id: SCHED-000020
+        description: 'Physical worker blocking versus logical task suspension analysis completed 2026-12-04 (scheduling.md sections 18, 27-28, 47-48; blocking.md sections 3-5, 16): exact SchedulingWaitContract records bind represented operation families and execution contexts to Unknown, task-suspension, physical-blocking or unsupported realization. Positive contracts require producer provenance; task suspension requires explicit suspension support and promises no hidden physical-blocking fallback, while task worker blocking requires selected-profile permission. Generic scheduling support never proves an individual wait realization. Contracts are immutable, canonical, profile-bound, inspection-only in JSON and part of semantic reuse fingerprints. Analyzer.WaitExecutions classifies direct canonical blocking facts under actual same-execution program/test, task and thread root contexts; unreached contexts, foreign calls, indirect targets and absent operation contracts retain explicit Unknown obligations. WaitExecutionSummary preserves deterministic shortest synchronous/deferred cause paths, terminates on recursion and excludes spawned-child effects. Invalid source snapshots and stale target evidence fail without affirmative partial output; detached results cannot mutate the graph. Every currently represented waiting producer is covered, including await, ordinary task/thread joins, channel send/receive, mutex Lock, ProcessObserver.Wait and non-default select. Joins now feed the canonical blocking summary and mandatory S1116 no-block checks; selected joins and nonwaiting default selection do not add primitive waits. Checkpoint version 12 rejects version-11 producers which omitted joins. Verbose sec analyse consumes the shared physical wait facts; CLI/LSP retain S1116, help and joining-source navigation. Current real targets still lack qualified wait realizations, so this is not runtime support, actual readiness/progress proof, future unrepresented-family coverage, global no-block certification, deadlock/race closure or native wait lowering. BUG-000071 separately records an existing lifecycle false positive in a returning creation-error handler; its fix stays under the existing task path-sensitive remaining item.'
     remaining:
-      - implement Task.Yield cancellation-point first-commit behavior
-      - preserve execution-affine/TLS physical-thread provenance through scheduler lowering
-      - prevent backend preemption/migration from violating validated thread-bound borrow facts
-      - complete starvation/cooperative-progress diagnostics
-      - complete scheduling Semantic IR facts without treating legacy opcode names as normative
-      - complete target-specific Task.Yield/Thread.Yield lowering; lowering must keep Thread.Yield a physical scheduler hint that never observes or commits cancellation (its source facts are complete)
-    required_tests:
-      - Task.Yield exact signature
-      - Task.Yield accepted inside real task context
-      - Task.Yield rejected outside task context
-      - Task.Yield is a cancellation point
-      - pending cancellation winning Task.Yield prevents return to following statement
-      - normal Task.Yield remains runnable and later returns void
-      - Task.Yield creates no synchronization edge
-      - Thread.Yield exact signature
-      - Thread.Yield is not a cancellation point
-      - Thread.Yield creates no synchronization edge
-      - Thread.Yield rejected in ISR
-      - main has ThreadContext
-      - main has no implicit TaskContext
-      - Task.Current rejected in ordinary main
-      - backend task machinery for main does not expose TaskContext
-      - task migration preserves TaskContext and may change ThreadContext
-      - TLS borrow cannot cross Task.Yield by default
-      - backend native preemption preserves live physical-thread-bound provenance
-      - physical-thread blocking preserves same-thread TLS borrow where identity is stable
-      - no portable task affinity
-      - ThreadPriority/CpuSet configuration remains exact
-      - no implicit Preferred conversion
-      - unsupported Required priority/affinity target validation
-      - no portable ThreadSchedulingError
-      - select source-order priority wins independently of scheduler notification order
-      - cooperative no-scheduling-point loop diagnostic on applicable profile
-      - Semantic IR distinguishes logical Task.Yield from physical Thread.Yield
-      - LSP documents cancellation distinction
-    verification:
+      - id: SCHED-000021
+        description: implement Task.Yield cancellation-point first-commit behavior
+      - id: SCHED-000022
+        description: preserve execution-affine/TLS physical-thread provenance through scheduler lowering
+      - id: SCHED-000023
+        description: prevent backend preemption/migration from violating validated thread-bound borrow facts
+      - id: SCHED-000024
+        description: complete starvation/cooperative-progress diagnostics
+      - id: SCHED-000025
+        description: complete scheduling Semantic IR facts without treating legacy opcode names as normative
+      - id: SCHED-000026
+        description: complete target-specific Task.Yield/Thread.Yield lowering; lowering must keep Thread.Yield a physical scheduler hint that never observes or commits cancellation (its source facts are complete)
+    specification:
+      required_tests:
+        - description: Task.Yield exact signature
+        - description: Task.Yield accepted inside real task context
+        - description: Task.Yield rejected outside task context
+        - description: Task.Yield is a cancellation point
+        - description: pending cancellation winning Task.Yield prevents return to following statement
+        - description: normal Task.Yield remains runnable and later returns void
+        - description: Task.Yield creates no synchronization edge
+        - description: Thread.Yield exact signature
+        - description: Thread.Yield is not a cancellation point
+        - description: Thread.Yield creates no synchronization edge
+        - description: Thread.Yield rejected in ISR
+        - description: main has ThreadContext
+        - description: main has no implicit TaskContext
+        - description: Task.Current rejected in ordinary main
+        - description: backend task machinery for main does not expose TaskContext
+        - description: task migration preserves TaskContext and may change ThreadContext
+        - description: TLS borrow cannot cross Task.Yield by default
+        - description: backend native preemption preserves live physical-thread-bound provenance
+        - description: physical-thread blocking preserves same-thread TLS borrow where identity is stable
+        - description: no portable task affinity
+        - description: ThreadPriority/CpuSet configuration remains exact
+        - description: no implicit Preferred conversion
+        - description: unsupported Required priority/affinity target validation
+        - description: no portable ThreadSchedulingError
+        - description: select source-order priority wins independently of scheduler notification order
+        - description: cooperative no-scheduling-point loop diagnostic on applicable profile
+        - description: Semantic IR distinguishes logical Task.Yield from physical Thread.Yield
+        - description: LSP documents cancellation distinction
+      normative:
+        - Task and Thread are distinct execution kinds even when one backend representation resembles the other.
+        - Task.Yield() has exact surface static fn Yield() void and is valid only in a real logical task context.
+        - Task.Yield() is both a task scheduling point and a current-task cancellation point.
+        - If cancellation commits before Task.Yield normal commit, the operation does not return to the following source statement.
+        - Thread.Yield() has exact surface static fn Yield() void, is a physical scheduler hint, and is not a cancellation point.
+        - Neither yield operation creates a memory synchronization edge.
+        - A task may migrate across scheduling points when no live semantic restriction forbids migration.
+        - Native/backend preemption is not automatically a source-level task migration point.
+        - A backend must preserve physical-thread identity while a live execution-affine value requires it.
+        - ThreadLocal borrows may not cross migratable Task.Yield by default.
+        - Program entry/main always has an attached physical ThreadContext.
+        - Program entry/main does not implicitly have TaskContext.
+        - Task.Current() and Task.Yield() are invalid in ordinary main unless execution has explicitly entered a real task context.
+        - Backend use of task-runtime machinery to implement main is not source-visible task identity.
+        - Sec 0.1 provides no portable task affinity or task priority API.
+        - Portable ThreadPriority and CpuSet are owned by threads.md and remain creation-time ThreadConfig concerns.
+        - Sec 0.1 defines no portable runtime Thread.SetPriority/SetAffinity and no portable ThreadSchedulingError.
+        - Scheduler fairness is not guaranteed unless the selected target/profile declares a stronger guarantee.
+        - Scheduler policy must not override source-order select priority.
+        - Concrete Semantic IR opcode names remain owned by semantic_ir.md.
+    verifications:
       - command: go test ./cmd/compiler ./cmd/lsp -run 'TestJoinNoBlock|TestAnalyseWaitExecution|TestAnalyseSchedulingPoints' -count=1 -timeout=90s
         result: "Passed 2026-12-04 after the checkpoint change: compiler 11.695s and LSP 1.344s. Shared S1116/help/related join-site transport and CLI inspection of Unknown and synthetic suspension/blocking realizations. BUG-000071 was separately reconfirmed with CLI check: one pre-existing lifecycle false positive, compiler status 3; no fix claimed."
       - command: go test ./cmd/compiler ./cmd/lsp -run 'Test.*Join|Test.*NoBlock|TestAnalyseWaitExecution|TestAnalyseSchedulingPoints|TestSelectProcessObserver' -count=1 -timeout=150s
@@ -230,46 +294,24 @@ integrations:
         result: passed on 2026-11-10; Sema 0.061s, CLI 1.809s, LSP 7.501s; exact static signatures and identities, seven invalid calls/context errors, completion, hover, warm/cold synthetic definitions and execution-context regressions
       - command: go test -p 4 ./internal/sema ./internal/diagnostics -count=1
         result: passed on 2026-11-10; complete Sema 16.456s and diagnostics 0.002s after canonical yield source surfaces
-    synchronized: "2026-09-27"
-    normative:
-      - Task and Thread are distinct execution kinds even when one backend representation resembles the other.
-      - Task.Yield() has exact surface static fn Yield() void and is valid only in a real logical task context.
-      - Task.Yield() is both a task scheduling point and a current-task cancellation point.
-      - If cancellation commits before Task.Yield normal commit, the operation does not return to the following source statement.
-      - Thread.Yield() has exact surface static fn Yield() void, is a physical scheduler hint, and is not a cancellation point.
-      - Neither yield operation creates a memory synchronization edge.
-      - A task may migrate across scheduling points when no live semantic restriction forbids migration.
-      - Native/backend preemption is not automatically a source-level task migration point.
-      - A backend must preserve physical-thread identity while a live execution-affine value requires it.
-      - ThreadLocal borrows may not cross migratable Task.Yield by default.
-      - Program entry/main always has an attached physical ThreadContext.
-      - Program entry/main does not implicitly have TaskContext.
-      - Task.Current() and Task.Yield() are invalid in ordinary main unless execution has explicitly entered a real task context.
-      - Backend use of task-runtime machinery to implement main is not source-visible task identity.
-      - Sec 0.1 provides no portable task affinity or task priority API.
-      - Portable ThreadPriority and CpuSet are owned by threads.md and remain creation-time ThreadConfig concerns.
-      - Sec 0.1 defines no portable runtime Thread.SetPriority/SetAffinity and no portable ThreadSchedulingError.
-      - Scheduler fairness is not guaranteed unless the selected target/profile declares a stronger guarantee.
-      - Scheduler policy must not override source-order select priority.
-      - Concrete Semantic IR opcode names remain owned by semantic_ir.md.
-    governance_reconciliation:
-      - concurrency_scheduling.yaml owns general scheduling-point, migration, yield, fairness and target scheduler integration semantics
-      - concurrency_task.yaml owns Task[T]/TaskContext lifecycle and task result semantics
-      - concurrency_thread.yaml owns Thread[T]/ThreadContext, ThreadPriority, CpuSet and thread configuration
-      - concurrency_thread_local.yaml owns physical-thread-bound TLS provenance
-      - concurrency_cancellation.yaml owns general cancellation request/commit semantics
-      - concurrency_select.yaml owns source-order select readiness/commit
-      - concrete Semantic IR vocabulary remains owned by rules/compiler/semantic_ir.md
-      - implementation status belongs in this split governance fragment rather than root implementation-status.yaml
-    identified_bugs:
-      - id: concurrency.scheduling-v2.task-yield-cancellation-unspecified
-        severity: high
-        description: Legacy scheduling.md describes Task.Yield but does not define whether pending current-task cancellation may commit there.
-      - id: concurrency.scheduling-v2.yield-cancellation-conflation
-        severity: medium
-        description: Legacy text does not precisely distinguish logical Task.Yield cancellation semantics from physical Thread.Yield.
-      - id: concurrency.scheduling-v2.legacy-ir-opcode-list
-        severity: medium
-        description: Legacy scheduling.md gives a concrete opcode list as if owned by the scheduling book rather than semantic_ir.md.
-    corrections_applied:
-      - rules/corrections/applied/scheduling-v2-cross-rulebook-correction-20260927.md
+    reconciliations:
+      - kind: governance
+        description: concurrency_scheduling.yaml owns general scheduling-point, migration, yield, fairness and target scheduler integration semantics
+      - kind: governance
+        description: concurrency_task.yaml owns Task[T]/TaskContext lifecycle and task result semantics
+      - kind: governance
+        description: concurrency_thread.yaml owns Thread[T]/ThreadContext, ThreadPriority, CpuSet and thread configuration
+      - kind: governance
+        description: concurrency_thread_local.yaml owns physical-thread-bound TLS provenance
+      - kind: governance
+        description: concurrency_cancellation.yaml owns general cancellation request/commit semantics
+      - kind: governance
+        description: concurrency_select.yaml owns source-order select readiness/commit
+      - kind: governance
+        description: concrete Semantic IR vocabulary remains owned by rules/compiler/semantic_ir.md
+      - kind: governance
+        description: implementation status belongs in this split governance fragment rather than root implementation-status.yaml
+    corrections:
+      applied:
+        - rules/corrections/applied/scheduling-v2-cross-rulebook-correction-20260927.md
+    partial: []

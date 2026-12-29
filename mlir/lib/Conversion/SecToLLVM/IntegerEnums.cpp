@@ -29,7 +29,7 @@ namespace {
 // Select the already resolved native integer representation; no enum domain
 // or checked conversion is inferred here (layout.md § 14, lowering v7 § 3).
 bool isOrdinaryIntegerEnum(sec::EnumType type) {
-  return type.getRepresentation() == "integer" &&
+  return (type.getRepresentation() == "integer" || type.getRepresentation() == "open-integer") &&
          isa<IntegerType>(type.getUnderlying());
 }
 
@@ -493,6 +493,7 @@ struct LowerIntegerEnumsPass
                            // Struct and fixed-array values carry enum fields
                            // and elements as their integer carrier.
                            sec::StructConstructOp::getOperationName(),
+                           sec::ForeignUnionConstructOp::getOperationName(),
                            sec::StructExtractOp::getOperationName(),
                            sec::StructReplaceFieldOp::getOperationName(),
                            sec::StructSpreadFieldsOp::getOperationName(),

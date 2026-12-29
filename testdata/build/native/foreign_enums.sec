@@ -1,0 +1,88 @@
+module main
+
+// An open C enum inside Sec: unnamed values, conversions, comparison, match,
+// switch, storage and text (ffi.md § 19; enums.md §§ 12, 19). Each failing case
+// returns its own status.
+extern "C" type Color enum {
+    Red   = 1,
+    Green = 2,
+}
+extern "C" type Level enum {
+    Low  = -5,
+    High = 7,
+}
+enum Port bit[32] {
+    Http = 80,
+}
+type Box struct {
+    c: Color,
+    n: int,
+}
+
+fn FromByte(b: byte) Color {
+    return Color(b)
+}
+
+fn PortOf(b: byte) Port {
+    return Port(b)
+}
+
+fn Made(raw: int) int {
+    match Color(raw) {
+        Ok(made) => {
+            if made == Color.Red {
+                return 2
+            }
+            return 1
+        }
+        Err(_)   => { return 3 }
+    }
+}
+
+fn Same(text: Result[string, StringError], want: string) bool {
+    match text {
+        Ok(got) => { return got == want }
+        Err(_)  => { return false }
+    }
+}
+
+fn main() int {
+    if uint32(FromByte(byte(200u))) != 200 || uint32(PortOf(byte(80u))) != 80 {
+        return 1
+    }
+    if Made(5) != 1 || Made(-5) != 3 || Made(1) != 2 || Made(4294967296) != 3 {
+        return 2
+    }
+    let strange := Color(uint32(77))
+    let deep := Level(-9)
+    if !Same(strange.ToString(), "77") || !Same(deep.ToString(), "-9") {
+        return 3
+    }
+    let green := Color.Green
+    if !Same(green.ToString(), "Green") {
+        return 4
+    }
+    let b := Box { c: Color.Red, n: 2 }
+    let colors: Color[3] := [Color.Red, Color.Green, strange]
+    let mut hits := 0
+    for c in colors {
+        if c == b.c {
+            hits += 1
+        }
+        switch c {
+            case Color.Red: hits += 10
+            default:        hits += 100
+        }
+    }
+    if hits != 211 {
+        return 5
+    }
+    let mut l := Level.Low
+    unsafe {
+        l.Ptr.Write(Level.High)
+    }
+    if int(l) != 7 {
+        return 6
+    }
+    return 0
+}

@@ -82,6 +82,10 @@ type Region struct {
 	// Loops are the loop records of loops inside the region, numbered in
 	// the region as its own invocation (defer.md § 10).
 	Loops []LoopRecord
+	// Matches are the match records of matches inside the region.
+	Matches []MatchRecord
+	// BlockExpressions are the records of block expressions inside the region.
+	BlockExpressions []BlockExpressionRecord
 }
 
 // verifyCleanupOperation checks one cleanup.* operation's local contract.
@@ -286,7 +290,7 @@ func verifyDeferRegion(module *Module, fn *Function, op Operation, functions map
 		}
 	}
 	// The isolated body: entry parameters become the body's inputs.
-	body := &Function{ID: fn.ID + "#defer", Name: fn.Name, ReturnType: fn.ReturnType, Entry: region.Entry, Location: fn.Location, Storages: fn.Storages, Loops: region.Loops,
+	body := &Function{ID: fn.ID + "#defer", Name: fn.Name, ReturnType: fn.ReturnType, Entry: region.Entry, Location: fn.Location, Storages: fn.Storages, Loops: region.Loops, Matches: region.Matches, BlockExpressions: region.BlockExpressions,
 		recordsTest: fn.Subtest != nil && fn.Subtest.Received}
 	// A capture of a dereferenced holder keeps the holder's borrow, so the
 	// body may reborrow from it (P17-41).

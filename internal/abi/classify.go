@@ -112,7 +112,7 @@ func (model *Model) Classify(request ClassificationRequest) (Classification, err
 			return reject("a reference is adapted to an address only as a call-bounded foreign parameter")
 		}
 		word := model.physical.word
-		value, err = shape{size: word, align: word, scalar: true, wide: word * 8, leaves: []leaf{{size: word}}, identity: fmt.Sprintf("s%d/a%d/foreign-address", word, word)}, nil
+		value, err = shape{size: word, align: word, memberAlign: word, scalar: true, wide: word * 8, leaves: []leaf{{size: word}}, identity: fmt.Sprintf("s%d/a%d/foreign-address", word, word)}, nil
 	}
 	if err != nil {
 		return Classification{}, err
@@ -125,6 +125,13 @@ func (model *Model) Classify(request ClassificationRequest) (Classification, err
 			return reject(fmt.Sprintf("the foreign ABI defines no %d-bit integer", value.wide))
 		case value.wide > 64 && !model.physical.foreignInt128:
 			return reject("the foreign ABI defines no 128-bit integer")
+		case model.physical.algorithm == algorithmRISCV && model.physical.floats != 0 && value.bitfields && value.hasFloating() && value.size <= 2*model.physical.word:
+			// The psABI flattens each bitfield as a member of its own.
+			return reject("a small struct with both a floating member and C bitfields")
+		case model.physical.algorithm == algorithmAAPCS32 && request.Position.Kind != ReturnPosition &&
+			value.size > expandedShapeBytes && value.memberAlign < value.align:
+			// The callee would have to move the copy to an aligned address.
+			return reject("a large struct with its own minAlign has no aligned place among the arguments")
 		}
 	}
 	key, err := model.cacheKey(request, value)
@@ -282,6 +289,9 @@ func (c classifier) sysv() (ABIArgSpec, *ABIArgSpec) {
 			return inMemory("an unaligned member puts the value in memory"), nil
 		}
 	}
+	if c.value.extended() {
+		return c.extendedValue(inMemory)
+	}
 	if c.value.scalar && c.value.size <= 8 {
 		class := IntegerClass
 		if c.value.floating {
@@ -355,12 +365,14 @@ func (c classifier) aapcs64() ABIArgSpec {
 		return c.scalar(IntegerClass, "integer scalar")
 	}
 	if size, count, ok := c.value.homogeneous(); ok && !integersOnly {
+		c.value.align = c.value.memberAlign
 		return c.block("homogeneous floating aggregate", c.members(size, count)...)
 	}
-	switch {
-	case c.value.size > 16:
+	if c.value.size > 16 {
 		return c.indirect("a composite above two words is passed by address")
-	case c.value.align >= 16:
+	}
+	c.value.align = c.value.memberAlign
+	if c.value.align >= 16 {
 		return c.direct("a two-word aligned composite is one register pair", c.part(IntegerClass, 0, c.value.size))
 	}
 	spec := c.block("composite in general registers", c.words(8)...)
@@ -381,6 +393,7 @@ func (c classifier) aapcs32() ABIArgSpec {
 		return c.scalar(IntegerClass, "core register scalar")
 	}
 	if size, count, ok := c.value.homogeneous(); ok && hard {
+		c.value.align = c.value.memberAlign
 		return c.block("homogeneous VFP aggregate", c.members(size, count)...)
 	}
 	if c.returned() {
@@ -393,6 +406,7 @@ func (c classifier) aapcs32() ABIArgSpec {
 		return c.memory("a large composite is copied to registers and stack")
 	}
 	unit := uint64(4)
+	c.value.align = c.value.memberAlign
 	if c.value.align >= 8 {
 		unit = 8
 	}
@@ -416,7 +430,7 @@ func (c classifier) riscv() (ABIArgSpec, *ABIArgSpec) {
 		}
 		return c.direct("composite in integer registers", c.words(word)...)
 	}
-	if c.model.floats == 0 || c.position.Kind == VarArgPosition || c.value.variant || c.value.size > 2*word || len(c.value.leaves) > 2 {
+	if c.model.floats == 0 || c.position.Kind == VarArgPosition || c.value.variant || c.value.overlapping || c.value.size > 2*word || len(c.value.leaves) > 2 {
 		return integer(), nil
 	}
 	floating := false
@@ -459,6 +473,9 @@ func (c classifier) wasm() ABIArgSpec {
 	}
 	if single && !c.value.scalar && c.value.size <= 8 {
 		return c.direct("a single-scalar aggregate is its scalar", c.part(class(c.value.leaves[0].floating), 0, c.value.size))
+	}
+	if c.value.singleBitfield() && c.value.size <= 8 {
+		return c.direct("an aggregate of one bitfield is its base type", c.part(IntegerClass, 0, c.value.size))
 	}
 	return c.indirect("an aggregate is passed by address")
 }

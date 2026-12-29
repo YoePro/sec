@@ -127,6 +127,17 @@ def Sec_RawPtrNullOp : Sec_Op<"raw_ptr.null", [Pure]> {
   let hasVerifier = 1;
 }
 
+// The two spellings of a pointer to a type that contains such a pointer
+// (dialect v25 § 9): !sec.raw_ptr<none> where it is stored or passed, and
+// !sec.raw_ptr<T> where one operation needs the pointee. The address and its
+// provenance are unchanged.
+def Sec_RawPtrViewOp : Sec_Op<"raw_ptr.view", [Pure]> {
+  let summary = "Raw pointer with or without its pointee type";
+  let arguments = (ins AnyType:$pointer);
+  let results = (outs AnyType:$result);
+  let hasVerifier = 1;
+}
+
 // `.Ptr` of a scalar local (raw_pointers.md § 17(7)-(9)): the address of its
 // storage slot. Before trivial-core lowering the operand is the
 // !sec.storage<T>; afterwards it is that storage's rank-0 memref.

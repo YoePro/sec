@@ -36,6 +36,13 @@ func (a *Analyzer) inferRawPointerCall(expr *ast.CallExpression) (Type, expressi
 		return Type{}, expressionValue{}, false
 	}
 	knownMember, known := compilerKnownMember(receiverType, member.Property.Value, false)
+	if element := compilerKnownRawPointerElement(receiverType); element.ForeignIncomplete {
+		switch member.Property.Value {
+		case "Read", "Write", "VolatileRead", "VolatileWrite", "Offset", "Difference":
+			a.reportIncompleteForeignType(member.Property.Token, element, "has no size for RawPtr."+member.Property.Value)
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+		}
+	}
 
 	switch member.Property.Value {
 	case "Read":

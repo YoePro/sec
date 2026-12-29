@@ -29,8 +29,10 @@ func TestDeclaredCallableGuaranteeNormalization(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, errors := analyzeSourceWithAnalyzerRaw(t, "module main\n"+tc.source+"\n")
-			if len(errors) == 0 {
-				t.Fatal("normalization accepted unproved guarantees")
+			// A foreign claim is legal on its own; only a proof needs a contract
+			// that attests to it (ffi.md § 57.1).
+			if (len(errors) == 0) != (tc.name == "foreign") {
+				t.Fatal("unexpected acceptance of unproved guarantees", errors)
 			}
 			for _, issue := range errors {
 				if issue.ID != diagnostics.CompilerCapabilityUnavailable {

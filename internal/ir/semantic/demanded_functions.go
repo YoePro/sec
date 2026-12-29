@@ -19,6 +19,9 @@ func (b *builder) buildReachedDeferred() error {
 	for len(b.deferred) != 0 {
 		var reached []deferredFunction
 		callees := interfaceTargets(b.module)
+		for _, adapter := range b.callableAdapters {
+			callees = append(callees, adapter.target)
+		}
 		for _, fn := range b.module.Functions {
 			callees = append(callees, calleesOf(fn.Blocks)...)
 		}

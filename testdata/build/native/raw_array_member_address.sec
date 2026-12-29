@@ -1,0 +1,35 @@
+module main
+
+// .Ptr of a fixed array that is a field or element is the address of its
+// first element (raw_pointers.md § 17). Exit 0.
+
+type Inner struct {
+    cells: int[3],
+}
+type Outer struct {
+    rows: Inner[2],
+    names: int[2][2],
+}
+
+fn Sum(outer: ref Outer) int {
+    unsafe {
+        let p := outer.rows[1].cells.Ptr
+        let q := outer.names[1].Ptr
+        return p.Read() + p.Offset(2).Read() + q.Offset(1).Read()
+    }
+}
+
+fn main() int {
+    let mut o := Outer { rows: [Inner { cells: [1, 2, 3] }, Inner { cells: [4, 5, 6] }], names: [[1, 2], [3, 40]] }
+    unsafe {
+        let p := o.rows[0].cells.Ptr
+        p.Offset(1).Write(9)
+    }
+    if o.rows[0].cells[1] != 9 {
+        return 1
+    }
+    if Sum(ref o) != 50 {
+        return 2
+    }
+    return 0
+}

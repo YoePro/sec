@@ -1854,6 +1854,11 @@ func (p *Parser) parseIdentifierExpression() ast.Expression {
 				"c::fn(...) R is a type, not a value; use c::callback(callable) to make a C function pointer")
 			foreign.Valid = false
 		}
+		if foreign.Form == contextualFlex {
+			p.addDiagnostic(compilerdiagnostics.ParserUnsupportedForeignForm, foreign.Token, nil, &foreign.Token,
+				"c::flex[T] is the type of a field, not a value")
+			foreign.Valid = false
+		}
 		if !foreign.Valid {
 			return &ast.InvalidExpression{Token: foreign.Token}
 		}

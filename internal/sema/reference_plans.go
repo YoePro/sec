@@ -475,7 +475,7 @@ func (a *Analyzer) recordReferenceReadUse(expr ast.Expression, typ Type) {
 	}
 	// A reference, slice or view stored in an aggregate is read out with the
 	// contained origins of its aggregate path (package15 § 101).
-	if ok && !dereference && typeCarriesReferenceOrigin(typ) && (typ.Kind == SliceType || typ.Kind == ReferenceType && typ.Element != nil && typ.Element.Kind == SliceType || !a.placeReachedThroughReference(place)) {
+	if ok && !dereference && typeCarriesReferenceOrigin(typ) && (typ.Kind == SliceType || typ.Kind == StringViewType || typ.Kind == ReferenceType && typ.Element != nil && typ.Element.Kind == SliceType || !a.placeReachedThroughReference(place)) {
 		switch expr := expr.(type) {
 		case *ast.MemberExpression, *ast.IndexExpression:
 			a.recordContainedRead(expr, place, typ)

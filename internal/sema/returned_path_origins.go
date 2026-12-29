@@ -35,7 +35,7 @@ func (a *Analyzer) returnedPathOrigin(expr ast.Expression) (localReferenceOrigin
 		if a.propertyReadValue(expr) {
 			return a.returnedPropertyOrigin(expr)
 		}
-		return a.returnedPathStep(expr, expr.Object, PlaceProjection{Kind: PlaceField, Name: expr.Property.Value, Token: expr.Property.Token})
+		return a.returnedPathStep(expr, expr.Object, PlaceProjection{Kind: PlaceField, Name: expr.Property.Value, Overlapping: a.overlappingReceiver(expr.Object), Token: expr.Property.Token})
 	case *ast.IndexExpression:
 		index := PlaceProjection{Kind: PlaceIndex, DynamicIndex: true, Token: expr.Token}
 		if constant, known := a.integerConstantValue(expr.Index); known {

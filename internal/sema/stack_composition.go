@@ -216,6 +216,7 @@ func composeKnownStack(graph *CallGraph, own map[CallableID]StackBound, contract
 			}
 			if isPanicEffectKind(effect.Kind) {
 				if runtime, usable := runtimeStackEffectContribution(id, effect, external, level, plan); usable {
+					result.evidence = mergeStackEvidence(result.evidence, runtime.evidence)
 					candidate := composeStackCall(own[id], runtime.bound)
 					if stackCompositionStronger(candidate, result.bound) {
 						result.bound = candidate

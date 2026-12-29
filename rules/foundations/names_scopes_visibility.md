@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-29
-- **Last updated:** 2026-11-21 (metadata header; last substantive update 2026-10-14)
+- **Last updated:** 2026-12-29 (§ 13 MLIR function bodies); 2026-11-21 (metadata header; last substantive update 2026-10-14)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/foundations/names_scopes_visibility.md`
@@ -461,7 +461,14 @@ impl Counter {
 }
 ```
 
-Owner decision (2026-12-28).
+The same holds for a `let` or `let mut` local, a loop variable and a name bound
+by a pattern inside such a callable: the unqualified name denotes the local
+binding, and the member is reached as `self.name`.
+
+Giving a local binding the name of a member is allowed but is not best practice;
+a distinct name keeps the two apart for the reader. It is not diagnosed.
+
+Owner decisions (2026-12-28 for parameters, 2026-12-29 for local bindings).
 
 ---
 
@@ -1255,3 +1262,12 @@ debug information
 
 The living `language-rulebook-status.md` must mark this rulebook as written when
 it is added to the repository.
+
+---
+
+## 13. Names inside MLIR function bodies
+
+An MLIR function body (`rules/memory/unsafe.md` § 56) follows the ordinary scope,
+resolution and visibility rules of its function. Parameter names are its entry
+values; MLIR-local SSA names declare nothing in Sec, and the body gains no access
+to private or file-private declarations it could not otherwise reach.

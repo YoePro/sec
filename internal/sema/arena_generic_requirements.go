@@ -62,6 +62,7 @@ func (a *Analyzer) recordGenericInstantiation(function Function, call lexer.Toke
 	if _, generic := a.genericCallableTemplate(a.currentFunctionMetadata); generic {
 		instantiation.caller = sourceTokenLocation(a.currentFunctionMetadata.Token)
 	}
+	a.rejectIncompleteTypeArguments(function, call)
 	for _, typ := range function.GenericSubstitution {
 		if typeMentionsGenericParameter(typ) {
 			instantiation.forwarded = true

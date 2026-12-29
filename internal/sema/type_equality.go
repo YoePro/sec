@@ -8,6 +8,15 @@ func canCompareEquality(left Type, right Type) bool {
 	if left.Kind == InvalidType || right.Kind == InvalidType {
 		return true
 	}
+	if dereferenceType(left).ForeignIncomplete || dereferenceType(right).ForeignIncomplete {
+		return false // rules/platform/ffi.md § 17: there are no fields to compare
+	}
+	if left.ForeignUnion || right.ForeignUnion {
+		return false // rules/platform/ffi.md § 18: the active member is not known
+	}
+	if _, flexible := flexibleMember(dereferenceType(left)); flexible {
+		return false // rules/platform/ffi.md § 22: the elements are not known
+	}
 	if isCoreDurationType(left) || isCoreDurationType(right) {
 		return isCoreDurationType(left) && isCoreDurationType(right)
 	}

@@ -22,6 +22,28 @@ type PlanFingerprints struct {
 	ABI          string
 	Link         string
 	Plan         string
+	// Bindings is the fingerprint of the selected C binding environment, and
+	// empty for a plan without one.
+	Bindings string `json:",omitempty"`
+}
+
+// WithBindings returns the fingerprints of the same plan with a selected C
+// binding environment. A c:: alias of the environment decides the type of a
+// field or a parameter, so the layout and ABI domains depend on it, and the
+// plan with them. An empty fingerprint changes nothing.
+// Rules: rules/platform/platform_model.md — §§ 23, 31(4); rules/platform/ffi.md — § 56(7).
+func (f PlanFingerprints) WithBindings(bindings string) PlanFingerprints {
+	if bindings == "" {
+		return f
+	}
+	digest := func(domain, fingerprint string) string {
+		encoded, _ := json.Marshal([]string{"sec.plan-fingerprint/2", domain, "c-bindings", bindings, fingerprint})
+		sum := sha256.Sum256(encoded)
+		return hex.EncodeToString(sum[:])
+	}
+	f.Layout, f.ABI, f.Plan = digest("layout", f.Layout), digest("abi", f.ABI), digest("plan", f.Plan)
+	f.Bindings = bindings
+	return f
 }
 
 // Fingerprints computes the plan's domain fingerprints.

@@ -18,6 +18,9 @@ func (a *Analyzer) resolveTypeReference(ref *ast.TypeReference) (Type, bool) {
 	if ref.UnitOnly {
 		return a.resolveUnitOnlyType(ref)
 	}
+	if ref.ForeignFlexible {
+		return a.reportFlexiblePosition(ref.Token)
+	}
 	if sized, named := a.namedArrayLength(ref); named {
 		return a.resolveTypeReference(sized)
 	}
@@ -54,6 +57,7 @@ func (a *Analyzer) resolveTypeReference(ref *ast.TypeReference) (Type, bool) {
 		if innerRef.ReferentToken.Line > 0 {
 			innerRef.Token = innerRef.ReferentToken
 		}
+		a.resolvingReferent = true
 		inner, ok := a.resolveType(&innerRef)
 		if !ok {
 			return Type{Kind: InvalidType}, false
@@ -134,6 +138,7 @@ func (a *Analyzer) resolveTypeReference(ref *ast.TypeReference) (Type, bool) {
 
 	typeArgs := make([]Type, 0, len(ref.TypeArgs))
 	for _, arg := range ref.TypeArgs {
+		a.resolvingReferent = ref.Name == "RawPtr"
 		argType, ok := a.resolveType(arg)
 		if ok {
 			typeArgs = append(typeArgs, argType)

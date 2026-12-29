@@ -1,0 +1,38 @@
+# Merge into governance/lifetime.yaml, the two existing integrations.
+# Replace/reconcile old MD-154/MD-158 blocked items without discarding history.
+# Target version 0.1.1.
+schema_version: 1
+area: lifetime
+purpose: Ownership bookkeeping enforcement and conservative static-write effect analysis.
+integrations:
+  - id: frontend.ownership-v2
+    area: frontend-ownership-control-flow-and-lowering
+    status: partial
+    revised: "2026-12-29"
+    rules:
+      - rules/memory/ownership.md
+      - rules/memory/destruction.md
+      - rules/memory/copy_move.md
+    remaining:
+      - "MD154-000002: Consume frozen ownership bookkeeping policy and existing RuntimeOwnershipRequirements/path facts in Sema, Semantic IR and lowering; require static cleanup where possible, reject only genuine forbidden dynamic ownership state, preserve one-time destruction and legal static path convergence."
+      - "MD154-000003: Cover conditionally available cleanup, replacement, availability tests and error/control-flow edges; verify static path-specific cleanup remains legal and lowered paths do not introduce forbidden bookkeeping. Supply canonical diagnostics facts to tooling.destruction."
+    required_tests:
+      - "MD154-000002: Allowed and forbidden policy paired cases, static versus genuinely dynamic state, cleanup/ownership parity, no forbidden flag or silently omitted destruction."
+      - "MD154-000003: Conditional conversion, replacement, explicit discard convergence, availability refinement, errors and scope exits, positive static cases, structured path witnesses."
+  - id: frontend.borrowing
+    area: frontend-borrowing-place-liveness
+    status: partial
+    revised: "2026-12-29"
+    rules:
+      - rules/memory/borrowing.md
+      - rules/declarations/static.md
+      - rules/analysis/call_graph.md
+      - rules/analysis/escape_analysis.md
+    remaining:
+      - "MD158-000001: Extend existing known-callee static-write summaries to closed indirect target sets by sound transitive union; use conservative all-mutable-static fallback for open/unknown targets or unproven contributions except existing trusted/proven exclusions."
+      - "MD158-000002: Check these effects against live mutable-static borrows for function values, closures, interface calls, extern calls and possible foreign callbacks; preserve exact/disjoint Place proofs, ordinary authority and existing trust/contract boundaries."
+      - "MD158-000003: Reuse borrowing diagnostic machinery with relevant call-target, static and live-borrow evidence; test both safe closed-target calls and conservative rejections, including nested unknown contributions and ended borrows."
+    required_tests:
+      - "MD158-000001: Direct/closed/open target sets, unions of transitive writes, opaque target contribution and no erroneous closure of an open interface."
+      - "MD158-000002: Function values, invoked lambdas, interface dispatch, foreign calls/callbacks, live/ended shared and mutable borrows, provably disjoint versus overlapping Places."
+      - "MD158-000003: Diagnostic and LSP regression, explicit available trusted facts, no inference from unrelated effects, accepted proved-safe calls."

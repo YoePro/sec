@@ -480,13 +480,21 @@ func formatDestructionPlans(out *strings.Builder, plans []DestructionPlanRecord)
 }
 
 // customFreeFunctionOf reports whether a plan's free function exists and
-// takes exactly a mutable reference to the destroyed type and returns void.
+// takes exactly a mutable reference to the destroyed type, after the hidden
+// allocation context when it allocates, and returns void.
 func customFreeFunctionOf(module *Module, plan DestructionPlanRecord) bool {
 	for _, fn := range module.Functions {
-		if fn.ID != plan.FreeFunction || len(fn.Parameters) != 1 {
+		if fn.ID != plan.FreeFunction {
 			continue
 		}
-		receiver, ok := module.Types.Lookup(fn.Parameters[0].Value.Type)
+		parameters := fn.Parameters
+		if fn.RequiresAllocationContext && len(parameters) != 0 {
+			parameters = parameters[1:]
+		}
+		if len(parameters) != 1 {
+			continue
+		}
+		receiver, ok := module.Types.Lookup(parameters[0].Value.Type)
 		return ok && receiver.Kind == TypeReference && receiver.Mutable && receiver.Element == plan.Type && typeHasKind(module.Types, fn.ReturnType, TypeVoid)
 	}
 	return false

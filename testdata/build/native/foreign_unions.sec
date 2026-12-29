@@ -1,0 +1,58 @@
+module main
+
+// A C union inside Sec: one member at construction, reads and writes of the
+// shared storage, copies, and a union inside a struct and an array
+// (ffi.md § 18). The bytes a member does not cover start as zero.
+
+extern "C" type Value union {
+    integer: c::int,
+    real: c::double,
+}
+
+extern "C" type Floats union {
+    pair: c::float[2],
+    one: c::float,
+}
+
+extern "C" type Tagged struct {
+    kind: c::int,
+    value: Value,
+}
+
+extern "C" type Bytes union {
+    text: c::uchar[5],
+    number: c::short,
+}
+
+fn make(real: c::double) Tagged {
+    return Tagged { kind: 1, value: Value { real: real } }
+}
+
+fn set(value: ref mut Value, integer: c::int) void {
+    value.integer = integer
+}
+
+fn main() int {
+    let mut value := Value { integer: 5 }
+    assert value.integer == 5
+    value.real = 1.5
+    assert value.real == 1.5
+    set(ref mut value, 7)
+    assert value.integer == 7
+    let copy := value
+    assert copy.integer == 7
+    let tagged := make(2.5)
+    assert tagged.value.real == 2.5
+    let mut items: Tagged[2] := [make(1.0), make(3.0)]
+    items[1].value.integer = 9
+    assert items[1].value.integer == 9
+    assert items[0].value.real == 1.0
+    let floats := Floats { one: 4.0 }
+    assert floats.pair[0] == 4.0
+    assert floats.pair[1] == 0.0
+    let mut bytes := Bytes { number: 0x0201 }
+    assert bytes.text[0] == 1
+    bytes.text[4] = 6
+    assert bytes.number == 0x0201
+    return 0
+}

@@ -25,6 +25,7 @@ var dynamicArrayMnemonics = map[semantic.OpKind]string{
 	semantic.OpDynamicArrayRemoveAt:            "sec.dynamic_array.remove_at",
 	semantic.OpDynamicArrayPayloadSize:         "sec.dynamic_array.payload_size",
 	semantic.OpDynamicArrayCapacity:            "sec.dynamic_array.capacity_internal",
+	semantic.OpDynamicArrayDataPointer:         "sec.dynamic_array.data_ptr",
 	semantic.OpStorageEstablishDomain:          "sec.storage.establish_domain",
 	semantic.OpStorageAdvanceEpoch:             "sec.storage.advance_epoch",
 	semantic.OpStorageEndDomain:                "sec.storage.end_domain",

@@ -1291,8 +1291,9 @@ ownership bookkeeping.
 This is important for bare-metal, realtime, and other targets where hidden state
 or conditional cleanup cost must be avoided.
 
-The source syntax for that project/target policy is defined elsewhere and is not
-locked by this rulebook.
+The policy is the project option `ownership_bookkeeping = "forbidden"`, or a
+mandatory target constraint (MD-154; `rules/projects/projects.md` § 22(6),
+`rules/platform/target_profiles.md` § 41C, `rules/memory/destruction.md` § 11.2).
 
 Under such a policy, code that leaves a place `ConditionallyAvailable` may still
 be legal when all later ownership decisions are statically resolvable.

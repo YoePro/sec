@@ -183,6 +183,10 @@ func (p *Parser) parseLambdaExpression(captures []ast.LambdaCapture, captureOpen
 		expr.Body = &ast.BlockStatement{Token: arrow, EndToken: p.curToken, Statements: []ast.Statement{&ast.ReturnStatement{Token: arrow, Value: value}}}
 		return expr
 	}
+	if p.rejectMLIRFunctionBody("a lambda cannot have an MLIR body; write it on a named unsafe function at %d:%d") {
+		expr.Body = &ast.BlockStatement{Token: p.curToken, EndToken: p.curToken}
+		return expr
+	}
 	expr.Body = p.parseFunctionBlockStatement()
 	if expr.Body == nil {
 		return nil

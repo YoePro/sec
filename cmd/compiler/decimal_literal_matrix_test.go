@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -89,8 +90,9 @@ func TestDecimalLiteralsRoundTripToSecMLIR(t *testing.T) {
 			t.Errorf("Sec MLIR lacks %s", want)
 		}
 	}
-	for _, forbidden := range []string{"sec.const.float", "!sec.float", "f64", "f32"} {
-		if strings.Contains(stdout, forbidden) {
+	// Whole words only: an ABI fingerprint may hold the digits "f64".
+	for _, forbidden := range []string{`sec\.const\.float`, `!sec\.float`, `\bf64\b`, `\bf32\b`} {
+		if regexp.MustCompile(forbidden).MatchString(stdout) {
 			t.Errorf("decimal literals pass through binary float: found %q", forbidden)
 		}
 	}

@@ -67,6 +67,9 @@ func enumTypeHoverContents(typ sema.Type, program *ast.Program) string {
 		header += " string"
 		members = stringEnumDeclarationMembers(typ)
 	}
+	if typ.ForeignABI != "" {
+		header = "extern \"" + typ.ForeignABI + "\" type " + typ.Name + " enum"
+	}
 	if typ.ErrorAssignable {
 		header += " error"
 	}

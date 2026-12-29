@@ -143,6 +143,8 @@ func TestShadowingConformance(t *testing.T) {
 		{"local hides a generic parameter", "fn G[T](x: T) int { let T := 1\n return T }\n", "T"},
 		{"setter value hides a function", "type W struct { n: int }\nimpl W { property P: int { get { return self.n } set helper { self.n = helper } } }\n", "helper"},
 		{"setter local hides the value", "type W struct { n: int }\nimpl W { property P: int { get { return self.n } set v { let v := 1\n self.n = v } } }\n", "v"},
+		{"local names have the name of a member", "type W struct { n: int }\nimpl W { fn M(values: int[3]) int { let n := self.n\nfor M in values { discard M }\nreturn n } }\n", ""},
+		{"pattern binding has the name of a member", "type W struct { n: int }\nimpl W { fn M(c: Cell) int { match c { Cell.Full(n) => { return n + self.n } Cell.Bare => { return 0 } } } }\n", ""},
 		{"method parameter hides a type", "type W struct { n: int }\nimpl W { fn M(Packet: int) int { return Packet + self.n } }\n", "Packet"},
 		{"nested type hides a module type", "type W struct { n: int }\nimpl W { type Packet struct { Y: int } }\n", "Packet"},
 		{"nested enum hides a module enum", "type W struct { n: int }\nimpl W { enum Color { Blue } }\n", "Color"},

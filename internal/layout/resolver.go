@@ -173,6 +173,12 @@ func (r *Resolver) resolve(requirement LayoutRequirement) LayoutID {
 		}
 		return r.publish(r.resolveScalar(base, requirement), key)
 	case LayoutStruct:
+		if requirement.hasBitfields() {
+			return r.resolveBitfieldStruct(base, key, requirement)
+		}
+		if requirement.Overlapping {
+			return r.resolveOverlapping(base, key, requirement.Fields)
+		}
 		if requirement.Pack != nil || requirement.MinAlign != nil || explicitFieldModifiers(requirement.Fields) {
 			return r.resolveExplicitStruct(base, key, requirement)
 		}
@@ -191,6 +197,9 @@ func (r *Resolver) resolve(requirement LayoutRequirement) LayoutID {
 		return r.resolveVariant(base, key, requirement)
 	case LayoutDescriptor:
 		return r.resolveDescriptor(base, key, requirement)
+	case LayoutOpaque:
+		base.Completeness, base.Missing = LayoutUnsupported, []string{"the size of an incomplete C struct"}
+		return r.publish(base, key)
 	default:
 		base.Completeness, base.Missing = LayoutUnsupported, []string{fmt.Sprintf("layout kind %q (later P24 stage)", requirement.Kind)}
 		return r.publish(base, key)
@@ -204,7 +213,7 @@ func (r *Resolver) resolve(requirement LayoutRequirement) LayoutID {
 // IntegerStorage(32)). A missing fact leaves the layout incomplete; the
 // alignment is never derived from the byte width.
 // Rules: rules/memory/layout.md — §§ 18, 18(4a), 18(5); rules/types/types.md — §§ 9.2–9.4;
-// MD-141 correction §§ 2–3.
+// MD-141 correction §§ 2–3; rules/platform/ffi.md — § 5.
 func (r *Resolver) resolveScalar(layout ResolvedLayout, requirement LayoutRequirement) ResolvedLayout {
 	width := uint64(requirement.WidthBits)
 	if requirement.TargetSized {
@@ -233,6 +242,14 @@ func (r *Resolver) resolveScalar(layout ResolvedLayout, requirement LayoutRequir
 		class = AddressStorage
 		layout.ValidBitPattern = "target data address"
 	case ScalarFloat:
+		if model := r.plan.CABI; width == 128 && model.LongDoubleStorage == 128 && floatValueBits(model.LongDouble) > 64 {
+			// C's long double in x87 or binary128: the C ABI model gives its
+			// storage, to which every registered model also aligns it.
+			layout.ValidBitPattern = "C long double, " + string(model.LongDouble)
+			layout.SizeBytes, layout.AlignBytes = big.NewInt(16), big.NewInt(16)
+			layout.Completeness = LayoutComplete
+			return layout
+		}
 		if width != 32 && width != 64 {
 			layout.Completeness, layout.Missing = LayoutInvalid, []string{fmt.Sprintf("float width %d is not binary32 or binary64", width)}
 			return layout

@@ -34,6 +34,10 @@ type StackEvidence struct {
 	Contributors  []StackFrameContribution
 	UnknownCauses []StackCauseStep
 	UnknownPaths  []StackUnknownPath
+	// Trust holds every trusted contract on the covered paths, below any number
+	// of verified callers.
+	// Rules: rules/platform/ffi.md — § 57.3.
+	Trust []StackTrustDependency
 }
 
 // cloneStackEvidence detaches all evidence slices for producer/consumer ownership.
@@ -44,6 +48,7 @@ func cloneStackEvidence(evidence StackEvidence) StackEvidence {
 	evidence.Contributors = append([]StackFrameContribution(nil), evidence.Contributors...)
 	evidence.UnknownCauses = append([]StackCauseStep(nil), evidence.UnknownCauses...)
 	evidence.UnknownPaths = append([]StackUnknownPath(nil), evidence.UnknownPaths...)
+	evidence.Trust = append([]StackTrustDependency(nil), evidence.Trust...)
 	for i := range evidence.UnknownPaths {
 		evidence.UnknownPaths[i].Frames = append([]StackFrameContribution(nil), evidence.UnknownPaths[i].Frames...)
 	}
@@ -57,6 +62,7 @@ func cloneStackEvidence(evidence StackEvidence) StackEvidence {
 // "Closed indirect-call target sets", and "Stack cause paths".
 func mergeStackEvidence(left, right StackEvidence) StackEvidence {
 	left = cloneStackEvidence(left)
+	left.Trust = mergeStackTrust(left.Trust, right.Trust)
 	frames := map[CallableID]StackFrameContribution{}
 	for _, contribution := range append(left.Contributors, right.Contributors...) {
 		frames[contribution.Callable] = contribution

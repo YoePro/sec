@@ -24,7 +24,7 @@ func (b *builder) internRawPointerType(t sema.Type) (TypeID, error) {
 	if len(t.TypeArgs) != 1 {
 		return 0, &UnsupportedFeatureError{Feature: "raw-pointer type without one pointee", Package: b.maxPackage}
 	}
-	element, err := b.internType(t.TypeArgs[0])
+	element, err := b.internType(b.analyzer.CompletePointer(t).TypeArgs[0])
 	if err != nil {
 		return 0, err
 	}

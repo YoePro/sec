@@ -126,7 +126,7 @@ func (a *Analyzer) addressOfPlaceKnowledge(pointer *ast.MemberExpression) (rawPo
 				first.Type = pointee
 				known.Origin = &first
 			}
-			if length, fixed := exactFixedArrayLength(stored); fixed {
+			if length, fixed := exactFixedArrayLength(stored); fixed && !a.selectsFlexibleMember(pointer.Object) {
 				known.Count, known.Index = length, new(big.Int)
 			}
 		}

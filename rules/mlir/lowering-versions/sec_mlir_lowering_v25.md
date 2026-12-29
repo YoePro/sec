@@ -25,7 +25,7 @@ An upcast loads the parent's table address from the entry after the slots, one l
 
 ## § 4. Dispatch
 
-`sec-lower-interface-dispatch` runs directly after `sec-lower-references`. For every call of a slot declaration it loads the code address from the table, adds it as the first operand and passes the object's address instead of the view. The load is invariant. The declaration keeps its call ABI plan and is marked `sec.interface_callee`; the callee operand is an input and no argument of the plan. `sec-bind-foreign-symbols` turns the call into an indirect one after the plan has been applied.
+`sec-lower-interface-dispatch` runs directly after `sec-lower-references`. For every call of a slot declaration it loads the code address from the table, adds it as the first operand and passes the object's address instead of the view. The load is invariant. The declaration keeps its call ABI plan and is marked `sec.dispatched_callee`; the callee operand is an input and no argument of the plan. `sec-bind-foreign-symbols` turns the call into an indirect one after the plan has been applied.
 
 ## § 5. Tables
 

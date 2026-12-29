@@ -742,10 +742,10 @@ func (a *Analyzer) checkIntegerValueRange(typ Type, value *big.Int, token lexer.
 		}
 		overflow = value.Sign() < 0 || value.Cmp(typ.MinInteger) < 0 || value.Cmp(typ.MaxInteger) > 0
 	case EnumType:
-		if typ.BitWidth <= 0 || typ.MinInteger == nil || typ.MaxInteger == nil {
+		if !enumIsOpen(typ) || typ.MinInteger == nil || typ.MaxInteger == nil {
 			return false
 		}
-		overflow = value.Sign() < 0 || value.Cmp(typ.MinInteger) < 0 || value.Cmp(typ.MaxInteger) > 0
+		overflow = value.Cmp(typ.MinInteger) < 0 || value.Cmp(typ.MaxInteger) > 0
 	}
 
 	if overflow {

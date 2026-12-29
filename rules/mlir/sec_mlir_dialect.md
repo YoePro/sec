@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-08
-- **Last updated:** 2026-12-27 (run-time ownership state); 2026-12-17 (P21-40: v17 decimal module incorporated); 2026-12-13 (P20 reconciliation; ordered normative modules v13–v16); 2026-12-06 (v11.41.8: `sec.own.semantic_copy` retired); 2026-11-21 (metadata header)
+- **Last updated:** 2026-12-29 (embedded MLIR body operations); 2026-12-27 (run-time ownership state); 2026-12-17 (P21-40: v17 decimal module incorporated); 2026-12-13 (P20 reconciliation; ordered normative modules v13–v16); 2026-12-06 (v11.41.8: `sec.own.semantic_copy` retired); 2026-11-21 (metadata header)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/mlir/sec_mlir_dialect.md`
@@ -3142,8 +3142,12 @@ day (`si32`) and the nanoseconds since that UTC midnight (`ui64`). It is
 admitted from schema 11.
 
 - It both reads and writes memory, so no pass may fold, remove or merge it.
-- `sec-lower-clock` lowers it for hosted 64-bit Linux, macOS, FreeBSD and OpenBSD to
-  `clock_gettime(CLOCK_REALTIME)`; a refused read traps.
+- `sec-lower-clock` lowers it for every hosted target. Linux, macOS, FreeBSD and
+  OpenBSD call `clock_gettime(CLOCK_REALTIME)`; 32-bit Linux calls
+  `__clock_gettime64` and NetBSD `__clock_gettime50`, the names of the form with
+  a 64-bit `time_t`. A refused read traps. Windows calls
+  `GetSystemTimePreciseAsFileTime`, whose 100 ns units count from 1601-01-01 and
+  which cannot fail (2026-12-29).
 - Any other plan stops at the support check. The compiler host's clock never
   takes its place.
 
@@ -3187,3 +3191,14 @@ operations require schema 13 or later.
 - `sec-lower-cleanups` lowers the two operations to `i1` values and to the
   registration's live flag. It first lowers the owned locals that a defer body
   declares, as an invocation of their own, and then each run of the body.
+
+---
+
+# 45. Embedded MLIR body operations
+
+The operations, types, attributes and verifiers for the boundary of an authored
+MLIR body (representation transitions, typed target queries and selection, semantic
+calls, ownership transitions) are specified in a versioned dialect module before
+they are implemented, reusing existing canonical operations where they satisfy the
+contract (`rules/memory/unsafe.md` §§ 56.3–56.6). Generic parameters are bound as
+typed values and types.

@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-09-24
-- **Last updated:** 2026-09-24
+- **Last updated:** 2026-12-29 (§ 39 named thread handles); 2026-09-24
 - **Document revision:** 2.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/concurrency/threads.md`
@@ -1009,6 +1009,8 @@ the outstanding join capability can commit without further waiting
 § 39(3) Cancellation and error-propagation edges participate in this lifecycle analysis.
 
 § 39(4) A function whose cancellation/error path can abandon an unresolved thread handle must be rejected unless cleanup resolves it.
+
+§ 39(5) The obligation applies to a named type over `Thread[T]` as to the carrier; conversion transfers it with the handle (`rules/types/types.md` § 22.1).
 
 ---
 

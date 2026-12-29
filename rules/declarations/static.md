@@ -168,6 +168,9 @@ let SecondEntry := ref Table[1]
 - **Authority.** `ref` of an immutable static grants no mutation; `ref mut` needs mutable static storage and a proven exclusive borrow over every use reachable through the holder. A mutable borrow held by a static does not end when its initializer finishes; overlapping exclusive borrows (for example two `ref mut Counter` statics) and shared/exclusive conflicts are errors, while provably disjoint fields or elements may have separate mutable references. When exclusivity cannot be proven, compilation fails closed. A static reference is never a synchronization mechanism (§ 17).
 - **Object validity.** Static storage duration proves only that the Place exists. The referenced object must also stay initialized and valid, and may not be moved, replaced or destroyed while a usable reference holder can reach it (§ 20).
 
+A call may write a mutable static that is borrowed. `rules/memory/borrowing.md`
+§ 28(7)–(11) says which calls are then rejected (MD-158).
+
 ## 5A. Static storage stays valid (MD-130)
 
 **Amendment MD-130 (2026-11-30, Sec 0.1 and 0.1.1, `rules/corrections/applied/MD-130-static-storage-ownership-correction-2026-11-30-20261130.md` §§ 1–5).**

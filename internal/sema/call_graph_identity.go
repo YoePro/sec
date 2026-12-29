@@ -17,6 +17,9 @@ import (
 // distinct. Bodies and guarantee changes invalidate facts, not declaration IDs.
 // Rules: rules/analysis/call_graph.md — "Callable node identity", "Incremental tests".
 func callableID(function Function) CallableID {
+	if function.Lambda != "" {
+		return function.Lambda
+	}
 	// Distinct phantom substitutions may have identical callable signatures.
 	// Rules: rules/compiler/monomorphization.md — §§4.3,6.4,12.4.
 	if function.InstantiationIdentity != "" {

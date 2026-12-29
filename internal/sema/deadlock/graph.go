@@ -39,7 +39,7 @@ const (
 	ProvenPossible       ProofStrength = "proven-possible"
 )
 
-// EdgeEvidence is optional producer metadata used only for explanation choice.
+// EdgeEvidence retains optional producer metadata for dependency explanations.
 // PreciseIdentity means the producer established the resource/context identity;
 // source presence does not imply proof. Uncertainty retains localized causes.
 // Rules: rules/analysis/deadlock_analysis.md §§49-50,60,82.
@@ -52,6 +52,12 @@ type EdgeEvidence struct {
 	// Cause names the last frame in a shared finite producer call path.
 	// Empty means unavailable, never an invented direct-call proof.
 	Cause CauseID
+	// Origin and Context are canonical producer cause/execution identities.
+	// Empty means unavailable, never an inferred direct-call or overlap proof.
+	Origin, Context string
+	// Path is a symbolic conjunction in this graph's scope; nil means unknown.
+	// An empty, non-widened summary explicitly represents an unrestricted path.
+	Path *PathConditionSummary
 }
 
 // Graph is one explicit producer snapshot. Isolated nodes remain observable;
@@ -149,11 +155,13 @@ func Analyze(graph Graph) (Result, error) {
 	}
 	sort.Slice(evidenceIDs, func(i, j int) bool { return evidenceIDs[i] < evidenceIDs[j] })
 	for _, id := range evidenceIDs {
-		fact := graph.Evidence[id]
-		if !seen[id] || (fact.Strength != Unknown && fact.Strength != ConservativePossible && fact.Strength != ProvenPossible) || fact.Line < 0 || fact.Column < 0 {
+		if !seen[id] {
 			return Result{}, fmt.Errorf("invalid dependency evidence for edge %q", id)
 		}
-		fact.Uncertainty = append([]string(nil), fact.Uncertainty...)
+		fact, err := canonicalEdgeEvidence(graph.Evidence[id])
+		if err != nil {
+			return Result{}, fmt.Errorf("invalid dependency evidence for edge %q: %w", id, err)
+		}
 		evidence[id] = fact
 	}
 	causes, err := validateCauses(graph.Causes, evidence)

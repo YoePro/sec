@@ -1,15 +1,14 @@
-schema_version: 1
+schema_version: 2
 area: lexer
 purpose: Lexical structure, tokens, literals, and source spelling.
 integrations:
   - id: frontend.lexical-structure
     area: frontend-and-tooling
-    status: partial
-    integrated: "2026-08-09"
-    revised: "2026-11-19"
+    lifecycle:
+      integrated: "2026-08-09"
+      revised: "2026-11-19"
     summary: >-
-      Records the current lexer, parser, formatter, diagnostic, and LSP
-      implementation baseline for the normative lexical structure rules.
+      Records the current lexer, parser, formatter, diagnostic, and LSP implementation baseline for the normative lexical structure rules.
     rules:
       - rules/foundations/lexical_structure.md
       - rules/foundations/grammar.md
@@ -96,137 +95,265 @@ integrations:
       - cmd/lsp/main_test.go
       - testdata/lsp/contextual_x_semantic_tokens.sec
     implemented:
-      - closed character literals require exactly one Unicode scalar after escape interpretation; L1009 lexer.character-literal-length preserves the original token span and suppresses cascades after malformed escapes
-      - scalar-count diagnostics survive parser propagation and roll back with lexer snapshots; bootstrap source mirrors the check
-      - escape validation in ordinary strings, character literals, and interpolation text emits L1006 for unknown codes, L1007 for malformed or incomplete escapes, and L1008 for invalid Unicode scalar values
-      - one lexer-owned Sec escape decoder materializes ordinary string and character literals, including the non-Go \u{H...} form, into parser AST values without changing raw-string behavior; unit metadata reuses the same decoder
-      - character literals default to char and context-shape to rune in Sema with the resolved type retained for downstream clients; exact decoded scalar values lower as typed Semantic IR const.int operations and through the legacy LLVM char/rune representations
-      - exact escape source spans and original literal tokens survive recovery; raw strings and comments are exempt, and snapshot restore rolls back diagnostics
-      - nested interpolation escape diagnostics retain original positions and deduplicate through parser results; CLI rejects lexical errors and LSP highlights escape spans
-      - bootstrap lexer source mirrors escape validation and passes parser validation; runtime equivalence remains dependent on bootstrap execution support
-      - Unicode-rune input processing
-      - every Go-frontend token and lexer diagnostic carries exact half-open source ranges as both zero-based original UTF-8 bytes and one-based Unicode-scalar start/end positions; invalid bytes, multibyte scalars, LF/CRLF/CR, multiline comments and raw strings, a skipped initial BOM, unexpected later BOMs, EOF, and snapshot replay preserve stable anchors
-      - lexer.Token.EndPosition provides compatible range calculation for manually constructed tokens while parser documentation attachment, Sema diagnostic construction, import diagnostics, and LSP token ranges consume lexer-owned exclusive ends instead of maintaining single-line or component-local length calculations
-      - the lossless CST consumes lexer-owned token byte ranges directly instead of maintaining a second independently reconstructed rune-to-byte map, and the diagnostic catalog exposes scalar and byte range fields as part of the token occurrence schema
-      - one-based line and column tracking
-      - identifier starts using underscore, ASCII letters, and Unicode letters
-      - Go frontend validates identifier NFC with Unicode-version-matched golang.org/x/text/unicode/norm, rejecting non-NFC spellings with mandatory L1004 and a normalized suggestion while preserving the original lexeme
-      - combining marks are retained in malformed identifier candidates for whole-token diagnostics, including candidates beginning with a mark; NFC candidates containing marks still violate the letter/digit/underscore grammar and receive L1005 rather than a split L1020 plus identifier
-      - NFC diagnostics preserve source positions and snapshot rollback and propagate through parser errors and LSP diagnostics without normalizing literal or comment contents
-      - ASCII digits after identifier start
-      - canonical hard-keyword lookup is synchronized across the normative lexical inventory, Go lexer, bootstrap lexer, LSP completion vocabulary, and TextMate highlighting; extends is hard while arena, sec, and contextual set remain identifiers
-      - the nine Go-frontend-supported contextual contract spellings are centralized in the lexer with value/marker grammar roles, consumed by the parser and LSP contract completion, and tested to remain IDENT tokens rather than hard keywords
-      - the complete seven-name lowercase collection/shaped type inventory is centralized in the lexer with collection/shaped grammar roles and leading type-argument counts, consumed by the parser, mirrored in bootstrap source, and tested to remain IDENT tokens
-      - LSP semantic tokens classify lowercase collection/shaped constructors as types only at parser-owned type-reference positions, so ordinary contextual set bindings and uses retain their variable class
-      - formatter coverage preserves and normalizes all seven contextual type forms without rewriting an ordinary set identifier; TextMate highlighting requires generic-bracket lookahead for every lowercase contextual constructor instead of coloring the spellings globally
-      - parser-owned LSP classifications cover explicit spawn task/thread/process modifiers, all contextual contract words, property set, collection set, x/in/not-in operators, and raw struct-field metadata without globally reclassifying ordinary identifiers or raw expression strings
-      - LSP semantic tokens distinguish bare underscore, documentation block comments, attributes, and raw declaration metadata; compiler-known attributes retain their canonical modifier class while syntactically recoverable future attributes use the standard decorator class
-      - formatter regression coverage preserves documentation comments, contextual contracts and spawn modifiers, raw declaration metadata, and bare underscore while remaining idempotent
-      - TextMate distinguishes documentation comments, raw strings, attributes, visibility-prefixed identifiers, contextual spawn modifiers, and bare underscore; task is no longer globally colored outside spawn grammar
-      - unused ARENA, SEC, and SET token categories are removed from the Go lexer; bootstrap additionally removes its stale BYTES placeholder and adds EXTENDS
-      - dedicated bare underscore tokens while underscore-prefixed names remain identifiers
-      - decimal integer literals
-      - fractional literals including leading-period forms such as .5
-      - scientific exponent literals including signed exponents and leading-period mantissas
-      - focused parser diagnostics when an exponent marker or sign lacks decimal digits
-      - binary, octal, and hexadecimal integer prefixes
-      - canonical numeric family suffixes i, u, g, m, t, and r with fractional/exponent restriction to g and m
-      - focused c/d/f to t/m/g migration diagnostics for unambiguous obsolete literals
-      - require retained as a globally reserved keyword
-      - numeric digit separators between valid digits in decimal, binary, octal, hexadecimal, fractional, and exponent components
-      - separator-containing numeric source lexemes preserved in tokens and AST while parser and semantic constant evaluation ignore separators
-      - misplaced, repeated, and trailing numeric separators rejected as one ILLEGAL numeric token for currently recognized malformed forms
-      - ordinary strings
-      - character-literal tokenization
-      - backtick raw strings
-      - interpolated-string tokenization using dollar-quoted syntax
-      - balanced interpolation-expression lexing with nested aggregate braces, ordinary/character/raw/nested interpolated literals, and comments; complete source lexemes and positions are preserved
-      - interpolation text scanning distinguishes doubled literal braces and Unicode escape braces from expression delimiters and rejects physical newlines and unmatched braces
-      - bootstrap lexer source mirrors balanced interpolation scanning and remains parser-valid
-      - interpolated-string AST retains ordered text and expression parts, original token spelling, and exclusive source ranges with original file and rune-based columns
-      - interpolation expressions use ordinary Pratt parsing, including nested interpolation, aggregate expressions, raw strings, and comment trivia
-      - interpolation text parts collapse doubled braces and materialize the lexer-validated ordinary Sec escape inventory, including hexadecimal and braced Unicode escapes, while their tokens retain exact source spelling and ranges for diagnostics and tooling
-      - invalid interpolation expressions retain recovery metadata while later parts and enclosing statements survive; ordinary parser diagnostics reach LSP at original positions
-      - Sema traverses every valid embedded interpolation expression under ordinary scope, type, ownership, and effect rules while retaining string as the enclosing literal type; nested definition/type facts are recorded, undefined and moved-value diagnostics retain embedded source positions, bounds-panic effects reach callable contracts, and LSP publishes the semantic diagnostics
-      - "every interpolation hole is validated once against an explicit Sema formatting plan: ordinary string/char/rune values use direct text, supported built-ins and char/rune sequences retain stable compiler-known ToString identities, and an exact shared user-owned fn ToString() string replaces the fallback; other overloads, byte sequences, void, and unsupported types emit mandatory S1029 operator.invalid-interpolation-value at the embedded expression, plan queries are immutable, and user formatter effects propagate through the call graph to verified guarantees"
-      - valid finite string + and interpolation trees produce one immutable maximal frontend StringConcatPlan whose constant, direct string, char, rune, compiler-formatted, and user-materialized segments preserve left-to-right exact-once source order; compatible nested plans are consumed into the outer root without crossing a binding boundary, adjacent constants coalesce, and resolved interpolation formatter identities are reused without member lookup
-      - raw string literals are accepted by the expression parser without escape decoding
-      - line comments
-      - "non-nesting block comments (owner decision 2026-11-07, lexical_structure.md § 5.3): the first `*/` after `/*` ends the comment and an inner `/*` is comment text; lexer, VS Code grammar, formatter, LSP and fixtures follow it"
-      - unterminated block comments, also when they contain further `/*` text, are retained through end of file as one ILLEGAL token with mandatory L1015 lexer.unterminated-block-comment; parser recovery preserves the invalid token without P2007 or Sema cascades, CLI/LSP publish only L1015, and multiline LSP ranges end at the true exclusive source position
-      - unterminated ordinary strings are retained from their opening quote through the first physical line boundary or end of file as one ILLEGAL token with mandatory L1016 lexer.unterminated-ordinary-string; the line ending remains unconsumed so parsing resumes on the following line, parser recovery, CLI, and LSP preserve single-diagnostic lexer ownership and exact source ranges, and a more specific terminal escape diagnostic suppresses L1016 cascades
-      - unterminated raw strings are retained from their opening backtick through end of file as one multiline ILLEGAL token with mandatory L1017 lexer.unterminated-raw-string; parser recovery suppresses P2007 and Sema cascades, CLI/LSP publish only L1017, and the LSP range ends at the true exclusive EOF position
-      - unterminated character literals are retained from their opening quote through the first physical line boundary or end of file as one ILLEGAL token with mandatory L1018 lexer.unterminated-character-literal; LF, CRLF, and bare-CR recovery resumes on the following line, parser/CLI/LSP preserve single-diagnostic lexer ownership and exact ranges, and a more specific terminal escape diagnostic suppresses L1018 cascades
-      - unterminated interpolated strings are retained from their $" prefix through the first physical line boundary or end of file as one ILLEGAL token with mandatory L1019 lexer.unterminated-interpolated-string, including EOF inside a started interpolation expression; line endings remain unconsumed for following-line recovery, parser/CLI/LSP preserve lexer ownership and exact ranges, and more specific nested lexer diagnostics suppress L1019 cascades
-      - comment tokens
-      - LF, CRLF, and bare-CR physical-line accounting, line-comment termination, and ordinary string/character newline rejection
-      - comments treated as parser trivia before, between, and after struct-literal fields, including trailing line comments after commas
-      - LSP semantic tokens for keywords, mutable variables, immutable bindings as readonly variables, types, functions, methods, comments, literals, and operators
-      - multiline semantic tokens are split into protocol-valid single-line UTF-16 segments so every non-empty line of ordinary and documentation block comments remains colored, later tokens stay synchronized, and documentation modifiers survive on every segment; the VS Code TextMate grammar ends a block comment at its first `*/`
-      - position-specific LSP member classification and hover resolution so struct fields, struct-literal field names, and same-named methods retain distinct semantic identities
-      - LSP member completion resolves self to its enclosing impl target including fields, register fields, properties, events, and instance methods
-      - LSP member completion retains inferred local types from function and method return values including while an if condition is incomplete
-      - LSP hover resolves self and self members against the enclosing impl target and displays member types, method signatures, and adjacent documentation comments where supported
-      - semantic-token fallback to lexical classification when semantic analysis encounters an incomplete editor AST
-      - LSP member-completion traversal ignores typed-nil AST nodes produced during parser recovery
-      - LSP document outline for module, type, enum, interface, function, struct, variable, and impl members
-      - LSP hover information from adjacent documentation comments above function declarations
-      - common arithmetic, logical, bitwise, range, spread, delimiter, and assignment tokens
-      - longest matching for existing multi-character punctuation
-      - focused unterminated-token diagnostics are implemented for block comments, ordinary strings, raw strings, character literals, and interpolated strings with L1015-L1019
-      - otherwise unrecognized ASCII and Unicode source scalars emit one L1020 lexer.invalid-source-character ILLEGAL token and advance exactly one scalar; embedded U+0000 is distinguished from physical EOF, remains ordinary content inside literals/comments, and cannot truncate following source; parser recovery suppresses dependent parser/Sema errors, CLI/LSP preserve focused diagnostics and exact ranges, and positions already owned by invalid UTF-8 or another specific lexer diagnostic do not receive L1020
-      - structured lexer/parser diagnostic token ranges map one-based compiler Unicode-scalar columns to zero-based LSP UTF-16 positions for both starts and exclusive ends; astral scalars before or inside a token occupy two protocol character units, while LF, CRLF, and bare-CR multiline ranges retain their existing exact line mapping
-      - every required lexical error category in lexical_structure.md §20 is covered by active mandatory stable IDs L1001-L1020 and an exhaustive representative lexer test that rejects missing, duplicate, retired, non-lexer, non-error, optional, generic, or overlapping diagnostic ownership; invalid escape syntax deliberately has separate unknown and malformed distinctions
-      - lexer snapshot and restore
-      - strict UTF-8 source decoding with L1001 diagnostics retained through parser results, including invalid bytes inside literals and comments
-      - one optional initial UTF-8 byte-order mark ignored without shifting the first token position and removed by the formatter
-      - unexpected byte-order marks rejected with L1002 at their exact source position while tokenization recovers
-      - unsupported Unicode spacing outside literals and comments rejected as one ILLEGAL token with code-point-specific L1003 diagnostics
-      - contextual set lexed as an ordinary identifier and resolved by parser context as collection type syntax, property setter syntax, or a value identifier
-      - contextual set classified positionally by LSP semantic tokens and constrained by TextMate lookahead instead of globally reserved highlighting
-      - parser-confirmed contextual matrix-multiplication x tokens receive the LSP operator class while ordinary identifiers named x retain their symbol class
-      - contextual matrix-multiplication x hover presents compiler-resolved shaped operand and result identities while identifier x retains ordinary symbol hover
-      - shared formatter normalizes parser-confirmed matrix-multiplication x as a binary operator and preserves declaration, call, use, and member identifiers named x
-      - compiler-known type names protected against replacement by user type, enum, interface, or unit declarations
-      - bootstrap lexer source synchronized with initial-BOM skipping, later-BOM and Unicode-whitespace diagnostics, diagnostic snapshot state, and a parser-valid DecodedSource boundary
-      - Sec 0.1 exposes no BYTES placeholder token; bytes and a leading b before an ordinary string remain ordinary identifier and string tokens rather than inventing byte-string syntax
-      - lex and token CLI commands print structured lexer diagnostic IDs and source positions, reject diagnostics attached to retained tokens, retain fallback counting for unstructured ILLEGAL tokens, and avoid counting a structured diagnostic within its enclosing ILLEGAL token twice
-      - the lexer retains semicolons as dedicated recovery tokens and the parser rejects ordinary statement-terminator uses with focused P2012 diagnostics while preserving following statements
-      - malformed binary, octal, and hexadecimal candidates are retained as one maximal ILLEGAL token; L1010 lexer.malformed-base-literal covers missing digits and invalid suffix tails while L1011 lexer.invalid-base-digit identifies decimal digits outside the selected base
-      - parser, lex/token CLI, diagnostic registry, and bootstrap lexer paths preserve the focused base-literal IDs; legacy c/d/f suffixes remain owned by the existing parser migration diagnostic
-      - invalid digit separators in decimal integers, fractions, exponents, and base-prefixed integers emit one L1012 lexer.invalid-digit-separator over the complete retained numeric token; parser, lex/token CLI, LSP, registry, and bootstrap paths preserve the ID
-      - invalid decimal, fractional, and exponent suffixes emit one L1013 lexer.invalid-numeric-suffix over the maximal identifier-like numeric candidate; canonical suffixes followed by extra letters/digits are rejected as one token, fractional/exponent i/u/t/r suffixes are diagnosed, and legacy standalone c/d/f spellings retain parser-owned migration guidance
-      - exponent markers whose optional sign is not followed by an ASCII decimal digit emit one L1014 lexer.missing-exponent-digits over the maximal malformed candidate; invalid exponent separators retain the more specific L1012 classification, and parser, CLI, LSP, registry, and bootstrap paths preserve lexer ownership
-      - maximal malformed non-base decimal candidates are exhaustively covered across integer, fractional, leading-period fractional, and exponent shapes; identifier-like tails stay in one ILLEGAL token, L1012/L1013/L1014 precedence remains focused, and lexer, parser, CLI, and LSP recover at the following reliable token boundary without cascades
-      - documentation block comments beginning with /** attach in the parser to source-ordered AST declaration nodes at top level, in statement blocks, and across struct, register, enum, union, interface, and impl member lists; raw comment tokens and contiguous groups are preserved, blank lines detach them, and /// remains an ordinary line comment
-      - parser AST trivia retains every source comment once across speculative lexer rollback and classifies source-ordered leading, trailing, inline, detached, and documentation groups with exact lexical anchors and declaration/statement targets where attached
-      - the shared formatter returns parser-owned comment attachments recalculated against canonical output, giving formatter and source-to-source clients stable trivia facts without reconstructing attachment from trimmed lines
-      - LSP function and method hover consumes exact parser-owned documentation attachments and preserved comment tokens; it no longer rescans adjacent source or crosses a blank-line detachment boundary
-      - one lexer-owned reserved-declaration-name classifier covers hard keywords, task/thread/process, all nine implemented contract words, compiler-known lowercase type names, and bare underscore while explicitly preserving contextual set, x, not, init, arena, and sec
-      - the bootstrap lexer mirrors all nine canonical contextual contract words, including minLen, maxLen, and exactLen, so its reserved-declaration-name policy matches the Go frontend inventory
-      - Sema applies stable mandatory S1028 names.reserved-declaration-name diagnostics across module names, explicit import aliases, variables/constants, functions/methods, parameters, generic parameters, fields, properties, events, enum members, loop/select bindings, assembly output bindings, setter parameters, and match payload bindings; parser-owned underscore discard/register roles and trusted core module provenance are exempt
-      - compiler-known type, enum, interface, and unit redeclarations retain their focused messages while sharing S1028 ownership
-      - LSP source-position integration uses one scalar-to-UTF-16 token-range mapping for diagnostics, hover, navigation, references, highlights, call hierarchy, document symbols, semantic tokens, and edits; incoming protocol positions map UTF-16 back to byte offsets without corrupting lexer scalar columns, multiline tokens remain addressable on continuation lines, and LF, CRLF, and bare CR share physical-line semantics
-      - the Go lexer retains identifier-like candidates containing non-ASCII decimal digits as one ILLEGAL token and emits focused L1005 over the complete original spelling; leading digits, underscore-prefixed candidates, following-token recovery, and scalar columns are covered without changing valid Unicode-letter identifiers
-      - "audit on 2026-10-02 against lexical_structure.md §§1-23: every required lexical error category (§20) reports its stable ID with one-token recovery; encoding, BOM, line endings, whitespace, comments, identifiers, reserved words, compiler-known type names, contextual set and x, literals, escapes, operators, longest match, and token boundaries match the rulebook"
-      - an unterminated interpolated string whose open interpolation expression reaches a physical line ending (or end of input) now ends before that line ending instead of consuming the next line's first token, including for CRLF, bare CR, and a block comment that would cross the line
-      - the formatter writes LF line endings for well-formed CRLF, bare-CR, and mixed input as §2 requires (no formatter configuration selects another convention), so `sec fmt <file>`, `sec fmt --stdin`, and the LSP agree; malformed source still keeps its original bytes under formatter.md §25
-      - documentation comments are covered as ordinary comment tokens with exact lexeme, line, column, and byte ranges; `///` stays an ordinary line comment, and comments split multi-character tokens as §5.5 requires
-      - every invalid lexer integration fixture documents its Expected error and Reason as §25 requires
-      - "interpolation frontend complete (2026-10-03): AST/parser expression parts, source ranges, text escape materialization, semantic traversal, formatting-contract selection, maximal concat planning, ownership checks, and effect propagation are implemented, and the allocation/failure policy is decided and enforced (MD-004 with the 2026-10-03 StringError decision): a runtime interpolation is one StringConcatPlan in the resolved allocation context that fails with StringError and requires try (S1097), is rejected without an allocation context (S1098), publishes an allocation effect, and a fully compile-time interpolation folds to static text without try. Semantic IR plan consumption and backend lowering are not lexical work and are tracked by MD-004 lowering in governance/sema.yaml"
-      - "MD-001 domains (2026-10-03, complete): checkConfusableInDomains reports S1099 within every conflicting declaration domain: the parameters of one function or lambda, the generic parameters of one declaration, the fields of one struct, the variants of one enum or union, the members of one type across fields, methods, properties, and events (including methods registered by earlier impl blocks), and the requirements of one interface across methods, properties, and events; the colliding declaration is retained to avoid cascading errors, and identical spellings in unrelated declarations stay legal (TestConfusableIdentifiersInMemberParameterAndVariantDomains)"
-      - "MD-001 (rules/corrections/applied/missing-decisions-md001-md009-correction-20261003.md § 2, 2026-10-03): UTS #39 skeletons from third_party/unicode/15.0.0 and 17.0.0/confusables.txt (the table follows the Go toolchain, 17.0.0 from Go 1.27, since 2026-12-25), generated by cmd/confusablesgen and pinned by test to the compiler's Unicode and normalization version; mandatory non-suppressible S1099 names.confusable-identifier for confusable spellings in one module declaration namespace and between a local and every visible binding, generic parameter, module type, or function it may not shadow; unrelated scopes and the unit-symbol namespace are never compared"
-      - "MD-005 (rules/corrections/applied/missing-decisions-md001-md009-correction-20261003.md § 6, 2026-10-03): an unmatched single `}` in interpolated text emits mandatory L1021 lexer.unescaped-interpolation-closing-brace on exactly that brace, scanning stays in text mode so later interpolations and the closing quote are recognized, every further brace gets its own L1021, L1019 is still reported for an unterminated candidate, and the retained token is marked malformed so it never becomes a string value"
-      - semantic tokens add the standard defaultLibrary modifier to compiler-known lowercase types (including collection `set`) and custom modulePrivate/ownerPrivate modifiers to `_name`/`__name` identifiers, declared in the VS Code extension, completing the §23 distinctions between built-in and nominal types and for visibility-prefixed identifiers
-      - "MD-020 and MD-024 lexing (2026-10-10, internal/lexer/lexer.go with dated change comments): :: is one DOUBLE_COLON token with longest-match precedence over : after :<- and :=, separated colons stay separate COLON tokens, and null is the hard keyword NULL so no binding can shadow the sentinel; TestDoubleColonAndNullTokens and TestHardKeywordLookupMatchesRulebook cover both"
+      - id: LEX-000001
+        description: closed character literals require exactly one Unicode scalar after escape interpretation; L1009 lexer.character-literal-length preserves the original token span and suppresses cascades after malformed escapes
+      - id: LEX-000002
+        description: scalar-count diagnostics survive parser propagation and roll back with lexer snapshots; bootstrap source mirrors the check
+      - id: LEX-000003
+        description: escape validation in ordinary strings, character literals, and interpolation text emits L1006 for unknown codes, L1007 for malformed or incomplete escapes, and L1008 for invalid Unicode scalar values
+      - id: LEX-000004
+        description: one lexer-owned Sec escape decoder materializes ordinary string and character literals, including the non-Go \u{H...} form, into parser AST values without changing raw-string behavior; unit metadata reuses the same decoder
+      - id: LEX-000005
+        description: character literals default to char and context-shape to rune in Sema with the resolved type retained for downstream clients; exact decoded scalar values lower as typed Semantic IR const.int operations and through the legacy LLVM char/rune representations
+      - id: LEX-000006
+        description: exact escape source spans and original literal tokens survive recovery; raw strings and comments are exempt, and snapshot restore rolls back diagnostics
+      - id: LEX-000007
+        description: nested interpolation escape diagnostics retain original positions and deduplicate through parser results; CLI rejects lexical errors and LSP highlights escape spans
+      - id: LEX-000008
+        description: bootstrap lexer source mirrors escape validation and passes parser validation; runtime equivalence remains dependent on bootstrap execution support
+      - id: LEX-000009
+        description: Unicode-rune input processing
+      - id: LEX-000010
+        description: every Go-frontend token and lexer diagnostic carries exact half-open source ranges as both zero-based original UTF-8 bytes and one-based Unicode-scalar start/end positions; invalid bytes, multibyte scalars, LF/CRLF/CR, multiline comments and raw strings, a skipped initial BOM, unexpected later BOMs, EOF, and snapshot replay preserve stable anchors
+      - id: LEX-000011
+        description: lexer.Token.EndPosition provides compatible range calculation for manually constructed tokens while parser documentation attachment, Sema diagnostic construction, import diagnostics, and LSP token ranges consume lexer-owned exclusive ends instead of maintaining single-line or component-local length calculations
+      - id: LEX-000012
+        description: the lossless CST consumes lexer-owned token byte ranges directly instead of maintaining a second independently reconstructed rune-to-byte map, and the diagnostic catalog exposes scalar and byte range fields as part of the token occurrence schema
+      - id: LEX-000013
+        description: one-based line and column tracking
+      - id: LEX-000014
+        description: identifier starts using underscore, ASCII letters, and Unicode letters
+      - id: LEX-000015
+        description: Go frontend validates identifier NFC with Unicode-version-matched golang.org/x/text/unicode/norm, rejecting non-NFC spellings with mandatory L1004 and a normalized suggestion while preserving the original lexeme
+      - id: LEX-000016
+        description: combining marks are retained in malformed identifier candidates for whole-token diagnostics, including candidates beginning with a mark; NFC candidates containing marks still violate the letter/digit/underscore grammar and receive L1005 rather than a split L1020 plus identifier
+      - id: LEX-000017
+        description: NFC diagnostics preserve source positions and snapshot rollback and propagate through parser errors and LSP diagnostics without normalizing literal or comment contents
+      - id: LEX-000018
+        description: ASCII digits after identifier start
+      - id: LEX-000019
+        description: canonical hard-keyword lookup is synchronized across the normative lexical inventory, Go lexer, bootstrap lexer, LSP completion vocabulary, and TextMate highlighting; extends is hard while arena, sec, and contextual set remain identifiers
+      - id: LEX-000020
+        description: the nine Go-frontend-supported contextual contract spellings are centralized in the lexer with value/marker grammar roles, consumed by the parser and LSP contract completion, and tested to remain IDENT tokens rather than hard keywords
+      - id: LEX-000021
+        description: the complete seven-name lowercase collection/shaped type inventory is centralized in the lexer with collection/shaped grammar roles and leading type-argument counts, consumed by the parser, mirrored in bootstrap source, and tested to remain IDENT tokens
+      - id: LEX-000022
+        description: LSP semantic tokens classify lowercase collection/shaped constructors as types only at parser-owned type-reference positions, so ordinary contextual set bindings and uses retain their variable class
+      - id: LEX-000023
+        description: formatter coverage preserves and normalizes all seven contextual type forms without rewriting an ordinary set identifier; TextMate highlighting requires generic-bracket lookahead for every lowercase contextual constructor instead of coloring the spellings globally
+      - id: LEX-000024
+        description: parser-owned LSP classifications cover explicit spawn task/thread/process modifiers, all contextual contract words, property set, collection set, x/in/not-in operators, and raw struct-field metadata without globally reclassifying ordinary identifiers or raw expression strings
+      - id: LEX-000025
+        description: LSP semantic tokens distinguish bare underscore, documentation block comments, attributes, and raw declaration metadata; compiler-known attributes retain their canonical modifier class while syntactically recoverable future attributes use the standard decorator class
+      - id: LEX-000026
+        description: formatter regression coverage preserves documentation comments, contextual contracts and spawn modifiers, raw declaration metadata, and bare underscore while remaining idempotent
+      - id: LEX-000027
+        description: TextMate distinguishes documentation comments, raw strings, attributes, visibility-prefixed identifiers, contextual spawn modifiers, and bare underscore; task is no longer globally colored outside spawn grammar
+      - id: LEX-000028
+        description: unused ARENA, SEC, and SET token categories are removed from the Go lexer; bootstrap additionally removes its stale BYTES placeholder and adds EXTENDS
+      - id: LEX-000029
+        description: dedicated bare underscore tokens while underscore-prefixed names remain identifiers
+      - id: LEX-000030
+        description: decimal integer literals
+      - id: LEX-000031
+        description: fractional literals including leading-period forms such as .5
+      - id: LEX-000032
+        description: scientific exponent literals including signed exponents and leading-period mantissas
+      - id: LEX-000033
+        description: focused parser diagnostics when an exponent marker or sign lacks decimal digits
+      - id: LEX-000034
+        description: binary, octal, and hexadecimal integer prefixes
+      - id: LEX-000035
+        description: canonical numeric family suffixes i, u, g, m, t, and r with fractional/exponent restriction to g and m
+      - id: LEX-000036
+        description: focused c/d/f to t/m/g migration diagnostics for unambiguous obsolete literals
+      - id: LEX-000037
+        description: require retained as a globally reserved keyword
+      - id: LEX-000038
+        description: numeric digit separators between valid digits in decimal, binary, octal, hexadecimal, fractional, and exponent components
+      - id: LEX-000039
+        description: separator-containing numeric source lexemes preserved in tokens and AST while parser and semantic constant evaluation ignore separators
+      - id: LEX-000040
+        description: misplaced, repeated, and trailing numeric separators rejected as one ILLEGAL numeric token for currently recognized malformed forms
+      - id: LEX-000041
+        description: ordinary strings
+      - id: LEX-000042
+        description: character-literal tokenization
+      - id: LEX-000043
+        description: backtick raw strings
+      - id: LEX-000044
+        description: interpolated-string tokenization using dollar-quoted syntax
+      - id: LEX-000045
+        description: balanced interpolation-expression lexing with nested aggregate braces, ordinary/character/raw/nested interpolated literals, and comments; complete source lexemes and positions are preserved
+      - id: LEX-000046
+        description: interpolation text scanning distinguishes doubled literal braces and Unicode escape braces from expression delimiters and rejects physical newlines and unmatched braces
+      - id: LEX-000047
+        description: bootstrap lexer source mirrors balanced interpolation scanning and remains parser-valid
+      - id: LEX-000048
+        description: interpolated-string AST retains ordered text and expression parts, original token spelling, and exclusive source ranges with original file and rune-based columns
+      - id: LEX-000049
+        description: interpolation expressions use ordinary Pratt parsing, including nested interpolation, aggregate expressions, raw strings, and comment trivia
+      - id: LEX-000050
+        description: interpolation text parts collapse doubled braces and materialize the lexer-validated ordinary Sec escape inventory, including hexadecimal and braced Unicode escapes, while their tokens retain exact source spelling and ranges for diagnostics and tooling
+      - id: LEX-000051
+        description: invalid interpolation expressions retain recovery metadata while later parts and enclosing statements survive; ordinary parser diagnostics reach LSP at original positions
+      - id: LEX-000052
+        description: Sema traverses every valid embedded interpolation expression under ordinary scope, type, ownership, and effect rules while retaining string as the enclosing literal type; nested definition/type facts are recorded, undefined and moved-value diagnostics retain embedded source positions, bounds-panic effects reach callable contracts, and LSP publishes the semantic diagnostics
+      - id: LEX-000053
+        description: 'every interpolation hole is validated once against an explicit Sema formatting plan: ordinary string/char/rune values use direct text, supported built-ins and char/rune sequences retain stable compiler-known ToString identities, and an exact shared user-owned fn ToString() string replaces the fallback; other overloads, byte sequences, void, and unsupported types emit mandatory S1029 operator.invalid-interpolation-value at the embedded expression, plan queries are immutable, and user formatter effects propagate through the call graph to verified guarantees'
+      - id: LEX-000054
+        description: valid finite string + and interpolation trees produce one immutable maximal frontend StringConcatPlan whose constant, direct string, char, rune, compiler-formatted, and user-materialized segments preserve left-to-right exact-once source order; compatible nested plans are consumed into the outer root without crossing a binding boundary, adjacent constants coalesce, and resolved interpolation formatter identities are reused without member lookup
+      - id: LEX-000055
+        description: raw string literals are accepted by the expression parser without escape decoding
+      - id: LEX-000056
+        description: line comments
+      - id: LEX-000057
+        description: 'non-nesting block comments (owner decision 2026-11-07, lexical_structure.md § 5.3): the first `*/` after `/*` ends the comment and an inner `/*` is comment text; lexer, VS Code grammar, formatter, LSP and fixtures follow it'
+      - id: LEX-000058
+        description: unterminated block comments, also when they contain further `/*` text, are retained through end of file as one ILLEGAL token with mandatory L1015 lexer.unterminated-block-comment; parser recovery preserves the invalid token without P2007 or Sema cascades, CLI/LSP publish only L1015, and multiline LSP ranges end at the true exclusive source position
+      - id: LEX-000059
+        description: unterminated ordinary strings are retained from their opening quote through the first physical line boundary or end of file as one ILLEGAL token with mandatory L1016 lexer.unterminated-ordinary-string; the line ending remains unconsumed so parsing resumes on the following line, parser recovery, CLI, and LSP preserve single-diagnostic lexer ownership and exact source ranges, and a more specific terminal escape diagnostic suppresses L1016 cascades
+      - id: LEX-000060
+        description: unterminated raw strings are retained from their opening backtick through end of file as one multiline ILLEGAL token with mandatory L1017 lexer.unterminated-raw-string; parser recovery suppresses P2007 and Sema cascades, CLI/LSP publish only L1017, and the LSP range ends at the true exclusive EOF position
+      - id: LEX-000061
+        description: unterminated character literals are retained from their opening quote through the first physical line boundary or end of file as one ILLEGAL token with mandatory L1018 lexer.unterminated-character-literal; LF, CRLF, and bare-CR recovery resumes on the following line, parser/CLI/LSP preserve single-diagnostic lexer ownership and exact ranges, and a more specific terminal escape diagnostic suppresses L1018 cascades
+      - id: LEX-000062
+        description: unterminated interpolated strings are retained from their $" prefix through the first physical line boundary or end of file as one ILLEGAL token with mandatory L1019 lexer.unterminated-interpolated-string, including EOF inside a started interpolation expression; line endings remain unconsumed for following-line recovery, parser/CLI/LSP preserve lexer ownership and exact ranges, and more specific nested lexer diagnostics suppress L1019 cascades
+      - id: LEX-000063
+        description: comment tokens
+      - id: LEX-000064
+        description: LF, CRLF, and bare-CR physical-line accounting, line-comment termination, and ordinary string/character newline rejection
+      - id: LEX-000065
+        description: comments treated as parser trivia before, between, and after struct-literal fields, including trailing line comments after commas
+      - id: LEX-000066
+        description: LSP semantic tokens for keywords, mutable variables, immutable bindings as readonly variables, types, functions, methods, comments, literals, and operators
+      - id: LEX-000067
+        description: multiline semantic tokens are split into protocol-valid single-line UTF-16 segments so every non-empty line of ordinary and documentation block comments remains colored, later tokens stay synchronized, and documentation modifiers survive on every segment; the VS Code TextMate grammar ends a block comment at its first `*/`
+      - id: LEX-000068
+        description: position-specific LSP member classification and hover resolution so struct fields, struct-literal field names, and same-named methods retain distinct semantic identities
+      - id: LEX-000069
+        description: LSP member completion resolves self to its enclosing impl target including fields, register fields, properties, events, and instance methods
+      - id: LEX-000070
+        description: LSP member completion retains inferred local types from function and method return values including while an if condition is incomplete
+      - id: LEX-000071
+        description: LSP hover resolves self and self members against the enclosing impl target and displays member types, method signatures, and adjacent documentation comments where supported
+      - id: LEX-000072
+        description: semantic-token fallback to lexical classification when semantic analysis encounters an incomplete editor AST
+      - id: LEX-000073
+        description: LSP member-completion traversal ignores typed-nil AST nodes produced during parser recovery
+      - id: LEX-000074
+        description: LSP document outline for module, type, enum, interface, function, struct, variable, and impl members
+      - id: LEX-000075
+        description: LSP hover information from adjacent documentation comments above function declarations
+      - id: LEX-000076
+        description: common arithmetic, logical, bitwise, range, spread, delimiter, and assignment tokens
+      - id: LEX-000077
+        description: longest matching for existing multi-character punctuation
+      - id: LEX-000078
+        description: focused unterminated-token diagnostics are implemented for block comments, ordinary strings, raw strings, character literals, and interpolated strings with L1015-L1019
+      - id: LEX-000079
+        description: otherwise unrecognized ASCII and Unicode source scalars emit one L1020 lexer.invalid-source-character ILLEGAL token and advance exactly one scalar; embedded U+0000 is distinguished from physical EOF, remains ordinary content inside literals/comments, and cannot truncate following source; parser recovery suppresses dependent parser/Sema errors, CLI/LSP preserve focused diagnostics and exact ranges, and positions already owned by invalid UTF-8 or another specific lexer diagnostic do not receive L1020
+      - id: LEX-000080
+        description: structured lexer/parser diagnostic token ranges map one-based compiler Unicode-scalar columns to zero-based LSP UTF-16 positions for both starts and exclusive ends; astral scalars before or inside a token occupy two protocol character units, while LF, CRLF, and bare-CR multiline ranges retain their existing exact line mapping
+      - id: LEX-000081
+        description: every required lexical error category in lexical_structure.md §20 is covered by active mandatory stable IDs L1001-L1020 and an exhaustive representative lexer test that rejects missing, duplicate, retired, non-lexer, non-error, optional, generic, or overlapping diagnostic ownership; invalid escape syntax deliberately has separate unknown and malformed distinctions
+      - id: LEX-000082
+        description: lexer snapshot and restore
+      - id: LEX-000083
+        description: strict UTF-8 source decoding with L1001 diagnostics retained through parser results, including invalid bytes inside literals and comments
+      - id: LEX-000084
+        description: one optional initial UTF-8 byte-order mark ignored without shifting the first token position and removed by the formatter
+      - id: LEX-000085
+        description: unexpected byte-order marks rejected with L1002 at their exact source position while tokenization recovers
+      - id: LEX-000086
+        description: unsupported Unicode spacing outside literals and comments rejected as one ILLEGAL token with code-point-specific L1003 diagnostics
+      - id: LEX-000087
+        description: contextual set lexed as an ordinary identifier and resolved by parser context as collection type syntax, property setter syntax, or a value identifier
+      - id: LEX-000088
+        description: contextual set classified positionally by LSP semantic tokens and constrained by TextMate lookahead instead of globally reserved highlighting
+      - id: LEX-000089
+        description: parser-confirmed contextual matrix-multiplication x tokens receive the LSP operator class while ordinary identifiers named x retain their symbol class
+      - id: LEX-000090
+        description: contextual matrix-multiplication x hover presents compiler-resolved shaped operand and result identities while identifier x retains ordinary symbol hover
+      - id: LEX-000091
+        description: shared formatter normalizes parser-confirmed matrix-multiplication x as a binary operator and preserves declaration, call, use, and member identifiers named x
+      - id: LEX-000092
+        description: compiler-known type names protected against replacement by user type, enum, interface, or unit declarations
+      - id: LEX-000093
+        description: bootstrap lexer source synchronized with initial-BOM skipping, later-BOM and Unicode-whitespace diagnostics, diagnostic snapshot state, and a parser-valid DecodedSource boundary
+      - id: LEX-000094
+        description: Sec 0.1 exposes no BYTES placeholder token; bytes and a leading b before an ordinary string remain ordinary identifier and string tokens rather than inventing byte-string syntax
+      - id: LEX-000095
+        description: lex and token CLI commands print structured lexer diagnostic IDs and source positions, reject diagnostics attached to retained tokens, retain fallback counting for unstructured ILLEGAL tokens, and avoid counting a structured diagnostic within its enclosing ILLEGAL token twice
+      - id: LEX-000096
+        description: the lexer retains semicolons as dedicated recovery tokens and the parser rejects ordinary statement-terminator uses with focused P2012 diagnostics while preserving following statements
+      - id: LEX-000097
+        description: malformed binary, octal, and hexadecimal candidates are retained as one maximal ILLEGAL token; L1010 lexer.malformed-base-literal covers missing digits and invalid suffix tails while L1011 lexer.invalid-base-digit identifies decimal digits outside the selected base
+      - id: LEX-000098
+        description: parser, lex/token CLI, diagnostic registry, and bootstrap lexer paths preserve the focused base-literal IDs; legacy c/d/f suffixes remain owned by the existing parser migration diagnostic
+      - id: LEX-000099
+        description: invalid digit separators in decimal integers, fractions, exponents, and base-prefixed integers emit one L1012 lexer.invalid-digit-separator over the complete retained numeric token; parser, lex/token CLI, LSP, registry, and bootstrap paths preserve the ID
+      - id: LEX-000100
+        description: invalid decimal, fractional, and exponent suffixes emit one L1013 lexer.invalid-numeric-suffix over the maximal identifier-like numeric candidate; canonical suffixes followed by extra letters/digits are rejected as one token, fractional/exponent i/u/t/r suffixes are diagnosed, and legacy standalone c/d/f spellings retain parser-owned migration guidance
+      - id: LEX-000101
+        description: exponent markers whose optional sign is not followed by an ASCII decimal digit emit one L1014 lexer.missing-exponent-digits over the maximal malformed candidate; invalid exponent separators retain the more specific L1012 classification, and parser, CLI, LSP, registry, and bootstrap paths preserve lexer ownership
+      - id: LEX-000102
+        description: maximal malformed non-base decimal candidates are exhaustively covered across integer, fractional, leading-period fractional, and exponent shapes; identifier-like tails stay in one ILLEGAL token, L1012/L1013/L1014 precedence remains focused, and lexer, parser, CLI, and LSP recover at the following reliable token boundary without cascades
+      - id: LEX-000103
+        description: documentation block comments beginning with /** attach in the parser to source-ordered AST declaration nodes at top level, in statement blocks, and across struct, register, enum, union, interface, and impl member lists; raw comment tokens and contiguous groups are preserved, blank lines detach them, and /// remains an ordinary line comment
+      - id: LEX-000104
+        description: parser AST trivia retains every source comment once across speculative lexer rollback and classifies source-ordered leading, trailing, inline, detached, and documentation groups with exact lexical anchors and declaration/statement targets where attached
+      - id: LEX-000105
+        description: the shared formatter returns parser-owned comment attachments recalculated against canonical output, giving formatter and source-to-source clients stable trivia facts without reconstructing attachment from trimmed lines
+      - id: LEX-000106
+        description: LSP function and method hover consumes exact parser-owned documentation attachments and preserved comment tokens; it no longer rescans adjacent source or crosses a blank-line detachment boundary
+      - id: LEX-000107
+        description: one lexer-owned reserved-declaration-name classifier covers hard keywords, task/thread/process, all nine implemented contract words, compiler-known lowercase type names, and bare underscore while explicitly preserving contextual set, x, not, init, arena, and sec
+      - id: LEX-000108
+        description: the bootstrap lexer mirrors all nine canonical contextual contract words, including minLen, maxLen, and exactLen, so its reserved-declaration-name policy matches the Go frontend inventory
+      - id: LEX-000109
+        description: Sema applies stable mandatory S1028 names.reserved-declaration-name diagnostics across module names, explicit import aliases, variables/constants, functions/methods, parameters, generic parameters, fields, properties, events, enum members, loop/select bindings, assembly output bindings, setter parameters, and match payload bindings; parser-owned underscore discard/register roles and trusted core module provenance are exempt
+      - id: LEX-000110
+        description: compiler-known type, enum, interface, and unit redeclarations retain their focused messages while sharing S1028 ownership
+      - id: LEX-000111
+        description: LSP source-position integration uses one scalar-to-UTF-16 token-range mapping for diagnostics, hover, navigation, references, highlights, call hierarchy, document symbols, semantic tokens, and edits; incoming protocol positions map UTF-16 back to byte offsets without corrupting lexer scalar columns, multiline tokens remain addressable on continuation lines, and LF, CRLF, and bare CR share physical-line semantics
+      - id: LEX-000112
+        description: the Go lexer retains identifier-like candidates containing non-ASCII decimal digits as one ILLEGAL token and emits focused L1005 over the complete original spelling; leading digits, underscore-prefixed candidates, following-token recovery, and scalar columns are covered without changing valid Unicode-letter identifiers
+      - id: LEX-000113
+        description: 'audit on 2026-10-02 against lexical_structure.md §§1-23: every required lexical error category (§20) reports its stable ID with one-token recovery; encoding, BOM, line endings, whitespace, comments, identifiers, reserved words, compiler-known type names, contextual set and x, literals, escapes, operators, longest match, and token boundaries match the rulebook'
+      - id: LEX-000114
+        description: an unterminated interpolated string whose open interpolation expression reaches a physical line ending (or end of input) now ends before that line ending instead of consuming the next line's first token, including for CRLF, bare CR, and a block comment that would cross the line
+      - id: LEX-000115
+        description: the formatter writes LF line endings for well-formed CRLF, bare-CR, and mixed input as §2 requires (no formatter configuration selects another convention), so `sec fmt <file>`, `sec fmt --stdin`, and the LSP agree; malformed source still keeps its original bytes under formatter.md §25
+      - id: LEX-000116
+        description: documentation comments are covered as ordinary comment tokens with exact lexeme, line, column, and byte ranges; `///` stays an ordinary line comment, and comments split multi-character tokens as §5.5 requires
+      - id: LEX-000117
+        description: every invalid lexer integration fixture documents its Expected error and Reason as §25 requires
+      - id: LEX-000118
+        description: 'interpolation frontend complete (2026-10-03): AST/parser expression parts, source ranges, text escape materialization, semantic traversal, formatting-contract selection, maximal concat planning, ownership checks, and effect propagation are implemented, and the allocation/failure policy is decided and enforced (MD-004 with the 2026-10-03 StringError decision): a runtime interpolation is one StringConcatPlan in the resolved allocation context that fails with StringError and requires try (S1097), is rejected without an allocation context (S1098), publishes an allocation effect, and a fully compile-time interpolation folds to static text without try. Semantic IR plan consumption and backend lowering are not lexical work and are tracked by MD-004 lowering in governance/sema.yaml'
+      - id: LEX-000119
+        description: 'MD-001 domains (2026-10-03, complete): checkConfusableInDomains reports S1099 within every conflicting declaration domain: the parameters of one function or lambda, the generic parameters of one declaration, the fields of one struct, the variants of one enum or union, the members of one type across fields, methods, properties, and events (including methods registered by earlier impl blocks), and the requirements of one interface across methods, properties, and events; the colliding declaration is retained to avoid cascading errors, and identical spellings in unrelated declarations stay legal (TestConfusableIdentifiersInMemberParameterAndVariantDomains)'
+      - id: LEX-000120
+        description: 'MD-001 (rules/corrections/applied/missing-decisions-md001-md009-correction-20261003.md § 2, 2026-10-03): UTS #39 skeletons from third_party/unicode/15.0.0 and 17.0.0/confusables.txt (the table follows the Go toolchain, 17.0.0 from Go 1.27, since 2026-12-25), generated by cmd/confusablesgen and pinned by test to the compiler''s Unicode and normalization version; mandatory non-suppressible S1099 names.confusable-identifier for confusable spellings in one module declaration namespace and between a local and every visible binding, generic parameter, module type, or function it may not shadow; unrelated scopes and the unit-symbol namespace are never compared'
+      - id: LEX-000121
+        description: 'MD-005 (rules/corrections/applied/missing-decisions-md001-md009-correction-20261003.md § 6, 2026-10-03): an unmatched single `}` in interpolated text emits mandatory L1021 lexer.unescaped-interpolation-closing-brace on exactly that brace, scanning stays in text mode so later interpolations and the closing quote are recognized, every further brace gets its own L1021, L1019 is still reported for an unterminated candidate, and the retained token is marked malformed so it never becomes a string value'
+      - id: LEX-000122
+        description: semantic tokens add the standard defaultLibrary modifier to compiler-known lowercase types (including collection `set`) and custom modulePrivate/ownerPrivate modifiers to `_name`/`__name` identifiers, declared in the VS Code extension, completing the §23 distinctions between built-in and nominal types and for visibility-prefixed identifiers
+      - id: LEX-000123
+        description: 'MD-020 and MD-024 lexing (2026-10-10, internal/lexer/lexer.go with dated change comments): :: is one DOUBLE_COLON token with longest-match precedence over : after :<- and :=, separated colons stay separate COLON tokens, and null is the hard keyword NULL so no binding can shadow the sentinel; TestDoubleColonAndNullTokens and TestHardKeywordLookupMatchesRulebook cover both'
     partial:
-      - bootstrap L1001 invalid-byte equivalence awaits a byte-preserving string decode API; ToRuneArray currently discards the original invalid byte before lexical inspection
-      - "Bootstrap L1021 port (2026-11-19): ../bootstrap/internal/lexer/lexer.sec reports L1021 on exactly an unmatched single `}` in interpolated-string text and keeps scanning in text mode, so later interpolations and the closing quote are still recognized; a new unterminatedExplained helper makes all three L1019 sites ignore L1021, so an L1021 never suppresses the unterminated-string diagnostic, as in the Go lexer (MD-005). Remaining (found 2026-12-26): the bootstrap lexer parses but has 197 Sema errors against the current language (unqualified enum members, int against uint lengths, interpolation without try), including the int index in unterminatedExplained, so neither this port nor the DOUBLE_COLON and NULL port has been executed."
-      - "Bootstrap DOUBLE_COLON and null port (2026-11-19): the bootstrap lexer declares DOUBLE_COLON and NULL, lexes `::` as one token after the `:<-` and `:=` checks with longest-match precedence over `:` (MD-020, lexical_structure.md § 16.6), and maps `null` to the hard keyword NULL (MD-024)."
+      - id: LEX-000124
+        description: bootstrap L1001 invalid-byte equivalence awaits a byte-preserving string decode API; ToRuneArray currently discards the original invalid byte before lexical inspection
+      - id: LEX-000125
+        description: 'Bootstrap L1021 port (2026-11-19): ../bootstrap/internal/lexer/lexer.sec reports L1021 on exactly an unmatched single `}` in interpolated-string text and keeps scanning in text mode, so later interpolations and the closing quote are still recognized; a new unterminatedExplained helper makes all three L1019 sites ignore L1021, so an L1021 never suppresses the unterminated-string diagnostic, as in the Go lexer (MD-005). Remaining (found 2026-12-26): the bootstrap lexer parses but has 197 Sema errors against the current language (unqualified enum members, int against uint lengths, interpolation without try), including the int index in unterminatedExplained, so neither this port nor the DOUBLE_COLON and NULL port has been executed.'
+      - id: LEX-000126
+        description: 'Bootstrap DOUBLE_COLON and null port (2026-11-19): the bootstrap lexer declares DOUBLE_COLON and NULL, lexes `::` as one token after the `:<-` and `:=` checks with longest-match precedence over `:` (MD-020, lexical_structure.md § 16.6), and maps `null` to the hard keyword NULL (MD-024).'
     remaining:
-      - port Go identifier NFC validation and combining-mark recovery to the bootstrap lexer once a Sec Unicode normalization API exists; the translated source records this dependency explicitly
-      - port interpolation AST parts and expression parsing to the bootstrap parser; blocked on the bootstrap AST and ordinary expression-parser infrastructure, which do not yet exist
-    verification:
+      - id: LEX-000127
+        description: port Go identifier NFC validation and combining-mark recovery to the bootstrap lexer once a Sec Unicode normalization API exists; the translated source records this dependency explicitly
+      - id: LEX-000128
+        description: port interpolation AST parts and expression parsing to the bootstrap parser; blocked on the bootstrap AST and ordinary expression-parser infrastructure, which do not yet exist
+    verifications:
       - command: bin/sec parse ../bootstrap/internal/lexer/lexer.sec; go test ./internal/lexer -count=1
         result: "Passed 2026-11-19: the bootstrap lexer with the L1021, DOUBLE_COLON and NULL ports is parser-valid (0 errors); runtime parity is not verified because bootstrap execution is unavailable. Remaining 4 to 2."
       - command: go test ./internal/lexer ./internal/parser -count=1

@@ -1,23 +1,22 @@
-schema_version: 1
+schema_version: 2
 area: concurrency-await
 purpose: Await expressions and task outcome observation.
 integrations:
   - id: concurrency.await-v2
     area: concurrency
     feature: await-expression-semantics
-    status: partial
-    reviewed: "2026-09-22"
-    revised: "2026-12-04"
-    document_revision: "2.0"
-    repository_baseline: main-reviewed-2026-09-16
+    audit:
+      reviewed: "2026-09-22"
+    lifecycle:
+      revised: "2026-12-04"
+    documents:
+      primary:
+        revision: "2.0"
+    repository:
+      baseline:
+        reference: main-reviewed-2026-09-16
     summary: >-
-      Canonical Sec 0.1 await semantics: await consumes an owning Task[T] and
-      always yields TaskOutcome[T], preserves exact task error/panic
-      distinctions, defines the await commit point, and defines structured
-      cleanup when current-execution cancellation wins before await commit. The
-      await operation retains lifecycle ownership, requests cancellation of the
-      awaited task, waits for it to become terminal, destroys the terminal
-      outcome internally, and only then permits caller cancellation to complete.
+      Canonical Sec 0.1 await semantics: await consumes an owning Task[T] and always yields TaskOutcome[T], preserves exact task error/panic distinctions, defines the await commit point, and defines structured cleanup when current-execution cancellation wins before await commit. The await operation retains lifecycle ownership, requests cancellation of the awaited task, waits for it to become terminal, destroys the terminal outcome internally, and only then permits caller cancellation to complete.
     rules:
       - rules/concurrency/await.md
       - rules/concurrency/tasks.md
@@ -41,51 +40,95 @@ integrations:
     tests:
       - internal/ir/semantic/await_boundary_test.go
     implemented:
-      - parser/frontend currently recognizes await expressions
-      - frontend currently treats await Task[T] as consuming the task handle
-      - frontend currently gives await invariant TaskOutcome[T] typing
-      - TaskOutcome[T], TaskError, and PanicInfo have compiler-known frontend identities
-      - LSP hover currently consumes shared Sema await typing rather than a parallel await type path
-      - TaskError is the exact compiler-known and core-declared enum OutOfMemory, ResourceLimit, ExecutorUnavailable, NativeFailure
-      - TaskOutcome[T] core documentation precedes the variants it documents
-      - LSP enum completion projects the exact compiler-owned TaskError inventory
-      - await v2 is synchronized across tasks, cancellation, blocking, structured concurrency, Semantic IR, target profiles, and tooling rulebooks
-      - Sema rejects await while a compiler-known MutexGuard[T] binding remains live and permits await after the guard has been explicitly consumed
-      - "Await opcode independence verified 2026-12-04 (await.md section 60(3)-(5); semantic_ir.md section 77(6)-(11)): the implementation has no dispatch dependency on the historical TaskJoin/TaskAwait/TaskOutcome/TaskTakeValue/TaskConsume/TaskCancelResume list. Canonical AwaitExpression dispatch now stops explicitly with an UnsupportedFeatureError naming await lifecycle, commit and cancellation, preserving its source location and package before operand evaluation, result materialization or cleanup registration. Source-analyzed int, void and nested Result task outcomes exercise that boundary across packages 3/15/17/20; verifier regressions reject all six historical spellings as unknown operations while ordinary functions with the nonreserved names retain direct-call semantics. This closes the legacy-list dependency item only: no await opcode/schema, commit race, cleanup, runtime or target lowering is introduced."
+      - id: AWAIT-000001
+        description: parser/frontend currently recognizes await expressions
+      - id: AWAIT-000002
+        description: frontend currently treats await Task[T] as consuming the task handle
+      - id: AWAIT-000003
+        description: frontend currently gives await invariant TaskOutcome[T] typing
+      - id: AWAIT-000004
+        description: TaskOutcome[T], TaskError, and PanicInfo have compiler-known frontend identities
+      - id: AWAIT-000005
+        description: LSP hover currently consumes shared Sema await typing rather than a parallel await type path
+      - id: AWAIT-000006
+        description: TaskError is the exact compiler-known and core-declared enum OutOfMemory, ResourceLimit, ExecutorUnavailable, NativeFailure
+      - id: AWAIT-000007
+        description: TaskOutcome[T] core documentation precedes the variants it documents
+      - id: AWAIT-000008
+        description: LSP enum completion projects the exact compiler-owned TaskError inventory
+      - id: AWAIT-000009
+        description: await v2 is synchronized across tasks, cancellation, blocking, structured concurrency, Semantic IR, target profiles, and tooling rulebooks
+      - id: AWAIT-000010
+        description: Sema rejects await while a compiler-known MutexGuard[T] binding remains live and permits await after the guard has been explicitly consumed
+      - id: AWAIT-000011
+        description: 'Await opcode independence verified 2026-12-04 (await.md section 60(3)-(5); semantic_ir.md section 77(6)-(11)): the implementation has no dispatch dependency on the historical TaskJoin/TaskAwait/TaskOutcome/TaskTakeValue/TaskConsume/TaskCancelResume list. Canonical AwaitExpression dispatch now stops explicitly with an UnsupportedFeatureError naming await lifecycle, commit and cancellation, preserving its source location and package before operand evaluation, result materialization or cleanup registration. Source-analyzed int, void and nested Result task outcomes exercise that boundary across packages 3/15/17/20; verifier regressions reject all six historical spellings as unknown operations while ordinary functions with the nonreserved names retain direct-call semantics. This closes the legacy-list dependency item only: no await opcode/schema, commit race, cleanup, runtime or target lowering is introduced.'
     remaining:
-      - implement explicit await commit state in Semantic IR/runtime
-      - implement current-execution cancellation registration for await
-      - implement pre-commit caller-cancellation child RequestCancel behavior
-      - retain consumed task lifecycle ownership internally until child terminal state after caller cancellation
-      - destroy/discard child terminal TaskOutcome[T] exactly once on the caller-cancellation cleanup path
-      - ensure caller terminal cancellation waits for that cleanup rather than implicitly detaching the child
-      - represent completion-versus-caller-cancellation first-commit race atomically
-      - preserve child-held borrow lifetimes through caller-cancellation cleanup
-      - complete target/runtime wait lowering without host-language semantic leakage
-      - complete blocking/deadlock/starvation analysis for await cleanup dependencies
-    required_tests:
-      - await Task[int] has exact type TaskOutcome[int]
-      - await Task[void] has exact type TaskOutcome[void]
-      - await Task[Result[V,E]] preserves nested Result
-      - Completed(Err(E)) is not Failed(TaskError)
-      - TaskError variants are exactly OutOfMemory, ResourceLimit, ExecutorUnavailable, NativeFailure
-      - await consumes the owning task handle and repeated use is rejected
-      - observer, Thread[T], Process, and arbitrary values are rejected as await operands
-      - completion commit winning returns the exact terminal TaskOutcome[T]
-      - caller cancellation winning before await commit produces no source-visible TaskOutcome[T]
-      - pre-commit caller cancellation requests cancellation of the awaited task
-      - await retains lifecycle ownership until the child becomes terminal after caller cancellation
-      - terminal child outcome is destroyed exactly once during caller-cancellation cleanup
-      - caller cancellation does not implicitly detach the awaited task
-      - caller cancellation does not restore the consumed task handle
-      - child that ignores cancellation can delay caller terminal cancellation
-      - completion and caller cancellation race cannot produce both outcomes or lose lifecycle ownership
-      - live MutexGuard[T] cannot cross await
-      - borrow lifetime analysis covers suspension and cancellation cleanup
-      - await is rejected inside defer and compile-time evaluation
-      - successful await establishes task completion synchronization
-      - LSP hover always reports TaskOutcome[T]
-    verification:
+      - id: AWAIT-000012
+        description: implement explicit await commit state in Semantic IR/runtime
+      - id: AWAIT-000013
+        description: implement current-execution cancellation registration for await
+      - id: AWAIT-000014
+        description: implement pre-commit caller-cancellation child RequestCancel behavior
+      - id: AWAIT-000015
+        description: retain consumed task lifecycle ownership internally until child terminal state after caller cancellation
+      - id: AWAIT-000016
+        description: destroy/discard child terminal TaskOutcome[T] exactly once on the caller-cancellation cleanup path
+      - id: AWAIT-000017
+        description: ensure caller terminal cancellation waits for that cleanup rather than implicitly detaching the child
+      - id: AWAIT-000018
+        description: represent completion-versus-caller-cancellation first-commit race atomically
+      - id: AWAIT-000019
+        description: preserve child-held borrow lifetimes through caller-cancellation cleanup
+      - id: AWAIT-000020
+        description: complete target/runtime wait lowering without host-language semantic leakage
+      - id: AWAIT-000021
+        description: complete blocking/deadlock/starvation analysis for await cleanup dependencies
+    specification:
+      required_tests:
+        - description: await Task[int] has exact type TaskOutcome[int]
+        - description: await Task[void] has exact type TaskOutcome[void]
+        - description: await Task[Result[V,E]] preserves nested Result
+        - description: Completed(Err(E)) is not Failed(TaskError)
+        - description: TaskError variants are exactly OutOfMemory, ResourceLimit, ExecutorUnavailable, NativeFailure
+        - description: await consumes the owning task handle and repeated use is rejected
+        - description: observer, Thread[T], Process, and arbitrary values are rejected as await operands
+        - description: completion commit winning returns the exact terminal TaskOutcome[T]
+        - description: caller cancellation winning before await commit produces no source-visible TaskOutcome[T]
+        - description: pre-commit caller cancellation requests cancellation of the awaited task
+        - description: await retains lifecycle ownership until the child becomes terminal after caller cancellation
+        - description: terminal child outcome is destroyed exactly once during caller-cancellation cleanup
+        - description: caller cancellation does not implicitly detach the awaited task
+        - description: caller cancellation does not restore the consumed task handle
+        - description: child that ignores cancellation can delay caller terminal cancellation
+        - description: completion and caller cancellation race cannot produce both outcomes or lose lifecycle ownership
+        - description: live MutexGuard[T] cannot cross await
+        - description: borrow lifetime analysis covers suspension and cancellation cleanup
+        - description: await is rejected inside defer and compile-time evaluation
+        - description: successful await establishes task completion synchronization
+        - description: LSP hover always reports TaskOutcome[T]
+      normative:
+        - await accepts exactly an owning available Task[T] in Sec 0.1.
+        - await Task[T] always has static type TaskOutcome[T].
+        - TaskOutcome[T] is exactly Completed(T), Cancelled, Panicked(PanicInfo), Failed(TaskError).
+        - TaskError is exactly OutOfMemory, ResourceLimit, ExecutorUnavailable, NativeFailure.
+        - TaskError does not contain InvalidConfiguration; creation configuration failures belong to TaskSpawnError.
+        - Completed(Err(E)) for Task[Result[V,E]] remains normal completion.
+        - await consumes the Task[T] handle and transfers lifecycle ownership into the await operation.
+        - await commit occurs when the terminal TaskOutcome[T] has been acquired and is ready to transfer to the waiting continuation.
+        - If await commit wins, TaskOutcome[T] transfers normally and later caller cancellation cannot roll it back.
+        - If caller cancellation wins before await commit, await produces no source-visible TaskOutcome[T].
+        - On pre-commit caller cancellation, await retains lifecycle ownership, requests cancellation of the awaited task, waits for terminal state, destroys the terminal outcome internally, and only then lets caller cancellation complete.
+        - Caller cancellation never implicitly detaches the awaited task and never restores the source handle.
+        - A child that does not promptly observe cancellation may delay terminal cancellation of the waiter.
+        - await is a current-execution cancellation point and a potentially waiting operation.
+        - await is task-specific; Thread[T], Process, observers, and arbitrary structural awaitables are rejected.
+        - await is forbidden inside defer and compile-time/static hidden initialization.
+        - A live MutexGuard[T] may not cross an invalid await suspension.
+        - Borrow validity must cover suspension and pre-commit caller-cancellation cleanup until child terminal state.
+        - Successful await establishes task-completion synchronization.
+        - Concrete Semantic IR opcode naming remains owned by semantic_ir.md.
+        - Documentation comments for variants/members are written before the declaration they document.
+    verifications:
       - command: go test ./internal/sema -run 'Test(SpawnAwait|AwaitRequiresTask|TaskOutcomeVoid|AwaitRejectsLiveMutexGuard|AwaitAllowsConsumedMutexGuard)' -count=1 -timeout=90s; go vet ./internal/ir/semantic; go test ./internal/traceability -count=1
         result: "Passed 2026-12-04: focused Sema 0.014s, vet clean, traceability 0.338s; one newly documented IR helper removed from the baseline. No runtime or full CLI/LSP/MCP suite claimed."
       - command: go test ./internal/ir/semantic -count=1 -timeout=120s; go test -race ./internal/ir/semantic -run TestAwait -count=1 -timeout=90s
@@ -96,34 +139,20 @@ integrations:
         result: passed
       - command: go test ./internal/sema -run 'Test(AwaitRejectsLiveMutexGuard|AwaitAllowsConsumedMutexGuard)' -count=1
         result: passed on 2026-09-22 with guard-acquisition provenance and moved-guard coverage
-    normative:
-      - await accepts exactly an owning available Task[T] in Sec 0.1.
-      - await Task[T] always has static type TaskOutcome[T].
-      - TaskOutcome[T] is exactly Completed(T), Cancelled, Panicked(PanicInfo), Failed(TaskError).
-      - TaskError is exactly OutOfMemory, ResourceLimit, ExecutorUnavailable, NativeFailure.
-      - TaskError does not contain InvalidConfiguration; creation configuration failures belong to TaskSpawnError.
-      - Completed(Err(E)) for Task[Result[V,E]] remains normal completion.
-      - await consumes the Task[T] handle and transfers lifecycle ownership into the await operation.
-      - await commit occurs when the terminal TaskOutcome[T] has been acquired and is ready to transfer to the waiting continuation.
-      - If await commit wins, TaskOutcome[T] transfers normally and later caller cancellation cannot roll it back.
-      - If caller cancellation wins before await commit, await produces no source-visible TaskOutcome[T].
-      - On pre-commit caller cancellation, await retains lifecycle ownership, requests cancellation of the awaited task, waits for terminal state, destroys the terminal outcome internally, and only then lets caller cancellation complete.
-      - Caller cancellation never implicitly detaches the awaited task and never restores the source handle.
-      - A child that does not promptly observe cancellation may delay terminal cancellation of the waiter.
-      - await is a current-execution cancellation point and a potentially waiting operation.
-      - await is task-specific; Thread[T], Process, observers, and arbitrary structural awaitables are rejected.
-      - await is forbidden inside defer and compile-time/static hidden initialization.
-      - A live MutexGuard[T] may not cross an invalid await suspension.
-      - Borrow validity must cover suspension and pre-commit caller-cancellation cleanup until child terminal state.
-      - Successful await establishes task-completion synchronization.
-      - Concrete Semantic IR opcode naming remains owned by semantic_ir.md.
-      - Documentation comments for variants/members are written before the declaration they document.
-    governance_reconciliation:
-      - concurrency_await.yaml owns await-expression semantics and await-specific lifecycle/cancellation commit behavior
-      - concurrency_task.yaml continues to own Task[T], TaskOutcome[T], TaskError, TaskSpawnError, task lifecycle, join, detach, and observers
-      - concurrency_cancellation.yaml continues to own cancellation requests/current-execution cancellation while await.md owns the exact awaited-task cleanup behavior after pre-commit caller cancellation
-      - errors.yaml/panic rulebook continue to own PanicInfo and panic containment semantics
-      - concrete Semantic IR vocabulary remains owned by rules/compiler/semantic_ir.md
-      - implementation status belongs in split governance fragments rather than root implementation-status.yaml
-    corrections_applied:
-      - rules/corrections/applied/await-v2-cross-rulebook-correction-20260921.md
+    reconciliations:
+      - kind: governance
+        description: concurrency_await.yaml owns await-expression semantics and await-specific lifecycle/cancellation commit behavior
+      - kind: governance
+        description: concurrency_task.yaml continues to own Task[T], TaskOutcome[T], TaskError, TaskSpawnError, task lifecycle, join, detach, and observers
+      - kind: governance
+        description: concurrency_cancellation.yaml continues to own cancellation requests/current-execution cancellation while await.md owns the exact awaited-task cleanup behavior after pre-commit caller cancellation
+      - kind: governance
+        description: errors.yaml/panic rulebook continue to own PanicInfo and panic containment semantics
+      - kind: governance
+        description: concrete Semantic IR vocabulary remains owned by rules/compiler/semantic_ir.md
+      - kind: governance
+        description: implementation status belongs in split governance fragments rather than root implementation-status.yaml
+    corrections:
+      applied:
+        - rules/corrections/applied/await-v2-cross-rulebook-correction-20260921.md
+    partial: []

@@ -22,6 +22,7 @@ LogicalResult verifyNamedContractTable(Operation *operation, Attribute value);
 LogicalResult verifyLayoutPlan(Operation *operation, Attribute value);
 LogicalResult verifyLayoutPlanID(Operation *operation, Attribute value);
 LogicalResult verifyLayoutTable(Operation *operation, Attribute value);
+LogicalResult verifyIncompleteTypes(Operation *operation, Attribute value);
 LogicalResult verifyLayoutRef(Operation *operation, Attribute value);
 LogicalResult verifyReprDeferred(Operation *operation, Attribute value);
 // Schema-21 call ABI metadata (dialect v21 §§ 1-3; CallABITable.cpp).

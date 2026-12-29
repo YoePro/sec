@@ -252,7 +252,7 @@ bool sec::isLoweredDynamicArrayOperation(Operation *op) {
   }
   if (isa<sec::DynamicArrayHasBackingOp, sec::DynamicArrayHasCapacityOp, sec::DynamicArrayLenOp,
           sec::DynamicArrayLenIntOp, sec::DynamicArrayCapacityInternalOp, sec::DynamicArrayPayloadSizeOp,
-          sec::DynamicArrayAppendPreparedOp>(op))
+          sec::DynamicArrayDataPtrOp, sec::DynamicArrayAppendPreparedOp>(op))
     return isOwnerPlace(op->getOperand(0)) && isStoredElement(op, dynamicElement(placeElement(op->getOperand(0))));
   if (isa<sec::DynamicArrayIndexInBoundsOp, sec::DynamicArrayElementPlaceOp, sec::DynamicArrayRemoveAtOp, sec::DynamicArrayMoveLastOp,
           sec::DynamicArrayAppendRangePreparedOp>(op))
@@ -269,6 +269,8 @@ bool sec::isLoweredDynamicArrayOperation(Operation *op) {
     return isAddressed(read.getPlace(), true);
   if (auto write = dyn_cast<sec::PlaceWriteOp>(op))
     return isAddressed(write.getPlace());
+  if (auto pointer = dyn_cast<sec::RawPtrFromPlaceOp>(op))
+    return isAddressed(pointer.getPlace(), true);
   if (auto field = dyn_cast<sec::PlaceFieldOp>(op))
     return isAddressed(field.getBase(), true);
   if (auto element = dyn_cast<sec::PlaceArrayElementOp>(op))
@@ -348,6 +350,10 @@ public:
       return replace(op, carrier(field(op->getOperand(0), 1), op->getResult(0).getType(), false));
     if (isa<sec::DynamicArrayCapacityInternalOp>(op))
       return replace(op, carrier(field(op->getOperand(0), 2), op->getResult(0).getType(), false));
+    if (auto element = dyn_cast<sec::RawPtrFromPlaceOp>(op))
+      return replace(op, builder.create<sec::LoweredTypedAddressOp>(loc, element.getPointer().getType(), address(element.getPlace())).getResult());
+    if (auto data = dyn_cast<sec::DynamicArrayDataPtrOp>(op))
+      return replace(op, builder.create<sec::LoweredTypedAddressOp>(loc, data.getResult().getType(), field(data.getOwner(), 0)).getResult());
     if (auto size = dyn_cast<sec::DynamicArrayPayloadSizeOp>(op))
       return replace(op, carrier(builder.create<LLVM::MulOp>(loc, field(size.getOwner(), 1), decimal(size.getStride())),
                                  size.getSize().getType(), false));
@@ -587,12 +593,14 @@ private:
     return builder.create<LLVM::ICmpOp>(loc, LLVM::ICmpPredicate::ult, carrier(index, type, isSigned), length);
   }
 
-  // One stored value at an address: an owning array is its descriptor, any
-  // other element a typed raw access.
+  // One stored value at an address: an owning array is its descriptor, a
+  // function value its two addresses, any other element a typed raw access.
   Value load(Value source, Type element) {
     if (dynamicElement(element))
       return view(builder.create<LLVM::LoadOp>(loc, descriptor, source), element);
     Type lowered = types.convertType(element);
+    if (isa<LLVM::LLVMStructType>(lowered))
+      return view(builder.create<LLVM::LoadOp>(loc, lowered, source), element);
     Value typed = builder.create<sec::LoweredTypedAddressOp>(loc, sec::RawPtrType::get(builder.getContext(), lowered), source);
     return view(builder.create<sec::RawPtrReadOp>(loc, lowered, typed), element);
   }
@@ -603,6 +611,10 @@ private:
       return;
     }
     Type lowered = types.convertType(element);
+    if (isa<LLVM::LLVMStructType>(lowered)) {
+      builder.create<LLVM::StoreOp>(loc, view(value, lowered), target);
+      return;
+    }
     Value typed = builder.create<sec::LoweredTypedAddressOp>(loc, sec::RawPtrType::get(builder.getContext(), lowered), target);
     builder.create<sec::RawPtrWriteOp>(loc, typed, view(value, lowered));
   }

@@ -39,6 +39,14 @@ func (fb *functionBuilder) lowerSliceLength(expr ast.Expression, plan sema.Resol
 // observeSliceLength reads the element count of a slice expression once.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package16.md — §§45,47–49,63.
 func (fb *functionBuilder) observeSliceLength(source ast.Expression, typ TypeID, expr ast.Expression) (builtValue, error) {
+	return fb.observeSlice(OpSliceLength, source, typ, expr)
+}
+
+// observeSlice reads one fact of a slice holder, its length or the address of
+// its first element, from one evaluation of the slice expression.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package16.md — §§45,47–49,63;
+// rules/collections/collections.md — § 3.3.
+func (fb *functionBuilder) observeSlice(kind OpKind, source ast.Expression, typ TypeID, expr ast.Expression) (builtValue, error) {
 	value, facts, err := fb.sliceSourceValue(source)
 	if err != nil {
 		return builtValue{}, err
@@ -47,7 +55,7 @@ func (fb *functionBuilder) observeSliceLength(source ast.Expression, typ TypeID,
 	if err != nil {
 		return builtValue{}, err
 	}
-	result := fb.result(Operation{Kind: OpSliceLength, Operands: []ValueID{value.id}, ReferenceGuard: guard, Location: location(expressionToken(expr))}, typ)
+	result := fb.result(Operation{Kind: kind, Operands: []ValueID{value.id}, ReferenceGuard: guard, Location: location(expressionToken(expr))}, typ)
 	// An explicit inline borrow has no named holder to end later. End that
 	// temporary after the observation, retaining the independent uint result.
 	// Rules: rules/mlir/packages/sec-mlir-dialect_package16.md — §§47–49,63.

@@ -124,3 +124,22 @@ LogicalResult StructReplaceFieldOp::verify() {
     return emitOpError("replacement type must exactly match the selected field type");
   return success();
 }
+
+// Verify a C union built from exactly one member of a type the module places
+// with overlapping members.
+// Rules: rules/mlir/dialect-versions/sec_mlir_dialect_v25.md — § 11.
+LogicalResult ForeignUnionConstructOp::verify() {
+  auto module = getOperation()->getParentOfType<mlir::ModuleOp>();
+  auto version = module ? module->getAttrOfType<IntegerAttr>("sec.dialect_version") : IntegerAttr{};
+  if (!version || version.getInt() < 25)
+    return emitOpError("requires schema 25");
+  auto type = requireStructType(getResult().getType(), *this);
+  if (failed(type))
+    return failure();
+  auto field = lookupStructField(*type, getFieldAttr(), *this);
+  if (failed(field))
+    return failure();
+  if (getMember().getType() != field->getType())
+    return emitOpError("member type must exactly match the selected member of the union");
+  return success();
+}

@@ -1,0 +1,14 @@
+module main
+
+// bool and c::bool convert both ways without changing the value
+// (ffi.md § 7). Exit 0.
+
+fn main() int {
+    let a: c::bool := true
+    let b := bool(a)
+    let d := c::bool(b)
+    if b && bool(d) {
+        return 0
+    }
+    return 1
+}

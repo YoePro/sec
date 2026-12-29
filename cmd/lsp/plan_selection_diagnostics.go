@@ -2,9 +2,11 @@ package main
 
 import (
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 
+	"sec/internal/platform/cbindingplan"
 	platformtarget "sec/internal/platform/target"
 	"sec/internal/project"
 )
@@ -17,7 +19,7 @@ import (
 // is placed on the table header that owns the selection.
 // Rules: rules/platform/target_profiles.md — § 41; rules/projects/projects.md — § 19(11)-(16);
 // rules/tooling/lsp.md — shared diagnostics.
-func planSelectionDiagnostics(text string) []diagnostic {
+func planSelectionDiagnostics(root, text string) []diagnostic {
 	doc, err := project.ParseManifestDocument(text)
 	if err != nil {
 		return nil
@@ -109,8 +111,10 @@ func planSelectionDiagnostics(text string) []diagnostic {
 		trustPlans = append(trustPlans, pair{name, ""})
 	}
 	lines := strings.Split(text, "\n")
+	// A plan without a Variant is a source analyzed for the host, as in the CLI.
+	host, _ := platformtarget.Parse(runtime.GOOS + "-" + runtime.GOARCH)
 	for _, p := range trustPlans {
-		_, problems := project.ResolveTrust(text, "", p.target, p.variant, eligibleAnalysisContractPackages())
+		_, problems := cbindingplan.ResolveContractTrust(root, text, p.target, p.variant, host)
 		for _, problem := range problems {
 			if seen[problem.Error()] {
 				continue
@@ -136,12 +140,6 @@ func sortedTableNames(table map[string]any) []string {
 	sort.Strings(names)
 	return names
 }
-
-// eligibleAnalysisContractPackages are the analysis-contract packages the
-// selected plan's resolver discovered, shared with the CLI's empty set until
-// analysis-contracts.toml discovery (ffi.yaml MD-045 schema 1) exists.
-// Rules: rules/projects/projects.md — § 54(3); rules/platform/ffi.md — § 57.
-func eligibleAnalysisContractPackages() []project.TrustPackage { return nil }
 
 // manifestHeaderLine finds the 0-based line of the `[header]` table, or of
 // `[header.allocation]` first for an allocation error, or 0 when the table is

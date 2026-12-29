@@ -1,0 +1,6815 @@
+{
+  "alias_pairs_reviewed": [
+    [
+      "primary_document",
+      "primary_rule"
+    ],
+    [
+      "primary_document",
+      "rulebook"
+    ],
+    [
+      "primary_rule",
+      "rulebook"
+    ],
+    [
+      "document_created",
+      "primary_document_created"
+    ],
+    [
+      "document_last_updated",
+      "primary_document_last_updated"
+    ],
+    [
+      "document_revision",
+      "primary_document_revision"
+    ],
+    [
+      "document_later_sync",
+      "document_later_sync_date"
+    ],
+    [
+      "baseline",
+      "repository_baseline"
+    ]
+  ],
+  "co_present_alias_pairs": [],
+  "conversion_diagnostics": [
+    {
+      "field": "integrations[9].status",
+      "file": "analysis.yaml",
+      "line": 1386,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[10].status",
+      "file": "analysis.yaml",
+      "line": 1395,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[12].status",
+      "file": "analysis.yaml",
+      "line": 1505,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[18].status",
+      "file": "analysis.yaml",
+      "line": 1741,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[6].status",
+      "file": "collections.yaml",
+      "line": 430,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[3].status",
+      "file": "compiler.yaml",
+      "line": 69,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[14].governance_reconciliation",
+      "file": "control_flow.yaml",
+      "line": 2105,
+      "message": "must be text"
+    },
+    {
+      "field": "integrations[1].status",
+      "file": "declarations.yaml",
+      "line": 7,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[3].status",
+      "file": "declarations.yaml",
+      "line": 321,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[4].status",
+      "file": "declarations.yaml",
+      "line": 452,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[11].status",
+      "file": "declarations.yaml",
+      "line": 1424,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[14].status",
+      "file": "declarations.yaml",
+      "line": 1856,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[2].status",
+      "file": "governance.yaml",
+      "line": 66,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[5].status",
+      "file": "governance.yaml",
+      "line": 239,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[6].status",
+      "file": "governance.yaml",
+      "line": 249,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[3].status",
+      "file": "lifetime.yaml",
+      "line": 427,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[14].excluded",
+      "file": "lowering.yaml",
+      "line": 2262,
+      "message": "must be text"
+    },
+    {
+      "field": "integrations[29].repository_baseline",
+      "file": "lowering.yaml",
+      "line": 4223,
+      "message": "must be text"
+    },
+    {
+      "field": "integrations[26].status",
+      "file": "memory.yaml",
+      "line": 849,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[29].status",
+      "file": "memory.yaml",
+      "line": 896,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[31].status",
+      "file": "memory.yaml",
+      "line": 916,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[34].status",
+      "file": "memory.yaml",
+      "line": 984,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[38].status",
+      "file": "memory.yaml",
+      "line": 1107,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[43].status",
+      "file": "memory.yaml",
+      "line": 1305,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[47].status",
+      "file": "memory.yaml",
+      "line": 1388,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[49].status",
+      "file": "memory.yaml",
+      "line": 1551,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[1].status",
+      "file": "platform.yaml",
+      "line": 7,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[1].status",
+      "file": "sema.yaml",
+      "line": 7,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[2].status",
+      "file": "types.yaml",
+      "line": 352,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[5].status",
+      "file": "types.yaml",
+      "line": 1003,
+      "message": "explicit status disagrees with canonical point lists; reconcile source before conversion"
+    },
+    {
+      "field": "integrations[6].normative",
+      "file": "types.yaml",
+      "line": 1158,
+      "message": "must be text"
+    }
+  ],
+  "counts": {
+    "co_present_scalar_alias_pairs": 0,
+    "draft_quote_only_corrections": 4,
+    "integrations": 360,
+    "nontext_integration_scalars": 7,
+    "prose_maps": 3,
+    "registered_sources": 46,
+    "scalar_tags": {
+      "!!bool": 3,
+      "!!int": 1,
+      "!!null": 3,
+      "!!str": 31490
+    },
+    "source_corrections_applied": 0,
+    "source_fields": 95,
+    "validated_text_date_fields": 546
+  },
+  "coverage": {
+    "all95_source_fields_reviewed": true,
+    "all_integration_scalar_tags_inventoried": true,
+    "metadata_maps_not_flattened": true,
+    "production_migration_performed": false,
+    "source_approval_granted": false,
+    "text_date_fields_checked": true
+  },
+  "date_fields": [
+    {
+      "field": "revised",
+      "file": "allocation.yaml",
+      "integration": "frontend.allocation",
+      "value": "2026-11-24"
+    },
+    {
+      "field": "revised",
+      "file": "allocation.yaml",
+      "integration": "analysis.allocation",
+      "value": "2026-10-14"
+    },
+    {
+      "field": "revised",
+      "file": "allocation.yaml",
+      "integration": "semantic-ir.allocation",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "revised",
+      "file": "allocation.yaml",
+      "integration": "lowering.allocation",
+      "value": "2026-11-17"
+    },
+    {
+      "field": "revised",
+      "file": "allocation.yaml",
+      "integration": "target-policy.allocation",
+      "value": "2026-10-16"
+    },
+    {
+      "field": "revised",
+      "file": "allocation.yaml",
+      "integration": "tooling.allocation",
+      "value": "2026-12-14"
+    },
+    {
+      "field": "integrated",
+      "file": "analysis.yaml",
+      "integration": "sema.pitfall-analysis",
+      "value": "2026-08-11"
+    },
+    {
+      "field": "audited",
+      "file": "analysis.yaml",
+      "integration": "sema.pitfall-analysis",
+      "value": "2026-08-11"
+    },
+    {
+      "field": "updated",
+      "file": "analysis.yaml",
+      "integration": "sema.pitfall-analysis",
+      "value": "2026-11-03"
+    },
+    {
+      "field": "integrated",
+      "file": "analysis.yaml",
+      "integration": "sema.parameter-usage-analysis",
+      "value": "2026-08-08"
+    },
+    {
+      "field": "revised",
+      "file": "analysis.yaml",
+      "integration": "sema.parameter-usage-analysis",
+      "value": "2026-11-03"
+    },
+    {
+      "field": "integrated",
+      "file": "analysis.yaml",
+      "integration": "analysis.call-graph",
+      "value": "2026-08-07"
+    },
+    {
+      "field": "revised",
+      "file": "analysis.yaml",
+      "integration": "analysis.call-graph",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "integrated",
+      "file": "analysis.yaml",
+      "integration": "analysis.arena-allocation",
+      "value": "2026-08-07"
+    },
+    {
+      "field": "integrated",
+      "file": "analysis.yaml",
+      "integration": "analysis.tostring-result-contract",
+      "value": "2026-10-03"
+    },
+    {
+      "field": "audited",
+      "file": "analysis.yaml",
+      "integration": "analysis.tostring-result-contract",
+      "value": "2026-10-03"
+    },
+    {
+      "field": "updated",
+      "file": "analysis.yaml",
+      "integration": "analysis.tostring-result-contract",
+      "value": "2026-10-03"
+    },
+    {
+      "field": "audited",
+      "file": "analysis.yaml",
+      "integration": "analysis.arena-reset-release-dependency-legality",
+      "value": "2026-08-20"
+    },
+    {
+      "field": "updated",
+      "file": "analysis.yaml",
+      "integration": "analysis.arena-reset-release-dependency-legality",
+      "value": "2026-10-13"
+    },
+    {
+      "field": "revised",
+      "file": "analysis.yaml",
+      "integration": "analysis.layout",
+      "value": "2026-11-26"
+    },
+    {
+      "field": "revised",
+      "file": "analysis.yaml",
+      "integration": "analysis.unsafe",
+      "value": "2026-11-17"
+    },
+    {
+      "field": "integrated",
+      "file": "analysis.yaml",
+      "integration": "interprocedural.references",
+      "value": "2026-08-29"
+    },
+    {
+      "field": "updated",
+      "file": "analysis.yaml",
+      "integration": "interprocedural.references",
+      "value": "2026-10-15"
+    },
+    {
+      "field": "updated",
+      "file": "analysis.yaml",
+      "integration": "analysis.compiler-analysis",
+      "value": "2026-10-06"
+    },
+    {
+      "field": "updated",
+      "file": "analysis.yaml",
+      "integration": "analysis.iterator",
+      "value": "2026-10-07"
+    },
+    {
+      "field": "integrated",
+      "file": "analysis.yaml",
+      "integration": "interprocedural.lifetime-analysis",
+      "value": "2026-08-29"
+    },
+    {
+      "field": "updated",
+      "file": "analysis.yaml",
+      "integration": "analysis.compiler-pipeline",
+      "value": "2026-10-07"
+    },
+    {
+      "field": "integrated",
+      "file": "analysis.yaml",
+      "integration": "sema.closure-analysis",
+      "value": "2026-08-08"
+    },
+    {
+      "field": "revised",
+      "file": "analysis.yaml",
+      "integration": "sema.closure-analysis",
+      "value": "2026-12-01"
+    },
+    {
+      "field": "integrated",
+      "file": "analysis.yaml",
+      "integration": "sema.escape-analysis",
+      "value": "2026-08-07"
+    },
+    {
+      "field": "audited",
+      "file": "analysis.yaml",
+      "integration": "sema.escape-analysis",
+      "value": "2026-08-11"
+    },
+    {
+      "field": "revised",
+      "file": "analysis.yaml",
+      "integration": "sema.escape-analysis",
+      "value": "2026-10-10"
+    },
+    {
+      "field": "integrated",
+      "file": "analysis.yaml",
+      "integration": "sema.stack-analysis",
+      "value": "2026-10-06"
+    },
+    {
+      "field": "audited",
+      "file": "analysis.yaml",
+      "integration": "sema.stack-analysis",
+      "value": "2026-08-11"
+    },
+    {
+      "field": "revised",
+      "file": "analysis.yaml",
+      "integration": "sema.stack-analysis",
+      "value": "2026-11-28"
+    },
+    {
+      "field": "updated",
+      "file": "analysis.yaml",
+      "integration": "sema.stack-analysis",
+      "value": "2026-10-26"
+    },
+    {
+      "field": "integrated",
+      "file": "analysis.yaml",
+      "integration": "sema.data-race-analysis",
+      "value": "2026-10-15"
+    },
+    {
+      "field": "audited",
+      "file": "analysis.yaml",
+      "integration": "sema.data-race-analysis",
+      "value": "2026-08-11"
+    },
+    {
+      "field": "updated",
+      "file": "analysis.yaml",
+      "integration": "sema.data-race-analysis",
+      "value": "2026-10-15"
+    },
+    {
+      "field": "audited",
+      "file": "analysis.yaml",
+      "integration": "sema.deadlock-analysis",
+      "value": "2026-10-07"
+    },
+    {
+      "field": "revised",
+      "file": "analysis.yaml",
+      "integration": "sema.deadlock-analysis",
+      "value": "2026-12-02"
+    },
+    {
+      "field": "revised",
+      "file": "analysis.yaml",
+      "integration": "analysis.embedded-mlir-effects",
+      "value": "2026-12-29"
+    },
+    {
+      "field": "audited",
+      "file": "attributes.yaml",
+      "integration": "frontend.attributes-v2",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "revised",
+      "file": "attributes.yaml",
+      "integration": "frontend.attributes-v2",
+      "value": "2026-12-10"
+    },
+    {
+      "field": "audited",
+      "file": "collections.yaml",
+      "integration": "frontend.dynamic-array-semantic-identity",
+      "value": "2026-08-20"
+    },
+    {
+      "field": "document_created",
+      "file": "collections.yaml",
+      "integration": "frontend.dynamic-array-semantic-identity",
+      "value": "2026-08-11"
+    },
+    {
+      "field": "document_last_updated",
+      "file": "collections.yaml",
+      "integration": "frontend.dynamic-array-semantic-identity",
+      "value": "2026-08-11"
+    },
+    {
+      "field": "audited",
+      "file": "collections.yaml",
+      "integration": "frontend.shaped-static-extent-product",
+      "value": "2026-08-20"
+    },
+    {
+      "field": "document_created",
+      "file": "collections.yaml",
+      "integration": "frontend.shaped-static-extent-product",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "document_last_updated",
+      "file": "collections.yaml",
+      "integration": "frontend.shaped-static-extent-product",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "audited",
+      "file": "collections.yaml",
+      "integration": "frontend.shaped-contextual-x",
+      "value": "2026-08-20"
+    },
+    {
+      "field": "revised",
+      "file": "collections.yaml",
+      "integration": "frontend.shaped-contextual-x",
+      "value": "2026-10-16"
+    },
+    {
+      "field": "integrated",
+      "file": "collections.yaml",
+      "integration": "frontend.shaped-types",
+      "value": "2026-08-11"
+    },
+    {
+      "field": "revised",
+      "file": "collections.yaml",
+      "integration": "frontend.shaped-types",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "integrated",
+      "file": "collections.yaml",
+      "integration": "frontend.collections",
+      "value": "2026-08-07"
+    },
+    {
+      "field": "audited",
+      "file": "collections.yaml",
+      "integration": "frontend.collections",
+      "value": "2026-08-18"
+    },
+    {
+      "field": "revised",
+      "file": "collections.yaml",
+      "integration": "frontend.collections",
+      "value": "2026-12-28"
+    },
+    {
+      "field": "integrated",
+      "file": "collections.yaml",
+      "integration": "frontend.collection-member-migration",
+      "value": "2026-08-11"
+    },
+    {
+      "field": "revised",
+      "file": "collections.yaml",
+      "integration": "frontend.collection-member-migration",
+      "value": "2026-10-14"
+    },
+    {
+      "field": "integrated",
+      "file": "collections.yaml",
+      "integration": "frontend.dynamic-array-public-api",
+      "value": "2026-08-11"
+    },
+    {
+      "field": "revised",
+      "file": "collections.yaml",
+      "integration": "frontend.dynamic-array-public-api",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "integrated",
+      "file": "collections.yaml",
+      "integration": "frontend.compiler-known-fill",
+      "value": "2026-08-11"
+    },
+    {
+      "field": "revised",
+      "file": "collections.yaml",
+      "integration": "frontend.compiler-known-fill",
+      "value": "2026-10-14"
+    },
+    {
+      "field": "integrated",
+      "file": "collections.yaml",
+      "integration": "frontend.map-indexed-upsert",
+      "value": "2026-08-11"
+    },
+    {
+      "field": "revised",
+      "file": "collections.yaml",
+      "integration": "frontend.map-indexed-upsert",
+      "value": "2026-10-16"
+    },
+    {
+      "field": "integrated",
+      "file": "collections.yaml",
+      "integration": "frontend.collection-errors",
+      "value": "2026-08-11"
+    },
+    {
+      "field": "revised",
+      "file": "collections.yaml",
+      "integration": "frontend.collection-errors",
+      "value": "2026-11-27"
+    },
+    {
+      "field": "revised",
+      "file": "compiler.yaml",
+      "integration": "frontend.compiler-pipeline",
+      "value": "2026-12-18"
+    },
+    {
+      "field": "revised",
+      "file": "compiler.yaml",
+      "integration": "compiler.backend-architecture",
+      "value": "2026-12-13"
+    },
+    {
+      "field": "revised",
+      "file": "compiler.yaml",
+      "integration": "compiler.debug-information-v1",
+      "value": "2026-12-04"
+    },
+    {
+      "field": "integrated",
+      "file": "compiler.yaml",
+      "integration": "compiler.linking",
+      "value": "2026-08-24"
+    },
+    {
+      "field": "revised",
+      "file": "compiler.yaml",
+      "integration": "compiler.linking",
+      "value": "2026-12-02"
+    },
+    {
+      "field": "integrated",
+      "file": "compiler.yaml",
+      "integration": "compiler.program-initialization",
+      "value": "2026-08-18"
+    },
+    {
+      "field": "revised",
+      "file": "compiler.yaml",
+      "integration": "compiler.program-initialization",
+      "value": "2026-10-05"
+    },
+    {
+      "field": "revised",
+      "file": "compiler.yaml",
+      "integration": "compiler.compile-time-evaluation",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "revised",
+      "file": "compiler.yaml",
+      "integration": "compiler.embedded-mlir-plan",
+      "value": "2026-12-29"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_atomics.yaml",
+      "integration": "concurrency.atomics-v2",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_atomics.yaml",
+      "integration": "frontend.atomics-v2",
+      "value": "2026-10-17"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_atomics.yaml",
+      "integration": "tooling.atomics-v2",
+      "value": "2026-10-17"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_atomics.yaml",
+      "integration": "platform.atomics-v2",
+      "value": "2026-11-24"
+    },
+    {
+      "field": "reviewed",
+      "file": "concurrency_await.yaml",
+      "integration": "concurrency.await-v2",
+      "value": "2026-09-22"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_await.yaml",
+      "integration": "concurrency.await-v2",
+      "value": "2026-12-04"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_blocking.yaml",
+      "integration": "frontend.blocking-effects",
+      "value": "2026-11-10"
+    },
+    {
+      "field": "prepared",
+      "file": "concurrency_blocking.yaml",
+      "integration": "concurrency.blocking-v2",
+      "value": "2026-11-13"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_blocking.yaml",
+      "integration": "concurrency.blocking-v2",
+      "value": "2026-11-13"
+    },
+    {
+      "field": "reviewed",
+      "file": "concurrency_channels.yaml",
+      "integration": "concurrency.channels-v2",
+      "value": "2026-09-15"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_channels.yaml",
+      "integration": "concurrency.channels-v2",
+      "value": "2026-12-04"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_cancellation.yaml",
+      "integration": "concurrency.cancellation-v2",
+      "value": "2026-11-22"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_cancellation.yaml",
+      "integration": "frontend.cancellation-effect-v1",
+      "value": "2026-11-30"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_cancellation.yaml",
+      "integration": "concurrency.context-v1",
+      "value": "2026-11-11"
+    },
+    {
+      "field": "reviewed",
+      "file": "concurrency_events.yaml",
+      "integration": "concurrency.events-v2",
+      "value": "2026-11-13"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_events.yaml",
+      "integration": "concurrency.events-v2",
+      "value": "2026-11-17"
+    },
+    {
+      "field": "reviewed",
+      "file": "concurrency_ipc.yaml",
+      "integration": "concurrency.ipc-v1",
+      "value": "2026-09-15"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_ipc.yaml",
+      "integration": "concurrency.ipc-v1",
+      "value": "2026-12-01"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_memory_model.yaml",
+      "integration": "concurrency.memory-model-v2",
+      "value": "2026-11-27"
+    },
+    {
+      "field": "integrated",
+      "file": "concurrency_model.yaml",
+      "integration": "concurrency.model-v2",
+      "value": "2026-09-05"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_model.yaml",
+      "integration": "concurrency.model-v2",
+      "value": "2026-11-21"
+    },
+    {
+      "field": "reviewed",
+      "file": "concurrency_model.yaml",
+      "integration": "concurrency.runtime-model-v1",
+      "value": "2026-11-13"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_model.yaml",
+      "integration": "concurrency.runtime-model-v1",
+      "value": "2026-11-13"
+    },
+    {
+      "field": "prepared",
+      "file": "concurrency_model.yaml",
+      "integration": "concurrency.runtime-model-v1",
+      "value": "2026-11-13"
+    },
+    {
+      "field": "reviewed",
+      "file": "concurrency_mutex.yaml",
+      "integration": "concurrency.mutex-v2",
+      "value": "2026-09-22"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_mutex.yaml",
+      "integration": "concurrency.mutex-v2",
+      "value": "2026-11-21"
+    },
+    {
+      "field": "reviewed",
+      "file": "concurrency_process.yaml",
+      "integration": "concurrency.processes-v2",
+      "value": "2026-09-15"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_process.yaml",
+      "integration": "concurrency.processes-v2",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "reviewed",
+      "file": "concurrency_scheduling.yaml",
+      "integration": "concurrency.scheduling-v2",
+      "value": "2026-09-27"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_scheduling.yaml",
+      "integration": "concurrency.scheduling-v2",
+      "value": "2026-12-04"
+    },
+    {
+      "field": "synchronized",
+      "file": "concurrency_scheduling.yaml",
+      "integration": "concurrency.scheduling-v2",
+      "value": "2026-09-27"
+    },
+    {
+      "field": "reviewed",
+      "file": "concurrency_select.yaml",
+      "integration": "concurrency.select-v2",
+      "value": "2026-09-24"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_select.yaml",
+      "integration": "concurrency.select-v2",
+      "value": "2026-12-09"
+    },
+    {
+      "field": "integrated",
+      "file": "concurrency_spawn.yaml",
+      "integration": "concurrency.spawn-v1",
+      "value": "2026-11-09"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_spawn.yaml",
+      "integration": "concurrency.spawn-v1",
+      "value": "2026-11-09"
+    },
+    {
+      "field": "integrated",
+      "file": "concurrency_task.yaml",
+      "integration": "concurrency.tasks-v2",
+      "value": "2026-09-04"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_task.yaml",
+      "integration": "concurrency.tasks-v2",
+      "value": "2026-12-04"
+    },
+    {
+      "field": "reviewed",
+      "file": "concurrency_thread.yaml",
+      "integration": "concurrency.thread-v2",
+      "value": "2026-09-24"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_thread.yaml",
+      "integration": "concurrency.thread-v2",
+      "value": "2026-12-03"
+    },
+    {
+      "field": "synchronized",
+      "file": "concurrency_thread.yaml",
+      "integration": "concurrency.thread-v2",
+      "value": "2026-09-27"
+    },
+    {
+      "field": "reviewed",
+      "file": "concurrency_thread_local.yaml",
+      "integration": "concurrency.thread-local-v2",
+      "value": "2026-09-26"
+    },
+    {
+      "field": "revised",
+      "file": "concurrency_thread_local.yaml",
+      "integration": "concurrency.thread-local-v2",
+      "value": "2026-11-30"
+    },
+    {
+      "field": "synchronized",
+      "file": "concurrency_thread_local.yaml",
+      "integration": "concurrency.thread-local-v2",
+      "value": "2026-09-27"
+    },
+    {
+      "field": "audited",
+      "file": "control_flow.yaml",
+      "integration": "frontend.defer-cleanup-state-isolation",
+      "value": "2026-12-10"
+    },
+    {
+      "field": "revised",
+      "file": "control_flow.yaml",
+      "integration": "frontend.defer-cleanup-state-isolation",
+      "value": "2026-12-11"
+    },
+    {
+      "field": "document_created",
+      "file": "control_flow.yaml",
+      "integration": "frontend.defer-cleanup-state-isolation",
+      "value": "2026-08-16"
+    },
+    {
+      "field": "document_last_updated",
+      "file": "control_flow.yaml",
+      "integration": "frontend.defer-cleanup-state-isolation",
+      "value": "2026-08-16"
+    },
+    {
+      "field": "audited",
+      "file": "control_flow.yaml",
+      "integration": "frontend.loop-arena-generation-fixed-point",
+      "value": "2026-08-20"
+    },
+    {
+      "field": "revised",
+      "file": "control_flow.yaml",
+      "integration": "frontend.loop-arena-generation-fixed-point",
+      "value": "2026-11-21"
+    },
+    {
+      "field": "integrated",
+      "file": "control_flow.yaml",
+      "integration": "frontend.discard-v2",
+      "value": "2026-09-04"
+    },
+    {
+      "field": "revised",
+      "file": "control_flow.yaml",
+      "integration": "frontend.discard-v2",
+      "value": "2026-12-11"
+    },
+    {
+      "field": "integrated",
+      "file": "control_flow.yaml",
+      "integration": "frontend.defer-v2",
+      "value": "2026-08-16"
+    },
+    {
+      "field": "revised",
+      "file": "control_flow.yaml",
+      "integration": "frontend.defer-v2",
+      "value": "2026-11-21"
+    },
+    {
+      "field": "integrated",
+      "file": "control_flow.yaml",
+      "integration": "sema.defer-delayed-uses",
+      "value": "2026-08-03"
+    },
+    {
+      "field": "revised",
+      "file": "control_flow.yaml",
+      "integration": "sema.defer-delayed-uses",
+      "value": "2026-11-04"
+    },
+    {
+      "field": "integrated",
+      "file": "control_flow.yaml",
+      "integration": "frontend.if-statements-v2",
+      "value": "2026-08-16"
+    },
+    {
+      "field": "reviewed",
+      "file": "control_flow.yaml",
+      "integration": "frontend.if-statements-v2",
+      "value": "2026-09-26"
+    },
+    {
+      "field": "revised",
+      "file": "control_flow.yaml",
+      "integration": "frontend.if-statements-v2",
+      "value": "2026-11-18"
+    },
+    {
+      "field": "integrated",
+      "file": "control_flow.yaml",
+      "integration": "frontend.while-statements-v2",
+      "value": "2026-08-16"
+    },
+    {
+      "field": "reviewed",
+      "file": "control_flow.yaml",
+      "integration": "frontend.while-statements-v2",
+      "value": "2026-09-22"
+    },
+    {
+      "field": "revised",
+      "file": "control_flow.yaml",
+      "integration": "frontend.while-statements-v2",
+      "value": "2026-11-23"
+    },
+    {
+      "field": "integrated",
+      "file": "control_flow.yaml",
+      "integration": "frontend.switch-statements-v2",
+      "value": "2026-08-16"
+    },
+    {
+      "field": "revised",
+      "file": "control_flow.yaml",
+      "integration": "frontend.switch-statements-v2",
+      "value": "2026-12-11"
+    },
+    {
+      "field": "integrated",
+      "file": "control_flow.yaml",
+      "integration": "frontend.match-v2",
+      "value": "2026-08-17"
+    },
+    {
+      "field": "audited",
+      "file": "control_flow.yaml",
+      "integration": "frontend.match-v2",
+      "value": "2026-08-18"
+    },
+    {
+      "field": "revised",
+      "file": "control_flow.yaml",
+      "integration": "frontend.match-v2",
+      "value": "2026-12-11"
+    },
+    {
+      "field": "integrated",
+      "file": "control_flow.yaml",
+      "integration": "frontend.for-loops-v2",
+      "value": "2026-09-03"
+    },
+    {
+      "field": "revised",
+      "file": "control_flow.yaml",
+      "integration": "frontend.for-loops-v2",
+      "value": "2026-12-22"
+    },
+    {
+      "field": "audited",
+      "file": "control_flow.yaml",
+      "integration": "frontend.loop-break-targeted-exit-analysis",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "primary_document_created",
+      "file": "control_flow.yaml",
+      "integration": "frontend.loop-break-targeted-exit-analysis",
+      "value": "2026-08-16"
+    },
+    {
+      "field": "primary_document_last_updated",
+      "file": "control_flow.yaml",
+      "integration": "frontend.loop-break-targeted-exit-analysis",
+      "value": "2026-08-16"
+    },
+    {
+      "field": "audited",
+      "file": "control_flow.yaml",
+      "integration": "frontend.discard-aggregate-temporary-ownership",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "revised",
+      "file": "control_flow.yaml",
+      "integration": "frontend.discard-aggregate-temporary-ownership",
+      "value": "2026-11-04"
+    },
+    {
+      "field": "document_created",
+      "file": "control_flow.yaml",
+      "integration": "frontend.discard-aggregate-temporary-ownership",
+      "value": "2026-07-31"
+    },
+    {
+      "field": "document_later_sync_date",
+      "file": "control_flow.yaml",
+      "integration": "frontend.discard-aggregate-temporary-ownership",
+      "value": "2026-08-17"
+    },
+    {
+      "field": "audited",
+      "file": "control_flow.yaml",
+      "integration": "frontend.logical-short-circuit-flow",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "revised",
+      "file": "control_flow.yaml",
+      "integration": "frontend.logical-short-circuit-flow",
+      "value": "2026-10-30"
+    },
+    {
+      "field": "document_created",
+      "file": "control_flow.yaml",
+      "integration": "frontend.logical-short-circuit-flow",
+      "value": "2026-08-16"
+    },
+    {
+      "field": "document_last_updated",
+      "file": "control_flow.yaml",
+      "integration": "frontend.logical-short-circuit-flow",
+      "value": "2026-08-16"
+    },
+    {
+      "field": "audited",
+      "file": "control_flow.yaml",
+      "integration": "frontend.match-termination-consistency",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "revised",
+      "file": "control_flow.yaml",
+      "integration": "frontend.match-termination-consistency",
+      "value": "2026-12-10"
+    },
+    {
+      "field": "document_created",
+      "file": "control_flow.yaml",
+      "integration": "frontend.match-termination-consistency",
+      "value": "2026-08-17"
+    },
+    {
+      "field": "document_last_updated",
+      "file": "control_flow.yaml",
+      "integration": "frontend.match-termination-consistency",
+      "value": "2026-08-17"
+    },
+    {
+      "field": "audited",
+      "file": "control_flow.yaml",
+      "integration": "frontend.switch-cfg-and-enum-coverage",
+      "value": "2026-08-20"
+    },
+    {
+      "field": "revised",
+      "file": "control_flow.yaml",
+      "integration": "frontend.switch-cfg-and-enum-coverage",
+      "value": "2026-12-10"
+    },
+    {
+      "field": "document_created",
+      "file": "control_flow.yaml",
+      "integration": "frontend.switch-cfg-and-enum-coverage",
+      "value": "2026-08-16"
+    },
+    {
+      "field": "document_last_updated",
+      "file": "control_flow.yaml",
+      "integration": "frontend.switch-cfg-and-enum-coverage",
+      "value": "2026-08-16"
+    },
+    {
+      "field": "integrated",
+      "file": "core.yaml",
+      "integration": "core.string-slice-helper",
+      "value": "2026-08-23"
+    },
+    {
+      "field": "revised",
+      "file": "core.yaml",
+      "integration": "core.string-slice-helper",
+      "value": "2026-11-26"
+    },
+    {
+      "field": "integrated",
+      "file": "core.yaml",
+      "integration": "core.named-string-member-inheritance",
+      "value": "2026-09-10"
+    },
+    {
+      "field": "revised",
+      "file": "core.yaml",
+      "integration": "compiler.compiler-known-surfaces",
+      "value": "2026-12-13"
+    },
+    {
+      "field": "revised",
+      "file": "core.yaml",
+      "integration": "core.string-concat",
+      "value": "2026-12-28"
+    },
+    {
+      "field": "integrated",
+      "file": "declarations.yaml",
+      "integration": "frontend.enums",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "revised",
+      "file": "declarations.yaml",
+      "integration": "frontend.enums",
+      "value": "2026-12-22"
+    },
+    {
+      "field": "integrated",
+      "file": "declarations.yaml",
+      "integration": "frontend.registers",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "revised",
+      "file": "declarations.yaml",
+      "integration": "frontend.registers",
+      "value": "2026-12-22"
+    },
+    {
+      "field": "integrated",
+      "file": "declarations.yaml",
+      "integration": "frontend.unions",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "revised",
+      "file": "declarations.yaml",
+      "integration": "frontend.unions",
+      "value": "2026-12-01"
+    },
+    {
+      "field": "integrated",
+      "file": "declarations.yaml",
+      "integration": "frontend.properties",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "revised",
+      "file": "declarations.yaml",
+      "integration": "frontend.properties",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "audited",
+      "file": "declarations.yaml",
+      "integration": "frontend.property-readability",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "revised",
+      "file": "declarations.yaml",
+      "integration": "frontend.property-readability",
+      "value": "2026-09-22"
+    },
+    {
+      "field": "document_created",
+      "file": "declarations.yaml",
+      "integration": "frontend.property-readability",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "document_last_updated",
+      "file": "declarations.yaml",
+      "integration": "frontend.property-readability",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "integrated",
+      "file": "declarations.yaml",
+      "integration": "frontend.interfaces",
+      "value": "2026-09-03"
+    },
+    {
+      "field": "revised",
+      "file": "declarations.yaml",
+      "integration": "frontend.interfaces",
+      "value": "2026-12-28"
+    },
+    {
+      "field": "integrated",
+      "file": "declarations.yaml",
+      "integration": "frontend.functions-v2",
+      "value": "2026-08-14"
+    },
+    {
+      "field": "revised",
+      "file": "declarations.yaml",
+      "integration": "frontend.functions-v2",
+      "value": "2026-12-25"
+    },
+    {
+      "field": "integrated",
+      "file": "declarations.yaml",
+      "integration": "frontend.lambda-functions-v2",
+      "value": "2026-08-14"
+    },
+    {
+      "field": "audited",
+      "file": "declarations.yaml",
+      "integration": "frontend.names-scopes-visibility",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "revised",
+      "file": "declarations.yaml",
+      "integration": "frontend.names-scopes-visibility",
+      "value": "2026-11-10"
+    },
+    {
+      "field": "updated",
+      "file": "declarations.yaml",
+      "integration": "frontend.names-scopes-visibility",
+      "value": "2026-10-09"
+    },
+    {
+      "field": "integrated",
+      "file": "declarations.yaml",
+      "integration": "frontend.impl-extensions",
+      "value": "2026-08-08"
+    },
+    {
+      "field": "revised",
+      "file": "declarations.yaml",
+      "integration": "frontend.impl-extensions",
+      "value": "2026-11-03"
+    },
+    {
+      "field": "integrated",
+      "file": "declarations.yaml",
+      "integration": "frontend.impl-lifecycle-construction",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "revised",
+      "file": "declarations.yaml",
+      "integration": "frontend.impl-lifecycle-construction",
+      "value": "2026-11-19"
+    },
+    {
+      "field": "integrated",
+      "file": "declarations.yaml",
+      "integration": "frontend.modules",
+      "value": "2026-08-14"
+    },
+    {
+      "field": "revised",
+      "file": "declarations.yaml",
+      "integration": "frontend.modules",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "audited",
+      "file": "declarations.yaml",
+      "integration": "frontend.enum-to-integer-checked-conversion",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "revised",
+      "file": "declarations.yaml",
+      "integration": "frontend.enum-to-integer-checked-conversion",
+      "value": "2026-11-05"
+    },
+    {
+      "field": "document_created",
+      "file": "declarations.yaml",
+      "integration": "frontend.enum-to-integer-checked-conversion",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "document_later_sync",
+      "file": "declarations.yaml",
+      "integration": "frontend.enum-to-integer-checked-conversion",
+      "value": "2026-08-16"
+    },
+    {
+      "field": "audited",
+      "file": "declarations.yaml",
+      "integration": "frontend.impl-core-privilege",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "document_created",
+      "file": "declarations.yaml",
+      "integration": "frontend.impl-core-privilege",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "document_last_updated",
+      "file": "declarations.yaml",
+      "integration": "frontend.impl-core-privilege",
+      "value": "2026-08-14"
+    },
+    {
+      "field": "audited",
+      "file": "declarations.yaml",
+      "integration": "frontend.interface-method-overloads",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "revised",
+      "file": "declarations.yaml",
+      "integration": "frontend.interface-method-overloads",
+      "value": "2026-10-08"
+    },
+    {
+      "field": "document_created",
+      "file": "declarations.yaml",
+      "integration": "frontend.interface-method-overloads",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "document_last_updated",
+      "file": "declarations.yaml",
+      "integration": "frontend.interface-method-overloads",
+      "value": "2026-08-14"
+    },
+    {
+      "field": "audited",
+      "file": "declarations.yaml",
+      "integration": "frontend.lambda-capture-binding-classification",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "document_created",
+      "file": "declarations.yaml",
+      "integration": "frontend.lambda-capture-binding-classification",
+      "value": "2026-08-14"
+    },
+    {
+      "field": "document_last_updated",
+      "file": "declarations.yaml",
+      "integration": "frontend.lambda-capture-binding-classification",
+      "value": "2026-08-14"
+    },
+    {
+      "field": "integrated",
+      "file": "declarations.yaml",
+      "integration": "frontend.static-declarations-members",
+      "value": "2026-08-14"
+    },
+    {
+      "field": "revised",
+      "file": "declarations.yaml",
+      "integration": "frontend.static-declarations-members",
+      "value": "2026-12-03"
+    },
+    {
+      "field": "integrated",
+      "file": "declarations.yaml",
+      "integration": "frontend.structs",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "integrated",
+      "file": "declarations.yaml",
+      "integration": "frontend.spread",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "revised",
+      "file": "declarations.yaml",
+      "integration": "frontend.spread",
+      "value": "2026-12-25"
+    },
+    {
+      "field": "audited",
+      "file": "declarations.yaml",
+      "integration": "frontend.function-overload-backend-identity",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "revised",
+      "file": "declarations.yaml",
+      "integration": "frontend.function-overload-backend-identity",
+      "value": "2026-12-03"
+    },
+    {
+      "field": "document_created",
+      "file": "declarations.yaml",
+      "integration": "frontend.function-overload-backend-identity",
+      "value": "2026-08-14"
+    },
+    {
+      "field": "document_last_updated",
+      "file": "declarations.yaml",
+      "integration": "frontend.function-overload-backend-identity",
+      "value": "2026-08-14"
+    },
+    {
+      "field": "audited",
+      "file": "declarations.yaml",
+      "integration": "frontend.register-wide-bit-fields",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "document_created",
+      "file": "declarations.yaml",
+      "integration": "frontend.register-wide-bit-fields",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "document_last_updated",
+      "file": "declarations.yaml",
+      "integration": "frontend.register-wide-bit-fields",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "audited",
+      "file": "declarations.yaml",
+      "integration": "frontend.spread-validity-and-ownership",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "revised",
+      "file": "declarations.yaml",
+      "integration": "frontend.spread-validity-and-ownership",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "document_created",
+      "file": "declarations.yaml",
+      "integration": "frontend.spread-validity-and-ownership",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "document_last_updated",
+      "file": "declarations.yaml",
+      "integration": "frontend.spread-validity-and-ownership",
+      "value": "2026-08-14"
+    },
+    {
+      "field": "audited",
+      "file": "declarations.yaml",
+      "integration": "frontend.static-context-receiver-storage",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "document_created",
+      "file": "declarations.yaml",
+      "integration": "frontend.static-context-receiver-storage",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "document_last_updated",
+      "file": "declarations.yaml",
+      "integration": "frontend.static-context-receiver-storage",
+      "value": "2026-08-14"
+    },
+    {
+      "field": "audited",
+      "file": "declarations.yaml",
+      "integration": "frontend.struct-field-tags",
+      "value": "2026-08-27"
+    },
+    {
+      "field": "document_created",
+      "file": "declarations.yaml",
+      "integration": "frontend.struct-field-tags",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "document_last_updated",
+      "file": "declarations.yaml",
+      "integration": "frontend.struct-field-tags",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "audited",
+      "file": "declarations.yaml",
+      "integration": "frontend.union-constructor-value-semantics",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "revised",
+      "file": "declarations.yaml",
+      "integration": "frontend.union-constructor-value-semantics",
+      "value": "2026-11-21"
+    },
+    {
+      "field": "document_created",
+      "file": "declarations.yaml",
+      "integration": "frontend.union-constructor-value-semantics",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "document_last_updated",
+      "file": "declarations.yaml",
+      "integration": "frontend.union-constructor-value-semantics",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "integrated",
+      "file": "errors.yaml",
+      "integration": "frontend.errorhandling-v2",
+      "value": "2026-08-28"
+    },
+    {
+      "field": "revised",
+      "file": "errors.yaml",
+      "integration": "frontend.errorhandling-v2",
+      "value": "2026-12-01"
+    },
+    {
+      "field": "integrated",
+      "file": "errors.yaml",
+      "integration": "frontend.bodyless-try-assignment",
+      "value": "2026-08-11"
+    },
+    {
+      "field": "revised",
+      "file": "errors.yaml",
+      "integration": "frontend.bodyless-try-assignment",
+      "value": "2026-10-12"
+    },
+    {
+      "field": "reviewed",
+      "file": "errors.yaml",
+      "integration": "frontend.panic",
+      "value": "2026-09-28"
+    },
+    {
+      "field": "revised",
+      "file": "errors.yaml",
+      "integration": "frontend.panic",
+      "value": "2026-11-25"
+    },
+    {
+      "field": "reviewed",
+      "file": "errors.yaml",
+      "integration": "analysis.panic",
+      "value": "2026-09-27"
+    },
+    {
+      "field": "revised",
+      "file": "errors.yaml",
+      "integration": "analysis.panic",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "reviewed",
+      "file": "errors.yaml",
+      "integration": "semantic-ir.panic",
+      "value": "2026-09-01"
+    },
+    {
+      "field": "reviewed",
+      "file": "errors.yaml",
+      "integration": "lowering.panic",
+      "value": "2026-09-01"
+    },
+    {
+      "field": "revised",
+      "file": "errors.yaml",
+      "integration": "lowering.panic",
+      "value": "2026-11-29"
+    },
+    {
+      "field": "reviewed",
+      "file": "errors.yaml",
+      "integration": "platform.panic",
+      "value": "2026-09-01"
+    },
+    {
+      "field": "revised",
+      "file": "errors.yaml",
+      "integration": "platform.panic",
+      "value": "2026-10-12"
+    },
+    {
+      "field": "reviewed",
+      "file": "errors.yaml",
+      "integration": "tooling.panic",
+      "value": "2026-09-17"
+    },
+    {
+      "field": "revised",
+      "file": "errors.yaml",
+      "integration": "tooling.panic",
+      "value": "2026-11-06"
+    },
+    {
+      "field": "integrated",
+      "file": "errors_diagnostics.yaml",
+      "integration": "diagnostics.unreachable-statement-s3001",
+      "value": "2026-09-16"
+    },
+    {
+      "field": "audited",
+      "file": "errors_diagnostics.yaml",
+      "integration": "diagnostics.unreachable-statement-s3001",
+      "value": "2026-09-22"
+    },
+    {
+      "field": "revised",
+      "file": "errors_diagnostics.yaml",
+      "integration": "diagnostics.unreachable-statement-s3001",
+      "value": "2026-11-11"
+    },
+    {
+      "field": "revised",
+      "file": "errors_diagnostics.yaml",
+      "integration": "errors.diagnostics",
+      "value": "2026-12-09"
+    },
+    {
+      "field": "revised",
+      "file": "errors_diagnostics.yaml",
+      "integration": "diagnostics.move-into-borrowed-parameter",
+      "value": "2026-10-28"
+    },
+    {
+      "field": "revised",
+      "file": "errors_diagnostics.yaml",
+      "integration": "diagnostics.embedded-mlir",
+      "value": "2026-12-29"
+    },
+    {
+      "field": "integrated",
+      "file": "ffi.yaml",
+      "integration": "frontend.ffi-v2",
+      "value": "2026-08-16"
+    },
+    {
+      "field": "revised",
+      "file": "ffi.yaml",
+      "integration": "frontend.ffi-v2",
+      "value": "2026-12-22"
+    },
+    {
+      "field": "updated",
+      "file": "ffi.yaml",
+      "integration": "frontend.ffi-v2",
+      "value": "2026-10-02"
+    },
+    {
+      "field": "integrated",
+      "file": "formatting.yaml",
+      "integration": "tooling.cst-lexical-foundation",
+      "value": "2026-09-16"
+    },
+    {
+      "field": "revised",
+      "file": "formatting.yaml",
+      "integration": "tooling.cst-lexical-foundation",
+      "value": "2026-11-29"
+    },
+    {
+      "field": "integrated",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-delimiter-handoff",
+      "value": "2026-08-12"
+    },
+    {
+      "field": "integrated",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-canonical-token-spacing",
+      "value": "2026-10-01"
+    },
+    {
+      "field": "revised",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-canonical-token-spacing",
+      "value": "2026-10-12"
+    },
+    {
+      "field": "integrated",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-brace-blank-lines",
+      "value": "2026-10-01"
+    },
+    {
+      "field": "revised",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-brace-blank-lines",
+      "value": "2026-11-04"
+    },
+    {
+      "field": "integrated",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-property-accessor-layout",
+      "value": "2026-10-01"
+    },
+    {
+      "field": "integrated",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-single-line-call-spacing",
+      "value": "2026-08-24"
+    },
+    {
+      "field": "integrated",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-single-line-delimiter-spacing",
+      "value": "2026-09-03"
+    },
+    {
+      "field": "integrated",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-declaration-comment-alignment",
+      "value": "2026-08-27"
+    },
+    {
+      "field": "revised",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-declaration-comment-alignment",
+      "value": "2026-11-29"
+    },
+    {
+      "field": "integrated",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-check-explicit-files",
+      "value": "2026-09-09"
+    },
+    {
+      "field": "revised",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-check-explicit-files",
+      "value": "2026-10-28"
+    },
+    {
+      "field": "integrated",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-stdin",
+      "value": "2026-09-09"
+    },
+    {
+      "field": "integrated",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-v2",
+      "value": "2026-09-23"
+    },
+    {
+      "field": "revised",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-v2",
+      "value": "2026-12-09"
+    },
+    {
+      "field": "revised",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-embedded-mlir",
+      "value": "2026-12-29"
+    },
+    {
+      "field": "integrated",
+      "file": "generics.yaml",
+      "integration": "frontend.generics-v2",
+      "value": "2026-08-14"
+    },
+    {
+      "field": "revised",
+      "file": "generics.yaml",
+      "integration": "frontend.generics-v2",
+      "value": "2026-12-28"
+    },
+    {
+      "field": "integrated",
+      "file": "generics.yaml",
+      "integration": "compiler.generics-lowering",
+      "value": "2026-09-04"
+    },
+    {
+      "field": "revised",
+      "file": "generics.yaml",
+      "integration": "compiler.generics-lowering",
+      "value": "2026-12-28"
+    },
+    {
+      "field": "integrated",
+      "file": "generics.yaml",
+      "integration": "compiler.monomorphization",
+      "value": "2026-09-04"
+    },
+    {
+      "field": "reviewed",
+      "file": "generics.yaml",
+      "integration": "compiler.monomorphization",
+      "value": "2026-09-04"
+    },
+    {
+      "field": "revised",
+      "file": "generics.yaml",
+      "integration": "compiler.monomorphization",
+      "value": "2026-12-28"
+    },
+    {
+      "field": "integrated",
+      "file": "generics.yaml",
+      "integration": "compiler.generic-ownership-specialization",
+      "value": "2026-11-16"
+    },
+    {
+      "field": "revised",
+      "file": "generics.yaml",
+      "integration": "compiler.generic-ownership-specialization",
+      "value": "2026-11-16"
+    },
+    {
+      "field": "integrated",
+      "file": "generics.yaml",
+      "integration": "frontend.method-level-generics",
+      "value": "2026-11-16"
+    },
+    {
+      "field": "revised",
+      "file": "generics.yaml",
+      "integration": "frontend.method-level-generics",
+      "value": "2026-11-16"
+    },
+    {
+      "field": "audited",
+      "file": "generics.yaml",
+      "integration": "frontend.generic-union-recursive-storage",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "revised",
+      "file": "generics.yaml",
+      "integration": "frontend.generic-union-recursive-storage",
+      "value": "2026-11-03"
+    },
+    {
+      "field": "document_created",
+      "file": "generics.yaml",
+      "integration": "frontend.generic-union-recursive-storage",
+      "value": "2026-08-14"
+    },
+    {
+      "field": "document_last_updated",
+      "file": "generics.yaml",
+      "integration": "frontend.generic-union-recursive-storage",
+      "value": "2026-08-14"
+    },
+    {
+      "field": "revised",
+      "file": "generics.yaml",
+      "integration": "compiler.embedded-mlir-specialization",
+      "value": "2026-12-29"
+    },
+    {
+      "field": "audited",
+      "file": "governance.yaml",
+      "integration": "governance.source-rulebook-traceability",
+      "value": "2026-08-20"
+    },
+    {
+      "field": "revised",
+      "file": "governance.yaml",
+      "integration": "governance.source-rulebook-traceability",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "audited",
+      "file": "governance.yaml",
+      "integration": "governance.lexical-shaped-parser-status",
+      "value": "2026-08-20"
+    },
+    {
+      "field": "integrated",
+      "file": "governance.yaml",
+      "integration": "governance.yamlstatus-tooling",
+      "value": "2026-10-09"
+    },
+    {
+      "field": "revised",
+      "file": "governance.yaml",
+      "integration": "governance.yamlstatus-tooling",
+      "value": "2026-12-28"
+    },
+    {
+      "field": "audited",
+      "file": "governance.yaml",
+      "integration": "governance.allocation-storage-origin-taxonomy",
+      "value": "2026-08-20"
+    },
+    {
+      "field": "audited",
+      "file": "governance.yaml",
+      "integration": "governance.arena-root-status-synchronization",
+      "value": "2026-08-20"
+    },
+    {
+      "field": "audited",
+      "file": "governance.yaml",
+      "integration": "rulebook.arena-backing-kind-summary",
+      "value": "2026-08-20"
+    },
+    {
+      "field": "revised",
+      "file": "governance.yaml",
+      "integration": "governance.semantic-ir-v2",
+      "value": "2026-11-19"
+    },
+    {
+      "field": "revised",
+      "file": "governance.yaml",
+      "integration": "governance.compiler-analysis",
+      "value": "2026-11-18"
+    },
+    {
+      "field": "revised",
+      "file": "governance.yaml",
+      "integration": "governance.compiler-core",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "revised",
+      "file": "governance.yaml",
+      "integration": "governance.compiler-pipeline",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "revised",
+      "file": "governance.yaml",
+      "integration": "governance.yamlstatus-rulebook-publication",
+      "value": "2026-11-19"
+    },
+    {
+      "field": "created",
+      "file": "governance.yaml",
+      "integration": "governance.yamlstatus-rulebook-publication",
+      "value": "2026-11-18"
+    },
+    {
+      "field": "revised",
+      "file": "governance.yaml",
+      "integration": "governance.yamlstatus-v2-01-schema",
+      "value": "2026-12-26"
+    },
+    {
+      "field": "revised",
+      "file": "governance.yaml",
+      "integration": "governance.yamlstatus-v2-02-transactions",
+      "value": "2026-12-26"
+    },
+    {
+      "field": "revised",
+      "file": "governance.yaml",
+      "integration": "governance.yamlstatus-v2-03-inventory",
+      "value": "2026-12-29"
+    },
+    {
+      "field": "revised",
+      "file": "governance.yaml",
+      "integration": "governance.yamlstatus-v2-04-identity",
+      "value": "2026-12-26"
+    },
+    {
+      "field": "revised",
+      "file": "governance.yaml",
+      "integration": "governance.yamlstatus-v2-05-queries",
+      "value": "2026-12-27"
+    },
+    {
+      "field": "revised",
+      "file": "governance.yaml",
+      "integration": "governance.yamlstatus-v2-06-mutations",
+      "value": "2026-12-28"
+    },
+    {
+      "field": "revised",
+      "file": "governance.yaml",
+      "integration": "governance.yamlstatus-v2-07-decisions",
+      "value": "2026-12-27"
+    },
+    {
+      "field": "revised",
+      "file": "governance.yaml",
+      "integration": "governance.yamlstatus-v2-08-selection",
+      "value": "2026-12-28"
+    },
+    {
+      "field": "revised",
+      "file": "governance.yaml",
+      "integration": "governance.yamlstatus-v2-09-conversion",
+      "value": "2026-12-29"
+    },
+    {
+      "field": "integrated",
+      "file": "lexer.yaml",
+      "integration": "frontend.lexical-structure",
+      "value": "2026-08-09"
+    },
+    {
+      "field": "revised",
+      "file": "lexer.yaml",
+      "integration": "frontend.lexical-structure",
+      "value": "2026-11-19"
+    },
+    {
+      "field": "integrated",
+      "file": "lifetime.yaml",
+      "integration": "frontend.lifetime-analysis",
+      "value": "2026-08-29"
+    },
+    {
+      "field": "revised",
+      "file": "lifetime.yaml",
+      "integration": "frontend.lifetime-analysis",
+      "value": "2026-10-28"
+    },
+    {
+      "field": "integrated",
+      "file": "lifetime.yaml",
+      "integration": "frontend.ownership-v2",
+      "value": "2026-08-26"
+    },
+    {
+      "field": "revised",
+      "file": "lifetime.yaml",
+      "integration": "frontend.ownership-v2",
+      "value": "2026-12-02"
+    },
+    {
+      "field": "integrated",
+      "file": "lifetime.yaml",
+      "integration": "frontend.copy-move",
+      "value": "2026-08-28"
+    },
+    {
+      "field": "revised",
+      "file": "lifetime.yaml",
+      "integration": "frontend.copy-move",
+      "value": "2026-11-30"
+    },
+    {
+      "field": "integrated",
+      "file": "lifetime.yaml",
+      "integration": "frontend.destruction",
+      "value": "2026-09-04"
+    },
+    {
+      "field": "revised",
+      "file": "lifetime.yaml",
+      "integration": "frontend.destruction",
+      "value": "2026-12-01"
+    },
+    {
+      "field": "integrated",
+      "file": "lifetime.yaml",
+      "integration": "sema.place-analysis",
+      "value": "2026-08-07"
+    },
+    {
+      "field": "integrated",
+      "file": "lifetime.yaml",
+      "integration": "sema.resource-cleanup-state",
+      "value": "2026-08-07"
+    },
+    {
+      "field": "integrated",
+      "file": "lifetime.yaml",
+      "integration": "frontend.borrowing",
+      "value": "2026-08-28"
+    },
+    {
+      "field": "revised",
+      "file": "lifetime.yaml",
+      "integration": "frontend.borrowing",
+      "value": "2026-11-05"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "semantic-ir.core-v2",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package13",
+      "value": "2026-08-28"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package14",
+      "value": "2026-09-02"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package14",
+      "value": "2026-10-19"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package15",
+      "value": "2026-09-10"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package15",
+      "value": "2026-10-30"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package16",
+      "value": "2026-10-17"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package16",
+      "value": "2026-11-02"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-schema-2",
+      "value": "2026-08-09"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-trivial-core",
+      "value": "2026-08-09"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-scalar-layout",
+      "value": "2026-08-09"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-typed-arithmetic-failure",
+      "value": "2026-08-10"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-typed-arithmetic-failure",
+      "value": "2026-10-19"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-local-try-handlers",
+      "value": "2026-08-10"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-local-try-handlers",
+      "value": "2026-10-19"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-enum-union-values",
+      "value": "2026-08-11"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-enum-union-values",
+      "value": "2026-10-19"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-match-cfg",
+      "value": "2026-08-18"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-checked-integers",
+      "value": "2026-08-09"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package17",
+      "value": "2026-10-20"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package17",
+      "value": "2026-11-16"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.static-variant-values",
+      "value": "2026-11-16"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.static-variant-values",
+      "value": "2026-11-16"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.user-properties",
+      "value": "2026-11-16"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.user-properties",
+      "value": "2026-11-16"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package18",
+      "value": "2026-11-07"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package18",
+      "value": "2026-11-30"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package20",
+      "value": "2026-10-18"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package20",
+      "value": "2026-12-26"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package21",
+      "value": "2026-10-16"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package21",
+      "value": "2026-12-17"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-checked-integer-arith",
+      "value": "2026-08-09"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.abi-model",
+      "value": "2026-08-16"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.abi-model",
+      "value": "2026-12-22"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.compiler-pipeline",
+      "value": "2026-10-29"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.integer-enum-representation",
+      "value": "2026-10-17"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.integer-enum-representation",
+      "value": "2026-10-18"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package19",
+      "value": "2026-11-16"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package19",
+      "value": "2026-12-16"
+    },
+    {
+      "field": "integrated",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package27",
+      "value": "2026-11-30"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package27",
+      "value": "2026-12-25"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.interface-views",
+      "value": "2026-12-28"
+    },
+    {
+      "field": "revised",
+      "file": "lowering.yaml",
+      "integration": "lowering.embedded-mlir-bodies",
+      "value": "2026-12-29"
+    },
+    {
+      "field": "audited",
+      "file": "memory.yaml",
+      "integration": "frontend.arena-value-traits-and-domain-identity",
+      "value": "2026-08-20"
+    },
+    {
+      "field": "audited",
+      "file": "memory.yaml",
+      "integration": "frontend.arena-borrowed-backing-lifetime",
+      "value": "2026-08-20"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "frontend.arena-borrowed-backing-lifetime",
+      "value": "2026-11-11"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "frontend.unsafe",
+      "value": "2026-12-03"
+    },
+    {
+      "field": "integrated",
+      "file": "memory.yaml",
+      "integration": "frontend.references",
+      "value": "2026-08-29"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "frontend.arena",
+      "value": "2026-11-28"
+    },
+    {
+      "field": "integrated",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.copy-move",
+      "value": "2026-08-28"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.copy-move",
+      "value": "2026-11-05"
+    },
+    {
+      "field": "integrated",
+      "file": "memory.yaml",
+      "integration": "lowering.copy-move",
+      "value": "2026-08-28"
+    },
+    {
+      "field": "integrated",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.borrowing",
+      "value": "2026-08-28"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.borrowing",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "integrated",
+      "file": "memory.yaml",
+      "integration": "lowering.borrowing",
+      "value": "2026-08-28"
+    },
+    {
+      "field": "integrated",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.destruction",
+      "value": "2026-08-28"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.destruction",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "integrated",
+      "file": "memory.yaml",
+      "integration": "lowering.destruction",
+      "value": "2026-08-28"
+    },
+    {
+      "field": "integrated",
+      "file": "memory.yaml",
+      "integration": "target-policy.destruction",
+      "value": "2026-08-28"
+    },
+    {
+      "field": "integrated",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.lifetime-analysis",
+      "value": "2026-08-29"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.lifetime-analysis",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "integrated",
+      "file": "memory.yaml",
+      "integration": "lowering.lifetime-analysis",
+      "value": "2026-08-29"
+    },
+    {
+      "field": "integrated",
+      "file": "memory.yaml",
+      "integration": "platform.lifetime-analysis",
+      "value": "2026-08-29"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.unsafe",
+      "value": "2026-12-01"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "lowering.unsafe",
+      "value": "2026-12-22"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "tooling.unsafe",
+      "value": "2026-11-28"
+    },
+    {
+      "field": "integrated",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.references",
+      "value": "2026-08-29"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.references",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "integrated",
+      "file": "memory.yaml",
+      "integration": "lowering.references",
+      "value": "2026-08-29"
+    },
+    {
+      "field": "integrated",
+      "file": "memory.yaml",
+      "integration": "platform.references",
+      "value": "2026-08-29"
+    },
+    {
+      "field": "integrated",
+      "file": "memory.yaml",
+      "integration": "tooling.references",
+      "value": "2026-08-29"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "tooling.references",
+      "value": "2026-11-11"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "tooling.reference-model",
+      "value": "2026-11-11"
+    },
+    {
+      "field": "reviewed",
+      "file": "memory.yaml",
+      "integration": "frontend.raw-pointers",
+      "value": "2026-09-22"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "frontend.raw-pointers",
+      "value": "2026-12-22"
+    },
+    {
+      "field": "reviewed",
+      "file": "memory.yaml",
+      "integration": "analysis.raw-pointers",
+      "value": "2026-09-01"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "analysis.raw-pointers",
+      "value": "2026-11-17"
+    },
+    {
+      "field": "reviewed",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.raw-pointers",
+      "value": "2026-09-01"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.raw-pointers",
+      "value": "2026-12-22"
+    },
+    {
+      "field": "reviewed",
+      "file": "memory.yaml",
+      "integration": "lowering.raw-pointers",
+      "value": "2026-09-01"
+    },
+    {
+      "field": "reviewed",
+      "file": "memory.yaml",
+      "integration": "platform.raw-pointers",
+      "value": "2026-09-01"
+    },
+    {
+      "field": "reviewed",
+      "file": "memory.yaml",
+      "integration": "tooling.raw-pointers",
+      "value": "2026-09-01"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "tooling.raw-pointers",
+      "value": "2026-11-11"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "frontend.layout",
+      "value": "2026-12-22"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.layout",
+      "value": "2026-12-22"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "lowering.layout",
+      "value": "2026-12-22"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "platform.layout",
+      "value": "2026-12-22"
+    },
+    {
+      "field": "revised",
+      "file": "memory.yaml",
+      "integration": "tooling.layout",
+      "value": "2026-12-22"
+    },
+    {
+      "field": "integrated",
+      "file": "parser.yaml",
+      "integration": "frontend.parser-recovery-result",
+      "value": "2026-08-07"
+    },
+    {
+      "field": "revised",
+      "file": "parser.yaml",
+      "integration": "frontend.parser-recovery-result",
+      "value": "2026-10-05"
+    },
+    {
+      "field": "integrated",
+      "file": "parser.yaml",
+      "integration": "frontend.increment-decrement-aliases",
+      "value": "2026-09-11"
+    },
+    {
+      "field": "revised",
+      "file": "parser.yaml",
+      "integration": "frontend.increment-decrement-aliases",
+      "value": "2026-09-25"
+    },
+    {
+      "field": "audited",
+      "file": "parser.yaml",
+      "integration": "frontend.grammar-conformance",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "revised",
+      "file": "parser.yaml",
+      "integration": "frontend.grammar-conformance",
+      "value": "2026-12-26"
+    },
+    {
+      "field": "revised",
+      "file": "parser.yaml",
+      "integration": "frontend.parser-long-term",
+      "value": "2026-12-26"
+    },
+    {
+      "field": "revised",
+      "file": "parser.yaml",
+      "integration": "frontend.embedded-mlir-syntax",
+      "value": "2026-12-29"
+    },
+    {
+      "field": "reviewed",
+      "file": "platform.yaml",
+      "integration": "platform.hardware-register-access",
+      "value": "2026-10-30"
+    },
+    {
+      "field": "revised",
+      "file": "platform.yaml",
+      "integration": "platform.hardware-register-access",
+      "value": "2026-11-20"
+    },
+    {
+      "field": "integrated",
+      "file": "platform.yaml",
+      "integration": "platform.volatile",
+      "value": "2026-08-27"
+    },
+    {
+      "field": "revised",
+      "file": "platform.yaml",
+      "integration": "platform.volatile",
+      "value": "2026-11-17"
+    },
+    {
+      "field": "integrated",
+      "file": "platform.yaml",
+      "integration": "platform.interrupts-v1",
+      "value": "2026-08-29"
+    },
+    {
+      "field": "revised",
+      "file": "platform.yaml",
+      "integration": "platform.interrupts-v1",
+      "value": "2026-11-16"
+    },
+    {
+      "field": "integrated",
+      "file": "platform.yaml",
+      "integration": "frontend.fixed-address-bindings",
+      "value": "2026-08-13"
+    },
+    {
+      "field": "revised",
+      "file": "platform.yaml",
+      "integration": "compiler.platform-model",
+      "value": "2026-12-22"
+    },
+    {
+      "field": "integrated",
+      "file": "platform.yaml",
+      "integration": "platform.target-profiles",
+      "value": "2026-08-24"
+    },
+    {
+      "field": "revised",
+      "file": "platform.yaml",
+      "integration": "platform.target-profiles",
+      "value": "2026-12-03"
+    },
+    {
+      "field": "reviewed",
+      "file": "platform.yaml",
+      "integration": "platform.inline-assembly-v1",
+      "value": "2026-09-03"
+    },
+    {
+      "field": "revised",
+      "file": "platform.yaml",
+      "integration": "platform.inline-assembly-v1",
+      "value": "2026-12-25"
+    },
+    {
+      "field": "revised",
+      "file": "platform.yaml",
+      "integration": "platform.llvm-ir-in-asm-specification",
+      "value": "2026-12-29"
+    },
+    {
+      "field": "integrated",
+      "file": "sema.yaml",
+      "integration": "frontend.dynamic-array-membership",
+      "value": "2026-09-09"
+    },
+    {
+      "field": "revised",
+      "file": "sema.yaml",
+      "integration": "frontend.dynamic-array-membership",
+      "value": "2026-11-27"
+    },
+    {
+      "field": "integrated",
+      "file": "sema.yaml",
+      "integration": "frontend.negated-membership",
+      "value": "2026-09-11"
+    },
+    {
+      "field": "audited",
+      "file": "sema.yaml",
+      "integration": "frontend.operators-v2",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "revised",
+      "file": "sema.yaml",
+      "integration": "frontend.operators-v2",
+      "value": "2026-12-28"
+    },
+    {
+      "field": "integrated",
+      "file": "sema.yaml",
+      "integration": "frontend.boolean-equality-lowering",
+      "value": "2026-10-14"
+    },
+    {
+      "field": "integrated",
+      "file": "sema.yaml",
+      "integration": "frontend.boolean-negation-lowering",
+      "value": "2026-10-14"
+    },
+    {
+      "field": "revised",
+      "file": "sema.yaml",
+      "integration": "frontend.embedded-mlir-boundary",
+      "value": "2026-12-29"
+    },
+    {
+      "field": "integrated",
+      "file": "stdlib.yaml",
+      "integration": "stdlib.units-catalog",
+      "value": "2026-08-07"
+    },
+    {
+      "field": "audited",
+      "file": "stdlib.yaml",
+      "integration": "stdlib.units-catalog",
+      "value": "2026-08-18"
+    },
+    {
+      "field": "revised",
+      "file": "stdlib.yaml",
+      "integration": "stdlib.units-catalog",
+      "value": "2026-10-08"
+    },
+    {
+      "field": "reviewed",
+      "file": "stdlib.yaml",
+      "integration": "stdlib.hardware-bus-infrastructure",
+      "value": "2026-08-28"
+    },
+    {
+      "field": "integrated",
+      "file": "stdlib.yaml",
+      "integration": "stdlib.net-url-percent-encoding",
+      "value": "2026-09-25"
+    },
+    {
+      "field": "integrated",
+      "file": "stdlib.yaml",
+      "integration": "stdlib.io-root",
+      "value": "2026-10-02"
+    },
+    {
+      "field": "integrated",
+      "file": "stdlib.yaml",
+      "integration": "stdlib.unicode-tables",
+      "value": "2026-10-10"
+    },
+    {
+      "field": "revised",
+      "file": "stdlib.yaml",
+      "integration": "stdlib.unicode-tables",
+      "value": "2026-11-06"
+    },
+    {
+      "field": "integrated",
+      "file": "stdlib.yaml",
+      "integration": "stdlib.temporal-arithmetic-error",
+      "value": "2026-10-18"
+    },
+    {
+      "field": "revised",
+      "file": "stdlib.yaml",
+      "integration": "stdlib.temporal-arithmetic-error",
+      "value": "2026-10-18"
+    },
+    {
+      "field": "integrated",
+      "file": "stdlib.yaml",
+      "integration": "stdlib.temporal",
+      "value": "2026-11-21"
+    },
+    {
+      "field": "integrated",
+      "file": "stdlib.yaml",
+      "integration": "stdlib.char-codepage-text",
+      "value": "2026-12-20"
+    },
+    {
+      "field": "revised",
+      "file": "stdlib.yaml",
+      "integration": "stdlib.fmt",
+      "value": "2026-10-28"
+    },
+    {
+      "field": "revised",
+      "file": "testing.yaml",
+      "integration": "tooling.language-testing",
+      "value": "2026-12-05"
+    },
+    {
+      "field": "revised",
+      "file": "testing.yaml",
+      "integration": "testing.compiler-verification-v1",
+      "value": "2026-12-25"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling.yaml",
+      "integration": "tooling.cli",
+      "value": "2026-10-17"
+    },
+    {
+      "field": "revised",
+      "file": "tooling.yaml",
+      "integration": "tooling.cli",
+      "value": "2026-11-19"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling.yaml",
+      "integration": "tooling.borrowing",
+      "value": "2026-08-28"
+    },
+    {
+      "field": "revised",
+      "file": "tooling.yaml",
+      "integration": "tooling.borrowing",
+      "value": "2026-11-18"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling.yaml",
+      "integration": "tooling.copy-move",
+      "value": "2026-08-28"
+    },
+    {
+      "field": "revised",
+      "file": "tooling.yaml",
+      "integration": "tooling.copy-move",
+      "value": "2026-11-11"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling.yaml",
+      "integration": "tooling.destruction",
+      "value": "2026-09-04"
+    },
+    {
+      "field": "revised",
+      "file": "tooling.yaml",
+      "integration": "tooling.destruction",
+      "value": "2026-10-16"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling.yaml",
+      "integration": "tooling.lifetime-analysis",
+      "value": "2026-08-29"
+    },
+    {
+      "field": "revised",
+      "file": "tooling.yaml",
+      "integration": "tooling.lifetime-analysis",
+      "value": "2026-12-08"
+    },
+    {
+      "field": "revised",
+      "file": "tooling.yaml",
+      "integration": "tooling.semantic-ir-v2",
+      "value": "2026-12-08"
+    },
+    {
+      "field": "revised",
+      "file": "tooling.yaml",
+      "integration": "tooling.compiler-analysis",
+      "value": "2026-10-13"
+    },
+    {
+      "field": "revised",
+      "file": "tooling.yaml",
+      "integration": "tooling.compiler-core",
+      "value": "2026-12-07"
+    },
+    {
+      "field": "revised",
+      "file": "tooling.yaml",
+      "integration": "tooling.compiler-pipeline",
+      "value": "2026-11-19"
+    },
+    {
+      "field": "revised",
+      "file": "tooling.yaml",
+      "integration": "tooling.arena",
+      "value": "2026-11-11"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling.yaml",
+      "integration": "tooling.workspace-harness",
+      "value": "2026-11-21"
+    },
+    {
+      "field": "revised",
+      "file": "tooling.yaml",
+      "integration": "tooling.workspace-harness",
+      "value": "2026-11-26"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-pitfall-presentation",
+      "value": "2026-10-07"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-import-resolution",
+      "value": "2026-09-27"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-same-module-analysis",
+      "value": "2026-08-24"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.vscode-language-icon",
+      "value": "2026-09-12"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-type-definition-navigation",
+      "value": "2026-10-03"
+    },
+    {
+      "field": "revised",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-type-definition-navigation",
+      "value": "2026-10-29"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-type-member-completion",
+      "value": "2026-08-29"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-module-diagnostic-scheduling",
+      "value": "2026-09-08"
+    },
+    {
+      "field": "revised",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-module-diagnostic-scheduling",
+      "value": "2026-12-08"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-semantic-token-name-collisions",
+      "value": "2026-09-09"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-try-result-hover",
+      "value": "2026-08-14"
+    },
+    {
+      "field": "revised",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-try-result-hover",
+      "value": "2026-10-26"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-responsiveness",
+      "value": "2026-10-02"
+    },
+    {
+      "field": "revised",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-responsiveness",
+      "value": "2026-12-08"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-rename",
+      "value": "2026-10-03"
+    },
+    {
+      "field": "revised",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-rename",
+      "value": "2026-12-26"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-workspace-symbol",
+      "value": "2026-10-03"
+    },
+    {
+      "field": "revised",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-workspace-symbol",
+      "value": "2026-12-08"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-missing-comma-quick-fix",
+      "value": "2026-10-03"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-expected-type-member-completion",
+      "value": "2026-10-03"
+    },
+    {
+      "field": "revised",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-expected-type-member-completion",
+      "value": "2026-10-26"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-inlay-hints",
+      "value": "2026-10-04"
+    },
+    {
+      "field": "revised",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-inlay-hints",
+      "value": "2026-12-06"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-interface-conformance-lens",
+      "value": "2026-10-04"
+    },
+    {
+      "field": "revised",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-interface-conformance-lens",
+      "value": "2026-11-05"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-multi-target-diagnostics",
+      "value": "2026-10-04"
+    },
+    {
+      "field": "revised",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-multi-target-diagnostics",
+      "value": "2026-11-23"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-binding-name-collisions",
+      "value": "2026-10-09"
+    },
+    {
+      "field": "revised",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-compiler-known-friendly-names",
+      "value": "2026-10-29"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-hover-depth-and-responsiveness",
+      "value": "2026-12-03"
+    },
+    {
+      "field": "revised",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-embedded-mlir",
+      "value": "2026-12-29"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_projects.yaml",
+      "integration": "tooling.project-discovery-and-boundary",
+      "value": "2026-10-04"
+    },
+    {
+      "field": "revised",
+      "file": "tooling_projects.yaml",
+      "integration": "tooling.project-discovery-and-boundary",
+      "value": "2026-12-01"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_projects.yaml",
+      "integration": "tooling.project-identity",
+      "value": "2026-10-04"
+    },
+    {
+      "field": "revised",
+      "file": "tooling_projects.yaml",
+      "integration": "tooling.project-identity",
+      "value": "2026-11-11"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_projects.yaml",
+      "integration": "tooling.project-version-model",
+      "value": "2026-10-04"
+    },
+    {
+      "field": "revised",
+      "file": "tooling_projects.yaml",
+      "integration": "tooling.project-version-model",
+      "value": "2026-12-03"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_projects.yaml",
+      "integration": "tooling.project-build-numbering",
+      "value": "2026-10-04"
+    },
+    {
+      "field": "revised",
+      "file": "tooling_projects.yaml",
+      "integration": "tooling.project-build-numbering",
+      "value": "2026-10-13"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_projects.yaml",
+      "integration": "tooling.project-targets-and-configuration",
+      "value": "2026-10-04"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_projects.yaml",
+      "integration": "tooling.sec-init",
+      "value": "2026-10-04"
+    },
+    {
+      "field": "revised",
+      "file": "tooling_projects.yaml",
+      "integration": "tooling.sec-init",
+      "value": "2026-10-13"
+    },
+    {
+      "field": "integrated",
+      "file": "tooling_projects.yaml",
+      "integration": "tooling.project-nested-manifest-discovery",
+      "value": "2026-10-14"
+    },
+    {
+      "field": "integrated",
+      "file": "types.yaml",
+      "integration": "frontend.units-v2",
+      "value": "2026-08-18"
+    },
+    {
+      "field": "audited",
+      "file": "types.yaml",
+      "integration": "frontend.units-v2",
+      "value": "2026-08-27"
+    },
+    {
+      "field": "revised",
+      "file": "types.yaml",
+      "integration": "frontend.units-v2",
+      "value": "2026-12-28"
+    },
+    {
+      "field": "integrated",
+      "file": "types.yaml",
+      "integration": "frontend.default-values",
+      "value": "2026-08-11"
+    },
+    {
+      "field": "audited",
+      "file": "types.yaml",
+      "integration": "frontend.default-values",
+      "value": "2026-08-18"
+    },
+    {
+      "field": "revised",
+      "file": "types.yaml",
+      "integration": "frontend.default-values",
+      "value": "2026-10-08"
+    },
+    {
+      "field": "integrated",
+      "file": "types.yaml",
+      "integration": "frontend.types-core",
+      "value": "2026-08-09"
+    },
+    {
+      "field": "audited",
+      "file": "types.yaml",
+      "integration": "frontend.types-core",
+      "value": "2026-08-12"
+    },
+    {
+      "field": "revised",
+      "file": "types.yaml",
+      "integration": "frontend.types-core",
+      "value": "2026-12-18"
+    },
+    {
+      "field": "integrated",
+      "file": "types.yaml",
+      "integration": "frontend.literal-family-suffix-v2",
+      "value": "2026-08-09"
+    },
+    {
+      "field": "integrated",
+      "file": "types.yaml",
+      "integration": "frontend.temporal-builtin-types",
+      "value": "2026-08-09"
+    },
+    {
+      "field": "revised",
+      "file": "types.yaml",
+      "integration": "frontend.temporal-builtin-types",
+      "value": "2026-10-08"
+    },
+    {
+      "field": "revised",
+      "file": "types.yaml",
+      "integration": "frontend.temporal-duration",
+      "value": "2026-12-14"
+    },
+    {
+      "field": "integrated",
+      "file": "types.yaml",
+      "integration": "frontend.temporal-instant",
+      "value": "2026-10-08"
+    },
+    {
+      "field": "integrated",
+      "file": "types.yaml",
+      "integration": "frontend.wide-numeric-language-types",
+      "value": "2026-08-09"
+    },
+    {
+      "field": "revised",
+      "file": "types.yaml",
+      "integration": "frontend.wide-numeric-language-types",
+      "value": "2026-10-08"
+    },
+    {
+      "field": "audited",
+      "file": "types.yaml",
+      "integration": "frontend.type-contracts-v2",
+      "value": "2026-09-29"
+    },
+    {
+      "field": "revised",
+      "file": "types.yaml",
+      "integration": "frontend.type-contracts-v2",
+      "value": "2026-12-22"
+    },
+    {
+      "field": "updated",
+      "file": "types.yaml",
+      "integration": "frontend.type-contracts-v2",
+      "value": "2026-09-29"
+    },
+    {
+      "field": "audited",
+      "file": "types.yaml",
+      "integration": "frontend.default-values-inherited-membership",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "audited",
+      "file": "types.yaml",
+      "integration": "frontend.target-sized-integer-semantics",
+      "value": "2026-09-22"
+    },
+    {
+      "field": "revised",
+      "file": "types.yaml",
+      "integration": "frontend.target-sized-integer-semantics",
+      "value": "2026-11-06"
+    },
+    {
+      "field": "audited",
+      "file": "types.yaml",
+      "integration": "frontend.units-declaration-authority",
+      "value": "2026-08-19"
+    },
+    {
+      "field": "document_created",
+      "file": "types.yaml",
+      "integration": "frontend.units-declaration-authority",
+      "value": "2026-08-18"
+    },
+    {
+      "field": "document_last_updated",
+      "file": "types.yaml",
+      "integration": "frontend.units-declaration-authority",
+      "value": "2026-08-18"
+    }
+  ],
+  "digest_policy": "Raw file SHA-256 identifies original source; point/item digests are canonical UTF-8 tagged value JSON from the masked report, sorted object keys without whitespace.",
+  "draft_corrections": [
+    {
+      "after": {
+        "kind": "!!str",
+        "text": "The earlier partial reconciliation is superseded on 2026-12-10: canonical statement/arm flow and verified CFG now agree across return, reachability, cleanup, Semantic IR and lowering consumers. General match feature and ownership/physical-cleanup extensions retain their existing owners."
+      },
+      "approval": "required-not-granted",
+      "before": {
+        "fields": [
+          {
+            "key": "The earlier partial reconciliation is superseded on 2026-12-10",
+            "key_kind": "!!str",
+            "value": {
+              "kind": "!!str",
+              "text": "canonical statement/arm flow and verified CFG now agree across return, reachability, cleanup, Semantic IR and lowering consumers. General match feature and ownership/physical-cleanup extensions retain their existing owners."
+            }
+          }
+        ],
+        "kind": "!!map"
+      },
+      "execution": "none",
+      "field": "governance_reconciliation",
+      "file": "control_flow.yaml",
+      "integration": "frontend.match-termination-consistency",
+      "position_zero_based": 4,
+      "source_file_sha256": "84fa38459d019e281761d7ad080b89519ccd46c45541306f62c1b9b1ef404ac4",
+      "unchanged_point_lists_sha256": "a2122fab21af8ee312bf612ed665378b3a8b1f73aa0721e2c886dbe586ae2071"
+    },
+    {
+      "after": {
+        "kind": "!!str",
+        "text": "general literal and range patterns are not match lowering: canonical match revision 2.0 assigns them to switch (confirmed 2026-11-16)"
+      },
+      "approval": "required-not-granted",
+      "before": {
+        "fields": [
+          {
+            "key": "general literal and range patterns are not match lowering",
+            "key_kind": "!!str",
+            "value": {
+              "kind": "!!str",
+              "text": "canonical match revision 2.0 assigns them to switch (confirmed 2026-11-16)"
+            }
+          }
+        ],
+        "kind": "!!map"
+      },
+      "execution": "none",
+      "field": "excluded",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-match-cfg",
+      "position_zero_based": 0,
+      "source_file_sha256": "f390398127b432766ebd1193a5e6cbbcdf9505f60388ec8723a28773eaf63168",
+      "unchanged_point_lists_sha256": "3bb63badfd5b2737fe4760aa8b878506d6cf7bc18bc991c2a63f33fae946cc69"
+    },
+    {
+      "after": {
+        "kind": "!!str",
+        "text": "Time quantities convert to duration only through temporal.md § 5 (MD-015): explicitly with duration(q) or duration(q, RoundingMode), or contextually at a duration declaration or argument when proved exact and in the signed 64-bit nanosecond range."
+      },
+      "approval": "required-not-granted",
+      "before": {
+        "fields": [
+          {
+            "key": "Time quantities convert to duration only through temporal.md § 5 (MD-015)",
+            "key_kind": "!!str",
+            "value": {
+              "kind": "!!str",
+              "text": "explicitly with duration(q) or duration(q, RoundingMode), or contextually at a duration declaration or argument when proved exact and in the signed 64-bit nanosecond range."
+            }
+          }
+        ],
+        "kind": "!!map"
+      },
+      "execution": "none",
+      "field": "normative",
+      "file": "types.yaml",
+      "integration": "frontend.temporal-duration",
+      "position_zero_based": 2,
+      "source_file_sha256": "4fb6cc21d0beaced4d236c1a372b749b3366186e318791b5a074d45ecd690c53",
+      "unchanged_point_lists_sha256": "f4d8d263262c8c9fa2f0b4bfc6de5002433f7efacfc2f7bd8c6b000fa6db387d"
+    },
+    {
+      "after": {
+        "kind": "!!str",
+        "text": "7111032"
+      },
+      "approval": "required-not-granted",
+      "before": {
+        "kind": "!!int",
+        "text": "7111032"
+      },
+      "execution": "none",
+      "field": "repository_baseline",
+      "file": "lowering.yaml",
+      "git_commit_resolution": "7111032587b9388a1886d52132f26d0ba380bf3a",
+      "integration": "lowering.interface-views",
+      "source_file_sha256": "f390398127b432766ebd1193a5e6cbbcdf9505f60388ec8723a28773eaf63168",
+      "unchanged_point_lists_sha256": "dda6b0178f8143bb57c1e89e6036aa6e6bd44e54341f1e42b83a3a90255c0bf6"
+    }
+  ],
+  "field_presence": {
+    "area": 333,
+    "audit_report": 2,
+    "audit_targets": 1,
+    "audited": 52,
+    "audited_state": 2,
+    "baseline": 3,
+    "bug_reference": 31,
+    "canonical_arena_rule": 1,
+    "canonical_destination": 1,
+    "canonical_rulebook": 1,
+    "code": 274,
+    "confirmed_existing_foundations": 1,
+    "correction": 1,
+    "correction_dependency": 1,
+    "corrections_applied": 31,
+    "created": 1,
+    "cross_references": 12,
+    "decision_dependencies": 1,
+    "decisions": 1,
+    "dependencies": 1,
+    "depends_on": 1,
+    "document_baseline": 1,
+    "document_created": 20,
+    "document_last_updated": 18,
+    "document_last_updated_metadata": 2,
+    "document_later_sync": 1,
+    "document_later_sync_commit": 1,
+    "document_later_sync_date": 1,
+    "document_revision": 113,
+    "document_revision_note": 3,
+    "evidence": 19,
+    "excluded": 23,
+    "existing_foundations": 2,
+    "explicit_document_revision": 1,
+    "feature": 11,
+    "governance_inputs": 4,
+    "governance_reconciliation": 72,
+    "governance_sync_completed": 2,
+    "id": 360,
+    "identified_bugs": 4,
+    "implementation_evidence": 1,
+    "implementation_phase": 7,
+    "implemented": 335,
+    "integrated": 171,
+    "integrated_surface": 1,
+    "introduced_by": 12,
+    "later_rule_reconciliation": 1,
+    "lit_toolchain": 1,
+    "mlir_toolchain": 4,
+    "name": 10,
+    "normative": 21,
+    "normative_delta": 2,
+    "not_planned_for_sec_0_1": 1,
+    "notes": 2,
+    "obligations": 1,
+    "package": 11,
+    "partial": 72,
+    "post_implementation_acceptance": 1,
+    "predecessors": 6,
+    "prepared": 2,
+    "primary_document": 3,
+    "primary_document_created": 1,
+    "primary_document_last_updated": 1,
+    "primary_document_revision": 2,
+    "primary_rule": 3,
+    "reconciliation": 2,
+    "related_document": 1,
+    "related_documents": 2,
+    "related_integrations": 5,
+    "remaining": 296,
+    "removed_from_normative_book": 1,
+    "replaces": 10,
+    "repository_baseline": 178,
+    "repository_head": 2,
+    "required_fixtures": 1,
+    "required_policy": 1,
+    "required_test_families": 1,
+    "required_tests": 157,
+    "reviewed": 29,
+    "revised": 237,
+    "rulebook": 5,
+    "rulebook_generation": 2,
+    "rulebook_status": 1,
+    "rules": 306,
+    "semantic_source_parent": 1,
+    "status": 360,
+    "status_note": 4,
+    "summary": 236,
+    "synchronized": 3,
+    "tests": 268,
+    "toolchain": 1,
+    "traceability": 2,
+    "updated": 12,
+    "verification": 264,
+    "verification_notes": 8
+  },
+  "historical_omission_policy": "Keep integration command/result history at original scope; absent dates/authors/point expectations remain absent. Metadata requirements/findings/relationships do not become points, hard blockers or verified work.",
+  "index_sha256": "29201e982726517e8a9a1a299a2f8b1ebfb55bdcb69a71e69f70e9bbb603c934",
+  "kind": "governance-v1-metadata-disposition-review",
+  "nontext_cases": [
+    {
+      "canonical_destination": "bugs/corrections.references absent",
+      "disposition": "Omit the unknown canonical optional field with explicit report accounting. Do not invent false, a date, empty evidence, an ID or a historical assertion.",
+      "field_line": 1290,
+      "field_mapping": "bugs for verified bug-system IDs; corrections.references for historical correction document references; null omitted with report; unknown type requires review",
+      "file": "analysis.yaml",
+      "integration": "analysis.arena-reset-release-dependency-legality",
+      "pointer": "/bug_reference",
+      "source": {
+        "kind": "!!null",
+        "text": "null"
+      }
+    },
+    {
+      "disposition": "Preserve required=false in corrections.dependency.required; false is a real historical fact, not omission or unknown.",
+      "field_line": 120,
+      "field_mapping": "corrections.dependency, preserve required/reason",
+      "file": "concurrency_model.yaml",
+      "integration": "concurrency.model-v2",
+      "pointer": "/correction_dependency/required",
+      "source": {
+        "kind": "!!bool",
+        "text": "false"
+      }
+    },
+    {
+      "canonical_destination": "lifecycle.integration_confirmed=true",
+      "disposition": "Preserve explicit boolean confirmation; never invent an audit/integration date or point verification.",
+      "field_line": 79,
+      "field_mapping": "lifecycle.integrated for date; lifecycle.integration_confirmed: true for historical boolean true; observed null -> absent with report",
+      "file": "errors_diagnostics.yaml",
+      "integration": "errors.diagnostics",
+      "pointer": "/integrated",
+      "source": {
+        "kind": "!!bool",
+        "text": "true"
+      }
+    },
+    {
+      "canonical_destination": "audit.performed=true",
+      "disposition": "Preserve explicit boolean confirmation; never invent an audit/integration date or point verification.",
+      "field_line": 80,
+      "field_mapping": "audit.date for date; audit.performed: true for historical boolean true",
+      "file": "errors_diagnostics.yaml",
+      "integration": "errors.diagnostics",
+      "pointer": "/audited",
+      "source": {
+        "kind": "!!bool",
+        "text": "true"
+      }
+    },
+    {
+      "disposition": "Propose only quoting exact scalar lexeme 7111032 as text; keep the abbreviation, do not replace it with a new revision or a numeric value. Git resolution corroborates provenance. Owner approval still required.",
+      "field_line": 4223,
+      "field_mapping": "repository.baseline.reference, preserve distinct provenance; conflict with baseline scalar requires review if both present and unequal",
+      "file": "lowering.yaml",
+      "git_commit_resolution": "7111032587b9388a1886d52132f26d0ba380bf3a",
+      "integration": "lowering.interface-views",
+      "pointer": "/repository_baseline",
+      "source": {
+        "kind": "!!int",
+        "text": "7111032"
+      }
+    },
+    {
+      "canonical_destination": "documents.primary.revision_declared absent",
+      "disposition": "Omit the unknown canonical optional field with explicit report accounting. Do not invent false, a date, empty evidence, an ID or a historical assertion.",
+      "field_line": 42,
+      "field_mapping": "documents.primary.revision_declared for explicit boolean; observed null -> absent with report, never infer false",
+      "file": "memory.yaml",
+      "integration": "frontend.arena-value-traits-and-domain-identity",
+      "pointer": "/explicit_document_revision",
+      "source": {
+        "kind": "!!null",
+        "text": "null"
+      }
+    },
+    {
+      "canonical_destination": "lifecycle.integrated absent",
+      "disposition": "Omit the unknown canonical optional field with explicit report accounting. Do not invent false, a date, empty evidence, an ID or a historical assertion.",
+      "field_line": 320,
+      "field_mapping": "lifecycle.integrated for date; lifecycle.integration_confirmed: true for historical boolean true; observed null -> absent with report",
+      "file": "testing.yaml",
+      "integration": "testing.compiler-verification-v1",
+      "pointer": "/integrated",
+      "source": {
+        "kind": "!!null",
+        "text": "null"
+      }
+    }
+  ],
+  "prose_cases": [
+    {
+      "after_quote_only": {
+        "kind": "!!str",
+        "text": "The earlier partial reconciliation is superseded on 2026-12-10: canonical statement/arm flow and verified CFG now agree across return, reachability, cleanup, Semantic IR and lowering consumers. General match feature and ownership/physical-cleanup extensions retain their existing owners."
+      },
+      "before": {
+        "fields": [
+          {
+            "key": "The earlier partial reconciliation is superseded on 2026-12-10",
+            "key_kind": "!!str",
+            "value": {
+              "kind": "!!str",
+              "text": "canonical statement/arm flow and verified CFG now agree across return, reachability, cleanup, Semantic IR and lowering consumers. General match feature and ownership/physical-cleanup extensions retain their existing owners."
+            }
+          }
+        ],
+        "kind": "!!map"
+      },
+      "canonical_destination": "reconciliations[kind=governance].description",
+      "field": "governance_reconciliation",
+      "file": "control_flow.yaml",
+      "integration": "frontend.match-termination-consistency",
+      "normative_cross_check": "Historical 2026-12-10 reconciliation prose, preserving its original date and explicit retained ownership boundaries; no new native/conformance verification is claimed.",
+      "position_zero_based": 4,
+      "review": "One-pair textual mapping in a prose-only sequence; propose quoting exact decoded key, colon-space and value without inventing fields or dropping punctuation.",
+      "scope_caution": null,
+      "source_field_line": 2101,
+      "source_item_sha256": "1768b1c5677a26cf39ee3f9413ef4a9cc18bc150cffbe367843a2882c9756a44"
+    },
+    {
+      "after_quote_only": {
+        "kind": "!!str",
+        "text": "general literal and range patterns are not match lowering: canonical match revision 2.0 assigns them to switch (confirmed 2026-11-16)"
+      },
+      "before": {
+        "fields": [
+          {
+            "key": "general literal and range patterns are not match lowering",
+            "key_kind": "!!str",
+            "value": {
+              "kind": "!!str",
+              "text": "canonical match revision 2.0 assigns them to switch (confirmed 2026-11-16)"
+            }
+          }
+        ],
+        "kind": "!!map"
+      },
+      "canonical_destination": "specification.excluded",
+      "field": "excluded",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-match-cfg",
+      "normative_cross_check": "rules/control-flow/flowcontrol_match.md section31(1),(3),(5): ordinary literal/range value selection belongs to switch/if, distinct from enum variant patterns.",
+      "position_zero_based": 0,
+      "review": "One-pair textual mapping in a prose-only sequence; propose quoting exact decoded key, colon-space and value without inventing fields or dropping punctuation.",
+      "scope_caution": null,
+      "source_field_line": 2262,
+      "source_item_sha256": "71b87f2b8da9ee0d62ba881266c172c3ab11453d934b35cd7affaeb589db3de3"
+    },
+    {
+      "after_quote_only": {
+        "kind": "!!str",
+        "text": "Time quantities convert to duration only through temporal.md § 5 (MD-015): explicitly with duration(q) or duration(q, RoundingMode), or contextually at a duration declaration or argument when proved exact and in the signed 64-bit nanosecond range."
+      },
+      "before": {
+        "fields": [
+          {
+            "key": "Time quantities convert to duration only through temporal.md § 5 (MD-015)",
+            "key_kind": "!!str",
+            "value": {
+              "kind": "!!str",
+              "text": "explicitly with duration(q) or duration(q, RoundingMode), or contextually at a duration declaration or argument when proved exact and in the signed 64-bit nanosecond range."
+            }
+          }
+        ],
+        "kind": "!!map"
+      },
+      "canonical_destination": "specification.normative",
+      "field": "normative",
+      "file": "types.yaml",
+      "integration": "frontend.temporal-duration",
+      "optional_canonical_wording_for_owner_review": "Time quantities convert to duration through temporal.md section 5: use an explicit duration(q) or duration(q, RoundingMode) conversion; contextual materialization is limited to optionally signed quantity literals at a declared duration initialization, assignment or duration parameter argument, when exact and in the signed 64-bit nanosecond range. Already-typed quantities require a written conversion.",
+      "optional_wording_state": "not-applied; separate semantic wording review required, not part of quote-only preservation",
+      "position_zero_based": 2,
+      "review": "One-pair textual mapping in a prose-only sequence; propose quoting exact decoded key, colon-space and value without inventing fields or dropping punctuation.",
+      "scope_caution": "temporal.md section5.5(1)-(2) restricts contextual materialization to optionally signed quantity literals; already-typed values require a written conversion. Original shorthand can be overread. Quote-only repair preserves it but does not approve that overbroad interpretation.",
+      "source_field_line": 1156,
+      "source_item_sha256": "e4f608d1a6d59d617d99fc8a9cf504aa0094a36b6ee2d90ce6b53ab691556fb3"
+    }
+  ],
+  "registered_sources": [
+    {
+      "file": "allocation.yaml",
+      "scope": "compiler",
+      "sha256": "17936b53e8bd2e8825dd5a5ce3dd4fb233e1a5f2abdbec1255c6eefef5b68bc3"
+    },
+    {
+      "file": "analysis.yaml",
+      "scope": "compiler",
+      "sha256": "d5fbeb10465966fcd6f498ba7aab0341cbb31a283bdc62a7ef6b114c5b2e6c4b"
+    },
+    {
+      "file": "ast.yaml",
+      "scope": "compiler",
+      "sha256": "0b344f9cf6ac73d047a1a17c13cde088e9681b8495cda847c03715e699c61f00"
+    },
+    {
+      "file": "attributes.yaml",
+      "scope": "compiler",
+      "sha256": "a45358cc7791c5ca7af3ce98c38fc934a2e16af0c4beb737c41feb596dbdd5a6"
+    },
+    {
+      "file": "collections.yaml",
+      "scope": "compiler",
+      "sha256": "d84c66af3127fa927b4a07bfd484cf56b7f2f542b824b2e1ea36cd4a7153747f"
+    },
+    {
+      "file": "compiler.yaml",
+      "scope": "compiler",
+      "sha256": "9e35b83c4ff30615b73e5658fa8539e52b19a237b3da12ef67afe22a5ab37c45"
+    },
+    {
+      "file": "concurrency_atomics.yaml",
+      "scope": "compiler",
+      "sha256": "b12ccd639bba78d06de5e2721e49aa5c9404d44db59dc5f4f930525ab2da78da"
+    },
+    {
+      "file": "concurrency_await.yaml",
+      "scope": "compiler",
+      "sha256": "9dc23b0d3c9f73c3be88d0665b07eb1eebc1056889fec1a1d37a20ed2a52fac5"
+    },
+    {
+      "file": "concurrency_blocking.yaml",
+      "scope": "compiler",
+      "sha256": "663f560a473fd45a31deff3202b469cb68b70457be4edd7780113f9b60a1f3d0"
+    },
+    {
+      "file": "concurrency_channels.yaml",
+      "scope": "compiler",
+      "sha256": "3a1a2d9dcac423b66fa51c9fca6575213d48da072c7f0f851e3fce58521c5972"
+    },
+    {
+      "file": "concurrency_cancellation.yaml",
+      "scope": "compiler",
+      "sha256": "d92c48913a1a56a2c38562070c38be9298f5422ed6a63884d1b76c78d1205114"
+    },
+    {
+      "file": "concurrency_events.yaml",
+      "scope": "compiler",
+      "sha256": "b49d17252bf9613fe396487d3ad4b853a0cdfde0d45f1a5d84d67d0a511228ea"
+    },
+    {
+      "file": "concurrency_ipc.yaml",
+      "scope": "compiler",
+      "sha256": "60e515c47e162e00a667d86c2cb95b207683fe90903b28aaac988cffc2a9a20b"
+    },
+    {
+      "file": "concurrency_memory_model.yaml",
+      "scope": "compiler",
+      "sha256": "4031a7825099ada99d35bea0e7ae674ddd83b1d3147a7c9349c65f5655455099"
+    },
+    {
+      "file": "concurrency_model.yaml",
+      "scope": "compiler",
+      "sha256": "79a52404d9331a6acf3b1327c6167a3a9e6a3b1bf239090bfcda9aa823632d9d"
+    },
+    {
+      "file": "concurrency_mutex.yaml",
+      "scope": "compiler",
+      "sha256": "b1c036a835b24da6c80d9507ccfd3b813ba1d9625d7590e944571bbafc1c4fa1"
+    },
+    {
+      "file": "concurrency_process.yaml",
+      "scope": "compiler",
+      "sha256": "a5ba8d612da0abedbcfaf8462fee5c716ff3dcf972d799705b889d0cbc2f39df"
+    },
+    {
+      "file": "concurrency_scheduling.yaml",
+      "scope": "compiler",
+      "sha256": "4b00661f5dbe7fb67d0cd3ed102790b61debc4582c176179c3252a1f0dc82939"
+    },
+    {
+      "file": "concurrency_select.yaml",
+      "scope": "compiler",
+      "sha256": "fa3fb501d62f1ee6d0b12f11ebdb59e426e4210108c1d933b29a8075aafadd98"
+    },
+    {
+      "file": "concurrency_spawn.yaml",
+      "scope": "compiler",
+      "sha256": "b12c60d574f28794e8cd7b3b2dca7bddd56bd493ae7a264d9f178bf96c6f0b35"
+    },
+    {
+      "file": "concurrency_structured.yaml",
+      "scope": "compiler",
+      "sha256": "c56e4c53450788f74baa0bb057282b76db51b3b08620c05206ddd0bbf23c7ce9"
+    },
+    {
+      "file": "concurrency_task.yaml",
+      "scope": "compiler",
+      "sha256": "b6b0b03dc4842fc04e7fd029460677e73fe7e21eeb0f26a781efa2b02e82819e"
+    },
+    {
+      "file": "concurrency_thread.yaml",
+      "scope": "compiler",
+      "sha256": "9ce0e3e65e4d2ce27bfb2112e8c2a9f142801f399faa5b8443e809bb994892c7"
+    },
+    {
+      "file": "concurrency_thread_local.yaml",
+      "scope": "compiler",
+      "sha256": "7d9fe2b50c5b671a3b3ae7fd46b42aa39c036e6e7bf52574682b2440fc8b8368"
+    },
+    {
+      "file": "control_flow.yaml",
+      "scope": "compiler",
+      "sha256": "84fa38459d019e281761d7ad080b89519ccd46c45541306f62c1b9b1ef404ac4"
+    },
+    {
+      "file": "core.yaml",
+      "scope": "compiler",
+      "sha256": "b979195e204b2689e40e0e5c3bcf3ea577d616a8bcb4da936ea1a6f7acfc875b"
+    },
+    {
+      "file": "declarations.yaml",
+      "scope": "compiler",
+      "sha256": "1dcfc0cb257225be394a336d4916c8d9c2dce84145eecd3bdeb70fde35603eea"
+    },
+    {
+      "file": "errors.yaml",
+      "scope": "compiler",
+      "sha256": "596775b5529466cc3f352fe0dfdfa4b2a8971209c8d7a7957b7565133f429b7c"
+    },
+    {
+      "file": "errors_diagnostics.yaml",
+      "scope": "compiler",
+      "sha256": "b992d2724cea4999cf872d0158da3fe57dac106aead94b089ac43004b8a519a9"
+    },
+    {
+      "file": "ffi.yaml",
+      "scope": "compiler",
+      "sha256": "8610be29839dc98677b5585df2bb92df95322ff441edd24cc27ede6e3dfc1200"
+    },
+    {
+      "file": "formatting.yaml",
+      "scope": "compiler",
+      "sha256": "00e8b611abbc0edbb5a9ddb44050a9f97efb2bc13f5341252c25bc3dd7cf9d6d"
+    },
+    {
+      "file": "generics.yaml",
+      "scope": "compiler",
+      "sha256": "38dd692ba68c09da4f18ad0b6109b8b27f58cf5267cb73bba23049d641c00af2"
+    },
+    {
+      "file": "governance.yaml",
+      "scope": "compiler",
+      "sha256": "c31f95fbb1da6f8eae9ac9e924df9acc80de8f8e197e5ffc4f8542fdfffc500b"
+    },
+    {
+      "file": "lexer.yaml",
+      "scope": "compiler",
+      "sha256": "1fc0fca1c2ee497e4990bb23653b508dacd7597818f466e1dbd481c9e85a1b86"
+    },
+    {
+      "file": "lifetime.yaml",
+      "scope": "compiler",
+      "sha256": "c0ac449070bb89abda706fac5bc570d0e9e4cb7abfe154409e1531122fa758ab"
+    },
+    {
+      "file": "lowering.yaml",
+      "scope": "compiler",
+      "sha256": "f390398127b432766ebd1193a5e6cbbcdf9505f60388ec8723a28773eaf63168"
+    },
+    {
+      "file": "memory.yaml",
+      "scope": "compiler",
+      "sha256": "8d0fed4b5cfa975d7aa7a1250e2f30a8ff53281dc754030ae4c48bec5d87bda7"
+    },
+    {
+      "file": "parser.yaml",
+      "scope": "compiler",
+      "sha256": "f216ddd2984082f6795eb55c2a08cad67f2f996117a193edacdce37d7b3b1a73"
+    },
+    {
+      "file": "platform.yaml",
+      "scope": "compiler",
+      "sha256": "6e8c53ffce103248ba0318daf11dd0065d15b1d79a55cc84ea600c8c4a598e4c"
+    },
+    {
+      "file": "sema.yaml",
+      "scope": "compiler",
+      "sha256": "dc01010a2b6f39e4fbe56449e6df17eb97b35cf5579e9ca2a92a0a008802994d"
+    },
+    {
+      "file": "stdlib.yaml",
+      "scope": "library",
+      "sha256": "155057ad0e28f491762dcebfeb68839ebd84d737dbd40d74b618b5cb68aca323"
+    },
+    {
+      "file": "testing.yaml",
+      "scope": "compiler",
+      "sha256": "d84ceb761e58616a6d8414082885e8e762a0e290e6a266c5cf786b002843452e"
+    },
+    {
+      "file": "tooling.yaml",
+      "scope": "compiler",
+      "sha256": "fd18ba923923cfdb06934ba09f636d75b74fa65f6fd04274339d86170e3fc22b"
+    },
+    {
+      "file": "tooling_lsp.yaml",
+      "scope": "compiler",
+      "sha256": "230864cfbfa394bfc57108af52d749df881d4b336e37671e0f358a8f42118598"
+    },
+    {
+      "file": "tooling_projects.yaml",
+      "scope": "compiler",
+      "sha256": "2dcef158b4f7e282ee1912cd9756518584b823e6a0f9f21e08803ce0afdf8c16"
+    },
+    {
+      "file": "types.yaml",
+      "scope": "compiler",
+      "sha256": "4fb6cc21d0beaced4d236c1a372b749b3366186e318791b5a074d45ecd690c53"
+    }
+  ],
+  "repository_reference": "666435d7a80d2d578c3e1816d67bc035960e072f",
+  "reviewed": "2026-12-29",
+  "revision_provenance_fields": [
+    {
+      "field": "repository_baseline",
+      "file": "allocation.yaml",
+      "integration": "frontend.allocation",
+      "source": {
+        "kind": "!!str",
+        "text": "57cd774"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "allocation.yaml",
+      "integration": "analysis.allocation",
+      "source": {
+        "kind": "!!str",
+        "text": "57cd774"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "allocation.yaml",
+      "integration": "semantic-ir.allocation",
+      "source": {
+        "kind": "!!str",
+        "text": "57cd774"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "allocation.yaml",
+      "integration": "lowering.allocation",
+      "source": {
+        "kind": "!!str",
+        "text": "57cd774"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "allocation.yaml",
+      "integration": "target-policy.allocation",
+      "source": {
+        "kind": "!!str",
+        "text": "57cd774"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "allocation.yaml",
+      "integration": "tooling.allocation",
+      "source": {
+        "kind": "!!str",
+        "text": "57cd774"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "analysis.yaml",
+      "integration": "sema.pitfall-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "2.1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "analysis.yaml",
+      "integration": "sema.pitfall-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "main-reviewed-2026-10-04"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "analysis.yaml",
+      "integration": "sema.parameter-usage-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "analysis.yaml",
+      "integration": "sema.parameter-usage-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "main-reviewed-2026-10-04"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "analysis.yaml",
+      "integration": "analysis.arena-reset-release-dependency-legality",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "analysis.yaml",
+      "integration": "analysis.transferability",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "analysis.yaml",
+      "integration": "analysis.reference-model",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "analysis.yaml",
+      "integration": "interprocedural.references",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "analysis.yaml",
+      "integration": "interprocedural.references",
+      "source": {
+        "kind": "!!str",
+        "text": "fafd8cb"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "analysis.yaml",
+      "integration": "analysis.arena",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "analysis.yaml",
+      "integration": "analysis.semantic-ir-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "analysis.yaml",
+      "integration": "analysis.compiler-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "analysis.yaml",
+      "integration": "analysis.iterator",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "analysis.yaml",
+      "integration": "analysis.interprocedural-coordination",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "analysis.yaml",
+      "integration": "interprocedural.lifetime-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "analysis.yaml",
+      "integration": "interprocedural.lifetime-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "fafd8cb"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "analysis.yaml",
+      "integration": "analysis.incremental-coordination",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "analysis.yaml",
+      "integration": "analysis.compiler-pipeline",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "analysis.yaml",
+      "integration": "sema.escape-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "analysis.yaml",
+      "integration": "sema.escape-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "main-reviewed-2026-10-07"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "analysis.yaml",
+      "integration": "analysis.embedded-mlir-effects",
+      "source": {
+        "kind": "!!str",
+        "text": "666435d7a80d2d578c3e1816d67bc035960e072f"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "attributes.yaml",
+      "integration": "frontend.attributes-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "1.1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "attributes.yaml",
+      "integration": "frontend.attributes-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "collections.yaml",
+      "integration": "frontend.dynamic-array-semantic-identity",
+      "source": {
+        "kind": "!!str",
+        "text": "1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "collections.yaml",
+      "integration": "frontend.dynamic-array-semantic-identity",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "collections.yaml",
+      "integration": "frontend.shaped-static-extent-product",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "collections.yaml",
+      "integration": "frontend.shaped-static-extent-product",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "collections.yaml",
+      "integration": "frontend.shaped-contextual-x",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "collections.yaml",
+      "integration": "frontend.shaped-contextual-x",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "compiler.yaml",
+      "integration": "frontend.compiler-source-selection",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "compiler.yaml",
+      "integration": "frontend.compiler-pipeline",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "compiler.yaml",
+      "integration": "compiler.platform-resolution",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "compiler.yaml",
+      "integration": "compiler.backend-architecture",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "compiler.yaml",
+      "integration": "compiler.debug-information-v1",
+      "source": {
+        "kind": "!!str",
+        "text": "1.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "compiler.yaml",
+      "integration": "compiler.debug-information-v1",
+      "source": {
+        "kind": "!!str",
+        "text": "main-reviewed-2026-09-23"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "compiler.yaml",
+      "integration": "compiler.incremental-compilation-v1",
+      "source": {
+        "kind": "!!str",
+        "text": "1.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "compiler.yaml",
+      "integration": "compiler.incremental-compilation-v1",
+      "source": {
+        "kind": "!!str",
+        "text": "main-reviewed-2026-09-27"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "compiler.yaml",
+      "integration": "compiler.linking",
+      "source": {
+        "kind": "!!str",
+        "text": "1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "compiler.yaml",
+      "integration": "compiler.linking",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "compiler.yaml",
+      "integration": "compiler.program-initialization",
+      "source": {
+        "kind": "!!str",
+        "text": "1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "compiler.yaml",
+      "integration": "compiler.program-initialization",
+      "source": {
+        "kind": "!!str",
+        "text": "20b3606"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "compiler.yaml",
+      "integration": "compiler.compile-time-evaluation",
+      "source": {
+        "kind": "!!str",
+        "text": "1.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "compiler.yaml",
+      "integration": "compiler.compile-time-evaluation",
+      "source": {
+        "kind": "!!str",
+        "text": "0f5027d"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "compiler.yaml",
+      "integration": "compiler.embedded-mlir-plan",
+      "source": {
+        "kind": "!!str",
+        "text": "666435d7a80d2d578c3e1816d67bc035960e072f"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "concurrency_await.yaml",
+      "integration": "concurrency.await-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "concurrency_await.yaml",
+      "integration": "concurrency.await-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "main-reviewed-2026-09-16"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "concurrency_blocking.yaml",
+      "integration": "concurrency.blocking-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "concurrency_blocking.yaml",
+      "integration": "concurrency.blocking-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "ee75e5d036d6611519a1b34d570bb6778002acfd"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "concurrency_channels.yaml",
+      "integration": "concurrency.channels-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "concurrency_channels.yaml",
+      "integration": "concurrency.channels-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "main-reviewed-2026-09-15"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "concurrency_events.yaml",
+      "integration": "concurrency.events-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "concurrency_events.yaml",
+      "integration": "concurrency.events-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "ee75e5d036d6611519a1b34d570bb6778002acfd"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "concurrency_ipc.yaml",
+      "integration": "concurrency.ipc-v1",
+      "source": {
+        "kind": "!!str",
+        "text": "1.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "concurrency_ipc.yaml",
+      "integration": "concurrency.ipc-v1",
+      "source": {
+        "kind": "!!str",
+        "text": "main-reviewed-2026-09-15"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "concurrency_model.yaml",
+      "integration": "concurrency.model-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.3"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "concurrency_model.yaml",
+      "integration": "concurrency.model-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "777beb8"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "concurrency_model.yaml",
+      "integration": "concurrency.runtime-model-v1",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "concurrency_model.yaml",
+      "integration": "concurrency.runtime-model-v1",
+      "source": {
+        "kind": "!!str",
+        "text": "ee75e5d036d6611519a1b34d570bb6778002acfd"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "concurrency_process.yaml",
+      "integration": "concurrency.processes-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "concurrency_process.yaml",
+      "integration": "concurrency.processes-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "0f5027d"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "concurrency_scheduling.yaml",
+      "integration": "concurrency.scheduling-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "concurrency_scheduling.yaml",
+      "integration": "concurrency.scheduling-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "main-reviewed-2026-09-27"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "concurrency_select.yaml",
+      "integration": "concurrency.select-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "concurrency_select.yaml",
+      "integration": "concurrency.select-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "main-reviewed-2026-09-23"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "concurrency_spawn.yaml",
+      "integration": "concurrency.spawn-v1",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "concurrency_spawn.yaml",
+      "integration": "concurrency.spawn-v1",
+      "source": {
+        "kind": "!!str",
+        "text": "dce854ecb317eb62923c638c23a1baaac354be02"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "concurrency_task.yaml",
+      "integration": "concurrency.tasks-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "concurrency_task.yaml",
+      "integration": "concurrency.tasks-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "777beb8"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "concurrency_thread.yaml",
+      "integration": "concurrency.thread-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "concurrency_thread.yaml",
+      "integration": "concurrency.thread-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "main-reviewed-2026-09-24"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "concurrency_thread_local.yaml",
+      "integration": "concurrency.thread-local-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "concurrency_thread_local.yaml",
+      "integration": "concurrency.thread-local-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "main-reviewed-2026-09-26"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "control_flow.yaml",
+      "integration": "frontend.defer-cleanup-state-isolation",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "control_flow.yaml",
+      "integration": "frontend.defer-cleanup-state-isolation",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "control_flow.yaml",
+      "integration": "frontend.loop-arena-generation-fixed-point",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "primary_document_revision",
+      "file": "control_flow.yaml",
+      "integration": "frontend.loop-arena-generation-fixed-point",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "control_flow.yaml",
+      "integration": "frontend.discard-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "control_flow.yaml",
+      "integration": "frontend.discard-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "56be75d"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "control_flow.yaml",
+      "integration": "frontend.defer-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "control_flow.yaml",
+      "integration": "frontend.defer-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "56be75d"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "control_flow.yaml",
+      "integration": "frontend.if-statements-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "control_flow.yaml",
+      "integration": "frontend.if-statements-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "0f92cf4"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "control_flow.yaml",
+      "integration": "frontend.while-statements-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "control_flow.yaml",
+      "integration": "frontend.while-statements-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "56be75d"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "control_flow.yaml",
+      "integration": "frontend.switch-statements-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "control_flow.yaml",
+      "integration": "frontend.switch-statements-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "56be75d"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "control_flow.yaml",
+      "integration": "frontend.match-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "control_flow.yaml",
+      "integration": "frontend.match-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "56be75d"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "control_flow.yaml",
+      "integration": "frontend.for-loops-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "control_flow.yaml",
+      "integration": "frontend.for-loops-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "control_flow.yaml",
+      "integration": "frontend.loop-break-targeted-exit-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "primary_document_revision",
+      "file": "control_flow.yaml",
+      "integration": "frontend.loop-break-targeted-exit-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "control_flow.yaml",
+      "integration": "frontend.discard-aggregate-temporary-ownership",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "control_flow.yaml",
+      "integration": "frontend.discard-aggregate-temporary-ownership",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_later_sync_commit",
+      "file": "control_flow.yaml",
+      "integration": "frontend.discard-aggregate-temporary-ownership",
+      "source": {
+        "kind": "!!str",
+        "text": "20b3606"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "control_flow.yaml",
+      "integration": "frontend.logical-short-circuit-flow",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "control_flow.yaml",
+      "integration": "frontend.logical-short-circuit-flow",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "control_flow.yaml",
+      "integration": "frontend.match-termination-consistency",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "control_flow.yaml",
+      "integration": "frontend.match-termination-consistency",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "control_flow.yaml",
+      "integration": "frontend.switch-cfg-and-enum-coverage",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "control_flow.yaml",
+      "integration": "frontend.switch-cfg-and-enum-coverage",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "core.yaml",
+      "integration": "compiler.compiler-known-surfaces",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "declarations.yaml",
+      "integration": "frontend.enums",
+      "source": {
+        "kind": "!!str",
+        "text": "2.1"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "declarations.yaml",
+      "integration": "frontend.property-readability",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "declarations.yaml",
+      "integration": "frontend.property-readability",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "declarations.yaml",
+      "integration": "frontend.interfaces",
+      "source": {
+        "kind": "!!str",
+        "text": "2.1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "declarations.yaml",
+      "integration": "frontend.names-scopes-visibility",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "declarations.yaml",
+      "integration": "frontend.enum-to-integer-checked-conversion",
+      "source": {
+        "kind": "!!str",
+        "text": "1.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "declarations.yaml",
+      "integration": "frontend.enum-to-integer-checked-conversion",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "declarations.yaml",
+      "integration": "frontend.impl-core-privilege",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "declarations.yaml",
+      "integration": "frontend.impl-core-privilege",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "declarations.yaml",
+      "integration": "frontend.interface-method-overloads",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "declarations.yaml",
+      "integration": "frontend.interface-method-overloads",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "declarations.yaml",
+      "integration": "frontend.lambda-capture-binding-classification",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "declarations.yaml",
+      "integration": "frontend.lambda-capture-binding-classification",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "declarations.yaml",
+      "integration": "frontend.static-declarations-members",
+      "source": {
+        "kind": "!!str",
+        "text": "2.2"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "declarations.yaml",
+      "integration": "frontend.function-overload-backend-identity",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "declarations.yaml",
+      "integration": "frontend.function-overload-backend-identity",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "declarations.yaml",
+      "integration": "frontend.register-wide-bit-fields",
+      "source": {
+        "kind": "!!str",
+        "text": "2"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "declarations.yaml",
+      "integration": "frontend.register-wide-bit-fields",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "declarations.yaml",
+      "integration": "frontend.spread-validity-and-ownership",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "declarations.yaml",
+      "integration": "frontend.spread-validity-and-ownership",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "declarations.yaml",
+      "integration": "frontend.static-context-receiver-storage",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "declarations.yaml",
+      "integration": "frontend.static-context-receiver-storage",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "declarations.yaml",
+      "integration": "frontend.struct-field-tags",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "declarations.yaml",
+      "integration": "frontend.struct-field-tags",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "declarations.yaml",
+      "integration": "frontend.union-constructor-value-semantics",
+      "source": {
+        "kind": "!!str",
+        "text": "2"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "declarations.yaml",
+      "integration": "frontend.union-constructor-value-semantics",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "errors.yaml",
+      "integration": "frontend.errorhandling-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "errors.yaml",
+      "integration": "frontend.errorhandling-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "b3315f6"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "errors.yaml",
+      "integration": "frontend.panic",
+      "source": {
+        "kind": "!!str",
+        "text": "2.3"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "errors.yaml",
+      "integration": "frontend.panic",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "errors.yaml",
+      "integration": "analysis.panic",
+      "source": {
+        "kind": "!!str",
+        "text": "2.3"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "errors.yaml",
+      "integration": "analysis.panic",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "errors.yaml",
+      "integration": "semantic-ir.panic",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "errors.yaml",
+      "integration": "semantic-ir.panic",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "errors.yaml",
+      "integration": "lowering.panic",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "errors.yaml",
+      "integration": "lowering.panic",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "errors.yaml",
+      "integration": "platform.panic",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "errors.yaml",
+      "integration": "platform.panic",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "errors.yaml",
+      "integration": "tooling.panic",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "errors.yaml",
+      "integration": "tooling.panic",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "errors_diagnostics.yaml",
+      "integration": "errors.diagnostics",
+      "source": {
+        "kind": "!!str",
+        "text": "2.3"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "errors_diagnostics.yaml",
+      "integration": "errors.diagnostics",
+      "source": {
+        "kind": "!!str",
+        "text": "main-reviewed-2026-09-30"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "errors_diagnostics.yaml",
+      "integration": "diagnostics.embedded-mlir",
+      "source": {
+        "kind": "!!str",
+        "text": "666435d7a80d2d578c3e1816d67bc035960e072f"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "main-reviewed-2026-09-23"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "formatting.yaml",
+      "integration": "tooling.formatter-embedded-mlir",
+      "source": {
+        "kind": "!!str",
+        "text": "666435d7a80d2d578c3e1816d67bc035960e072f"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "generics.yaml",
+      "integration": "frontend.generics-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.2"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "generics.yaml",
+      "integration": "compiler.generics-lowering",
+      "source": {
+        "kind": "!!str",
+        "text": "1.1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "generics.yaml",
+      "integration": "compiler.generics-lowering",
+      "source": {
+        "kind": "!!str",
+        "text": "69d8b57"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "generics.yaml",
+      "integration": "compiler.monomorphization",
+      "source": {
+        "kind": "!!str",
+        "text": "1.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "generics.yaml",
+      "integration": "compiler.monomorphization",
+      "source": {
+        "kind": "!!str",
+        "text": "777beb8"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "generics.yaml",
+      "integration": "frontend.generic-union-recursive-storage",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "generics.yaml",
+      "integration": "frontend.generic-union-recursive-storage",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "generics.yaml",
+      "integration": "compiler.embedded-mlir-specialization",
+      "source": {
+        "kind": "!!str",
+        "text": "666435d7a80d2d578c3e1816d67bc035960e072f"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "governance.yaml",
+      "integration": "governance.source-rulebook-traceability",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "governance.yaml",
+      "integration": "governance.lexical-shaped-parser-status",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "governance.yaml",
+      "integration": "governance.allocation-storage-origin-taxonomy",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "governance.yaml",
+      "integration": "governance.arena-root-status-synchronization",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "governance.yaml",
+      "integration": "rulebook.arena-backing-kind-summary",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "governance.yaml",
+      "integration": "governance.semantic-ir-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "governance.yaml",
+      "integration": "governance.compiler-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "governance.yaml",
+      "integration": "governance.compiler-core",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "governance.yaml",
+      "integration": "governance.compiler-pipeline",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "lifetime.yaml",
+      "integration": "frontend.lifetime-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "lifetime.yaml",
+      "integration": "frontend.lifetime-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "fafd8cb"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "lifetime.yaml",
+      "integration": "frontend.ownership-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "lifetime.yaml",
+      "integration": "frontend.ownership-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "b3315f6"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "lifetime.yaml",
+      "integration": "frontend.copy-move",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "lifetime.yaml",
+      "integration": "frontend.copy-move",
+      "source": {
+        "kind": "!!str",
+        "text": "069c111"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "lifetime.yaml",
+      "integration": "frontend.destruction",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "lifetime.yaml",
+      "integration": "frontend.destruction",
+      "source": {
+        "kind": "!!str",
+        "text": "069c111"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "lifetime.yaml",
+      "integration": "frontend.borrowing",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "lifetime.yaml",
+      "integration": "frontend.borrowing",
+      "source": {
+        "kind": "!!str",
+        "text": "069c111"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "lowering.yaml",
+      "integration": "frontend.semantic-ir-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "lowering.yaml",
+      "integration": "semantic-ir.core-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "lowering.yaml",
+      "integration": "semantic-ir.compiler-pipeline",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_head",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package13",
+      "source": {
+        "kind": "!!str",
+        "text": "e3d17698d756678cfb94bd9f8df1f11977635375"
+      }
+    },
+    {
+      "field": "repository_head",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-package14",
+      "source": {
+        "kind": "!!str",
+        "text": "475add863959208ea2af90dfe0c8755352617ec8"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "lowering.yaml",
+      "integration": "lowering.sec-mlir-local-try-handlers",
+      "source": {
+        "kind": "!!str",
+        "text": "a5d5cd4a0557"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "lowering.yaml",
+      "integration": "lowering.abi-model",
+      "source": {
+        "kind": "!!str",
+        "text": "1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "lowering.yaml",
+      "integration": "lowering.semantic-ir-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "lowering.yaml",
+      "integration": "lowering.compiler-pipeline",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "lowering.yaml",
+      "integration": "lowering.interface-views",
+      "source": {
+        "kind": "!!int",
+        "text": "7111032"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "lowering.yaml",
+      "integration": "lowering.embedded-mlir-bodies",
+      "source": {
+        "kind": "!!str",
+        "text": "666435d7a80d2d578c3e1816d67bc035960e072f"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "frontend.arena-value-traits-and-domain-identity",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "frontend.arena-borrowed-backing-lifetime",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "frontend.transferability",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "frontend.references",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "frontend.references",
+      "source": {
+        "kind": "!!str",
+        "text": "fafd8cb"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "frontend.reference-model",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "frontend.arena",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.copy-move",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.copy-move",
+      "source": {
+        "kind": "!!str",
+        "text": "069c111"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "lowering.copy-move",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "lowering.copy-move",
+      "source": {
+        "kind": "!!str",
+        "text": "069c111"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.borrowing",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.borrowing",
+      "source": {
+        "kind": "!!str",
+        "text": "069c111"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "lowering.borrowing",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "lowering.borrowing",
+      "source": {
+        "kind": "!!str",
+        "text": "069c111"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.destruction",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.destruction",
+      "source": {
+        "kind": "!!str",
+        "text": "069c111"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "lowering.destruction",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "lowering.destruction",
+      "source": {
+        "kind": "!!str",
+        "text": "069c111"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "target-policy.destruction",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "target-policy.destruction",
+      "source": {
+        "kind": "!!str",
+        "text": "069c111"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.lifetime-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.lifetime-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "fafd8cb"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "lowering.lifetime-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "lowering.lifetime-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "fafd8cb"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "platform.lifetime-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "platform.lifetime-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "fafd8cb"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.transferability",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "lowering.transferability",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "platform.transferability",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "tooling.transferability",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.references",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.references",
+      "source": {
+        "kind": "!!str",
+        "text": "fafd8cb"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "lowering.references",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "lowering.references",
+      "source": {
+        "kind": "!!str",
+        "text": "fafd8cb"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "platform.references",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "platform.references",
+      "source": {
+        "kind": "!!str",
+        "text": "fafd8cb"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "tooling.references",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "tooling.references",
+      "source": {
+        "kind": "!!str",
+        "text": "fafd8cb"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.reference-model",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "lowering.reference-model",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "platform.reference-model",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "tooling.reference-model",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.arena",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "lowering.arena",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "platform.arena",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "frontend.raw-pointers",
+      "source": {
+        "kind": "!!str",
+        "text": "2.2"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "frontend.raw-pointers",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "analysis.raw-pointers",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "analysis.raw-pointers",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.raw-pointers",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "semantic-ir.raw-pointers",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "lowering.raw-pointers",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "lowering.raw-pointers",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "platform.raw-pointers",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "platform.raw-pointers",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "memory.yaml",
+      "integration": "tooling.raw-pointers",
+      "source": {
+        "kind": "!!str",
+        "text": "2.2"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "memory.yaml",
+      "integration": "tooling.raw-pointers",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "parser.yaml",
+      "integration": "frontend.grammar-conformance",
+      "source": {
+        "kind": "!!str",
+        "text": "inferred 1.x / pre-v2 consolidated grammar; no explicit revision metadata"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "parser.yaml",
+      "integration": "frontend.grammar-conformance",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "parser.yaml",
+      "integration": "frontend.embedded-mlir-syntax",
+      "source": {
+        "kind": "!!str",
+        "text": "666435d7a80d2d578c3e1816d67bc035960e072f"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "platform.yaml",
+      "integration": "platform.hardware-register-access",
+      "source": {
+        "kind": "!!str",
+        "text": "1.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "platform.yaml",
+      "integration": "platform.hardware-register-access",
+      "source": {
+        "kind": "!!str",
+        "text": "6a63b37"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "platform.yaml",
+      "integration": "platform.volatile",
+      "source": {
+        "kind": "!!str",
+        "text": "1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "platform.yaml",
+      "integration": "platform.volatile",
+      "source": {
+        "kind": "!!str",
+        "text": "fc8d632"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "platform.yaml",
+      "integration": "platform.interrupts-v1",
+      "source": {
+        "kind": "!!str",
+        "text": "1.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "platform.yaml",
+      "integration": "platform.interrupts-v1",
+      "source": {
+        "kind": "!!str",
+        "text": "fafd8cb"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "platform.yaml",
+      "integration": "platform.target-profiles",
+      "source": {
+        "kind": "!!str",
+        "text": "1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "platform.yaml",
+      "integration": "platform.target-profiles",
+      "source": {
+        "kind": "!!str",
+        "text": "45e5cd4"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "platform.yaml",
+      "integration": "platform.inline-assembly-v1",
+      "source": {
+        "kind": "!!str",
+        "text": "1.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "platform.yaml",
+      "integration": "platform.inline-assembly-v1",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "platform.yaml",
+      "integration": "platform.llvm-ir-in-asm-specification",
+      "source": {
+        "kind": "!!str",
+        "text": "666435d7a80d2d578c3e1816d67bc035960e072f"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "sema.yaml",
+      "integration": "frontend.operators-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "inferred 2.x"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "sema.yaml",
+      "integration": "frontend.operators-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "sema.yaml",
+      "integration": "frontend.embedded-mlir-boundary",
+      "source": {
+        "kind": "!!str",
+        "text": "666435d7a80d2d578c3e1816d67bc035960e072f"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "stdlib.yaml",
+      "integration": "stdlib.io-root",
+      "source": {
+        "kind": "!!str",
+        "text": "0.2"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "testing.yaml",
+      "integration": "tooling.language-testing",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "testing.yaml",
+      "integration": "testing.compiler-verification-v1",
+      "source": {
+        "kind": "!!str",
+        "text": "1.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "testing.yaml",
+      "integration": "testing.compiler-verification-v1",
+      "source": {
+        "kind": "!!str",
+        "text": "main-reviewed-2026-09-26"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "tooling.yaml",
+      "integration": "tooling.cli",
+      "source": {
+        "kind": "!!str",
+        "text": "1.3"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "tooling.yaml",
+      "integration": "tooling.borrowing",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "tooling.yaml",
+      "integration": "tooling.borrowing",
+      "source": {
+        "kind": "!!str",
+        "text": "069c111"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "tooling.yaml",
+      "integration": "tooling.copy-move",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "tooling.yaml",
+      "integration": "tooling.copy-move",
+      "source": {
+        "kind": "!!str",
+        "text": "069c111"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "tooling.yaml",
+      "integration": "tooling.destruction",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "tooling.yaml",
+      "integration": "tooling.destruction",
+      "source": {
+        "kind": "!!str",
+        "text": "069c111"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "tooling.yaml",
+      "integration": "tooling.lifetime-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "tooling.yaml",
+      "integration": "tooling.lifetime-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "fafd8cb"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "tooling.yaml",
+      "integration": "tooling.semantic-ir-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "tooling.yaml",
+      "integration": "tooling.compiler-analysis",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "tooling.yaml",
+      "integration": "tooling.compiler-core",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "tooling.yaml",
+      "integration": "tooling.compiler-pipeline",
+      "source": {
+        "kind": "!!str",
+        "text": "998d8d1"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "tooling.yaml",
+      "integration": "tooling.arena",
+      "source": {
+        "kind": "!!str",
+        "text": "814a584"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "tooling_lsp.yaml",
+      "integration": "tooling.lsp-embedded-mlir",
+      "source": {
+        "kind": "!!str",
+        "text": "666435d7a80d2d578c3e1816d67bc035960e072f"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "types.yaml",
+      "integration": "frontend.units-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "types.yaml",
+      "integration": "frontend.units-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "20b3606"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "types.yaml",
+      "integration": "frontend.type-contracts-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "2.2"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "types.yaml",
+      "integration": "frontend.type-contracts-v2",
+      "source": {
+        "kind": "!!str",
+        "text": "314233c"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "types.yaml",
+      "integration": "frontend.default-values-inherited-membership",
+      "source": {
+        "kind": "!!str",
+        "text": "inferred 2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "types.yaml",
+      "integration": "frontend.default-values-inherited-membership",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "types.yaml",
+      "integration": "frontend.target-sized-integer-semantics",
+      "source": {
+        "kind": "!!str",
+        "text": "inferred 2.x"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "types.yaml",
+      "integration": "frontend.target-sized-integer-semantics",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    },
+    {
+      "field": "document_revision",
+      "file": "types.yaml",
+      "integration": "frontend.units-declaration-authority",
+      "source": {
+        "kind": "!!str",
+        "text": "2.0"
+      }
+    },
+    {
+      "field": "repository_baseline",
+      "file": "types.yaml",
+      "integration": "frontend.units-declaration-authority",
+      "source": {
+        "kind": "!!str",
+        "text": "c515862"
+      }
+    }
+  ],
+  "schema_version": 1,
+  "snapshot_boundary": "Before its own review bookkeeping. No proposed corrections applied; later source changes require refreshed hashes and review.",
+  "source_report_sha256": "1eba6607d47abcfe0dc044e5d8277287565cbb0c67a52cf45ea128644f1798e8"
+}

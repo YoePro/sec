@@ -1,0 +1,88 @@
+module main
+
+// C structs by value, by reference and behind RawPtr (ffi.md §§ 15-17), with
+// functions of the C library. Stream has no body: only its address is known.
+
+extern "C" type Division struct {
+    quotient:  c::int,
+    remainder: c::int,
+}
+
+extern "C" type LongDivision struct {
+    quotient:  c::long_long,
+    remainder: c::long_long,
+}
+
+extern "C" type Calendar struct {
+    second:    c::int,
+    minute:    c::int,
+    hour:      c::int,
+    day:       c::int,
+    month:     c::int,
+    year:      c::int,
+    weekday:   c::int,
+    dayOfYear: c::int,
+    daylight:  c::int,
+    offset:    c::long,
+    zone:      RawPtr[c::char],
+}
+
+extern "C" type Stream struct
+
+extern "C" fn div(value: c::int, by: c::int) Division
+extern "C" fn lldiv(value: c::long_long, by: c::long_long) LongDivision
+extern "C" fn timegm(calendar: ref mut Calendar) c::long
+extern "C" fn tmpfile() RawPtr[Stream]
+extern "C" fn fclose(stream: RawPtr[Stream]) c::int
+extern "C" fn fputc(value: c::int, stream: ref mut Stream) c::int
+extern "C" fn ftell(stream: ref mut Stream) c::long
+
+impl Division {
+    fn Whole(by: c::int) c::int {
+        return self.quotient * by + self.remainder
+    }
+}
+
+fn main() int {
+    let short := div(17, 5)
+    if short.quotient != 3 || short.remainder != 2 || short.Whole(5) != 17 {
+        return 1
+    }
+    let long := lldiv(-9000000000, 7)
+    if long.quotient != -1285714285 || long.remainder != -5 {
+        return 2
+    }
+    unsafe {
+        let mut moment := Calendar {
+            second: 0,
+            minute: 0,
+            hour: 0,
+            day: 32,
+            month: 0,
+            year: 100,
+            weekday: 0,
+            dayOfYear: 0,
+            daylight: 0,
+            offset: 0,
+            zone: null,
+        }
+        if timegm(ref mut moment) != 949363200 {
+            return 3
+        }
+        if moment.day != 1 || moment.month != 1 || moment.weekday != 2 || moment.dayOfYear != 31 {
+            return 4
+        }
+        let raw := tmpfile()
+        if raw is null {
+            return 5
+        }
+        let stream := raw.AsRefMut
+        if fputc(65, stream) != 65 || ftell(stream) != 1 {
+            return 6
+        }
+        if fclose(raw) != 0 {
+            return 7
+        }
+    }
+    return 0
+}

@@ -253,27 +253,49 @@ LogicalResult ConstFloatOp::verify() {
   // bit pattern; the lexeme is provenance only.
   auto module = (*this)->getParentOfType<ModuleOp>();
   auto version = module ? module->getAttrOfType<IntegerAttr>("sec.dialect_version") : IntegerAttr{};
-  if (version && version.getInt() >= 16 && !getBitsAttr())
+  if (version && version.getInt() >= 16 && !getBitsAttr() && !getWideBitsAttr())
     return emitOpError("schema 16 requires the canonical bits of every float constant");
   Type base = unwrapIdentityType(getResult().getType());
+  if (isWideFloat(base)) {
+    if (getBitsAttr() || !canonicalBits(cast<mlir::FloatType>(base)))
+      return emitOpError() << "a constant of " << base << " requires its hexadecimal wide_bits pattern within its format";
+    return success();
+  }
+  if (getWideBitsAttr())
+    return emitOpError("wide_bits belongs to f80 and f128");
   if (isa<sec::FloatType>(base))
     return success();
   auto builtin = dyn_cast<mlir::FloatType>(base);
   if (!builtin || (builtin.getWidth() != 32 && builtin.getWidth() != 64))
-    return emitOpError("result must be !sec.float, f32, or f64");
+    return emitOpError("result must be !sec.float, f32, f64, f80, or f128");
   if (auto bits = getBitsAttr(); bits && builtin.getWidth() == 32 &&
       (bits.getInt() < 0 || bits.getInt() > 0xFFFFFFFFLL))
     return emitOpError("binary32 constant bits must fit in 32 bits");
   return success();
 }
 
-// float, float32 and float64 before or after scalar layout.
+// Rules: rules/mlir/dialect-versions/sec_mlir_dialect_v25.md — § 17.
+std::optional<llvm::APInt> ConstFloatOp::canonicalBits(mlir::FloatType format) {
+  if (IntegerAttr bits = getBitsAttr(); bits && !isWideFloat(format))
+    return llvm::APInt(64, static_cast<uint64_t>(bits.getInt())).zextOrTrunc(format.getWidth());
+  StringAttr wide = getWideBitsAttr();
+  if (!wide || !isWideFloat(format))
+    return std::nullopt;
+  StringRef digits = wide.getValue();
+  llvm::APInt value;
+  if (!digits.consume_front("0x") || digits.empty() || digits.getAsInteger(16, value) ||
+      value.getActiveBits() > format.getWidth())
+    return std::nullopt;
+  return value.zextOrTrunc(format.getWidth());
+}
+
+// float, float32, float64 and C's wide long double, before or after scalar
+// layout.
 static bool isSecFloatSemanticType(Type type) {
   Type base = unwrapIdentityType(type);
   if (isa<sec::FloatType>(base))
     return true;
-  auto builtin = dyn_cast<mlir::FloatType>(base);
-  return builtin && (builtin.getWidth() == 32 || builtin.getWidth() == 64);
+  return isBinaryFloat(base);
 }
 
 LogicalResult FloatNegOp::verify() {
@@ -961,10 +983,10 @@ LogicalResult NamedConvertOp::verify() {
   // array (contracts.md section 9); a constrained named enum reads and
   // publishes its enum (contracts.md section 5); a named raw pointer its
   // address (raw_pointers.md section 3); a named bool, char or rune its scalar
-  // (types.md section 22.1).
+  // (types.md section 22.1), and a named function type its function value.
   Type carrier = namedIntegerCarrier(source);
   if (!(isBuiltinIntegerSemanticType(carrier) || isSecFloatSemanticType(carrier) ||
-        carrier.isInteger(1) || isa<CharType, RuneType, DecimalType, Decimal128Type, StringType, ArrayType, EnumType, RawPtrType>(carrier)) ||
+        carrier.isInteger(1) || isa<CharType, RuneType, DecimalType, Decimal128Type, StringType, ArrayType, EnumType, RawPtrType, CallableType>(carrier)) ||
       carrier != namedIntegerCarrier(result))
     return emitOpError("operand and result must share one builtin Sec integer or float carrier");
   return success();
@@ -1821,6 +1843,25 @@ LogicalResult PlaceDerefOp::verify() {
   return success();
 }
 
+// movesHeldSlice accepts a mutable slice moved out of a field of an aggregate
+// value: no other Place names that aggregate (dialect v25 § 14).
+// Rules: rules/mlir/dialect-versions/sec_mlir_dialect_v25.md — § 14.
+static bool movesHeldSlice(PlaceReadOp read, Operation *user) {
+  if (!isa<SliceMoveMutOp>(user))
+    return false;
+  auto module = read->getParentOfType<ModuleOp>();
+  auto version = module ? module->getAttrOfType<IntegerAttr>("sec.dialect_version") : IntegerAttr();
+  if (!version || version.getInt() < 25)
+    return false;
+  Operation *place = read.getPlace().getDefiningOp();
+  bool field = false;
+  while (auto step = dyn_cast_or_null<PlaceFieldOp>(place)) {
+    field = true;
+    place = step->getOperand(0).getDefiningOp();
+  }
+  return field && isa_and_nonnull<PlaceValueOp>(place);
+}
+
 LogicalResult PlaceReadOp::verify() {
   // A holder read takes a reference holder out of its own Place (mutable
   // storage, or a defer capture of a dynamic-epoch holder) with the facts of
@@ -1837,10 +1878,11 @@ LogicalResult PlaceReadOp::verify() {
       return emitOpError("a holder read carries the sec.reference facts of its point");
     for (Operation *user : getResult().getUsers())
       if (!isa<RefIsValidOp, PlaceDerefOp, LoweredTypedAddressOp, LoweredRebaseReferenceOp, RefReborrowSharedOp, RefReborrowMutOp, InterfaceViewOp, InterfaceUpcastOp,
-               RefCopySharedOp, RefCompareOp, RefEndBorrowOp, SliceLenOp, SliceFillOp,
+               RefCopySharedOp, RefCompareOp, RefEndBorrowOp, SliceLenOp, SliceDataPtrOp, SliceFillOp,
                SliceIndexInBoundsOp, SliceElementPlaceOp, SliceReborrowSharedOp,
                SliceReborrowMutOp, SliceCopySharedOp, StringViewByteLenOp, StringViewTextOp,
-               StringViewDecodeNextOp, SliceRangeNormalizeOp, SliceRangeCheckOp>(user))
+               StringViewDecodeNextOp, SliceRangeNormalizeOp, SliceRangeCheckOp>(user) &&
+          !movesHeldSlice(*this, user))
         return emitOpError("a holder read may only be validated, dereferenced, reborrowed, copied when shared or compared");
     return success();
   }
@@ -2001,16 +2043,16 @@ LogicalResult RefCompareOp::verify() {
 // "bits:<unsigned decimal>", within the width of its binary format (plain
 // !sec.float resolves to 32 or 64 bits later, so it admits 64).
 static bool isStaticFloatType(Type type) {
-  return isa<sec::FloatType>(type) || type.isF32() || type.isF64();
+  return isa<sec::FloatType>(type) || isBinaryFloat(type);
 }
 
 static LogicalResult verifyStaticFloatBits(Operation *op, Type type, StringRef text) {
-  unsigned width = type.isF32() ? 32 : 64;
+  unsigned width = isa<sec::FloatType>(type) ? 64 : type.getIntOrFloatBitWidth();
   StringRef digits = text;
-  uint64_t bits = 0;
+  llvm::APInt bits;
   if (!digits.consume_front("bits:") || digits.empty() ||
       !llvm::all_of(digits, [](char c) { return c >= '0' && c <= '9'; }) ||
-      digits.getAsInteger(10, bits) || (width == 32 && bits >> 32))
+      digits.getAsInteger(10, bits) || bits.getActiveBits() > width)
     return op->emitOpError("float static requires its canonical bit pattern \"bits:<decimal>\" within its binary format");
   return success();
 }

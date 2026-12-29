@@ -17,6 +17,7 @@ import "fmt"
 //   - owner (Owner/PreparedOwner) {address, domain} (§ 25(7));
 //   - arena {base, cursor, capacity, allocator} and the ArenaDomain record
 //     {epoch} with the plan's logical epoch width (§ 21(8));
+//   - callable {code, environment} (§ 23A);
 //   - c-function: one code address, null included (abi.md § 22);
 //   - rawptr: the data address, or exactly a plan address domain's width
 //     (§ 23(5)).
@@ -129,6 +130,10 @@ func (r *Resolver) resolveDescriptor(base ResolvedLayout, key string, requiremen
 			return r.publish(base, key)
 		}
 		return r.resolveAggregate(base, key, append(fields, field("table", address)), "interface view placement (interfaces.md § 7.2(1))")
+	case "callable":
+		base.Provenance = "function value {code, environment} (layout.md § 23A)"
+		base.ValidBitPattern = "the non-null code address of a function of the callable type, and the environment it was made with; null without captures"
+		return r.resolveAggregate(base, key, []FieldRequirement{field("code", address), field("environment", address)}, "function value placement (layout.md § 23A)")
 	case "c-function":
 		base.Provenance = "C function pointer: one code address of the target (ffi.md § 24; abi.md § 22)"
 		base.ValidBitPattern = "null or the address of a C function"

@@ -31,7 +31,7 @@ func (a *Analyzer) validateResolvedFloatLiterals() {
 	sortExpressionsBySource(literals)
 	for _, literal := range literals {
 		typ := a.expressionTypes[literal]
-		if _, err := constant.FloatLiteralBits(literal.TokenLiteral(), uint16(typ.FloatBits)); err != nil {
+		if err := constant.CheckFloatLiteral(literal.TokenLiteral(), uint16(typ.FloatBits)); err != nil {
 			a.addErrorAtTokenWithMetadata(expressionToken(literal), diagnostics.FloatLiteralOutOfRange,
 				"Use a representable literal or a wider numeric type. Decimal literals retain their exact spelling without a binary floating-point conversion.",
 				"floating literal %s exceeds the finite range of %s (binary%d)", literal.TokenLiteral(), typeDisplayName(typ), typ.FloatBits)

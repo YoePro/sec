@@ -178,14 +178,14 @@ func (a *Analyzer) ResolvedSubtestOwnedCapturesOf(lambda *ast.LambdaExpression) 
 }
 
 // recordSubtestBorrowCaptureFacts publishes, for a ref or ref mut capture of
-// a subtest body, the facts of the capture holder as the subtest function
-// sees it: a caller-owned borrow received as a reference parameter, like
-// recordReferenceParameterFacts. The body is synchronous and the borrow ends
-// when testing.Run returns (lambda-functions.md §§ 19–20, 23).
+// a lambda, the facts of the capture holder as the body sees it: a
+// caller-owned borrow received as a reference parameter, like
+// recordReferenceParameterFacts. A closure cannot outlive its borrows, and a
+// subtest's end when testing.Run returns (lambda-functions.md §§ 19–20, 23).
 // Rules: rules/tooling/testing.md — § 22.4;
 // rules/mlir/packages/sec-mlir-dialect_package15.md — § 59 "Reference parameters".
 func (a *Analyzer) recordSubtestBorrowCaptureFacts(lambda *ast.LambdaExpression, capture ast.LambdaCapture, holder Symbol) {
-	if a.summaryPass || !a.IsSubtestBody(lambda) || capture.Name == nil || holder.Type.Kind != ReferenceType || holder.Type.Element == nil {
+	if a.summaryPass || lambda == nil || capture.Name == nil || holder.Type.Kind != ReferenceType || holder.Type.Element == nil {
 		return
 	}
 	place, ok := a.resolvePlace(&ast.Identifier{Token: capture.Name.Token, Value: capture.Name.Value})
@@ -198,7 +198,7 @@ func (a *Analyzer) recordSubtestBorrowCaptureFacts(lambda *ast.LambdaExpression,
 }
 
 // ResolvedSubtestBorrowCaptureFactsOf returns the callee-side reference
-// facts of one borrow capture of a subtest body.
+// facts of one borrow capture of a lambda.
 // Rules: rules/tooling/testing.md — § 22.4; rules/declarations/lambda-functions.md — §§ 19–20.
 func (a *Analyzer) ResolvedSubtestBorrowCaptureFactsOf(capture *ast.Identifier) (ReferenceFacts, bool) {
 	if a == nil || capture == nil {

@@ -244,12 +244,18 @@ func (a *Analyzer) allocationCoverageUnknownsForProgram(program *ast.Program) ma
 			case *ast.AwaitExpression:
 				add(value.Token, "await runtime storage has no complete allocation-effect coverage")
 			case *ast.LambdaExpression:
+				if len(value.Captures) == 0 {
+					return // no environment exists (lambda-functions.md § 25)
+				}
 				add(value.Token, "closure environment storage has no complete allocation-effect coverage")
 			case *ast.CallExpression:
 				if a.namedConversionAllocationCovered(value) {
 					return
 				}
 				if _, known := a.ResolvedCallTarget(value); known {
+					return
+				}
+				if a.functionValueCallCovered(value) {
 					return
 				}
 				if member, ok := value.Callee.(*ast.MemberExpression); ok && member.Property != nil {
@@ -298,6 +304,22 @@ func (a *Analyzer) allocationCoverageUnknownsForProgram(program *ast.Program) ma
 		unknown[id] = unique
 	}
 	return unknown
+}
+
+// functionValueCallCovered reports a call through a function value whose
+// allocation effect the graph states: every target it may reach is known and
+// has its own edge, or the callable type states guarantees, and the call then
+// recorded an effect for each one it lacks.
+// Rules: rules/analysis/closure_analysis.md — § 20; rules/memory/allocation.md — §§ 6(4), 24(6);
+// rules/foundations/attributes.md — § 68(8).
+func (a *Analyzer) functionValueCallCovered(call *ast.CallExpression) bool {
+	if typ, through := a.FunctionValueCallOf(call); !through {
+		return false
+	} else if len(typ.FunctionEffectGuarantees) != 0 {
+		return true
+	}
+	targets, known := a.ResolvedCallableTargetsOf(call.Callee)
+	return known && targets.IsClosed && !targets.HasOpenContract && len(targets.KnownTargets) != 0
 }
 
 // allocationCleanupCovered excludes unresolved templates from the otherwise

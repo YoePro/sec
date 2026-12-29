@@ -294,6 +294,9 @@ func (b *builder) buildSpecializations() error {
 		spec := b.specializations.pending[0]
 		b.specializations.pending = b.specializations.pending[1:]
 		decl := b.specializations.templates[genericTemplateKey(spec.function)]
+		if decl != nil && decl.MLIRBody != nil {
+			return b.unsupportedMLIRBody(decl)
+		}
 		if decl == nil || decl.Body == nil {
 			return &UnsupportedFeatureError{Feature: "generic specialization of a template outside this module for " + spec.function.Name, Package: b.maxPackage, Location: location(spec.token)}
 		}

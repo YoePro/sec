@@ -240,7 +240,7 @@ func (ctx obligationContext) representationObligation(block BlockID, op Operatio
 		if !ok {
 			return record, true
 		}
-		if definition.RepresentationKind == EnumRepresentationBitBacked {
+		if definition.Open() {
 			record.Outcome, record.Proof = StaticallyDischarged, obligationProofOpenDomain
 			return record, true
 		}

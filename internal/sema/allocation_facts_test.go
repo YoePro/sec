@@ -41,7 +41,7 @@ func TestAllocationFacts(t *testing.T) {
 				"Allocate": AllocationMayAllocate, "Forward": AllocationMayAllocate, "Mixed": AllocationMayAllocate,
 				"Foreign": AllocationUnknown, "Unresolved": AllocationUnknown, "RecursiveUnknown": AllocationUnknown,
 				"Spawner": AllocationUnknown, "Open": AllocationUnknown,
-				"Creator": AllocationUnknown, "lambda": AllocationFree,
+				"Creator": AllocationFree, "Capturer": AllocationUnknown, "lambda": AllocationFree,
 			}
 			for _, fact := range facts {
 				node, _ := graph.Node(fact.Callable)
@@ -87,7 +87,8 @@ func TestAllocationFacts(t *testing.T) {
 					fact.UnknownEvidence[0].Reason = "corrupted"
 				}
 			}
-			if len(facts) != len(expected) || !reflect.DeepEqual(baseline, a.AllocationFacts()) {
+			// Creator and Capturer each have one lambda.
+			if len(facts) != len(expected)+1 || !reflect.DeepEqual(baseline, a.AllocationFacts()) {
 				t.Fatal("coverage or detached result failure")
 			}
 			missing := a.AllocationFact("missing")

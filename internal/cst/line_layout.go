@@ -47,7 +47,7 @@ func (d *Document) applyLayoutRoles(program *ast.Program) {
 	_ = walk.Inspect(program, func(value any) error {
 		switch node := value.(type) {
 		case *ast.TypeDeclStatement:
-			if node.StructType != nil || node.Union || node.RegisterType != nil {
+			if node.StructType != nil && !node.StructType.Bodyless || node.Union || node.RegisterType != nil {
 				open := openAfter(node.Token, node.Token.ByteEnd)
 				mark(open, tableLayoutOpen)
 				if node.RegisterType == nil {
@@ -136,6 +136,10 @@ func (d Document) LineLayout() []LineLayout {
 			row.first = index
 		}
 		row.last = index
+		if index > 0 && d.Elements[index-1].Token.Type == lexer.MLIR_BODY && lineOf(d.Elements[index-1].Span.Start) < first {
+			// § 33: the margin before the closing brace is the author's text.
+			row.Opaque = true
+		}
 		switch e.Token.Type {
 		case lexer.LBRACE, lexer.LPAREN, lexer.LBRACKET:
 			row.delta++

@@ -1846,8 +1846,9 @@ nearest its source scale and otherwise takes the finest scale that fits
 `OutOfRange`. NaN and the infinities keep their category in a binary-float target
 and fail with `NonFinite` in any other. A fixed-scale decimal target
 (`decimal scale N`) uses the same operation with the attribute `fixed_scale`: the
-exact value times 10^N is rounded once to the integer coefficient. A logarithmic
-pair with a non-integer target is rejected at compile time as not implemented.
+exact value times 10^N is rounded once to the integer coefficient. A constant
+through a logarithm or exponential takes the same targets: an irrational result is
+enclosed until both ends round to the same value of the target.
 
 *Implementation note (2026-12-26).* A conversion without a mode has one plan
 with the exact transform. An integer target uses `unit.to-integer` with the

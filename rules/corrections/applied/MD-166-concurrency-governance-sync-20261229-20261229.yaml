@@ -1,0 +1,32 @@
+# Merge-only supplement for governance/concurrency_task.yaml.
+# Replace the old MD-166 open-decision remaining item in concurrency.tasks-v2.
+# Retain historical evidence, unrelated tasks and the integration's status.
+# Coordinate Thread coverage with concurrency.thread-v2 without duplicating tasks.
+# Target version: 0.1.1. Baseline: 666435d7a80d2d578c3e1816d67bc035960e072f.
+schema_version: 1
+area: concurrency-task
+purpose: Named execution-handle ownership and lifecycle preservation.
+integrations:
+  - id: concurrency.tasks-v2
+    area: concurrency
+    status: partial
+    revised: "2026-12-29"
+    rules:
+      - rules/concurrency/tasks.md
+      - rules/concurrency/threads.md
+      - rules/concurrency/await.md
+      - rules/concurrency/spawn.md
+      - rules/memory/ownership.md
+      - rules/memory/copy_move.md
+      - rules/types/types.md
+      - rules/control-flow/discard.md
+    remaining:
+      - "MD166-000001: Resolve the owning Task[T]/Thread[T] carrier through nominal chains and generic substitution; preserve nominal identity, move-only classification and all underlying lifecycle restrictions in named types."
+      - "MD166-000002: Record authorized explicit nominal conversions as owning transfers, requiring the ordinary move marker on reusable sources; propagate the exact lifecycle state to the destination and preserve availability, cleanup and transfer rules. Diagnose copy-like conversions and unresolved named handles."
+      - "MD166-000003: Recognize named handles in the existing carrier-appropriate await, join, detach, scope-exit and discard analysis; preserve one-shot lifecycle state, consumption, result contracts and error/cancellation behavior, without new implicit conversions or execution categories."
+      - "MD166-000004: Synchronize type-compatibility matrix cases, Semantic IR and supported lowering with the same resolved transfer and lifecycle facts; retain unsupported boundaries for genuinely unsupported carrier operations. Coordinate Thread coverage with concurrency.thread-v2."
+    required_tests:
+      - "MD166-000001: Named Task and Thread forms, nominal chains, generic substitution, and move-only classification."
+      - "MD166-000002: Transfer into and out of a named type, rejected missing move, copy and use-after-move; unresolved destination and ownership convergence."
+      - "MD166-000003: Carrier-appropriate await/join/detach and discard, error/cancellation paths, already-joined or resolved state, exact result type and no obligation duplication or erasure."
+      - "MD166-000004: internal/sema/typecompatibility/matrix_test.go conversion regression and supported Semantic IR/native coverage of the existing handle representation and lifecycle."

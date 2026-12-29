@@ -45,8 +45,6 @@ func (b *builder) deferredSliceCapability(expr ast.Expression) (string, bool) {
 	fact, known := b.analyzer.CompilerKnownMemberAt(token.File, token.Line, token.Column)
 	if known {
 		switch fact.ID {
-		case "CKM-PTR-VALUE":
-			return "slice physical pointer extraction", true
 		case "CKM-MUTABLE-SLICE-REVERSE":
 			return "mutable slice Reverse lowering", true
 		}

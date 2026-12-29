@@ -40,7 +40,9 @@ type structLayoutNode struct {
 	// type Node ... } has scope "Tree"); short names inside it resolve to
 	// the owner's associated types first. Empty at module level.
 	scope string
-	edges []structLayoutEdge
+	// members are the by-value storage positions, with C aliases followed.
+	members []layoutMember
+	edges   []structLayoutEdge
 }
 
 // layoutMember is one by-value storage position of a declaration: a struct
@@ -111,6 +113,11 @@ func (a *Analyzer) validateStructLayoutCycles(program *ast.Program) {
 			parameters[parameter] = index
 		}
 		nodes[name] = &structLayoutNode{name: name, token: declaration.Name.Token, kind: kind, declaration: declaration, parameters: parameters, scope: scope}
+		nodes[name].members = layoutMembers(nodes[name])
+		for index := range nodes[name].members {
+			member := &nodes[name].members[index]
+			member.reference = a.withoutCAliases(member.reference)
+		}
 		order = append(order, name)
 	}
 	a.withProgramModules(program, func(statement ast.Statement) {
@@ -136,7 +143,7 @@ func (a *Analyzer) validateStructLayoutCycles(program *ast.Program) {
 	parameterPaths := layoutParameterWitnesses(nodes, order, byValueParameters)
 	for _, name := range order {
 		node := nodes[name]
-		for _, member := range layoutMembers(node) {
+		for _, member := range node.members {
 			for _, target := range layoutTargets(member.reference, node.parameters, node.scope, nodes, byValueParameters, "", parameterPaths) {
 				if target.name == "" {
 					continue
@@ -266,7 +273,7 @@ func layoutByValueParameters(nodes map[string]*structLayoutNode, order []string)
 			if len(node.parameters) == 0 {
 				continue
 			}
-			for _, member := range layoutMembers(node) {
+			for _, member := range node.members {
 				for _, target := range layoutTargets(member.reference, node.parameters, node.scope, nodes, result, "", nil) {
 					if target.name == "" && !result[name][target.parameter] {
 						result[name][target.parameter] = true

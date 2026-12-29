@@ -57,7 +57,7 @@ func resolveCLICBindingPlan(sourceFiles []string, target CompilerTarget) (*cliCB
 // cBindingSurface converts a plan into the Sema binding surface.
 // Rules: MD-021 correction § 8.6(2), (5).
 func cBindingSurface(plan *cbindingplan.Plan) sema.CBindingSurface {
-	surface := sema.CBindingSurface{Identity: plan.Identity(), Files: map[string]sema.CBindingLayer{}}
+	surface := sema.CBindingSurface{Identity: plan.Identity(), Fingerprint: plan.Resolution.Fingerprint, Files: map[string]sema.CBindingLayer{}}
 	for _, file := range plan.Files {
 		layer := sema.CBindingEnvironment
 		if file.Layer == cbindingplan.Common {
@@ -125,7 +125,7 @@ func resolveCLIPlanProfile(sourceFiles []string, target CompilerTarget, definiti
 	selection := project.PlanSelection{}
 	var problems []string
 	if ok {
-		problems = resolveCLIPlanTrust(manifest, cliPlanTarget, variant)
+		problems = resolveCLIPlanTrust(findProjectRoot(sourceFiles[0]), manifest, cliPlanTarget, variant, target)
 		var errs []error
 		selection, errs = project.ResolvePlanSelection(manifest, cliPlanTarget, variant)
 		for _, err := range errs {
@@ -142,19 +142,13 @@ func resolveCLIPlanProfile(sourceFiles []string, target CompilerTarget, definiti
 	return profile, problems
 }
 
-// eligibleAnalysisContractPackages are the analysis-contract packages the
-// selected plan's resolver discovered. Descriptor discovery
-// (analysis-contracts.toml, ffi.yaml MD-045 schema 1) does not exist yet,
-// so no package is eligible and every selected authorization is unresolved.
-// Rules: rules/projects/projects.md — § 54(3); rules/platform/ffi.md — § 57.
-func eligibleAnalysisContractPackages() []project.TrustPackage { return nil }
-
 // resolveCLIPlanTrust activates the selected Target and Variant's
-// external-contracts authorization (MD-045) before analysis; an unresolved
-// or ambiguous selected package is a configuration error (C1008/C1009).
-// Rules: rules/projects/projects.md — § 54(1)-(5).
-func resolveCLIPlanTrust(manifest, target, variant string) []string {
-	_, problems := project.ResolveTrust(manifest, "", target, variant, eligibleAnalysisContractPackages())
+// external-contracts authorization (MD-045) before analysis. An unresolved or
+// ambiguous selected package is a configuration error (C1008/C1009), and so is
+// a selected contract file that is not valid (C1005).
+// Rules: rules/projects/projects.md — § 54(1)-(5); rules/platform/ffi.md — § 57.5.
+func resolveCLIPlanTrust(root, manifest, target, variant string, platform CompilerTarget) []string {
+	_, problems := cbindingplan.ResolveContractTrust(root, manifest, target, variant, platform)
 	messages := make([]string, 0, len(problems))
 	for _, problem := range problems {
 		messages = append(messages, problem.Error())

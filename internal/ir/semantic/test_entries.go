@@ -223,8 +223,11 @@ func (b *builder) buildTestEntry(test *ast.TestDeclaration, metadata sema.Resolv
 		fn.ArenaDemand = arenaDemandFactsOf(b.analyzer.ArenaDemandSummariesOf(test.Body))
 	}
 	b.module.Functions = append(b.module.Functions, fn)
+	requester := b.building
+	b.building = fn.ID
+	defer func() { b.building = requester }()
 	resolved := sema.Function{Name: name, Module: b.module.Identity, ReturnType: outcomeSema}
-	fb := &functionBuilder{owner: b, fn: fn, bindings: map[sema.BindingID]binding{}, nextStorage: 1, nextMatch: 1, nextLoop: 1, resolved: &resolved}
+	fb := &functionBuilder{owner: b, fn: fn, bindings: map[sema.BindingID]binding{}, nextStorage: 1, nextMatch: 1, nextLoop: 1, resolved: &resolved, body: test.Body}
 	if plan, ok := b.analyzer.ResolvedTestCleanupPlanOf(test); ok {
 		fb.invocationPlan = &plan
 	}
@@ -240,7 +243,7 @@ func (b *builder) buildTestEntry(test *ast.TestDeclaration, metadata sema.Resolv
 		if !capabilities.HasActiveArenaContext() {
 			return fb.unsupported("test entry requiring an allocation context without a target-provided context (profile "+capabilities.Profile+")", test.Token)
 		}
-		fb.produceTargetAllocationContext(capabilities.Profile, decl)
+		fb.produceTargetAllocationContext(capabilities.Profile, location(decl.Name.Token))
 	}
 	fb.test = &testInvocation{entry: entry, boolType: boolType, outcomeType: outcomeType}
 	if deferred {

@@ -26,7 +26,11 @@ func enumDomainHoverDetails(typ sema.Type) string {
 	}
 	owner := sema.TypeDisplayName(typ)
 	lines := []string{"Underlying type: `" + domain.Underlying + "`"}
-	if domain.Open {
+	if domain.Foreign {
+		lines = append(lines, "Domain: open C enum. The C ABI of the target selects the underlying type, and foreign code may give a value without a name.",
+			"Match needs an unknown-value fallback (`_`). The type has no default value.",
+			"Integer conversion: `"+owner+"(value)` is checked unless the compiler proves the value fits; failure `EnumValueError.OutOfRange`. An in-range unnamed value does not fail.")
+	} else if domain.Open {
 		lines = append(lines, "Domain: open bit-backed enum. Undeclared bit patterns are valid runtime values.",
 			"Match must cover the complete bit domain or include an unknown-value fallback (`_`).",
 			"Integer conversion: `"+owner+"(value)` is checked unless the compiler proves the value fits; failure `EnumValueError.OutOfRange`. An in-range unnamed value does not fail.")
@@ -70,6 +74,9 @@ func enumConversionHover(text string, program *ast.Program, analyzer *sema.Analy
 				basis = "the declared value classes of the closed enum"
 			case sema.IntegerConversionOpenEnumDomain:
 				basis = "the complete bit domain, including unnamed patterns"
+				if info.Source.ForeignABI != "" {
+					basis = "every value the C enum can hold, including unnamed ones"
+				}
 			case sema.IntegerConversionValueInterval:
 				basis = "the values the argument can hold here"
 			}

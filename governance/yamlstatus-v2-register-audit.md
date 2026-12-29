@@ -30,6 +30,14 @@ compiler behavior, or change any reviewed record.
 
 ## Decision register
 
+**2026-12-29 compatibility update:** current active records additionally carry
+optional `version` SemVer metadata (observed 0.1.1, 0.1.6, 0.1.30, 0.1.60,
+0.1.61 and 0.5.0). The reader preserves this field as authored decision metadata;
+it does not become a work-point target, change register membership or imply
+closure. Older records without it remain valid. This follows schema §7's actual
+register preservation contract. The historical inventory below is unchanged.
+
+
 The actual active path is repository-root `missing-decisions.yaml`, schema 1.
 Root fields and observed types:
 

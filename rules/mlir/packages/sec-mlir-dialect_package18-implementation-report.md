@@ -411,8 +411,9 @@ Four fixtures emit and pass every verifier on 32- and 64-bit plans:
    than dynamic-array values.
 4. **Clear and RemoveAt.** No schema-14 operation removes elements or shrinks
    the length, so both stop at named boundaries.
-5. **SizeOf and Ptr.** SizeOf waits for P24's element stride; Ptr waits for
-   the P18-25 raw-pointer boundary.
+5. **SizeOf and Ptr.** SizeOf waits for P24's element stride; Ptr waited for
+   the P18-25 raw-pointer boundary and is implemented since 2026-12-29
+   (`sec_mlir_dialect_v25.md` § 16).
 6. **Growth.** Growth is conservative: always `advance-epoch`, never in-place,
    never `replace-domain`.
 7. **Allocator context.** No allocator-backed context is selected (MD-034).

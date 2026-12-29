@@ -1,21 +1,22 @@
-schema_version: 1
+schema_version: 2
 area: concurrency-select
 purpose: Select expressions, cases, and selection semantics.
 integrations:
   - id: concurrency.select-v2
     area: concurrency
     feature: select-readiness-commit
-    status: partial
-    reviewed: "2026-09-24"
-    revised: "2026-12-09"
-    document_revision: "2.0"
-    repository_baseline: main-reviewed-2026-09-23
+    audit:
+      reviewed: "2026-09-24"
+    lifecycle:
+      revised: "2026-12-09"
+    documents:
+      primary:
+        revision: "2.0"
+    repository:
+      baseline:
+        reference: main-reviewed-2026-09-23
     summary: >-
-      Canonical Sec 0.1 select semantics with source-order priority, explicit
-      preparation/readiness/commit phases, conditional ownership, cancellation
-      races, exact selectable operation categories, unified selectable join for
-      Task/Thread/Process/Command, and explicit exclusion of nonblocking Try*
-      operations and CancelRequested boolean properties.
+      Canonical Sec 0.1 select semantics with source-order priority, explicit preparation/readiness/commit phases, conditional ownership, cancellation races, exact selectable operation categories, unified selectable join for Task/Thread/Process/Command, and explicit exclusion of nonblocking Try* operations and CancelRequested boolean properties.
     rules:
       - rules/concurrency/select.md
       - rules/concurrency/channels.md
@@ -108,59 +109,105 @@ integrations:
       - testdata/sema/select_endpoints/conflict_invalid.sec
       - internal/sema/channel_revoke_types_test.go
     implemented:
-      - TrySend/TryReceive are not recognized as selectable operations (select.md § 54(3); TestSelectRejectsNonWaitingOperations) (2026-11-09)
-      - "MessageTicket.Revoke and other non-waiting channel methods are rejected as selectable: only Receive, Send and SendRevocable on compiler-known Receiver/Sender, await and join are recognized (2026-11-09)"
-      - CancelRequested is an observation, never recognized as a selectable operation (select.md § 36) (2026-11-09)
-      - "selectable `join task` branch (grammar.md § 63 SelectJoinBranch): the selected branch commits the ordinary join (one-shot capability, preserved Task[T] handle), a non-selected one changes nothing, and one handle may be used by one branch only (TestSelectJoinBranch) (2026-11-09)"
-      - selectable `join thread` branch with the same frontend semantics for Thread[T] (threads.md § 35) (2026-11-09)
-      - "a select without default continues only through a committed branch: the former no-branch continuation path is removed, since cancellation that wins first terminates the current execution (select.md §§ 4(4), 35; cancellation.md §§ 14, 26) (2026-11-09)"
-      - parser/frontend recognize select syntax, operation branches, after, and default
-      - frontend has initial channel receive/send and await branch recognition
-      - process join and ProcessObserver.Wait select semantics are already defined by processes.md
-      - IPC rulebook already defines primitive selectable pipe, typed IPC, IPCMutex.Lock, and IPCSemaphore.Acquire operations
-      - legacy select source-order priority and non-selected no-effect model are documented
-      - select revision 2.0 and its channel, await, task, thread, cancellation, Semantic IR, target-profile, and LSP cross-rulebook corrections are synchronized
-      - "Observer select boundary completed 2026-11-22 (select.md §§25–26,51,54; processes.md §§5.14,21): the intrinsic copyable non-owning ProcessObserver has exact Wait() ProcessStatus resolution, repeated ordinary/selected waits and shared-reference access. Selected branch bindings retain ProcessStatus without a lifecycle-owner or generic select wrapper; copies and non-selected candidates do not consume join/detach authority. Same-spelled user/task observer methods and metadata remain non-selectable, and canonical ThreadObserver still has no Wait or hidden selectable completion operation. S1255/S1256/S1257 provide registered observer-wait, non-selectable-operation and invalid observer-call/construction diagnostics. Ordinary Wait contributes a blocking effect; candidate preparation does not, and a default select remains nonblocking. Shared compiler member facts drive Wait hover/completion/synthetic navigation. ProcessObserver stays opaque/nondefaultable; fabrication is rejected, ProcessPlatform access names its missing selected-target declaration, and CLI emit-ir preserves the existing unsupported type boundary without output. Full process/core declarations, physical waiting/readiness and owner runtime/lowering remain with their own open points."
-      - update LSP hover/completion/navigation to exact selectable set
+      - id: SELECT-000001
+        description: TrySend/TryReceive are not recognized as selectable operations (select.md § 54(3); TestSelectRejectsNonWaitingOperations) (2026-11-09)
+      - id: SELECT-000002
+        description: 'MessageTicket.Revoke and other non-waiting channel methods are rejected as selectable: only Receive, Send and SendRevocable on compiler-known Receiver/Sender, await and join are recognized (2026-11-09)'
+      - id: SELECT-000003
+        description: CancelRequested is an observation, never recognized as a selectable operation (select.md § 36) (2026-11-09)
+      - id: SELECT-000004
+        description: 'selectable `join task` branch (grammar.md § 63 SelectJoinBranch): the selected branch commits the ordinary join (one-shot capability, preserved Task[T] handle), a non-selected one changes nothing, and one handle may be used by one branch only (TestSelectJoinBranch) (2026-11-09)'
+      - id: SELECT-000005
+        description: selectable `join thread` branch with the same frontend semantics for Thread[T] (threads.md § 35) (2026-11-09)
+      - id: SELECT-000006
+        description: 'a select without default continues only through a committed branch: the former no-branch continuation path is removed, since cancellation that wins first terminates the current execution (select.md §§ 4(4), 35; cancellation.md §§ 14, 26) (2026-11-09)'
+      - id: SELECT-000007
+        description: parser/frontend recognize select syntax, operation branches, after, and default
+      - id: SELECT-000008
+        description: frontend has initial channel receive/send and await branch recognition
+      - id: SELECT-000009
+        description: process join and ProcessObserver.Wait select semantics are already defined by processes.md
+      - id: SELECT-000010
+        description: IPC rulebook already defines primitive selectable pipe, typed IPC, IPCMutex.Lock, and IPCSemaphore.Acquire operations
+      - id: SELECT-000011
+        description: legacy select source-order priority and non-selected no-effect model are documented
+      - id: SELECT-000012
+        description: select revision 2.0 and its channel, await, task, thread, cancellation, Semantic IR, target-profile, and LSP cross-rulebook corrections are synchronized
+      - id: SELECT-000013
+        description: 'Observer select boundary completed 2026-11-22 (select.md §§25–26,51,54; processes.md §§5.14,21): the intrinsic copyable non-owning ProcessObserver has exact Wait() ProcessStatus resolution, repeated ordinary/selected waits and shared-reference access. Selected branch bindings retain ProcessStatus without a lifecycle-owner or generic select wrapper; copies and non-selected candidates do not consume join/detach authority. Same-spelled user/task observer methods and metadata remain non-selectable, and canonical ThreadObserver still has no Wait or hidden selectable completion operation. S1255/S1256/S1257 provide registered observer-wait, non-selectable-operation and invalid observer-call/construction diagnostics. Ordinary Wait contributes a blocking effect; candidate preparation does not, and a default select remains nonblocking. Shared compiler member facts drive Wait hover/completion/synthetic navigation. ProcessObserver stays opaque/nondefaultable; fabrication is rejected, ProcessPlatform access names its missing selected-target declaration, and CLI emit-ir preserves the existing unsupported type boundary without output. Full process/core declarations, physical waiting/readiness and owner runtime/lowering remain with their own open points.'
+      - id: SELECT-000014
+        description: update LSP hover/completion/navigation to exact selectable set
     partial:
-      - implement exact one-time branch preparation and conditional ownership representation
+      - id: SELECT-000015
+        description: implement exact one-time branch preparation and conditional ownership representation
     remaining:
-      - ensure process/Command join remains aligned with process lifecycle semantics
-      - implement source-order ready selection independently of native notification order
-      - implement atomic cancellation-versus-branch-commit race
-      - implement non-selected withdrawal/rollback without operation side effects
-      - complete Semantic IR facts for source order, preparation, readiness, conditional ownership, commit, rollback, timeout, default, and cancellation
-      - complete lowering/runtime wait-set integration across supported mixed operation kinds
-      - validate no hidden unbounded allocation in target select registration
-    required_tests:
-      - source-order selects the first ready branch
-      - a continuously ready earlier branch may starve a later branch
-      - exactly one branch commits
-      - non-selected operations have no source-visible effect
-      - branch preparation evaluates operands exactly once
-      - TrySend is rejected as selectable
-      - TryReceive is rejected as selectable
-      - CancelRequested is rejected as selectable
-      - selected channel Send yields ChannelSendResult[T]
-      - selected revocable send creates a ticket only on Accepted commit
-      - selected await consumes Task[T] and yields TaskOutcome[T]
-      - non-selected await preserves Task[T]
-      - task join is selectable and preserves handle while consuming join capability
-      - thread join is selectable and preserves handle while consuming join capability
-      - process and Command join remain selectable
-      - ProcessObserver.Wait is selectable
-      - task/thread observer selection is rejected without an exact wait operation
-      - Pipe Read/Write selectable; ReadExact/WriteAll rejected as primitive selectable
-      - IPCMutex.Lock/IPCSemaphore.Acquire selectable; Try variants rejected
-      - zero-duration after is immediately ready but obeys source order
-      - default is unique and last
-      - current-execution cancellation winning pre-commit commits no branch
-      - conditional move ownership returns on a non-selected normal continuation
-      - conflicting duplicate exclusive candidates are rejected
-      - live guard across waiting select is rejected
-      - native notification order cannot override source-order priority
-      - LSP completion excludes non-selectable Try*/CancelRequested
-    verification:
+      - id: SELECT-000016
+        description: ensure process/Command join remains aligned with process lifecycle semantics
+      - id: SELECT-000017
+        description: implement source-order ready selection independently of native notification order
+      - id: SELECT-000018
+        description: implement atomic cancellation-versus-branch-commit race
+      - id: SELECT-000019
+        description: implement non-selected withdrawal/rollback without operation side effects
+      - id: SELECT-000020
+        description: complete Semantic IR facts for source order, preparation, readiness, conditional ownership, commit, rollback, timeout, default, and cancellation
+      - id: SELECT-000021
+        description: complete lowering/runtime wait-set integration across supported mixed operation kinds
+      - id: SELECT-000022
+        description: validate no hidden unbounded allocation in target select registration
+    specification:
+      required_tests:
+        - description: source-order selects the first ready branch
+        - description: a continuously ready earlier branch may starve a later branch
+        - description: exactly one branch commits
+        - description: non-selected operations have no source-visible effect
+        - description: branch preparation evaluates operands exactly once
+        - description: TrySend is rejected as selectable
+        - description: TryReceive is rejected as selectable
+        - description: CancelRequested is rejected as selectable
+        - description: selected channel Send yields ChannelSendResult[T]
+        - description: selected revocable send creates a ticket only on Accepted commit
+        - description: selected await consumes Task[T] and yields TaskOutcome[T]
+        - description: non-selected await preserves Task[T]
+        - description: task join is selectable and preserves handle while consuming join capability
+        - description: thread join is selectable and preserves handle while consuming join capability
+        - description: process and Command join remain selectable
+        - description: ProcessObserver.Wait is selectable
+        - description: task/thread observer selection is rejected without an exact wait operation
+        - description: Pipe Read/Write selectable; ReadExact/WriteAll rejected as primitive selectable
+        - description: IPCMutex.Lock/IPCSemaphore.Acquire selectable; Try variants rejected
+        - description: zero-duration after is immediately ready but obeys source order
+        - description: default is unique and last
+        - description: current-execution cancellation winning pre-commit commits no branch
+        - description: conditional move ownership returns on a non-selected normal continuation
+        - description: conflicting duplicate exclusive candidates are rejected
+        - description: live guard across waiting select is rejected
+        - description: native notification order cannot override source-order priority
+        - description: LSP completion excludes non-selectable Try*/CancelRequested
+      normative:
+        - select chooses at most one compiler-recognized concurrent operation per execution.
+        - When multiple branches are ready at one selection point, the first ready source branch wins.
+        - Selectable operations have explicit prepare, readiness, and commit semantics; only the selected branch commits.
+        - Readiness inspection is non-destructive and may not perform source-visible operation effects.
+        - Prepared move-only values remain conditionally owned until selected commit, another branch commits, or cancellation cleanup.
+        - Selected branch bindings have exactly the ordinary operation return type.
+        - Sender[T].Send, Sender[T].SendRevocable, and Receiver[T].Receive are selectable.
+        - Sender[T].TrySend and Receiver[T].TryReceive are not selectable in Sec 0.1.
+        - MessageTicket[T].Revoke, Share, Discard, Statistics, and endpoint Close are not selectable.
+        - await Task[T] is selectable and consumes the Task[T] handle only when its branch commits.
+        - join Task[T], join Thread[T], join Process[T], and join Command are selectable.
+        - A selected join consumes the one-shot join capability and preserves the handle value according to the owning execution-kind rulebook.
+        - A non-selected join consumes no join capability and performs no lifecycle resolution.
+        - ProcessObserver.Wait() is selectable; task/thread observer select remains unavailable until an exact public wait operation is defined.
+        - PipeReader.Read and PipeWriter.Write are selectable; ReadExact and WriteAll are not primitive selectable operations.
+        - IPCSender[T].Send, IPCReceiver[T].Receive, IPCMutex.Lock, and IPCSemaphore.Acquire are selectable.
+        - IPCMutex.TryLock and IPCSemaphore.TryAcquire are not selectable.
+        - Task.Current().CancelRequested and Thread.Current().CancelRequested are bool observations and are not selectable.
+        - A waiting select is a current-execution cancellation point; cancellation winning before branch commit commits no branch.
+        - after uses canonical duration and monotonic time; default is unique and final.
+        - select itself adds no generic synchronization edge; the selected operation contributes its ordinary synchronization.
+        - Sec 0.1 defines no user-implementable Selectable interface.
+    verifications:
       - command: go test ./internal/parser -count=1 -timeout=90s; go test ./internal/parser ./internal/sema ./cmd/compiler ./cmd/lsp -run "Test.*(Select|Channel|MessageTicket|MethodGeneric|GenericMethod|ImmediateMethod|GenericOwner|UnionVariant)" -count=1 -timeout=120s; go test ./internal/traceability -run TestRulebookTraceability -update -count=1
         result: "2026-12-09 broader checks not clean: full parser timed out at 90s in TestParserRecoveryOnMutatedFixtures; broad LSP selection timed out at 120s during TestSelectOrdinaryOperationHoverAndNavigation, while parser/Sema/compiler in that group passed (compiler 90.130s). Focused projected endpoint tests passed separately. Traceability baseline shrank by three newly documented extracted helpers, but the same nine external uncited helpers remain failures, listed in handoff. No new baseline exceptions, fuzz work or full repository/native suite claim."
       - command: go test -race ./internal/sema -run "Test.*(Select|Channel|Generic|Union|StaticReceiver)" -count=1 -timeout=120s; go test ./cmd/compiler ./cmd/lsp -run "^TestSelectEndpointPlaces" -count=1 -timeout=90s; go test ./internal/parser -run "Test.*(MethodGeneric|GenericMethod|ImmediateMethod|GenericOwner)" -count=1 -timeout=60s; go vet ./internal/parser ./internal/sema ./cmd/compiler ./cmd/lsp
@@ -205,33 +252,15 @@ integrations:
         result: "Passed 2026-11-22: Sema 1.435s, compiler 45.284s and LSP 68.660s. Repeatable copies/refs and exact ProcessStatus branch results pass at all depths on 32/64-bit plans; blocking-vs-preparation effects, nine invalid boundaries, opaque/platform limitations, JSON IDs, Wait hover/completion/navigation and no IR output at unsupported ProcessObserver representation are covered. No process runtime waiting or owner API completion is claimed."
       - command: go test ./internal/sema ./internal/diagnostics ./internal/traceability -count=1 -timeout=120s; go vet ./internal/sema ./cmd/compiler ./cmd/lsp
         result: "Passed 2026-11-22: full Sema 32.844s, diagnostics 0.002s, traceability 0.221s and vet. Later source-extension replacement probe also passes independently; canonical Wait cannot be used with a substituted int result."
-    normative:
-      - select chooses at most one compiler-recognized concurrent operation per execution.
-      - When multiple branches are ready at one selection point, the first ready source branch wins.
-      - Selectable operations have explicit prepare, readiness, and commit semantics; only the selected branch commits.
-      - Readiness inspection is non-destructive and may not perform source-visible operation effects.
-      - Prepared move-only values remain conditionally owned until selected commit, another branch commits, or cancellation cleanup.
-      - Selected branch bindings have exactly the ordinary operation return type.
-      - Sender[T].Send, Sender[T].SendRevocable, and Receiver[T].Receive are selectable.
-      - Sender[T].TrySend and Receiver[T].TryReceive are not selectable in Sec 0.1.
-      - MessageTicket[T].Revoke, Share, Discard, Statistics, and endpoint Close are not selectable.
-      - await Task[T] is selectable and consumes the Task[T] handle only when its branch commits.
-      - join Task[T], join Thread[T], join Process[T], and join Command are selectable.
-      - A selected join consumes the one-shot join capability and preserves the handle value according to the owning execution-kind rulebook.
-      - A non-selected join consumes no join capability and performs no lifecycle resolution.
-      - ProcessObserver.Wait() is selectable; task/thread observer select remains unavailable until an exact public wait operation is defined.
-      - PipeReader.Read and PipeWriter.Write are selectable; ReadExact and WriteAll are not primitive selectable operations.
-      - IPCSender[T].Send, IPCReceiver[T].Receive, IPCMutex.Lock, and IPCSemaphore.Acquire are selectable.
-      - IPCMutex.TryLock and IPCSemaphore.TryAcquire are not selectable.
-      - Task.Current().CancelRequested and Thread.Current().CancelRequested are bool observations and are not selectable.
-      - A waiting select is a current-execution cancellation point; cancellation winning before branch commit commits no branch.
-      - after uses canonical duration and monotonic time; default is unique and final.
-      - select itself adds no generic synchronization edge; the selected operation contributes its ordinary synchronization.
-      - Sec 0.1 defines no user-implementable Selectable interface.
-    governance_reconciliation:
-      - concurrency_select.yaml owns select syntax, branch preparation/readiness/commit, source-order priority, timeout/default, and select-specific cancellation/ownership semantics
-      - channel/task/thread/process/IPC fragments remain owners of their operations' exact result/lifecycle/synchronization contracts
-      - concrete Semantic IR vocabulary remains owned by rules/compiler/semantic_ir.md
-      - implementation status belongs in split governance fragments rather than root implementation-status.yaml
-    corrections_applied:
-      - rules/corrections/applied/select-v2-cross-rulebook-correction-20260924.md
+    reconciliations:
+      - kind: governance
+        description: concurrency_select.yaml owns select syntax, branch preparation/readiness/commit, source-order priority, timeout/default, and select-specific cancellation/ownership semantics
+      - kind: governance
+        description: channel/task/thread/process/IPC fragments remain owners of their operations' exact result/lifecycle/synchronization contracts
+      - kind: governance
+        description: concrete Semantic IR vocabulary remains owned by rules/compiler/semantic_ir.md
+      - kind: governance
+        description: implementation status belongs in split governance fragments rather than root implementation-status.yaml
+    corrections:
+      applied:
+        - rules/corrections/applied/select-v2-cross-rulebook-correction-20260924.md

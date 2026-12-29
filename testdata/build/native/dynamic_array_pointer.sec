@@ -1,0 +1,99 @@
+module main
+
+// The unsafe .Ptr of a dynamic array addresses its first element
+// (collections.md § 3.3): of a local, a list, a field, a parameter and an
+// array behind a reference, for scalar and struct elements.
+
+type Point struct {
+    X: int32,
+    Y: int32,
+}
+
+type Samples struct {
+    Values: int[],
+}
+
+fn First(values: ref int[]) int {
+    unsafe {
+        return values.Ptr.Read()
+    }
+}
+
+fn SetFirst(values: ref mut int[], value: int) void {
+    unsafe {
+        values.Ptr.Write(value)
+    }
+}
+
+fn Sum(values: ref int[]) int {
+    let mut total := 0
+    let mut index: uint := 0
+    unsafe {
+        let mut next := values.Ptr
+        while index < values.Len {
+            total += next.Read()
+            next = next.Offset(1)
+            index += 1
+        }
+    }
+    return total
+}
+
+fn Fill() Result[int, CollectionError] {
+    let mut values: int[]
+    try values.Append(3)
+    try values.Append(4)
+    try values.Append(5)
+    if First(ref values) != 3 || Sum(ref values) != 12 {
+        return Ok(1)
+    }
+    SetFirst(ref mut values, 30)
+    if values[0] != 30 || Sum(ref values) != 39 {
+        return Ok(2)
+    }
+    unsafe {
+        if values.Ptr != values[0].Ptr {
+            return Ok(3)
+        }
+        values.Ptr.Offset(2).Write(50)
+    }
+    if values[2] != 50 {
+        return Ok(4)
+    }
+
+    let mut samples := Samples { Values: <-values }
+    unsafe {
+        if samples.Values.Ptr.Offset(1).Read() != 4 {
+            return Ok(5)
+        }
+        samples.Values.Ptr.Write(7)
+    }
+    if samples.Values[0] != 7 {
+        return Ok(6)
+    }
+
+    let mut points: list[Point]
+    try points.Append(Point { X: 1, Y: 2 })
+    try points.Append(Point { X: 3, Y: 4 })
+    unsafe {
+        if RawPtr[int32](points.Ptr).Offset(3).Read() != 4 {
+            return Ok(7)
+        }
+        points[1].X.Ptr.Write(8)
+        if points[1].X != 8 {
+            return Ok(8)
+        }
+        let view := ref points[1..]
+        if view.Len != 1 || view[0].Y.Ptr.Read() != 4 || view.Ptr != view[0].Ptr {
+            return Ok(9)
+        }
+    }
+    return Ok(0)
+}
+
+fn main() int {
+    match Fill() {
+        Ok(code) => return code
+        Err(_) => return 100
+    }
+}

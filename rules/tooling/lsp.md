@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-31
-- **Last updated:** 2026-12-10 (owner decision: retire A3001); 2026-12-03 (§ 33(4a) hover detail per lsp_depth); 2026-11-30 (Amendment block-expression tooling); 2026-11-27 (cooperative compiler-work cancellation, § 4.1(12)); 2026-11-27 (MD-109 static materializer hover examples); 2026-11-23 (removed obsolete while-typing comparison deferral; stable chapter, subsection, and paragraph numbering from 2026-11-08)
+- **Last updated:** 2026-12-29 (MLIR function bodies); 2026-12-10 (owner decision: retire A3001); 2026-12-03 (§ 33(4a) hover detail per lsp_depth); 2026-11-30 (Amendment block-expression tooling); 2026-11-27 (cooperative compiler-work cancellation, § 4.1(12)); 2026-11-27 (MD-109 static materializer hover examples); 2026-11-23 (removed obsolete while-typing comparison deferral; stable chapter, subsection, and paragraph numbering from 2026-11-08)
 - **Document revision:** 1
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/tooling/lsp.md`
@@ -2023,6 +2023,8 @@ documentation
 
 **§ 13(3)** **Amendment MD-138 (2026-11-24, Sec 0.1.1, `rules/corrections/applied/MD-138-callable-execution-requirements-v0.1.1-correction-2026-11-24-20261124.md` § 10(5)).** Hover and signature help show a callable's execution requirements, declared or inferred, in clause spelling (`require(task)`), mark inferred requirements as not written in source and keep them apart from other effects and guarantees. Completion inside a requirement clause offers exactly `task`, `thread` and `cancellable` and never future entries. Requirement diagnostics carry the originating operation or callee chain when available.
 
+**§ 13(4)** (MD-053 § 6(5)) Hover on an interface method requirement, on its interface and on a call through the interface shows the effect guarantees the requirement declares, and says so when it declares none. Hover on a method that implements the requirement shows that declared contract and, separately, the guarantees the compiler proves for this body. A proven guarantee is never shown as part of the interface's contract, and a program with errors claims no proof.
+
 ---
 
 ## § 14 Navigation and references
@@ -3571,6 +3573,11 @@ lsp_depth = "interactive"
 changes resource budget and optional precision, never source-language semantics
 or which safety proofs are required.
 
+**§ 33(4b)** `[analysis].bounds_checks` and `[analysis].overflow_checks` switch
+optional bounds and overflow analysis in the editor on or off
+(`rules/projects/projects.md` § 23(5)). An analysis that was left out is never
+shown as a proof, and the compiler's own checks are unaffected.
+
 **§ 33(4a)** The depth also selects how much call-graph and effect detail a
 hover presents (owner decision 2026-12-03):
 
@@ -4341,3 +4348,22 @@ embed an LSP database.
 ## Amendment block expressions (Sec 0.1.1, 2026-11-30)
 
 Integrated from `rules/corrections/applied/grammar-block-expressions-MD-157-correction-2026-11-30-20261130.md`. Hover, semantic highlighting and diagnostics distinguish statement blocks, set literals, block expressions and unsafe block expressions and show a `return` inside a block expression as targeting that expression (`rules/foundations/grammar.md` § 67A); a missing-result diagnostic explains that a final expression is not an implicit return.
+
+---
+
+## § 37 MLIR function bodies
+
+The Sec LSP owns the signature, types, scope, name resolution and cross-boundary
+navigation; MLIR highlighting, completion and hover are delegated to available MLIR
+tooling. Renaming a source parameter updates its bound SSA uses only, never matching
+strings, comments or other SSA bindings; when that cannot be established no sound
+rename is claimed. Missing dialect tooling never restricts compilation.
+
+(1) Definition, references and highlights treat a value that refers to a source
+parameter as a use of that parameter, from either side of the boundary.
+
+(2) If the body binds the parameter's value name again, or a custom form may do so,
+the values of that name are not claimed as uses and a rename is declined.
+
+(3) A rename writes the MLIR spelling of the new name in the body. It is declined
+when the body already uses that spelling, or when it is `%self`.

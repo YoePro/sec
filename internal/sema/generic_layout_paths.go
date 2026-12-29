@@ -33,7 +33,7 @@ func layoutParameterWitnesses(nodes map[string]*structLayoutNode, order []string
 		changed = false
 		for _, name := range order {
 			node := nodes[name]
-			for _, member := range layoutMembers(node) {
+			for _, member := range node.members {
 				for _, target := range layoutTargets(member.reference, node.parameters, node.scope, nodes, byValue, "", paths) {
 					if target.name != "" || target.incompleteCarrier {
 						continue

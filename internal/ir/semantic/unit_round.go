@@ -110,7 +110,7 @@ func (fb *functionBuilder) buildRoundedCarrier(expr, argument ast.Expression, pl
 	loc := location(token)
 	types := fb.owner.module.Types
 	targetCarrier := integerCarrierOf(types, targetType)
-	if plan.Logarithmic != nil {
+	if plan.Logarithmic != nil && plan.Decimal == nil && plan.Value == nil {
 		return builtValue{}, fb.unsupported("run-time logarithmic unit conversion with a rounding mode ("+string(plan.Logarithmic.Path)+")", token)
 	}
 	mode, known := floatRoundKindOf[plan.Mode]

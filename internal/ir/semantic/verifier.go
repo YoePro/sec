@@ -53,6 +53,9 @@ func verifyModule(module *Module) error {
 	if err := verifyStructDefinitions(module); err != nil {
 		return err
 	}
+	if err := verifyBitfieldDefinitions(module); err != nil {
+		return err
+	}
 	if err := verifyRegisterDefinitions(module); err != nil {
 		return err
 	}
@@ -246,6 +249,9 @@ func verifyEnumUnionDefinitions(module *Module) error {
 		if definition.RepresentationKind != EnumRepresentationBitBacked && definition.BitWidth != 0 {
 			return fmt.Errorf("integer enum !%d has bit width", definition.TypeID)
 		}
+		if definition.ForeignABI != "" && (definition.ForeignABI != "C" || definition.RepresentationKind != EnumRepresentationInteger) {
+			return fmt.Errorf("foreign enum !%d is not a C enum over an integer", definition.TypeID)
+		}
 		if definition.RepresentationKind == EnumRepresentationBitBacked && (definition.BitWidth == 0 || definition.BitWidth > 256) {
 			return fmt.Errorf("bit-backed enum !%d has invalid width", definition.TypeID)
 		}
@@ -430,6 +436,9 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 	if err := verifyInterfaceSlotFunction(module, fn); err != nil {
 		return err
 	}
+	if err := verifyCallableFunctions(module, fn, functions); err != nil {
+		return err
+	}
 	if err := verifyInterfaceAdapter(fn, functions); err != nil {
 		return err
 	}
@@ -442,7 +451,7 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 	if fn.Test != nil && (fn.Extern || fn.Imported) {
 		return fmt.Errorf("test entry must be an internal Sec function")
 	}
-	if fn.Extern || fn.Imported || fn.InterfaceSlot != nil {
+	if fn.Extern || fn.Imported || fn.InterfaceSlot != nil || fn.CallableSlot != 0 {
 		values := map[ValueID]Value{}
 		for _, p := range fn.Parameters {
 			if err := addValue(module.Types, values, p.Value); err != nil {
@@ -870,6 +879,10 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		if err := verifySliceLengthOperation(module.Types, op, values); err != nil {
 			return err
 		}
+	case OpSliceDataPointer:
+		if err := verifySliceDataPointer(module.Types, op, values); err != nil {
+			return err
+		}
 	case OpStringViewText:
 		if err := verifyStringViewText(module.Types, op, values); err != nil {
 			return err
@@ -949,7 +962,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		if len(op.Results) != 1 || op.FloatLexeme == "" || !typeHasKind(module.Types, resultType, TypeFloat) {
 			return fmt.Errorf("invalid const.float")
 		}
-		if op.Float != nil && (op.Float.Format != 32 && op.Float.Format != 64 || op.Float.Format == 32 && op.Float.Bits > 0xFFFFFFFF) {
+		if op.Float != nil && !validFloatPayload(*op.Float) {
 			return fmt.Errorf("invalid const.float payload")
 		}
 	case OpFloatNeg, OpFloatBinary, OpFloatCompare:
@@ -1141,6 +1154,14 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		if err := verifyInterfaceViewOperation(module, op, values); err != nil {
 			return err
 		}
+	case OpCallableCapture:
+		if fn.CallableAdapterOf == "" {
+			return fmt.Errorf("%s outside a callable adapter", op.Kind)
+		}
+	case OpCallableFunction, OpCallableClosure, OpCallableStrengthen:
+		if err := verifyCallableValue(module, op, values, functions); err != nil {
+			return err
+		}
 	case OpCallbackAddress:
 		if err := verifyCallbackAddress(module, op, functions); err != nil {
 			return err
@@ -1176,14 +1197,18 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		// constrained named fixed array its array (contracts.md § 9); a
 		// constrained named enum its enum (contracts.md § 5); a named raw
 		// pointer its address (raw_pointers.md § 3). A named struct or union
-		// is an aggregate of the same shape (types.md § 22.1).
+		// is an aggregate of the same shape (types.md § 22.1), and a named
+		// function type the same function value.
 		if len(op.Operands) == 1 && len(op.Results) == 1 && typeHasKind(module.Types, op.Results[0].Type, TypeStruct, TypeUnion) {
 			if !namedAggregateConversion(module, values[op.Operands[0]].Type, op.Results[0].Type) {
 				return fmt.Errorf("invalid named.convert of an aggregate")
 			}
 			break
 		}
-		if len(op.Operands) != 1 || len(op.Results) != 1 || !isIntegerCarrierType(module.Types, values[op.Operands[0]].Type) && !typeHasKind(module.Types, integerCarrierOf(module.Types, values[op.Operands[0]].Type), TypeFloat, TypeDecimal, TypeDecimal128, TypeBool, TypeChar, TypeRune, TypeString, TypeArray, TypeEnum, TypeRawPointer) ||
+		if len(op.Operands) == 1 && len(op.Results) == 1 && booleanIdentity(module.Types, values[op.Operands[0]].Type, op.Results[0].Type) {
+			break
+		}
+		if len(op.Operands) != 1 || len(op.Results) != 1 || !isIntegerCarrierType(module.Types, values[op.Operands[0]].Type) && !typeHasKind(module.Types, integerCarrierOf(module.Types, values[op.Operands[0]].Type), TypeFloat, TypeDecimal, TypeDecimal128, TypeBool, TypeChar, TypeRune, TypeString, TypeArray, TypeEnum, TypeRawPointer, TypeCallable) ||
 			integerCarrierOf(module.Types, values[op.Operands[0]].Type) != integerCarrierOf(module.Types, op.Results[0].Type) ||
 			values[op.Operands[0]].Type == op.Results[0].Type {
 			return fmt.Errorf("invalid named.convert")
@@ -1332,7 +1357,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		}
 	case OpEnumIsDeclared:
 		definition, ok := enumDefinition(module, op.EnumType)
-		if len(op.Operands) != 1 || len(op.Results) != 1 || !ok || definition.RepresentationKind == EnumRepresentationBitBacked ||
+		if len(op.Operands) != 1 || len(op.Results) != 1 || !ok || definition.Open() ||
 			values[op.Operands[0]].Type != definition.Underlying || !typeHasKind(module.Types, resultType, TypeBool) {
 			return fmt.Errorf("invalid enum.is-declared")
 		}
@@ -1411,7 +1436,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		}
 	case OpStructConstruct:
 		definition, ok := structDefinition(module, resultType)
-		if !ok || len(op.Results) != 1 || len(op.Operands) != len(definition.Fields) || len(op.StructOrigins) != len(op.Operands) || len(op.StructActions) != len(op.Operands) {
+		if !ok || definition.Overlapping || len(op.Results) != 1 || len(op.Operands) != len(definition.Fields) || len(op.StructOrigins) != len(op.Operands) || len(op.StructActions) != len(op.Operands) {
 			return fmt.Errorf("invalid struct.construct")
 		}
 		for index, field := range definition.Fields {
@@ -1421,6 +1446,12 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 			if op.StructActions[index] != StructActionConstructDirect && containsOwnedMutableSlice(module, field.Type) {
 				return fmt.Errorf("struct.construct field %d copies a mutable slice, which only moves", index)
 			}
+		}
+	case OpForeignUnionConstruct:
+		definition, ok := structDefinition(module, resultType)
+		if !ok || !definition.Overlapping || len(op.Results) != 1 || len(op.Operands) != 1 || int(op.StructField) >= len(definition.Fields) ||
+			values[op.Operands[0]].Type != definition.Fields[op.StructField].Type {
+			return fmt.Errorf("invalid foreign-union.construct")
 		}
 	case OpStructSpreadFields:
 		if len(op.Operands) == 1 && containsOwnedMutableSlice(module, values[op.Operands[0]].Type) {
@@ -1549,7 +1580,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		if err := verifyStaticOperation(module, op, values); err != nil {
 			return err
 		}
-	case OpAllocationContextFromArena, OpAllocationContextTarget, OpAllocationContextCompilerLocal:
+	case OpAllocationContextFromArena, OpAllocationContextTarget, OpAllocationContextCompilerLocal, OpAllocationContextAbsent:
 		if err := verifyAllocationContextProducer(module, op, values); err != nil {
 			return err
 		}
@@ -1559,7 +1590,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		}
 	case OpStorageEstablishDomain, OpStorageAdvanceEpoch, OpStorageEndDomain, OpStorageReclaim,
 		OpDynamicArrayHasBacking, OpDynamicArrayHasCapacity, OpDynamicArrayGrowBacking, OpDynamicArrayAppendPrepared, OpDynamicArrayAppendRangePrepared, OpDynamicArrayAllocate,
-		OpDynamicArrayClear, OpDynamicArrayRemoveAt, OpDynamicArrayMoveLast, OpDynamicArrayPayloadSize, OpDynamicArrayCapacity:
+		OpDynamicArrayClear, OpDynamicArrayRemoveAt, OpDynamicArrayMoveLast, OpDynamicArrayPayloadSize, OpDynamicArrayCapacity, OpDynamicArrayDataPointer:
 		if err := verifyDynamicArrayStorageOperation(module.Types, op, values); err != nil {
 			return err
 		}
@@ -1932,7 +1963,7 @@ func package14TrivialValue(module *Module, id TypeID) bool {
 		return package14TrivialValue(module, typ.Base)
 	}
 	switch typ.Kind {
-	case TypeBool, TypeByte, TypeChar, TypeRune, TypeDecimal, TypeDecimal128, TypeInt, TypeUint, TypeFloat, TypeEnum, TypeRawPointer, TypeUnitDimension, TypeString:
+	case TypeBool, TypeByte, TypeChar, TypeRune, TypeDecimal, TypeDecimal128, TypeInt, TypeUint, TypeFloat, TypeEnum, TypeRawPointer, TypeUnitDimension, TypeString, TypeCallable:
 		return true
 	case TypeRegister:
 		// A detached register value is a pure bit-layout value (MD-077 § 5).

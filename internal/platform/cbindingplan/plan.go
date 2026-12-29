@@ -8,7 +8,9 @@
 package cbindingplan
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -31,11 +33,15 @@ const (
 
 // ModuleFile is one production source of a selected binding module.
 type ModuleFile struct {
-	Path  string
-	Layer Layer
+	Path   string
+	Layer  Layer
+	Module string // the module directory, below the package's source root
+
+	meaning string // sourceMeaning of the text read when the plan was resolved
 }
 
-// Plan is the frozen binding part of one CompilationPlan.
+// Plan is the frozen binding part of one CompilationPlan. The fingerprint of
+// its Resolution covers the declarations of Files as they were read.
 type Plan struct {
 	Variant    string
 	Resolution *cbindings.Resolution
@@ -108,23 +114,26 @@ func ResolveSnapshotInRoot(handle *os.Root, root, variant string, platform targe
 		}
 		return nil, problems
 	}
+	var pkg *cbindings.Package
 	data, err := handle.ReadFile(filepath.FromSlash(cbindings.DefaultFile))
-	if err != nil {
-		return fail([]cbindings.Diagnostic{{ID: "c-bindings.unknown-package", Message: fmt.Sprintf("binding package %q is not available: %s is missing and no compiler-distributed packages exist yet", selectors.BindingsID, cbindings.DefaultFile)}})
-	}
-	pkg, diagnostics := cbindings.Parse(string(data))
-	if len(diagnostics) != 0 {
-		return fail(diagnostics)
+	switch {
+	case err == nil:
+		parsed, diagnostics := cbindings.Parse(string(data))
+		if len(diagnostics) != 0 {
+			return fail(diagnostics)
+		}
+		pkg = parsed
+	case !errors.Is(err, fs.ErrNotExist):
+		return fail([]cbindings.Diagnostic{{ID: "c-bindings.malformed-package", Message: fmt.Sprintf("%s cannot be read: %v", cbindings.DefaultFile, err)}})
 	}
 	request := cbindings.Request{Variant: variant, OS: selectors.OS, Arch: selectors.Arch, ABI: selectors.ABI, CRuntime: selectors.CRuntime, CRuntimeVersion: selectors.CRuntimeVersion}
 	if selectors.Selected {
 		request.Selector = &cbindings.Selector{ID: selectors.BindingsID, Version: selectors.BindingsVersion, Environment: selectors.BindingsEnvironment}
 	}
-	resolution, diagnostics := cbindings.Resolve(request, []cbindings.Candidate{{Package: pkg, Origin: "project"}})
-	if len(diagnostics) != 0 || resolution == nil {
+	resolution, files, diagnostics, problems := Select(handle, root, request, pkg, "project")
+	if len(diagnostics) != 0 {
 		return fail(diagnostics)
 	}
-	files, problems := moduleFilesInRoot(handle, root, pkg, resolution)
 	if len(problems) != 0 {
 		return nil, problems
 	}
@@ -161,23 +170,13 @@ func UniqueVariant(manifest string, platform target.Target) string {
 	return found
 }
 
-// moduleFiles lists every production source of the selected module
+// moduleFilesInRoot lists every production source of the selected module
 // directories under bindings.source_root with its layer. A missing
 // directory, a symbolic-link escape from the package root or a file reached
-// through two modules rejects the environment.
-// Rules: MD-021 correction §§ 2(5), 8.6(1)-(2); rules/projects/modules.md — § 27.
-func moduleFiles(root string, pkg *cbindings.Package, resolution *cbindings.Resolution) ([]ModuleFile, []string) {
-	handle, err := os.OpenRoot(root)
-	if err != nil {
-		return nil, []string{err.Error()}
-	}
-	defer handle.Close()
-	return moduleFilesInRoot(handle, root, pkg, resolution)
-}
-
-// moduleFilesInRoot lists selected production sources using the root's FS and
-// checks each source through the root handle before exposing its path.
-// Rules: MD-021 correction §8.6(1)-(2); harness design notes §5(6).
+// through two modules rejects the environment. Each source is opened through
+// the root handle before its path is exposed.
+// Rules: MD-021 correction §§ 2(5), 8.6(1)-(2); rules/projects/modules.md — § 27;
+// harness design notes §5(6).
 func moduleFilesInRoot(handle *os.Root, root string, pkg *cbindings.Package, resolution *cbindings.Resolution) ([]ModuleFile, []string) {
 	common := map[string]bool{}
 	for _, module := range pkg.CommonModules {
@@ -208,9 +207,15 @@ func moduleFilesInRoot(handle *os.Root, root string, pkg *cbindings.Package, res
 				continue
 			}
 			info, err := opened.Stat()
-			opened.Close()
 			if err != nil || !info.Mode().IsRegular() {
+				opened.Close()
 				problems = append(problems, fmt.Sprintf("c-bindings.unsafe-path: %s is not a regular source", relative))
+				continue
+			}
+			text, err := io.ReadAll(opened)
+			opened.Close()
+			if err != nil {
+				problems = append(problems, fmt.Sprintf("c-bindings.missing-module: %s cannot be read: %v", relative, err))
 				continue
 			}
 			absolute, _ := filepath.Abs(filepath.Join(root, filepath.FromSlash(relative)))
@@ -219,7 +224,7 @@ func moduleFilesInRoot(handle *os.Root, root string, pkg *cbindings.Package, res
 				continue
 			}
 			seen[absolute] = true
-			files = append(files, ModuleFile{Path: absolute, Layer: layer})
+			files = append(files, ModuleFile{Path: absolute, Layer: layer, Module: module, meaning: sourceMeaning(string(text))})
 		}
 	}
 	return files, problems

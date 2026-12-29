@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"sec/internal/platform/cbindingplan"
 	"sec/internal/platform/cbindings"
 	"sec/internal/project"
 )
@@ -344,9 +345,9 @@ func runCBindingsValidate(options cBindingsOptions, stdout, stderr io.Writer) in
 
 // resolveCBindingsVariant reads the Variant from the project manifest next
 // to the package root and resolves it against the project package.
-// No compiler-distributed packages exist yet, so the project package (or
-// the explicit --file) is the only candidate.
-// Rules: MD-021 correction §§ 8.1-8.5.
+// The candidates are the project package, or the explicit --file, and the
+// packages the compiler ships.
+// Rules: MD-021 correction §§ 8.1-8.6, 8.8(2), 8.9(2)-(3).
 func resolveCBindingsVariant(options cBindingsOptions, pkg *cbindings.Package) (*cbindings.Resolution, []cbindings.Diagnostic) {
 	root := filepath.Dir(filepath.Dir(filepath.Dir(options.file)))
 	manifest, err := os.ReadFile(filepath.Join(root, ".sec", "sec.toml"))
@@ -370,7 +371,22 @@ func resolveCBindingsVariant(options cBindingsOptions, pkg *cbindings.Package) (
 	if options.file != cbindings.DefaultFile {
 		origin = "explicit"
 	}
-	return cbindings.Resolve(request, []cbindings.Candidate{{Package: pkg, Origin: origin}})
+	// The selected sources belong to the selection: a missing module rejects
+	// it, and its declarations are part of the reported fingerprint.
+	handle, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, []cbindings.Diagnostic{{ID: "c-bindings.no-project", Message: fmt.Sprintf("cannot open the package root: %v", err)}}
+	}
+	defer handle.Close()
+	resolution, _, diagnostics, problems := cbindingplan.Select(handle, root, request, pkg, origin)
+	for _, problem := range problems {
+		id, message, _ := strings.Cut(problem, ": ")
+		diagnostics = append(diagnostics, cbindings.Diagnostic{ID: id, Message: message})
+	}
+	if len(diagnostics) != 0 {
+		return nil, diagnostics
+	}
+	return resolution, nil
 }
 
 // runCBindingsResolve prints the sec.c-bindings-resolution report.

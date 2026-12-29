@@ -56,7 +56,7 @@ bool isPlaceConsumer(Operation *operation) {
              sec::SliceBorrowMutOp, sec::StringViewBorrowOp, sec::StringRuneLenOp, sec::RawPtrFromPlaceOp>(operation) ||
          // P18 sections 74-77, 85-96: the owning dynamic array is observed and
          // changed only through its owner Place.
-         isa<sec::DynamicArrayLenOp, sec::DynamicArrayLenIntOp, sec::DynamicArrayCapacityInternalOp,
+         isa<sec::DynamicArrayLenOp, sec::DynamicArrayLenIntOp, sec::DynamicArrayCapacityInternalOp, sec::DynamicArrayDataPtrOp,
              sec::DynamicArrayHasBackingOp, sec::DynamicArrayHasCapacityOp,
              sec::DynamicArrayIndexInBoundsOp, sec::DynamicArrayElementPlaceOp,
              sec::DynamicArrayAppendPreparedOp, sec::DynamicArrayAppendRangePreparedOp,

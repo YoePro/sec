@@ -1439,6 +1439,8 @@ required lifetime.
 
 **§ 42(4)** Owned value transfer remains separate from borrowed dependency retention.
 
+**§ 42(4a)** Writes to mutable statics made by a called function are checked against live borrows by `rules/memory/borrowing.md` § 28(7)–(11), not by escape analysis.
+
 **§ 42(5)** A borrow produced by `ThreadLocal[T].Borrow()` or `BorrowMut()` additionally
 depends on the TLS key and current physical-thread attachment generation. It
 must not escape to another thread, a migratable task, wider static/heap

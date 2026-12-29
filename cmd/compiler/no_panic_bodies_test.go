@@ -46,7 +46,7 @@ func TestNoPanicCallableBodies(t *testing.T) {
 		t.Fatal(err)
 	}
 	var formatted strings.Builder
-	if err := formatStdinWithOptions(strings.NewReader(string(source)), &formatted, secformatter.Options{}); err != nil || formatted.String() != string(source) {
+	if err := formatStdinWithOptions(strings.NewReader(string(source)), &formatted, secformatter.Options{}, ""); err != nil || formatted.String() != string(source) {
 		t.Fatalf("formatter moved or dropped an attribute: %v\n%s", err, formatted.String())
 	}
 }

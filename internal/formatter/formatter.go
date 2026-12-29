@@ -199,7 +199,7 @@ func sameLiteralData(before, after cst.Document) bool {
 				continue
 			}
 			switch element.Token.Type {
-			case lexer.STRING, lexer.RAW_STRING, lexer.CHAR, lexer.INTERPSTRING:
+			case lexer.STRING, lexer.RAW_STRING, lexer.CHAR, lexer.INTERPSTRING, lexer.MLIR_BODY:
 				result[string(element.Token.Type)+"\x00"+element.Text]++
 			}
 		}

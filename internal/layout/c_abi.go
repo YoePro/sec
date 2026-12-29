@@ -1,6 +1,9 @@
 package layout
 
-import "fmt"
+import (
+	"fmt"
+	"math/big"
+)
 
 // CFloatFormat is the physical format the active C ABI selects for a C
 // floating type.
@@ -54,6 +57,56 @@ type CABIModel struct {
 	LongDoubleStorage uint16
 	PointerWidthBits  uint16
 	DataModelSpelling string
+	EnumRule          CEnumRule
+	BitfieldRule      CBitfieldRule
+}
+
+// CEnumRule says how the C compilers of a target represent an enum.
+// Rules: rules/platform/abi.md — § 20; rules/platform/ffi.md — § 19.
+type CEnumRule string
+
+const (
+	// CEnumUnresolved: the compilers of the target disagree, so an enum has no
+	// representation Sec may assume.
+	CEnumUnresolved CEnumRule = ""
+	// CEnumByValues: unsigned int, or int with a negative value, or the 64-bit
+	// integer of the same signedness where a value needs it.
+	CEnumByValues CEnumRule = "by-values"
+	// CEnumInt: always int.
+	CEnumInt CEnumRule = "int"
+)
+
+// Known reports whether the target has one rule.
+// Rules: rules/platform/abi.md — § 20; rules/platform/ffi.md — § 19.
+func (rule CEnumRule) Known() bool { return rule != CEnumUnresolved }
+
+// EnumCarrier selects the integer that represents an enum whose values lie
+// between minimum and maximum; ok is false without a rule or an integer that
+// holds them.
+// Rules: rules/platform/abi.md — § 20; rules/platform/ffi.md — § 19.
+func (m CABIModel) EnumCarrier(minimum, maximum *big.Int) (signed bool, bits uint16, ok bool) {
+	signed = m.EnumRule == CEnumInt || minimum.Sign() < 0
+	widths := []uint16{m.IntBits, m.LongLongBits}
+	switch m.EnumRule {
+	case CEnumByValues:
+	case CEnumInt:
+		widths = widths[:1]
+	default:
+		return false, 0, false
+	}
+	for _, width := range widths {
+		if !signed {
+			if maximum.BitLen() <= int(width) {
+				return false, width, true
+			}
+			continue
+		}
+		limit := new(big.Int).Lsh(big.NewInt(1), uint(width-1))
+		if maximum.Cmp(limit) < 0 && minimum.Cmp(new(big.Int).Neg(limit)) >= 0 {
+			return true, width, true
+		}
+	}
+	return signed, 0, false
 }
 
 // CFundamentalTypeNames lists the compiler-known c:: fundamental scalar
@@ -158,35 +211,52 @@ func floatValueBits(format CFloatFormat) uint16 {
 // long and pointers. Character signedness and long double format are selected
 // per platform ABI.
 func lp64CModel(name string, charSigned bool, longDouble CFloatFormat, longDoubleStorage uint16) CABIModel {
-	return CABIModel{Name: name, CharSigned: charSigned, ShortBits: 16, IntBits: 32, LongBits: 64, LongLongBits: 64, BoolBits: 8, LongDouble: longDouble, LongDoubleStorage: longDoubleStorage, PointerWidthBits: 64, DataModelSpelling: "LP64"}
+	return CABIModel{Name: name, CharSigned: charSigned, ShortBits: 16, IntBits: 32, LongBits: 64, LongLongBits: 64, BoolBits: 8, LongDouble: longDouble, LongDoubleStorage: longDoubleStorage, PointerWidthBits: 64, DataModelSpelling: "LP64", EnumRule: CEnumByValues, BitfieldRule: CBitfieldTypeUnits}
 }
 
 func llp64CModel(name string) CABIModel {
-	return CABIModel{Name: name, CharSigned: true, ShortBits: 16, IntBits: 32, LongBits: 32, LongLongBits: 64, BoolBits: 8, LongDouble: CFloatBinary64, LongDoubleStorage: 64, PointerWidthBits: 64, DataModelSpelling: "LLP64"}
+	return CABIModel{Name: name, CharSigned: true, ShortBits: 16, IntBits: 32, LongBits: 32, LongLongBits: 64, BoolBits: 8, LongDouble: CFloatBinary64, LongDoubleStorage: 64, PointerWidthBits: 64, DataModelSpelling: "LLP64", EnumRule: CEnumInt, BitfieldRule: CBitfieldAllocationUnits}
 }
 
 func ilp32CModel(name string, longDouble CFloatFormat, longDoubleStorage uint16) CABIModel {
-	return CABIModel{Name: name, CharSigned: false, ShortBits: 16, IntBits: 32, LongBits: 32, LongLongBits: 64, BoolBits: 8, LongDouble: longDouble, LongDoubleStorage: longDoubleStorage, PointerWidthBits: 32, DataModelSpelling: "ILP32"}
+	return CABIModel{Name: name, CharSigned: false, ShortBits: 16, IntBits: 32, LongBits: 32, LongLongBits: 64, BoolBits: 8, LongDouble: longDouble, LongDoubleStorage: longDoubleStorage, PointerWidthBits: 32, DataModelSpelling: "ILP32", EnumRule: CEnumByValues, BitfieldRule: CBitfieldTypeUnits}
+}
+
+// withoutEnumRule is a model whose C compilers disagree about enums: GCC for
+// bare-metal Arm gives an enum the smallest integer that holds it, clang an
+// int.
+// Rules: rules/platform/abi.md — § 20.
+func withoutEnumRule(model CABIModel) CABIModel {
+	model.EnumRule = CEnumUnresolved
+	return model
+}
+
+// withAlignedBitfields is a model of the Arm base ABI, where an unnamed
+// bitfield also aligns the struct.
+// Rules: rules/platform/abi.md — § 20.
+func withAlignedBitfields(model CABIModel) CABIModel {
+	model.BitfieldRule = CBitfieldTypeUnitsAligned
+	return model
 }
 
 // The named models below are the C ABIs of the currently registered targets.
 var (
 	CModelSysVX8664      = lp64CModel("sysv-x86_64", true, CFloatX87Extended80, 128)
-	CModelAAPCS64        = lp64CModel("aapcs64", false, CFloatBinary128, 128)
+	CModelAAPCS64        = withAlignedBitfields(lp64CModel("aapcs64", false, CFloatBinary128, 128))
 	CModelDarwinX8664    = lp64CModel("darwin-x86_64", true, CFloatX87Extended80, 128)
 	CModelDarwinARM64    = lp64CModel("darwin-arm64", true, CFloatBinary64, 64)
 	CModelWindowsX64     = llp64CModel("windows-x64")
 	CModelWindowsARM64   = llp64CModel("windows-arm64")
-	CModelAAPCSLinuxHF   = ilp32CModel("aapcs-linux-gnueabihf", CFloatBinary64, 64)
-	CModelAAPCSBareMetal = ilp32CModel("aapcs-eabi", CFloatBinary64, 64)
+	CModelAAPCSLinuxHF   = withAlignedBitfields(ilp32CModel("aapcs-linux-gnueabihf", CFloatBinary64, 64))
+	CModelAAPCSBareMetal = withAlignedBitfields(withoutEnumRule(ilp32CModel("aapcs-eabi", CFloatBinary64, 64)))
 	CModelRISCVILP32     = ilp32CModel("riscv-ilp32", CFloatBinary128, 128)
 	// RISC-V LP64D (psABI): unsigned char and IEEE binary128 long double.
 	CModelRISCVLP64D = lp64CModel("riscv-lp64d", false, CFloatBinary128, 128)
 	// WebAssembly BasicCABI (WebAssembly tool-conventions, as implemented by
 	// clang): signed char, IEEE binary128 long double; wasm32 is ILP32 and
 	// wasm64 is LP64.
-	CModelWasm32 = CABIModel{Name: "wasm32-basic-c-abi", CharSigned: true, ShortBits: 16, IntBits: 32, LongBits: 32, LongLongBits: 64, BoolBits: 8, LongDouble: CFloatBinary128, LongDoubleStorage: 128, PointerWidthBits: 32, DataModelSpelling: "ILP32"}
-	CModelWasm64 = CABIModel{Name: "wasm64-basic-c-abi", CharSigned: true, ShortBits: 16, IntBits: 32, LongBits: 64, LongLongBits: 64, BoolBits: 8, LongDouble: CFloatBinary128, LongDoubleStorage: 128, PointerWidthBits: 64, DataModelSpelling: "LP64"}
+	CModelWasm32 = CABIModel{Name: "wasm32-basic-c-abi", CharSigned: true, ShortBits: 16, IntBits: 32, LongBits: 32, LongLongBits: 64, BoolBits: 8, LongDouble: CFloatBinary128, LongDoubleStorage: 128, PointerWidthBits: 32, DataModelSpelling: "ILP32", EnumRule: CEnumByValues, BitfieldRule: CBitfieldTypeUnits}
+	CModelWasm64 = CABIModel{Name: "wasm64-basic-c-abi", CharSigned: true, ShortBits: 16, IntBits: 32, LongBits: 64, LongLongBits: 64, BoolBits: 8, LongDouble: CFloatBinary128, LongDoubleStorage: 128, PointerWidthBits: 64, DataModelSpelling: "LP64", EnumRule: CEnumByValues, BitfieldRule: CBitfieldTypeUnits}
 	// FreeBSD armv7 uses the same hard-float EABI data model as Linux.
-	CModelAAPCSFreeBSDHF = ilp32CModel("aapcs-freebsd-gnueabihf", CFloatBinary64, 64)
+	CModelAAPCSFreeBSDHF = withAlignedBitfields(ilp32CModel("aapcs-freebsd-gnueabihf", CFloatBinary64, 64))
 )

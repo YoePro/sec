@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-16
-- **Last updated:** 2026-12-08 (§ 42, § 57 foreign stack and reentry contracts); 2026-10-27 (MD-117 native type packs are not C varargs, § 26)
+- **Last updated:** 2026-12-29 (§§ 14, 15, 17 and 23 details of C structs; § 19 representation, default and omitted values of C enums); 2026-12-29 (§ 58 foreign retention and ownership baseline); 2026-12-08 (§ 42, § 57 foreign stack and reentry contracts); 2026-10-27 (MD-117 native type packs are not C varargs, § 26)
 - **Document revision:** 2.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/platform/ffi.md`
@@ -184,6 +184,8 @@ renamed to `extern "c"`.
 The physical representation of each type is resolved through the active C ABI model.
 
 For example, `c::long` may have different widths on different targets.
+
+`c::long_double` has the format the target's C compiler gives `long double`: binary64, x87's 80-bit format or IEEE binary128. Literals, compile-time values, arithmetic, comparisons and conversions use that format and round once per operation, to nearest with ties to even. A program must not assume more range or precision than binary64 offers.
 
 ## 6. C library and platform binding namespaces
 
@@ -405,6 +407,11 @@ when the Sec compiler and target support the type and the selected foreign ABI
 explicitly supports that concrete representation in that call position. Code
 generator integer support alone is not evidence of an interoperable foreign ABI.
 
+`int128` and `uint128` represent `__int128` and `unsigned __int128`. The C ABI
+models of 64-bit Linux, macOS, FreeBSD and NetBSD and of WebAssembly define
+them. The Windows models and the 32-bit Arm and RISC-V models do not, and no
+model defines a 256-bit integer.
+
 On an unsupported or unverified target the compiler rejects the foreign
 signature before lowering; it never guesses a representation or truncates
 silently (MD-023, `rules/corrections/applied/md020-md021-md023-md024-ffi-c-bindings-null-correction-20261008.md` § 4).
@@ -587,6 +594,8 @@ Stored foreign pointer fields do not use `ref` or `ref mut`.
 
 Their nullability, lifetime, aliasing, retention, and ownership are controlled by the foreign contract rather than by a call-bounded Sec borrow.
 
+A pointer field may point to the struct that holds it, directly or through other structs, as `next` does above. The same holds for ordinary structs and unions.
+
 ## 15. C-compatible structs
 
 The canonical C struct declaration is:
@@ -609,6 +618,8 @@ Nested fields must themselves have a valid foreign representation.
 Ordinary behavior may be defined separately through `impl`.
 
 An ordinary Sec struct is not C-compatible merely because its fields happen to have the same sizes.
+
+A complete C struct has at least one field, because standard C has no empty struct. It has no type parameters: a C declaration describes one concrete layout.
 
 ## 16. C struct initialization
 
@@ -647,6 +658,8 @@ ref mut Context
 
 Invalid uses include by-value parameters, by-value returns, direct construction, and operations requiring a known size.
 
+Operations requiring a known size include local and stored values, array elements, `SizeOf`, type arguments, and `Read`, `Write`, `Offset` and `Difference` on a `RawPtr` to the type. Diagnostic `S1319` names the type and the use.
+
 No separate `opaque` keyword is required.
 
 ## 18. C-compatible unions
@@ -674,6 +687,18 @@ Direct member access is semantically foreign-unsafe because Sec does not know wh
 The explicit foreign type declaration already marks this representation boundary; Sec does not require repetitive explicit `unsafe` syntax solely for each member access.
 
 Analysis and diagnostics must still identify such access as foreign union access.
+
+The members are all at the start of the storage. The union is as large as its largest member, rounded up to the strictest alignment among them. Every member needs a C representation, and a union has at least one.
+
+A union literal writes exactly one member; diagnostic `S1320` reports none, several, or a spread. The bytes that member does not cover are zero.
+
+```sec
+let value := Value { real: 1.5 }
+```
+
+A union has no default value, no derived `==`, and no compile-time value. Copying a union copies its whole storage.
+
+Different members are the same storage. A borrow of one member therefore conflicts with a borrow of or a write to any other, and a write to one ends what was known about the others.
 
 Safe wrappers should hide raw union-member selection when the foreign protocol provides a tag or other discriminator.
 
@@ -712,6 +737,18 @@ An ordinary closed Sec enum is not FFI-legal merely because it has an
 integer-backed representation, and the compiler never reinterprets it as an
 open C enum. A C enum with C ABI and open-value behavior is declared as an
 `extern "C"` enum (MD-023).
+
+The header names no underlying type, no type parameters and no `error` marker. The representation follows from the values and the C ABI of the target:
+
+- the Unix ABIs use `unsigned int`; `int` when a value is negative; and the 64-bit integer of the same signedness when a value needs it;
+- the Windows ABIs always use `int`;
+- bare-metal Arm has no fixed answer, because its C compilers disagree, and a C enum is rejected there.
+
+Values that no such integer holds are rejected. Conversions use this integer: a value of an integer type converts without a check when its whole range fits, otherwise the conversion returns `Result[T, EnumValueError]` and fails only with `OutOfRange`.
+
+C counts on from the previous value where a member omits its own, while an omitted value in Sec repeats the previous expression (`rules/declarations/enums.md` § 6.2). An omission is accepted only where both give the same value; elsewhere the value is written out.
+
+A C enum has no implicit default value (compare § 16). A member marked `default` gives it one.
 
 ## 20. C bitfields
 
@@ -753,6 +790,17 @@ _: c::uint bit[0],
 
 Its layout effect is defined by the active C ABI.
 
+Diagnostic `S1321` reports an invalid bitfield declaration:
+
+- the type is not declared `extern "C"`;
+- the base type is not a C integer, a fixed-width integer of at most 64 bits, or `c::bool`;
+- the width is missing, negative, not a compile-time integer, or more than the base type holds; `c::bool` holds one bit;
+- a named bitfield has zero width;
+- the field has a layout modifier (§ 23);
+- the selected C ABI model cannot place the bitfields (`rules/platform/abi.md` § 20).
+
+A `_` field is not a member: a literal does not write it, and it cannot be read. Its bits are zero in a value that Sec builds. A type with only unnamed bitfields has no C meaning and is rejected.
+
 C bitfields are not independently addressable.
 
 The following operations are invalid:
@@ -764,6 +812,20 @@ flags.mode.Ptr
 ```
 
 Bitfield assignment uses Sec checked-range semantics and must not silently inherit C truncation/wrapping behavior.
+
+A bitfield reads as its base type. An unsigned bitfield of `N` bits holds `0` to `2^N - 1`, a signed one `-2^(N-1)` to `2^(N-1) - 1`. A value stored in it, by assignment or in a literal, must be proven at compile time to lie there, as for a register field (`rules/declarations/registers.md` § 12):
+
+```sec
+flags.mode = 5                          // valid: the constant fits
+if value <= 7 { flags.mode = value }    // valid: the condition proves it
+flags.mode = c::uint(bit[3](value))     // valid: keeps the low three bits
+flags.mode = value                      // invalid: not proven
+flags.mode += 1                         // invalid: the result is not proven
+```
+
+Diagnostic `S1322` reports a value that is not proven to fit, a compound assignment, and a reference to or pointer to a bitfield.
+
+A write changes only the bits of that bitfield. It reads and writes the bytes that hold it, which other bitfields may share.
 
 C bitfields do not imply atomic, volatile, MMIO, or thread-safe semantics.
 
@@ -813,6 +875,26 @@ A flexible-array member:
 
 The wrapper must establish the actual extent before creating any safe view over the trailing storage.
 
+Diagnostic `S1323` reports `c::flex[T]` anywhere else than as the final field of an `extern "C"` struct, after at least one named field, and an element type without a C representation as a stored field (§ 45).
+
+The elements exist only in the C allocation. A Sec value of the struct holds the fields before them, so a copy, a literal and `RawPtr.Read` have no elements, and a literal does not write the member.
+
+The only use of the member is its address, `.Ptr`, which is a `RawPtr[T]` to the first element (`rules/memory/raw_pointers.md` § 17). It is taken through a reference to the struct:
+
+```sec
+unsafe {
+    let packet := receive().AsRef
+    let first := packet.data.Ptr
+    let last := first.Offset(packet.length - 1).Read()
+}
+```
+
+Diagnostic `S1324` reports every other use: reading, borrowing, indexing or assigning the member, its `Len`, writing it in a literal, and taking its address in a value that is not reached through a reference. The compiler does not check element offsets, because the declaration does not say how many elements there are.
+
+C may place the first elements in the padding at the end of the fixed portion. Storing a whole struct value over the C allocation may write that padding. Store the fields one by one, or write the elements after it.
+
+A struct with a flexible-array member is used across the C boundary only through its address. It is not a parameter or result by value, because the C compilers of one target pass it differently, and it is not a field or an array element of other C data, which C forbids. Two such values cannot be compared.
+
 ## 23. Explicit packing and alignment
 
 `extern "C"` selects ordinary layout under the active C ABI.
@@ -822,6 +904,8 @@ Packed, over-aligned, explicitly offset, or otherwise overridden layouts use Sec
 FFI does not introduce a second packing/alignment syntax, and there is no `repr(C)`/`@repr(C)`.
 
 Modifiers on a complete `extern "C"` struct are checked against the foreign contract of the selected target. If the actual C ABI places a field at an offset that violates an explicit Sec `minAlign` or `byteOffset`, or the combination is otherwise unrealizable, the layout is incompatible and rejected; the compiler never assumes compiler-specific packing extensions, reorders fields or claims ABI equivalence from syntax alone. A bodyless incomplete foreign struct (§ 17) has no stored layout and cannot carry layout modifiers. `byteOffset` is never a C bitfield placement mechanism (§ 20).
+
+A modifier describes what the C declaration has; it never moves a field away from it. An explicit `byteOffset` is therefore accepted only where it equals the offset the C ABI gives the field. A `pack` that would place a nested type below that type's own `minAlign` is contradictory and rejected.
 
 A packed or otherwise misaligned field may be read or written through compiler-supported unaligned operations when permitted by the target.
 
@@ -1384,6 +1468,8 @@ They do not appear as raw foreign returns or stored C pointer fields.
 
 Fixed arrays may represent inline C data fields but do not represent C array parameters by value.
 
+A struct with a flexible-array member has a known size but is used only through its address (§ 22).
+
 ## 48. Generics
 
 An unresolved generic extern declaration is invalid.
@@ -1671,6 +1757,12 @@ Integrated 2026-11-20 from `rules/corrections/applied/MD-021-c-binding-environme
 
 **§ 56(6)** Diagnostics: an `@cAlias` outside a file of the selected binding surface is S1248 `ffi.c-alias-outside-binding-module`; a name that is not `c::` followed by at least two identifier segments is S1249 `ffi.c-alias-invalid-name`; two definitions of one name on one layer are S1250 `ffi.c-alias-duplicate`; a circular chain is S1251 `ffi.c-alias-cycle`; a target that cannot cross a C ABI boundary in any foreign position is S1252 `ffi.c-alias-illegal-target`. A use of an alias that failed reports no further error; a `c::namespace::name` no selected alias defines remains S1078.
 
+**§ 56(7)** The fingerprint of a selected environment covers its identity, the target facts it was selected for and the declarations of every selected module with its layer; the resolved alias surface follows from these and the C ABI model. Comments, layout, file names, file times and the order of modules do not count. The fingerprint joins the layout, ABI and plan fingerprints of the `CompilationPlan` (`rules/platform/platform_model.md` § 23), so no result computed for one binding surface is reused for another. `sec platform c-bindings validate --variant` and `resolve --variant` report the same fingerprint and reject a selected module that cannot be read.
+
+**§ 56(8)** `c::namespace::name(value)` converts to the alias's target, under the rules for a conversion that names the target itself (§ 8).
+
+**§ 56(9)** The packages that ship with the compiler lie in `sec/platform/c-bindings/ID/VERSION/` below the compiler's own source root, each with its metadata in `c-bindings.toml` and its modules below `bindings.source_root`. The two directory names are the package's identity; metadata that states another one is malformed. The root is the one the running compiler belongs to, never a directory of the project. A selected package records its origin, `compiler` or `project`. A project package with the identity of a shipped one is a conflict when its metadata or the declarations of its modules differ, and otherwise the shipped one stands.
+
 ## 57. Foreign stack and reentry contracts
 
 ### 57.1 Source declaration
@@ -1757,6 +1849,11 @@ canonical package ID, exact version and normalized content fingerprint. No
 package fetching, dependency solving or package-manager behavior follows from
 this schema (`rules/projects/projects.md` § 46).
 
+For a C binding package that the CompilationPlan selected, the file is read
+from the root of the package that contains the selected
+`.sec/platform/c-bindings.toml`. The file of a package that the plan did not
+select is not read.
+
 A foreign-source attestation (angle-bracket values are illustrative
 placeholders generated by compiler tooling, not valid identities):
 
@@ -1837,6 +1934,11 @@ guarantee values and relevant declaration semantics. Users never assemble
 these IDs, and a changed declaration, symbol, ABI or implementation cannot
 reuse a prior attestation.
 
+A contract ID is written `<kind>:sha256:<64 lowercase hexadecimal digits>`,
+where `<kind>` is the record's `kind`. A declaration fingerprint is written
+`sha256:<64 lowercase hexadecimal digits>`. Any other spelling is an invalid
+identity.
+
 Selection validates the canonical identity, the source fingerprint where
 applicable, the actual library or component, the attested version coverage,
 the target selectors, runtime and ABI facts and relevant plan dependencies.
@@ -1899,3 +2001,57 @@ a record for another plan; a source-less record for a source-backed
 declaration; site, caller and target mismatches; semantic-fingerprint
 stability under TOML reordering; a callback stack guarantee that establishes no
 callback safety facts.
+
+---
+
+## 58. Foreign retention, lifetime and ownership in Sec 0.1.1
+
+### 58.1 Baseline
+
+Sec 0.1.1 has no declarative contract language and no additional trusted metadata
+payload for foreign retention, pointer lifetime, ownership transfer, release or
+callback-specific safety facts. Foreign interaction uses extern declarations,
+`RawPtr[T]`, explicit unsafe boundaries and ordinary Sec resource-owning wrappers.
+A later language version may add compiler-readable contracts as an additive
+extension that does not replace any of these.
+
+### 58.2 Borrows and pointers
+
+A safe reference passed to an otherwise legal extern parameter is call-bounded and
+must not be retained beyond the call; there is no source or metadata exception. A
+pointer that may be retained, is nullable or has unproven foreign lifetime or
+aliasing requirements uses `RawPtr[T]`, which conveys no ownership and no proven
+retention or lifetime guarantee. Safe-reference validity is never silently relaxed
+and an opaque raw-pointer operation is never inferred to be non-retaining.
+
+### 58.3 Returns and wrappers
+
+An extern pointer return is `RawPtr[T]`; no implicit conversion to a safe reference
+or owning value exists. Safe ownership and lifetime abstractions are ordinary Sec
+wrappers with explicit responsibility for allocation, validation, retention,
+successful transfer, failure and release. A wrapper establishes the invariants it
+exposes and does not merely hide an unchecked operation inside `unsafe`.
+
+### 58.4 Release
+
+A foreign release operation gains no compiler-known consume or release effect from
+its name, opaque body or raw-pointer argument. Double release is still rejected where
+existing facts prove it (`rules/memory/destruction.md` § 15.4), and an owning
+wrapper prevents duplicate release. An unknown foreign release proves neither release
+nor non-release.
+
+### 58.5 Callbacks and trusted claims
+
+`c::callback(UnsafeSecFunction)` stays rejected (§ 25). A safe adapter that
+establishes the obligations for every allowed invocation remains possible, callback
+pointer parameters stay `RawPtr[T]`, and the rules for state, attachment, allocation
+context, ABI validation and the no-unwind boundary are unchanged. The stack and
+reentry claims of § 57 establish no pointer validity, lifetime, retention, ownership,
+affinity or release facts.
+
+### 58.6 Required tests
+
+Call-bounded extern references; raw foreign pointer returns and retention; wrapper
+cleanup and ownership transfer; rejection of direct unsafe callback adaptation; no
+inferred foreign release or retention guarantee; no regression of ABI and safe
+wrapper behavior.

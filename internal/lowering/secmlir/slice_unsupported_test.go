@@ -28,7 +28,6 @@ func TestPackage16UnsupportedSourceMatrix(t *testing.T) {
 	for _, width := range []uint16{32, 64} {
 		for _, tc := range []struct{ file, stage, reason string }{
 			{"package16_boundary_owner.sec", "ir", "dynamic"},
-			{"package16_boundaries/pointer.sec", "ir", "slice physical pointer extraction"},
 			{"package16_boundaries/raw_conversion_invalid.sec", "sema", "slice"},
 			{"package16_boundaries/ffi_parameter_invalid.sec", "sema", "ABI"},
 			{"package16_boundaries/ffi_return_invalid.sec", "sema", "ABI"},

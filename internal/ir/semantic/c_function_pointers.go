@@ -165,25 +165,38 @@ func (fb *functionBuilder) buildCPointerCall(call *ast.CallExpression, function 
 // callable's bridge.
 // Rules: rules/platform/ffi.md — § 25; rules/platform/abi.md — § 23.
 func (fb *functionBuilder) buildForeignCallback(call *ast.CallExpression, callback sema.ResolvedForeignCallback) (builtValue, error) {
+	callable, target := callback.Function, FunctionID("")
 	if callback.Lambda != nil {
-		return builtValue{}, fb.unsupported("c::callback of a lambda (lambda bodies have no Semantic IR yet)", call.Token)
+		// Sema admits only a lambda without captures (ffi.md § 25).
+		function, ok := fb.owner.analyzer.ResolvedLambdaFunctionOf(callback.Lambda)
+		if !ok {
+			return builtValue{}, fb.unsupported("lambda without a resolved signature", call.Token)
+		}
+		callable = function
 	}
 	if !callback.Function.Static && callback.Function.ImplTarget != "" {
 		return builtValue{}, fb.unsupported("c::callback of a method", call.Token)
 	}
-	if fb.owner.takesAllocationContext(callback.Function) {
+	if fb.owner.takesAllocationContext(callable) {
 		return builtValue{}, fb.unsupported("c::callback of a function requiring an allocation context (a C caller provides none; package25 § 21)", call.Token)
 	}
-	callable, target := callback.Function, functionID(callback.Function, fb.owner.module.Types)
-	if isGenericInstance(callable) {
+	if callback.Lambda != nil {
+		var err error
+		if target, err = fb.owner.lambdaFunction(fb, callback.Lambda, nil); err != nil {
+			return builtValue{}, err
+		}
+	} else if isGenericInstance(callable) {
 		// The bridge adapts the concrete specialization (monomorphization.md § 16.6).
 		spec, err := fb.owner.demandSpecialization(call, callable)
 		if err != nil {
 			return builtValue{}, err
 		}
 		callable, target = spec.function, spec.id
-	} else if err := fb.owner.declareImportedCallee(callable, call.Token); err != nil {
-		return builtValue{}, err
+	} else {
+		target = functionID(callable, fb.owner.module.Types)
+		if err := fb.owner.declareImportedCallee(callable, call.Token); err != nil {
+			return builtValue{}, err
+		}
 	}
 	bridge, err := fb.owner.callbackBridge(callable, target)
 	if err != nil {

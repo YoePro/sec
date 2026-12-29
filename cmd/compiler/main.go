@@ -1269,6 +1269,10 @@ func printASTStatement(stmt ast.Statement, prefix string, last bool) {
 		printASTBranch(prefix, last, "Module")
 		printASTLeaf(childPrefix(prefix, last), true, "Path: "+stmt.Path)
 
+	case *ast.MLIRImportStatement:
+		printASTBranch(prefix, last, "MLIRImport")
+		printASTLeaf(childPrefix(prefix, last), true, fmt.Sprintf("Dialect: %q", stmt.Dialect))
+
 	case *ast.ImportStatement:
 		printASTBranch(prefix, last, "Import")
 		children := []string{}
@@ -1740,6 +1744,12 @@ func printASTTypeDecl(stmt *ast.TypeDeclStatement, prefix string, last bool) {
 		"GenericParameters: " + formatGenericParameters(stmt.GenericParameters),
 	}
 
+	if stmt.ForeignABI != "" {
+		children = append(children, "ABI: "+stmt.ForeignABI)
+	}
+	if stmt.StructType != nil && stmt.StructType.Bodyless {
+		children = append(children, "Incomplete: true")
+	}
 	if stmt.BaseType != nil {
 		children = append(children, "Base: "+formatTypeRef(stmt.BaseType))
 	}
@@ -1775,7 +1785,11 @@ func printASTTypeDecl(stmt *ast.TypeDeclStatement, prefix string, last bool) {
 	}
 
 	if stmt.StructType != nil {
-		printASTBranch(childrenPrefix, stmt.RegisterType == nil, "Struct")
+		label := "Struct"
+		if stmt.StructType.Overlapping {
+			label = "Union"
+		}
+		printASTBranch(childrenPrefix, stmt.RegisterType == nil, label)
 		structPrefix := childPrefix(childrenPrefix, stmt.RegisterType == nil)
 		for i, field := range stmt.StructType.Fields {
 			printASTField(structPrefix, field, i == len(stmt.StructType.Fields)-1)
@@ -1801,6 +1815,9 @@ func printASTEnum(stmt *ast.EnumDeclaration, prefix string, last bool) {
 		children = append(children, fmt.Sprintf("Underlying: bit[%d]", stmt.UnderlyingBitWidth))
 	} else if stmt.UnderlyingType != nil {
 		children = append(children, "Underlying: "+formatTypeRef(stmt.UnderlyingType))
+	}
+	if stmt.ForeignABI != "" {
+		children = append(children, "ABI: "+stmt.ForeignABI)
 	}
 	if len(stmt.Values) > 0 {
 		values := ""
@@ -1868,7 +1885,10 @@ func printASTFunction(stmt *ast.FunctionDeclaration, prefix string, last bool) {
 	printASTLeaf(childrenPrefix, false, "Name: "+stmt.Name.Value)
 	printASTLeaf(childrenPrefix, false, "GenericParameters: "+formatGenericParameters(stmt.GenericParameters))
 	printASTLeaf(childrenPrefix, false, "Parameters: "+formatSignatureParameters(stmt))
-	printASTLeaf(childrenPrefix, stmt.Body == nil, "Return: "+formatTypeRef(stmt.ReturnType))
+	printASTLeaf(childrenPrefix, !stmt.HasBody(), "Return: "+formatTypeRef(stmt.ReturnType))
+	if stmt.MLIRBody != nil {
+		printASTLeaf(childrenPrefix, true, fmt.Sprintf("MLIR body: %q", stmt.MLIRBody.Text.Lexeme))
+	}
 	if stmt.Body == nil {
 		return
 	}
@@ -1893,6 +1913,9 @@ func printASTField(prefix string, field *ast.StructField, last bool) {
 	children := []string{
 		"Name: " + field.Name.Value,
 		"Type: " + formatTypeRef(field.Type),
+	}
+	if field.Bitfield != nil {
+		children = append(children, "Bitfield: "+field.Bitfield.String())
 	}
 	if field.Contract != nil {
 		children = append(children, formatASTContract(field.Contract))
@@ -2153,6 +2176,9 @@ func printStatement(stmt ast.Statement) {
 	case *ast.ModuleStatement:
 		fmt.Printf("Module %s\n", stmt.Path)
 
+	case *ast.MLIRImportStatement:
+		fmt.Printf("MLIR import %q\n", stmt.Dialect)
+
 	case *ast.ImportStatement:
 		if stmt.Alias != "" {
 			fmt.Printf("Import %s %q\n", stmt.Alias, stmt.Path)
@@ -2295,6 +2321,9 @@ func printStatement(stmt ast.Statement) {
 }
 
 func printTypeDecl(stmt *ast.TypeDeclStatement) {
+	if stmt.ForeignABI != "" {
+		fmt.Printf("Extern %q ", stmt.ForeignABI)
+	}
 	fmt.Printf("Type %s%s", stmt.Name.Value, formatGenericParameters(stmt.GenericParameters))
 
 	switch {
@@ -2307,6 +2336,8 @@ func printTypeDecl(stmt *ast.TypeDeclStatement) {
 		for _, variant := range stmt.Variants {
 			fmt.Printf(" %s", variant.Value)
 		}
+	case stmt.StructType != nil && stmt.StructType.Overlapping:
+		fmt.Print(" union")
 	case stmt.StructType != nil:
 		fmt.Print(" struct")
 	case stmt.RegisterType != nil:
@@ -2331,6 +2362,9 @@ func printTypeDecl(stmt *ast.TypeDeclStatement) {
 }
 
 func printEnum(stmt *ast.EnumDeclaration) {
+	if stmt.ForeignABI != "" {
+		fmt.Printf("Extern %q ", stmt.ForeignABI)
+	}
 	fmt.Printf("Enum %s%s", stmt.Name.Value, formatGenericParameters(stmt.GenericParameters))
 	if stmt.BitUnderlying {
 		fmt.Printf(": bit[%d]", stmt.UnderlyingBitWidth)
@@ -2355,6 +2389,9 @@ func printFunction(stmt *ast.FunctionDeclaration) {
 		fmt.Printf("@link_name(%q)\n", stmt.LinkName)
 	}
 	fmt.Printf("%s %s%s(%s) %s\n", prefix, stmt.Name.Value, formatGenericParameters(stmt.GenericParameters), formatSignatureParameters(stmt), formatTypeRef(stmt.ReturnType))
+	if stmt.MLIRBody != nil {
+		fmt.Printf("  MLIR body %q\n", stmt.MLIRBody.Text.Lexeme)
+	}
 	if stmt.Body == nil {
 		return
 	}

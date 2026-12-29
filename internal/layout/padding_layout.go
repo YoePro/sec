@@ -106,6 +106,16 @@ func (r *Resolver) padding(layout ResolvedLayout, base int64) ([]ByteRange, erro
 	if len(layout.Fields) == 0 {
 		return nil, nil // scalars and atomics: every byte is the value
 	}
+	if layout.Overlapping {
+		// A byte any member covers may be content; only the tail is padding.
+		covered := int64(0)
+		for _, field := range layout.Fields {
+			member, _ := r.Layout(field.Layout)
+			covered = max(covered, member.SizeBytes.Int64())
+		}
+		gap(covered, size)
+		return out, nil
+	}
 	cursor := int64(0)
 	for _, field := range layout.Fields {
 		fieldLayout, _ := r.Layout(field.Layout)

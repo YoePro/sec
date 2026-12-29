@@ -154,6 +154,20 @@ LogicalResult DynamicArrayCapacityInternalOp::verify() {
   return verifyObservation(*this, getOwner(), getResult().getType(), isUnsignedCount, "the uint capacity");
 }
 
+LogicalResult DynamicArrayDataPtrOp::verify() {
+  if (failed(requireDynamicArraySchema(*this)) || failed(ownerArray(*this, getOwner(), false)))
+    return failure();
+  auto module = getOperation()->getParentOfType<ModuleOp>();
+  auto version = module ? module->getAttrOfType<IntegerAttr>("sec.dialect_version") : IntegerAttr{};
+  if (!version || version.getInt() < 25)
+    return emitOpError("requires schema 25");
+  auto array = cast<DynamicArrayType>(cast<PlaceType>(getOwner().getType()).getElementType());
+  auto pointer = dyn_cast<RawPtrType>(getResult().getType());
+  if (!pointer || pointer.getElementType() != array.getElementType())
+    return emitOpError("produces a !sec.raw_ptr to the element type of the array");
+  return success();
+}
+
 LogicalResult DynamicArrayHasBackingOp::verify() {
   return verifyObservation(*this, getOwner(), getResult().getType(),
                            [](Type type) { return type.isInteger(1); }, "i1");

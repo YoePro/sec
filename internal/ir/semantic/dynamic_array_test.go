@@ -176,9 +176,11 @@ func TestDynamicArrayElementPlaceVerifier(t *testing.T) {
 		t.Fatalf("canonical element Place rejected: %v", err)
 	}
 	for name, mutate := range map[string]func(*Operation){
-		"authority":  func(op *Operation) { op.Results = []Value{{ID: 4, Type: writable}} },
-		"no guard":   func(op *Operation) { op.ArrayGuard = 0 },
-		"proven":     func(op *Operation) { op.ArrayCheckKind, op.ArrayProofKind, op.ArrayGuard = ArrayIndexProvenSafe, ArrayIndexProofConstant, 0 },
+		"authority": func(op *Operation) { op.Results = []Value{{ID: 4, Type: writable}} },
+		"no guard":  func(op *Operation) { op.ArrayGuard = 0 },
+		"proven": func(op *Operation) {
+			op.ArrayCheckKind, op.ArrayProofKind, op.ArrayGuard = ArrayIndexProvenSafe, ArrayIndexProofConstant, 0
+		},
 		"no backing": func(op *Operation) { op.Place = &PlaceMetadata{Root: 1} },
 	} {
 		op := valid

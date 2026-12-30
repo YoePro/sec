@@ -7,6 +7,8 @@ import (
 	unitactions "sec/internal/lsp/features/units"
 	lspserver "sec/internal/lsp/server"
 	"sec/internal/parser"
+	"sec/internal/project"
+	"sec/internal/sourceimports"
 	"sort"
 	"strings"
 )
@@ -136,7 +138,7 @@ func unitImportCodeActions(uri, text string, reported []diagnostic, overlay sour
 		return nil
 	}
 	sourcePath := pathFromURI(uri)
-	root := findProjectRoot(sourcePath)
+	root := project.RootOf(sourcePath)
 	parsed := parser.New(lexer.NewWithFile(text, sourcePath)).Parse()
 	if parsed.Fatal || len(parsed.Diagnostics) > 0 {
 		return nil
@@ -148,7 +150,7 @@ func unitImportCodeActions(uri, text string, reported []diagnostic, overlay sour
 	if filepath.Dir(root) != root {
 		paths = workspaceSourcePaths([]string{root}, overlay)
 	}
-	libraryRoot := filepath.Join(findSecSourceRoot(sourcePath), "sec", "stdlib", "unit")
+	libraryRoot := filepath.Join(project.CompilerSourceRootFor(sourcePath), "sec", "stdlib", "unit")
 	paths = append(paths, workspaceSourcePaths([]string{libraryRoot}, overlay)...)
 	sort.Strings(paths)
 	for _, file := range paths {
@@ -164,7 +166,7 @@ func unitImportCodeActions(uri, text string, reported []diagnostic, overlay sour
 			continue
 		}
 		program, ok := lspserver.ParseSource(file, overlay.Sources)
-		if !ok || !lspserver.ProgramMatchesTarget(program, lspActiveTarget(parsed.Program, sourcePath, overlay)) {
+		if !ok || !sourceimports.ProgramMatchesTarget(program, lspActiveTarget(parsed.Program, sourcePath, overlay)) {
 			continue
 		}
 		module := lspserver.ProgramModule(program)
@@ -177,7 +179,7 @@ func unitImportCodeActions(uri, text string, reported []diagnostic, overlay sour
 		}
 		importPath := filepath.ToSlash(relative)
 		if strings.HasPrefix(normalized, normalizedSourcePath(libraryRoot)+string(filepath.Separator)) || normalizedSourcePath(filepath.Dir(file)) == normalizedSourcePath(libraryRoot) {
-			relative, err = filepath.Rel(filepath.Join(findSecSourceRoot(sourcePath), "sec", "stdlib"), filepath.Dir(file))
+			relative, err = filepath.Rel(filepath.Join(project.CompilerSourceRootFor(sourcePath), "sec", "stdlib"), filepath.Dir(file))
 			if err != nil {
 				continue
 			}

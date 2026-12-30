@@ -89,6 +89,8 @@ semantic type + requirements
 
 A target-independent Semantic IR node may reference unresolved requirements, but no **layout-sensitive** lowering may proceed without a complete resolved layout. A missing requirement is a diagnostic/capability gap, not permission to guess from compiler host.
 
+Stored references and slices have the fixed wide layout of `rules/memory/layout.md` § 22(8); dynamic and mixed slices have the descriptor of § 21(6a). One concrete type has one layout per compatible plan.
+
 ## § 8. ResolvedLayout identity and immutability
 
 Recommended immutable record (adapt to repository data structures):
@@ -437,7 +439,7 @@ Layout verifier checks plan/type/cache identity, completeness, checked sizes/ali
 - `reference_policy` and `address_domain` appear only on descriptors;
 - the policy is `proven` or `dynamic-epoch`;
 - a complete ref or slice descriptor names its policy;
-- no complete dynamic-epoch slice exists (MD-167);
+- no complete dynamic-epoch slice exists yet (layout.md § 21(6a));
 - an address domain belongs to a RawPtr descriptor without a policy.
 
 `--sec-verify-resolved-layouts` derives the proven alignment and address space of every Place chain borrowed by `sec.ref.borrow_shared`/`borrow_mut` from the records (root alignment reduced by each field offset, element stride and variant offset). It rejects a safe reference below the referent's resolved alignment (§ 15A(7)) or outside ordinary memory (layout.md § 23(5)). It also rejects `llvm.*` call-ABI attributes on schema-20 functions, arguments and results (§ 49). Reference validity and provenance stay with the P15 reference and borrow verifiers in the same chain.

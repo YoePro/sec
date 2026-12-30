@@ -93,6 +93,9 @@ func (a *Analyzer) reportNoPanicViolation(attributes []*ast.Attribute, id Callab
 		message += fmt.Sprintf("; effect introduced at %s", formatLocation(source.File, source.Line, source.Column))
 	}
 	help := noPanicEffectHelp(kind)
+	if kind == EffectMayPanicBounds && source.Lexeme == "step" {
+		help = "A range panics when its step is zero. Test the step before the loop (for example `if step > 0`), or give it a type or a constant that excludes zero."
+	}
 	cleanup := a.panicCleanupContext(kindLabel, summary.PanicPath)
 	if cleanup != "" {
 		message += "; panic path runs through " + cleanup

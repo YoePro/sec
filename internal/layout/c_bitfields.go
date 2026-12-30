@@ -51,6 +51,16 @@ type ResolvedBitfield struct {
 	BaseBytes uint16
 }
 
+// ResolvedUnnamedBitfield is the place of a `_` bitfield before the field with
+// the index Before: no field holds it, but a calling convention can count it.
+// FirstBit counts from the start of the struct. A zero width takes no place.
+// Rules: rules/platform/ffi.md — § 20; rules/platform/abi.md — § 15.
+type ResolvedUnnamedBitfield struct {
+	Before   int
+	FirstBit uint64
+	Width    uint16
+}
+
 // hasBitfields reports a struct requirement with C bitfields of its own.
 // Rules: rules/platform/ffi.md — § 20.
 func (requirement LayoutRequirement) hasBitfields() bool {
@@ -222,9 +232,18 @@ func (r *Resolver) resolveBitfieldStruct(base ResolvedLayout, key string, requir
 				return "the C compilers of the target disagree about a zero-width bitfield in a union"
 			}
 			restart()
-			if _, reason := place(requirement.UnnamedBitfields[next].Width, false, unnamed[next]); reason != "" {
+			field := requirement.UnnamedBitfields[next]
+			at, reason := place(field.Width, false, unnamed[next])
+			if reason != "" {
 				return reason
 			}
+			if field.Width == 0 {
+				at = new(big.Int)
+			}
+			if !at.IsUint64() {
+				return "a bitfield starts beyond the transportable extent"
+			}
+			base.UnnamedBitfields = append(base.UnnamedBitfields, ResolvedUnnamedBitfield{Before: field.Before, FirstBit: at.Uint64(), Width: field.Width})
 		}
 		return ""
 	}

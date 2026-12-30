@@ -1,0 +1,25 @@
+module hosted_c_musl_arm
+
+// Types of musl 1.2 and later on 32-bit Arm. time_t has 64 bits there, and the
+// C header redirects each function that takes one to another symbol, for
+// example clock_gettime to __clock_gettime64. A Sec declaration must name that
+// symbol with @link_name; the old name still expects the 32-bit type.
+
+@cAlias(name: "c::stddef::size_t", target: c::uint)
+@cAlias(name: "c::stddef::ptrdiff_t", target: c::int)
+
+@cAlias(name: "c::stdint::int64_t", target: c::long_long)
+@cAlias(name: "c::stdint::uint64_t", target: c::ulong_long)
+@cAlias(name: "c::stdint::intmax_t", target: c::long_long)
+@cAlias(name: "c::stdint::uintmax_t", target: c::ulong_long)
+@cAlias(name: "c::stdint::intptr_t", target: c::int)
+@cAlias(name: "c::stdint::uintptr_t", target: c::uint)
+
+@cAlias(name: "c::time::time_t", target: c::long_long)
+@cAlias(name: "c::time::suseconds_t", target: c::long_long)
+
+@cAlias(name: "c::posix::ssize_t", target: c::int)
+@cAlias(name: "c::posix::off_t", target: c::long_long)
+@cAlias(name: "c::posix::dev_t", target: c::ulong_long)
+@cAlias(name: "c::posix::ino_t", target: c::ulong_long)
+@cAlias(name: "c::posix::blkcnt_t", target: c::long_long)

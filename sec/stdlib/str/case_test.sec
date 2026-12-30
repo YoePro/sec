@@ -1,0 +1,135 @@
+module str
+
+/*
+ * Sec Standard Library - str - Default Unicode titlecasing
+ *
+ * File:        stdlib/str/case_test.sec
+ * Revision:    1
+ * Updated:     2026-12-30
+ * Standards:   Unicode 18.0.0 section 3.13 R3 and UAX #29 rev. 49
+ */
+
+test "ToTitle handles empty input" {
+    let result := try ToTitle("")
+    testing.ExpectEqual("", result)
+}
+
+test "ToTitle preserves uncased segments" {
+    let result := try ToTitle("007... 漢字 🎉")
+    testing.ExpectEqual("007... 漢字 🎉", result)
+}
+
+test "ToTitle uses Swedish casing across a hyphen" {
+    let result := try ToTitle("åSA-lENA ÖST")
+    testing.ExpectEqual("Åsa-Lena Öst", result)
+}
+
+test "ToTitle keeps apostrophes inside words" {
+    let result := try ToTitle("dON'T O’NEILL")
+    testing.ExpectEqual("Don't O’neill", result)
+}
+
+test "ToTitle keeps internal periods" {
+    let result := try ToTitle("eXAMPLE.COM")
+    testing.ExpectEqual("Example.com", result)
+}
+
+test "ToTitle skips numeric prefixes" {
+    let result := try ToTitle("123aBC 3.14tEST")
+    testing.ExpectEqual("123Abc 3.14Test", result)
+}
+
+test "ToTitle keeps connector punctuation" {
+    let result := try ToTitle("__hELLO_WORLD")
+    testing.ExpectEqual("__Hello_world", result)
+}
+
+test "ToTitle expands sharp s and ligatures" {
+    let result := try ToTitle("ßETA ﬃLE")
+    testing.ExpectEqual("Sseta Ffile", result)
+}
+
+test "ToTitle uses title mappings for digraphs" {
+    let result := try ToTitle("ǆURO ǳUNGLE")
+    testing.ExpectEqual("ǅuro ǲungle", result)
+}
+
+test "ToTitle preserves decomposed input" {
+    let result := try ToTitle("a\u{030A}ngSTRo\u{0308}M")
+    testing.ExpectEqual("A\u{030A}ngstro\u{0308}m", result)
+}
+
+test "ToTitle uses full lowercase after first cased rune" {
+    let result := try ToTitle("BİLGİ")
+    testing.ExpectEqual("Bi\u{0307}lgi\u{0307}", result)
+}
+
+test "ToTitle distinguishes final and medial sigma" {
+    let result := try ToTitle("ΟΣ ΟΣΑ ΣΟΣ")
+    testing.ExpectEqual("Ος Οσα Σος", result)
+}
+
+test "ToTitle checks sigma context through combining marks" {
+    let result := try ToTitle("ΑΣ\u{0301} ΑΣ\u{0301}Β")
+    testing.ExpectEqual("Ας\u{0301} Ασ\u{0301}β", result)
+}
+
+test "ToTitle looks through marks around an apostrophe" {
+    let result := try ToTitle("a\u{0301}'\u{0302}BC")
+    testing.ExpectEqual("A\u{0301}'\u{0302}bc", result)
+}
+
+test "ToTitle preserves CRLF tab and repeated spaces" {
+    let result := try ToTitle("oNE\r\ntWO\t  thREE")
+    testing.ExpectEqual("One\r\nTwo\t  Three", result)
+}
+
+test "ToTitle preserves emoji ZWJ sequences" {
+    let result := try ToTitle("hI👩\u{200D}💻wORLD")
+    testing.ExpectEqual("Hi👩\u{200D}💻World", result)
+}
+
+test "ToTitle handles Hebrew punctuation before Latin" {
+    let result := try ToTitle("א\"בhI")
+    testing.ExpectEqual("א\"בHi", result)
+}
+
+test "ToTitle does not apply locale tailoring" {
+    let result := try ToTitle("ijSSEL iSTANBUL")
+    testing.ExpectEqual("Ijssel Istanbul", result)
+}
+
+test "ToTitle handles supplementary plane letters" {
+    let result := try ToTitle("𐐨𐐀")
+    testing.ExpectEqual("𐐀𐐨", result)
+}
+
+test "ToTitle handles repeated separators" {
+    let result := try ToTitle("a..b _ _c")
+    testing.ExpectEqual("A..B _ _C", result)
+}
+
+test "ToTitle keeps the original casing context after expansion" {
+    let result := try ToTitle("ßΣ")
+    testing.ExpectEqual("Ssς", result)
+}
+
+test "ToTitle uses full three rune title mapping" {
+    let result := try ToTitle("ΐΔΑ")
+    testing.ExpectEqual("Ι\u{0308}\u{0301}δα", result)
+}
+
+test "ToTitle does not combine neighboring ideographs with letters" {
+    let result := try ToTitle("aB漢cD")
+    testing.ExpectEqual("Ab漢Cd", result)
+}
+
+test "ToTitle keeps soft hyphens within a word" {
+    let result := try ToTitle("hI\u{00AD}THERE")
+    testing.ExpectEqual("Hi\u{00AD}there", result)
+}
+
+test "ToLower still handles Final_Sigma and full mappings" {
+    let result := try ToLower("ΟΣ ΟΣΑ İ")
+    testing.ExpectEqual("ος οσα i\u{0307}", result)
+}

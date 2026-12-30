@@ -281,6 +281,9 @@ integrations:
       - cmd/lsp/diagnostic_fix_actions.go
       - internal/diagnostics/callable_contracts.go
       - internal/diagnostics/explanationdata/callable_contracts.json
+      - internal/sema/dead_stores.go
+      - internal/sema/unused_locals.go
+      - internal/diagnostics/explanationdata/dead_stores.json
     tests:
       - internal/sema/unreachable_arms_test.go
       - internal/sema/operator_diagnostics_test.go
@@ -310,6 +313,13 @@ integrations:
       - testdata/diagnostics/explicit_move_fix_invalid.sec
       - internal/diagnostics/callable_contracts_test.go
       - cmd/compiler/callable_contract_diagnostics_test.go
+      - internal/sema/dead_stores_test.go
+      - internal/diagnostics/dead_stores_test.go
+      - cmd/compiler/dead_stores_test.go
+      - cmd/lsp/dead_stores_test.go
+      - testdata/tooling/dead_store_invalid.sec
+      - testdata/tooling/dead_store_valid.sec
+      - testdata/tooling/dead_store_unresolved_invalid.sec
     implemented:
       - id: DIAG-000013
         description: 'C diagnostics for MD-044 stack configuration (2026-12-03; diagnostics.md §§ 5(14)-5(15), 9(6A); configuration-diagnostics-C-namespace-integration §§ 4, 5(1) items 6, 7, 10): the registry had no B or other identity for manifest stack rules (and none for general unknown/duplicate manifest keys, which the TOML parser reports without an ID), so four new mandatory C identities were allocated in internal/diagnostics/configuration.go (registered by init with a reuse guard): C1001 configuration.stack.unknown-key, C1002 configuration.stack.invalid-byte-count, C1003 configuration.stack.invalid-measurement, C1004 configuration.stack.invalid-table. No platform-limit identity is needed because MD-044 combines a looser project ceiling with the platform capacity by minimum (SB-A(7)); the selected-Variant unsupported-domain identity is allocated with the stack-analysis activation that detects it. S1121-S1123 are unchanged. ManifestError carries the ID and prints it. Tests: TestStackBudgetConfigurationDiagnostics (registered mandatory C IDs with lines; invalid configuration publishes no manifest), TestDiagnosticCatalogConfigurationNamespace (sec diagnostics --json and the detail view keep namespace C and the symbolic names).'
@@ -525,6 +535,17 @@ integrations:
         legacy_id: diagnostics.unreachable-branch
       - id: DIAG-000087
         description: 'MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) registry allocation: allocate stable S IDs for invalid callable-guarantee attributes, unsatisfied @stackBound obligations (excess / insufficient proof / unbounded), invalid conformance or conversion and failed @noReentry proofs, and C IDs for invalid analysis-contracts metadata/schema, malformed trust lists, unresolved or ambiguous authorized providers, after checking active and retired IDs; S1121-S1123 unchanged (diagnostics.md § 5(16); test T65)'
+      - id: DIAG-000095
+        description: 'Split 2026-12-09 from diagnostics.complete-dead-analysis: S3004 data-flow.dead-store for a store whose removal provably changes no evaluation effect, property behavior, ownership, borrowing, destruction, volatile or target-visible effect; volatile writes never (§§ 21(7)-(8), 21(2a)); fixtures migrated with it.'
+        legacy_id: diagnostics.dead-store
+        verifications:
+          - command: go test -p 1 ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp ./internal/traceability -run '^TestDeadStores|^TestRulebookTraceability' -count=1 -timeout=90s; go test -p 1 ./internal/sema ./internal/traceability -run '^TestUnused|^TestUnreachable|^TestClosure|^TestRawPointer|^TestProperty|^TestRulebookTraceability' -count=1 -timeout=90s; go vet -p 1 ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp (all resource-scoped)
+            result: 'PASS: mandatory registered S3004 reports seven proven redundant local stores with exact original ranges, binding arguments and the later overwriter as related evidence in Sema, real CLI JSON and LSP JSON. Proof uses unique canonical BindingID and ordinary primitive storage, pure literal/local-read RHS values and straight-line guaranteed overwrites. Reads, control-flow boundaries, unknown/effectful calls and RHS values stop proofs. References, captures, defer, unsafe/physical access, properties, statics, nominal/contracts/resource/aggregate types and unresolved facts do not receive speculative findings. No initializer removal, final-store, cross-branch or call-purity proof is asserted. Final focused suites PASS: sema 0.059s, diagnostics 0.004s, CLI 3.915s, LSP 0.021s, traceability 0.287s; related semantic regressions 4.609s and vet PASS. Full diagnostics/explanation tests also PASS. No Sec library/core sources changed.'
+            date: "2026-12-30"
+          - command: go test -p 1 -race ./internal/sema ./internal/diagnostics ./cmd/compiler ./cmd/lsp -run '^TestDeadStores' -count=1 -timeout=90s; go test -p 1 -race ./cmd/compiler ./cmd/lsp -run '^TestDeadStores' -count=1 -timeout=90s (resource-scoped)
+            result: 'Partial race evidence only: current Sema tests PASS (1.290s) and registry tests PASS (1.076s). CLI/LSP initially hit an import build error during shared planning-package changes; their separate retry was killed by the kernel at the 2 GiB scope limit during building (systemd result oom-kill, exit 143). No CLI/LSP race pass is claimed. Final ordinary CLI/LSP tests and vet subsequently pass; the memory limit was not raised.'
+            date: "2026-12-30"
+        completed: "2026-12-30"
     partial:
       - id: DIAG-000088
         description: Parser and semantic diagnostics still use different host structures. They are migration adapters and do not yet expose one complete canonical occurrence surface.
@@ -548,9 +569,6 @@ integrations:
       - id: DIAG-000094
         description: Complete rule/category/preset policy with target, target-variant and CLI precedence is not implemented; project-level rule-specific policy is (diagnostics.rule-policy-project-level, 2026-10-15).
         legacy_id: diagnostics.policy-engine
-      - id: DIAG-000095
-        description: 'Split 2026-12-09 from diagnostics.complete-dead-analysis: S3004 data-flow.dead-store for a store whose removal provably changes no evaluation effect, property behavior, ownership, borrowing, destruction, volatile or target-visible effect; volatile writes never (§§ 21(7)-(8), 21(2a)); fixtures migrated with it.'
-        legacy_id: diagnostics.dead-store
       - id: DIAG-000096
         description: 'Split 2026-12-09 from diagnostics.complete-dead-analysis: S3005 expressions.unused-pure-result for a discarded result of an expression or call that effect analysis proves pure; no call is assumed pure without that proof (§§ 21(9), 21(2a)); fixtures migrated with it.'
         legacy_id: diagnostics.unused-pure-result
@@ -686,20 +704,42 @@ integrations:
       baseline:
         reference: 666435d7a80d2d578c3e1816d67bc035960e072f
     summary: >-
-      Canonical structured diagnostics for author errors, unsupported capabilities and compiler-introduced invalid IR.
+      Registered embedded-MLIR diagnostic categories distinguish source framing, unsafe, binding, authored IR, compatibility, target and compiler capability. Owner-supplied MLIR detail and context use ordinary Sec CLI/LSP occurrences; the current parser and named Semantic IR body gate emit the registered IDs. Exact operation source mapping and transformation provenance remain separate.
     rules:
       - rules/tooling/diagnostics.md
       - rules/compiler/parser_recovery.md
       - rules/compiler/semantic_ir.md
       - rules/memory/unsafe.md
       - rules/corrections/applied/MD-052-embedded-mlir-correction-20261229-20261229.md
-    implemented: []
-    remaining:
+    implemented:
       - id: DIAG-000098
         description: 'MD052-000701: Register stable diagnostic categories/IDs for source body syntax, unsafe requirement, scope/binding, invalid IR, compatibility, target and unresolved lowering; preserve MLIR detail and canonical Sec occurrences.'
+        verifications:
+          - command: go test -race ./internal/diagnostics ./internal/parser ./internal/ir/semantic ./cmd/compiler ./cmd/lsp -run 'TestEmbeddedMLIR|TestMisplacedMLIR|TestMLIRBodyIsANamedBoundary' -count=1 -timeout=90s (resource-scoped); go test ./internal/diagnostics -count=1; go vet ./internal/diagnostics ./internal/parser ./internal/sema ./internal/ir/semantic ./cmd/compiler ./cmd/lsp (resource-scoped)
+            result: 'PASS: stable P2047/S1326-S1330 identities supplement existing L1022/P2046; target and unavailable lowering retain distinct responsibility classes. Existing parser and actual Semantic IR body gate emit the registered IDs. Owner-supplied multiline Unicode MLIR detail and optional callable/operation/dialect/target fields survive canonical CLI occurrences and LSP JSON without fabricating missing context or source proof states. Typed UnsupportedFeatureError compatibility is retained. Targeted normal/race tests, full diagnostics catalog/explanations and vet pass. This registration/transport point does not implement MLIR parsing/verifying/lowering or DIAG-000099 operation source mapping.'
+            date: "2026-12-30"
+          - command: go test ./internal/diagnostics ./internal/parser ./internal/traceability -count=1 -timeout=180s (resource-scoped)
+            result: 'Mixed: diagnostics PASS (0.021s) and full traceability PASS (1.019s); the full parser recovery mutation corpus exceeded the 180s package budget in TestParserRecoveryOnMutatedFixtures while processing build/native fixtures. No assertion failure was reported. Targeted parser/MLIR normal and race tests pass; no complete parser-suite pass is claimed.'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+    remaining:
       - id: DIAG-000099
         description: 'MD052-000702: Map diagnostics to exact authored .sec offsets with operation/dialect/target and related provenance; classify transformation-introduced invalid IR as internal compiler failure.'
     specification:
       required_tests:
         - description: "MD-052 T11: malformed authored source versus generated invalid IR, source range/dialect/target, CLI/LSP parity and related provenance through transforms."
     partial: []
+    code:
+      - internal/diagnostics/embedded_mlir.go
+      - internal/sema/mlir_diagnostics.go
+      - internal/ir/semantic/mlir_bodies.go
+      - internal/parser/mlir_declarations.go
+      - internal/parser/parser.go
+      - internal/diagnostics/EMBEDDED_MLIR.md
+    tests:
+      - internal/diagnostics/embedded_mlir_test.go
+      - cmd/compiler/mlir_diagnostics_test.go
+      - cmd/lsp/mlir_diagnostics_test.go
+      - internal/parser/mlir_declarations_test.go
+      - internal/ir/semantic/mlir_bodies_test.go
+      - internal/diagnostics/explanation_coverage_test.go

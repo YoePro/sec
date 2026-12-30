@@ -95,6 +95,16 @@ func (r *diagnosticReporter) pipelineError(stage string, err error) {
 		}
 		r.record(occurrence, fmt.Sprintf("%s error [unsupported-lowering]: %s\n  help: %s\n", stage, message, occurrence.Help[0].Text))
 		return
+	case *diagnostics.PlatformError:
+		// The producer named the cause, such as a tool that is not installed.
+		message := r.userSourcePaths(failure.Error())
+		occurrence := newOccurrence("", diagnostics.SeverityError, stage, message)
+		occurrence.Arguments = diagnostics.WithPlatformCause(occurrence.Arguments, failure.Cause)
+		if failure.Cause == diagnostics.MissingToolchainSupport {
+			occurrence.Class = diagnostics.ClassToolchain
+		}
+		r.record(occurrence, fmt.Sprintf("%s error: %s\n", stage, message))
+		return
 	case *fs.PathError:
 		// The operation and path are the message; the cause alone says less.
 	case interface{ Unwrap() []error }:

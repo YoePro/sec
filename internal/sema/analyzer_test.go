@@ -10962,7 +10962,10 @@ fn Good(address: uint) RawPtr[byte] {
 	assertSemaErrors(t, errors, expected)
 }
 
-func TestInlineAsmBlockCanReturnInt64(t *testing.T) {
+// An output is a value, and asm continues with the next statement: only return
+// leaves the function.
+// Rules: rules/platform/inline_assembly.md — §§ 30, 65, 69.
+func TestInlineAsmBlockReturnsThroughReturn(t *testing.T) {
 	input := `
 module main
 
@@ -10971,14 +10974,15 @@ fn SysWrite(fd: int64, ptr: RawPtr[byte], len: uint64) int64 {
 		asm {
 			"syscall"
 			inputs: rax(int64(1i)), rdi(fd), rsi(ptr), rdx(len)
-			outputs: rax
+			outputs: rax(result)
 		}
+		return result
 	}
 }
 `
 
-	errors := analyzeSourceRaw(t, input)
-	assertSemaErrors(t, errors, nil)
+	assertSemaErrors(t, analyzeSourceRaw(t, input), nil)
+	assertSemaErrors(t, analyzeSourceRaw(t, strings.Replace(input, "return result", "", 1)), []string{"function SysWrite must return int64 at 4:4"})
 }
 
 func TestUnsafeFunctionRequiresExplicitBlockForAsmAndNamedOutput(t *testing.T) {
@@ -11000,8 +11004,9 @@ fn _sysWrite(fd: int64, ptr: RawPtr[byte], len: uint) int64 {
 		asm {
 			"syscall"
 			inputs: rax(int64(1i)), rdi(fd), rsi(ptr), rdx(uint64(len))
-			outputs: rax
+			outputs: rax(result)
 		}
+		return result
 	}
 }
 

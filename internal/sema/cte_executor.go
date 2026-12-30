@@ -642,6 +642,12 @@ func (x *cteExecutor) convert(expr ast.Expression, value DefaultConstant) (Defau
 		return DefaultConstant{}, false
 	}
 	x.dependOnType(target)
+	if operand := conversionOperand(expr); value.Integer == nil && isIntegerType(target) && operand != nil && unsuffixedNumericLiteral(operand) {
+		// `int(3.0)` shapes its literal to the integer (types.md § 17.4(5)).
+		if integer, shaped := x.a.integerConstantValue(operand); shaped {
+			value = DefaultConstant{Kind: target.Kind, Lexeme: integer.String(), Integer: integer}
+		}
+	}
 	if converted, ok, handled := x.registerConversion(target, value, expressionToken(expr)); handled {
 		return converted, ok
 	}

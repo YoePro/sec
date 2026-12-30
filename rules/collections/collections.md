@@ -1,7 +1,7 @@
 # Collections
 
 **Created:** 2026-08-11  
-**Last updated:** 2026-12-28 (§ 3.1 `len` receiver families); 2026-12-03 (§§ 8.3–8.4 fallible element replacement, MD-124); 2026-12-01 (§§ 5.6b, 15.1A set literals and protected collection literals, MD-137, Sec 0.1.1); 2026-11-30 (§ 6.7A transactional element ownership, MD-135); 2026-11-08 (§ 14.4 missing-key failure: panic, or IndexError.OutOfBounds under try); 2026-10-19 (P16-04 canonical slice normalization, failure and classification synchronization)
+**Last updated:** 2026-12-30 (slice descriptor and validity); 2026-12-28 (§ 3.1 `len` receiver families); 2026-12-03 (§§ 8.3–8.4 fallible element replacement, MD-124); 2026-12-01 (§§ 5.6b, 15.1A set literals and protected collection literals, MD-137, Sec 0.1.1); 2026-11-30 (§ 6.7A transactional element ownership, MD-135); 2026-11-08 (§ 14.4 missing-key failure: panic, or IndexError.OutOfBounds under try); 2026-10-19 (P16-04 canonical slice normalization, failure and classification synchronization)
 **Document revision:** 1  
 **Language version:** Sec 0.1  
 **Status:** Draft for Sec 0.1
@@ -2865,3 +2865,13 @@ normal absence
 structural/resource failure
     CollectionError
 ```
+
+---
+
+# 26. Slice descriptor and validity
+
+The physical descriptor of a slice is owned by `rules/memory/layout.md` §§ 21(6),
+21(6a) and 22(7)–(8): `data`, `len` when its validity is proven, with `domain`
+and `epoch` added when it is checked dynamically, joined from mixed origins or
+stored in a value. Its validity rules are `rules/memory/reference_model.md` § 91.
+None of this changes source-level slice behavior.

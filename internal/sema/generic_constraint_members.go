@@ -174,6 +174,7 @@ func (a *Analyzer) recordConstraintAccessor(owner Type, property Property, role 
 			return
 		}
 	}
+	a.noteUnknownStaticWrites(a.currentCallable, token, constraintCallReason)
 	a.genericConstraintCalls[key] = append(a.genericConstraintCalls[key], genericConstraintCall{
 		parameter: owner.Name, method: property.Name, accessor: role, token: token, execution: CallExecutionSynchronous,
 	})

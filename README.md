@@ -612,6 +612,25 @@ Manuals, examples and other documentation are derived from those rules and are n
 
 ## Project status
 
+Project tests can be scoped with explicit module and file selectors:
+
+```bash
+sec test --module compiler/parser --json
+sec test --module compiler/... --run 'Token'
+sec test --file compiler/parser/parser_test.sec --run '^one case$'
+```
+
+Modules use canonical project import paths; file paths start at the project
+root even when the command is invoked in a subdirectory. Repeat selectors to
+form a deduplicated union before the name filter. All applicable module support
+is compiled, including helpers in other test files. Imported dependencies' own
+tests are not selected. JSON module results include the compiler's
+`moduleIdentity`, independently of the short module declaration.
+
+Named Target/Variant/Profile test execution and editor integration remain under
+development. Legacy positional filesystem inputs remain compatibility forms;
+they cannot be mixed with these explicit project selectors.
+
 Editor clients can request `sec/tests` with `textDocument.uri` and an optional
 `run` regex matching `sec test --run`. The LSP returns the active file's
 compiler-owned module, structured identity path, name and source range from the

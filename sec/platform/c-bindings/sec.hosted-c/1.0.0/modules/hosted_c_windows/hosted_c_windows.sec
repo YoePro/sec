@@ -1,0 +1,22 @@
+module hosted_c_windows
+
+// Types of the Universal C Runtime, the same on x86-64 and Arm.
+// Windows has no POSIX types.
+
+@cAlias(name: "c::stddef::size_t", target: c::ulong_long)
+@cAlias(name: "c::stddef::ptrdiff_t", target: c::long_long)
+
+@cAlias(name: "c::stdint::int64_t", target: c::long_long)
+@cAlias(name: "c::stdint::uint64_t", target: c::ulong_long)
+@cAlias(name: "c::stdint::intmax_t", target: c::long_long)
+@cAlias(name: "c::stdint::uintmax_t", target: c::ulong_long)
+@cAlias(name: "c::stdint::intptr_t", target: c::long_long)
+@cAlias(name: "c::stdint::uintptr_t", target: c::ulong_long)
+
+@cAlias(name: "c::signal::sig_atomic_t", target: c::int)
+
+@cAlias(name: "c::wchar::wchar_t", target: c::ushort)
+@cAlias(name: "c::wchar::wint_t", target: c::ushort)
+
+@cAlias(name: "c::time::time_t", target: c::long_long)
+@cAlias(name: "c::time::clock_t", target: c::long)

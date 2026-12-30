@@ -1,0 +1,138 @@
+module main
+
+let mut Global := 0
+
+fn Observe(value: int) void { discard value }
+fn Effect() int { Global += 1
+    return Global
+}
+
+fn ReadBeforeOverwrite(seed: int) int {
+    let mut value := seed
+    value = 1
+    Observe(value)
+    value = 2
+    return value
+}
+
+fn ReadInOverwrite(seed: int) int {
+    let mut value := seed
+    value = 1
+    value = value + 1
+    return value
+}
+
+fn EffectfulRHS(seed: int) int {
+    let mut value := seed
+    value = Effect()
+    value = 2
+    return value
+}
+
+fn UnknownOverwrite(seed: int) int {
+    let mut value := seed
+    value = 1
+    value = Effect()
+    return value
+}
+
+fn UnknownBetween(seed: int) int {
+    let mut value := seed
+    value = 1
+    Observe(seed)
+    value = 2
+    return value
+}
+
+fn CheckedRHS(seed: int, amount: int) int {
+    let mut value := seed
+    value = seed + amount
+    value = 2
+    return value
+}
+
+fn Borrowed(seed: int) int {
+    let mut value := seed
+    let alias := ref mut value
+    discard alias
+    value = 1
+    value = 2
+    return value
+}
+
+fn Captured(seed: int) int {
+    let mut value := seed
+    value = 1
+    value = 2
+    let read := capture(ref value) fn() int { return *value }
+    return read()
+}
+
+fn Delayed(seed: int) int {
+    let mut value := seed
+    value = 1
+    value = 2
+    defer { Observe(value) }
+    return value
+}
+
+fn ControlBoundary(seed: int, flag: bool) int {
+    let mut value := seed
+    value = 1
+    if flag { Observe(value) }
+    value = 2
+    return value
+}
+
+fn GlobalWrites() int {
+    Global = 1
+    Global = 2
+    return Global
+}
+
+fn GlobalRead(seed: int) int {
+    let mut value := seed
+    value = Global
+    value = 2
+    return value
+}
+
+type Pair struct { Value: int }
+impl Pair {
+    property Observed: int {
+        get { Global += 1
+            return self.Value
+        }
+        set value { Global += 1
+            self.Value = value
+        }
+    }
+}
+fn Aggregate(seed: int) int {
+    let mut value := Pair { Value: seed }
+    value = Pair { Value: 1 }
+    value = Pair { Value: 2 }
+    return value.Value
+}
+
+fn PropertyRead(seed: int, pair: Pair) int {
+    let mut value := seed
+    value = pair.Observed
+    value = 2
+    return value
+}
+
+fn PropertyWrites(seed: int) int {
+    let mut pair := Pair { Value: seed }
+    pair.Observed = 1
+    pair.Observed = 2
+    return pair.Value
+}
+
+fn VolatileWrites(pointer: RawPtr[int]) int {
+    unsafe {
+        pointer.VolatileWrite(1)
+        pointer.VolatileWrite(2)
+        return pointer.VolatileRead()
+    }
+}

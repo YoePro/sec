@@ -18,10 +18,15 @@ type buildCommandOptions struct {
 	Clang          string
 	LLVMOutputFile string
 	MLIROutputFile string
-	MLIRBin        string
+	// LinkPlanFile keeps the resolved link plan (linking.md § 65).
+	LinkPlanFile string
+	MLIRBin      string
 	// Profile is the build-option profile selected by --profile; empty
 	// selects the project's [build].profile (projects.md §§ 20(4), 22, 26(1)).
 	Profile string
+	// ProjectRoot is set when OutputFile is a Target's artifact path inside
+	// the Project instead of a path the invocation named (projects.md § 26).
+	ProjectRoot string
 }
 
 func parseBuildCommandArgs(args []string) (inputFile string, outputFile string, ok bool) {
@@ -107,6 +112,11 @@ func parseBuildCommandOptions(args []string, defaultTarget CompilerTarget) (buil
 				return buildCommandOptions{}, false
 			}
 			options.MLIROutputFile = "__sec_keep_mlir__"
+		case "--keep-link-plan":
+			if options.LinkPlanFile != "" {
+				return buildCommandOptions{}, false
+			}
+			options.LinkPlanFile = "__sec_keep_link_plan__"
 		default:
 			if strings.HasPrefix(args[i], "-") || options.InputFile != "" {
 				return buildCommandOptions{}, false
@@ -129,6 +139,9 @@ func parseBuildCommandOptions(args []string, defaultTarget CompilerTarget) (buil
 	}
 	if options.MLIROutputFile == "__sec_keep_mlir__" {
 		options.MLIROutputFile = options.OutputFile + ".mlir"
+	}
+	if options.LinkPlanFile == "__sec_keep_link_plan__" {
+		options.LinkPlanFile = options.OutputFile + ".link.json"
 	}
 
 	return options, true

@@ -16,7 +16,8 @@ import (
 // native-track strings, named strings and string aggregates of the native
 // fixtures lower to the LLVM dialect and LLVM IR on 32-bit Cortex-M, RISC-V32,
 // wasm32 and FreeRTOS plans and on wasm64, with no Sec operation left. These
-// targets do not emit objects yet, so the check stops at LLVM IR.
+// targets do not emit objects yet, so the check stops at LLVM IR. They have no
+// command exit status, so no command entry is asked for (initialization.md § 23).
 // Rules: rules/memory/layout.md — § 20(6)-(8);
 // rules/mlir/packages/sec-mlir-dialect_package23.md — §§ 6-7, 35.
 func TestStringsLowerOnFreestandingAndRTOSPlans(t *testing.T) {
@@ -66,7 +67,7 @@ func TestStringsLowerOnFreestandingAndRTOSPlans(t *testing.T) {
 				if err := os.WriteFile(secPath, []byte(text), 0o644); err != nil {
 					t.Fatal(err)
 				}
-				if err := toolchain.LowerSecToLLVM(secPath, dialectPath, "main::main()"); err != nil {
+				if err := toolchain.LowerSecToLLVM(secPath, dialectPath, ""); err != nil {
 					t.Fatal(err)
 				}
 				lowered, err := os.ReadFile(dialectPath)

@@ -42,6 +42,7 @@ type exitOwnerKey struct {
 type exitOwner struct {
 	requirement RuntimeOwnershipRequirement
 	try         *ast.TryExpression
+	settled     bool // see unavailablePlaceState.Settled
 }
 
 // recordExitOwners retains the owners of the exited scopes that only some of
@@ -49,12 +50,12 @@ type exitOwner struct {
 // so the visits accumulate.
 // Rules: rules/memory/ownership.md — § 21.3; rules/memory/destruction.md — §§ 6.2, 13.3.
 func (a *Analyzer) recordExitOwners(key cleanupExitKey, token lexer.Token, exited []CleanupScopeID, try *ast.TryExpression) {
-	record := func(place Place) {
+	record := func(place Place, settled bool) {
 		if a.runtimeOwnershipExits == nil {
 			a.runtimeOwnershipExits = map[exitOwnerKey]exitOwner{}
 		}
 		binding := a.bindingIDs[sourceTokenLocation(place.RootToken)]
-		a.runtimeOwnershipExits[exitOwnerKey{exit: key, binding: binding, place: place.String()}] = exitOwner{try: try,
+		a.runtimeOwnershipExits[exitOwnerKey{exit: key, binding: binding, place: place.String()}] = exitOwner{try: try, settled: settled,
 			requirement: RuntimeOwnershipRequirement{Operation: RuntimeOwnershipScopeExit, Source: token, Place: cloneSlicePlanPlace(place), Exit: key.Kind}}
 	}
 	for moved := range a.availabilityStates {
@@ -71,7 +72,7 @@ func (a *Analyzer) recordExitOwners(key cleanupExitKey, token lexer.Token, exite
 			}
 		}
 		if mayRequireDestruction(dereferenceType(place.Type)) {
-			record(place)
+			record(place, a.availabilityStates[moved].Settled)
 		}
 	}
 	// A union declared empty owns a value only where one was assigned.
@@ -82,7 +83,7 @@ func (a *Analyzer) recordExitOwners(key cleanupExitKey, token lexer.Token, exite
 		}
 		for _, assignment := range a.ownedCleanupAssignments {
 			if assignment.Registration.Binding == binding {
-				record(place)
+				record(place, false)
 				break
 			}
 		}
@@ -96,7 +97,11 @@ func (a *Analyzer) exitingOwner(name string, exited []CleanupScopeID) (Place, bo
 	if !ok {
 		return Place{}, false
 	}
-	registration, ok := a.ownedCleanupRegistrationForBinding(a.bindingIDs[sourceTokenLocation(place.RootToken)])
+	binding := a.bindingIDs[sourceTokenLocation(place.RootToken)]
+	if scope, pack := a.ownedPackScopes[binding]; pack {
+		return place, slices.Contains(exited, scope)
+	}
+	registration, ok := a.ownedCleanupRegistrationForBinding(binding)
 	return place, ok && slices.Contains(exited, registration.Scope)
 }
 
@@ -142,7 +147,7 @@ func (a *Analyzer) RuntimeOwnershipRequirements() []RuntimeOwnershipRequirement 
 	}
 	for _, plan := range a.discardConvergence {
 		conditional := plan.Consumption == DiscardConsumeIfAvailable || plan.MovedConditional
-		if conditional && mayRequireDestruction(dereferenceType(plan.Place.Type)) {
+		if conditional && !a.settledByVariant(plan.Place, plan.Settled) && mayRequireDestruction(dereferenceType(plan.Place.Type)) {
 			add(RuntimeOwnershipDiscard, plan.Source, plan.Place)
 		}
 	}
@@ -157,6 +162,9 @@ func (a *Analyzer) RuntimeOwnershipRequirements() []RuntimeOwnershipRequirement 
 		}
 	}
 	for _, exit := range a.runtimeOwnershipExits {
+		if a.settledByVariant(exit.requirement.Place, exit.settled) {
+			continue
+		}
 		if exit.try == nil || a.tryLeavesScopes(exit.try, a.cleanupFlow.trySites[exit.try]) {
 			add(RuntimeOwnershipScopeExit, exit.requirement.Source, exit.requirement.Place)
 			out[len(out)-1].Exit = exit.requirement.Exit
@@ -194,5 +202,19 @@ func (a *Analyzer) AvailabilityEndsAffecting(place Place) []AvailabilityEnd {
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return tokenBefore(out[i].Token, out[j].Token) })
+	return out
+}
+
+// assignmentsOfOwner lists, in source order, the assignments that give an owner
+// declared empty its value.
+// Rules: rules/memory/ownership.md — §§ 6, 34.
+func (a *Analyzer) assignmentsOfOwner(binding BindingID) []lexer.Token {
+	var out []lexer.Token
+	for stmt, plan := range a.ownedCleanupAssignments {
+		if plan.Registration.Binding == binding {
+			out = append(out, stmt.Token)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return tokenBefore(out[i], out[j]) })
 	return out
 }

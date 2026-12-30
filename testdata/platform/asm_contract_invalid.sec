@@ -1,0 +1,36 @@
+// One broken rule in each function (inline_assembly.md §§ 18-20, 62-93).
+module main
+
+fn OtherRegister() void {
+    unsafe { asm { "nop" clobbers: x0 } }
+}
+
+fn Section() void {
+    unsafe { asm "nop\n.section .init" }
+}
+
+fn Return() void {
+    unsafe { asm "nop; ret" }
+}
+
+fn Stack() void {
+    unsafe { asm "pushq %rax" }
+}
+
+fn Symbol() void {
+    unsafe { asm "call malloc" }
+}
+
+fn Privilege() void {
+    unsafe { asm "cli" }
+}
+
+fn main() int {
+    OtherRegister()
+    Section()
+    Return()
+    Stack()
+    Symbol()
+    Privilege()
+    return 0
+}

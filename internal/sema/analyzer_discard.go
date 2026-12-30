@@ -93,7 +93,7 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 			a.expressionTypes[stmt.Value] = place.Type
 			a.recordDiscardedPlaceFacts(stmt.Value)
 			a.recordRedundantDiscard(stmt, place, movedKey, endedAt)
-			state := DiscardSourceUnavailable
+			state, settled := DiscardSourceUnavailable, a.holdsNothingOnAnyPath(place)
 			if isConditionallyUnavailable(a.availabilityStates[movedKey]) {
 				a.recordDeferPlace(place, expressionToken(stmt.Value))
 				priorReasons := a.availabilityStates[movedKey].Reasons
@@ -113,6 +113,10 @@ func (a *Analyzer) analyzeDiscardStatement(stmt *ast.DiscardStatement) {
 				a.availabilityStates[place.String()] = ended
 			}
 			a.recordDiscardConvergence(stmt, place, state)
+			if plan, recorded := a.discardConvergence[stmt]; recorded && settled {
+				plan.Settled = true
+				a.discardConvergence[stmt] = plan
+			}
 			return
 		}
 	}

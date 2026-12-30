@@ -62,7 +62,7 @@ func borrowCodeActions(uri, text string, reported []diagnostic, overlay sourceOv
 		return actions
 	}
 	for _, fact := range snapshot.analyzer.ResolvedBorrowsAt(problem.PreviousFile, problem.PreviousLine, problem.PreviousColumn) {
-		if fact.Holder == "" || fact.Plan.Implicit || fact.Plan.Temporary || fact.Plan.Reborrow {
+		if !borrowEndActionProven(fact) {
 			continue
 		}
 		replacement, ok := borrowDiscardBeforeConflict(text, snapshot.program, problem, fact)
@@ -70,7 +70,7 @@ func borrowCodeActions(uri, text string, reported []diagnostic, overlay sourceOv
 			continue
 		}
 		formatted, err := formatSourceForDocument(uri, replacement)
-		if err != nil {
+		if err != nil || !borrowActionPreservesTokens(replacement, formatted) {
 			continue
 		}
 		errors, complete := ownershipActionErrors(uri, formatted, overlay)
@@ -159,6 +159,9 @@ func borrowDiscardBeforeConflict(text string, program *ast.Program, problem sema
 			}
 			identifier, ok := discard.Value.(*ast.Identifier)
 			if !ok || identifier.Value != fact.Holder {
+				continue
+			}
+			if !borrowActionEndsHolder(fact, discard.Token) {
 				continue
 			}
 			if borrowActionHasComments(program, statement) {

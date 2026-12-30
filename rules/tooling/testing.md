@@ -1585,6 +1585,8 @@ generated harness code
 
 ### 26.4 Target and variant
 
+Named Target, Variant and build Profile selection follow `rules/tooling/cli.md` § 12.5 (MD-160). All Target Variants are selected unless filtered, and every selected test plan executes in its valid environment or is explicitly reported unavailable; there is no host/default substitution.
+
 A TestCompilationPlan uses the canonical target, variant, profile, ABI and platform resolution model.
 
 Testing must not infer target behavior from the compiler host.
@@ -1655,9 +1657,7 @@ It must not automatically run the standard library's own internal tests merely b
 
 The CLI must support restricting test execution to a selected test scope.
 
-Exact general module/path selector syntax is owned by the canonical CLI/project model.
-
-Testing must not invent a competing module-selection grammar.
+Canonical project module/file selectors are defined by `rules/tooling/cli.md` § 12 (MD-160): positional logical Target, repeatable `--module` exact paths or `prefix/...`, and repeatable project-root-relative `--file`. Testing uses that shared resolver and must not invent a competing module-selection grammar. Explicit scope, project/dependency ownership, file containment, union/deduplication and migration follow that section.
 
 ### 28.4 Dependency tests
 
@@ -2230,7 +2230,10 @@ Run Tests in Module
 Run Project Tests
 ```
 
-using the canonical compiler test selection model.
+using the canonical compiler test selection model. Commands carry the exact
+logical Target/Variant/Profile, explicit module/file scope and name filter
+under `rules/tooling/cli.md` §§ 12.4–12.7 (MD-160). An unavailable selected
+plan retains its reason; an editor never substitutes a host/default plan.
 
 ### 39.6 Standard LSP versus editor-native UI
 

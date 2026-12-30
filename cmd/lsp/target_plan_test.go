@@ -162,3 +162,37 @@ variants = ["linux"]
 		}
 	}
 }
+
+// The editor reports forbidden ownership bookkeeping with the ID, the paths
+// and the policy of the command line, and nothing under the default policy.
+//
+// Rules: rules/memory/destruction.md — § 11.2(4)–(6); rules/platform/target_profiles.md — § 41C.
+func TestLSPForbiddenOwnershipBookkeeping(t *testing.T) {
+	const source = "module main\n\ntype Buf struct { id: int }\nimpl Buf { free { } }\n\nfn Run(c: bool) void {\n    let a := Buf { id: 1 }\n    if c { discard a }\n}\n"
+	for policy, want := range map[string]int{"forbidden": 1, "allowed": 0} {
+		dir := t.TempDir()
+		manifest := "[project]\nname = \"plan\"\n[build]\nownership_bookkeeping = \"" + policy + "\"\n[variant.v]\nos = \"linux\"\narch = \"amd64\"\n[target.app]\nkind = \"command\"\nsource = \"cmd/app\"\nvariants = [\"v\"]\n"
+		path := filepath.Join(dir, "cmd", "app", "main.sec")
+		for name, text := range map[string]string{filepath.Join(dir, ".sec", "sec.toml"): manifest, path: source} {
+			if err := os.MkdirAll(filepath.Dir(name), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(name, []byte(text), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		found := 0
+		for _, problem := range analyze(uriFromPath(path), source) {
+			if problem.Code != diagnostics.ForbiddenOwnershipBookkeeping {
+				continue
+			}
+			found++
+			if len(problem.RelatedInformation) == 0 || !strings.Contains(problem.Message, "from build forbids") {
+				t.Errorf("incomplete diagnostic: %+v", problem)
+			}
+		}
+		if found != want {
+			t.Errorf("%s: %d diagnostics, want %d", policy, found, want)
+		}
+	}
+}

@@ -23,6 +23,9 @@ const (
 	// BlockEffectUnknownCallee is a call whose target is not known here (a
 	// function value, an interface method, or a generic constraint method).
 	BlockEffectUnknownCallee BlockEffectKind = "may-block-unknown-callee"
+	// BlockEffectAssembly is an asm statement; its instructions prove nothing
+	// about waiting (inline_assembly.md §§ 16, 105).
+	BlockEffectAssembly BlockEffectKind = "may-block-assembly"
 )
 
 // BlockEffectSite is one direct site that may block, or whose blocking
@@ -172,6 +175,8 @@ func (a *Analyzer) validateFunctionNoBlockGuarantee(fn *ast.FunctionDeclaration,
 		kind = "foreign call with unknown blocking behavior"
 	case BlockEffectUnknownCallee:
 		kind = "call with unknown blocking behavior"
+	case BlockEffectAssembly:
+		kind = "asm with unknown blocking behavior"
 	case BlockEffectOperation:
 		kind = "blocking operation " + site.Operation
 	}
@@ -204,6 +209,9 @@ func noBlockEffectHelp(kind BlockEffectKind) string {
 		return "A call to an extern function may block unless its declaration says otherwise. When the foreign documentation guarantees it never blocks, mark the extern declaration @noBlock as a trusted foreign contract."
 	case BlockEffectUnknownCallee:
 		return "This call's target is not known here (a function value, an interface method, or a generic constraint method), so whether it blocks cannot be proven. Call a known function or concrete method directly, or remove @noBlock."
+	}
+	if kind == BlockEffectAssembly {
+		return "The compiler does not know whether these instructions wait. Use a compiler-known operation, or remove @noBlock."
 	}
 	return "Remove the blocking operation from every path reachable from this function, or remove @noBlock."
 }

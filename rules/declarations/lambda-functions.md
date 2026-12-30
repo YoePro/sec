@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-14
-- **Last updated:** 2026-12-29 (§ 38 reference to the native representation); 2026-11-07
+- **Last updated:** 2026-12-30 (§ 48 callable copyability and `@noCopy` function types); 2026-12-29 (§ 38 reference to the native representation); 2026-11-07
 - **Document revision:** 2.1
 - **Language version:** Sec 0.1
 - **Replaces:** `rules/declarations/functions_lambda.txt`
@@ -364,6 +364,8 @@ When a less-demanding callable is converted to a more-demanding callable type, t
 
 No callable conversion may make an operation require less authority than the source callable actually needs.
 
+Copy classification is a separate axis from capability: see § 48.
+
 ## 11. Function type identity and compatibility
 
 Callable type compatibility includes at least:
@@ -387,6 +389,8 @@ A callable assignment must preserve or safely strengthen callable authority acco
 mut fn() int require(task)
 -> fn(-> Resource) Handle require(thread)
 ```
+
+Whether a callable value may be copied is part of its resolved contract where needed to prevent erasure (§ 48.1); it is not a public spelling of the captured environment.
 
 ## 12. Named functions as callable values
 
@@ -749,6 +753,8 @@ For a mutable closure with copyable owned captures, each closure copy receives i
 
 The compiler must never implement closure copying as an untracked alias to one mutable environment unless another explicit reference-sharing abstraction defines that behavior.
 
+A move-only closure never converts into a plain copyable function type (§ 48.1).
+
 ## 28. Consuming closures
 
 A closure becomes `-> fn` when invoking it consumes environment state such that the callable cannot remain valid for another invocation.
@@ -938,6 +944,8 @@ type Handler struct {
 ```
 
 A move-only closure makes the containing value subject to the ordinary move-only composition rules.
+
+Fields, payloads, arrays and collections keep the copy classification of the callables they hold (§ 48.3).
 
 ## 37. Concurrency
 
@@ -1234,3 +1242,132 @@ Related rules are owned elsewhere:
 - concurrency crossing and synchronization: concurrency rulebooks;
 - effects and escape analysis: compiler analysis rulebooks;
 - physical callable ABI and foreign callbacks: `rules/platform/abi.md` and FFI rulebook.
+
+---
+
+## 48. Callable copyability contract
+
+### 48.1 Capability and copyability are independent
+
+Callable capability (`fn`, `mut fn`, `-> fn`) decides the authority needed to
+invoke a callable and whether invocation consumes it. Copy classification decides
+whether the value may be implicitly duplicated. Neither replaces the other.
+
+An explicitly declared plain reusable function type (`fn(...) R`, `mut fn(...) R`)
+admits only callable values whose whole resolved environment is implicitly
+copyable under `rules/memory/copy_move.md` §§ 3 and 4.7. That includes no
+environment and environments whose independent duplication is legal under the
+trivial-copy and borrowing rules. A known target with a move-only environment does
+not enter such a contract merely because its invocation signature matches.
+
+An inferred closure value keeps the copy classification of its complete
+environment: a move-only owned capture, a `ref mut` capture or another
+non-copyable constituent makes it move-only. A `-> fn` is move-only regardless of
+its environment. Inference, assignment, conversion, abstraction and storage never
+lose these facts, and an inferred reusable move-only closure is not
+interchangeable with a declared copyable contract of the same signature.
+
+The classification is part of the resolved semantic type or contract identity
+where needed to prevent erasure, including generic specialization, aggregate
+layout and destruction selection and separately compiled boundaries. Capture names,
+creation-site identity and physical environments need not be source-visible or part
+of the public signature. The classification is never recovered from a runtime
+target, inferred from representation size, or chosen as copyable because no
+environment is visible at a use site.
+
+Introducing a value into a copyable contract requires a proven compatible copy
+classification; an unknown or potentially non-copyable environment is not enough.
+A copyable closure's environment is duplicated independently (§ 27). There is no
+implicit user clone, hidden allocation or shared mutable alias. When the target
+cannot yet realize a legal copy, lowering fails closed rather than aliasing the
+environment.
+
+### 48.2 Named non-copyable function types
+
+`@noCopy` (`rules/foundations/attributes.md` §§ 50–53) applies to named native
+function-type declarations, including reusable capabilities. There is no new
+keyword, anonymous-type annotation or variable-level override.
+
+```sec
+@noCopy
+type CounterAction mut fn() int
+```
+
+The type has exclusive, reusable invocation authority and is explicitly
+non-copyable. A `@noCopy` type over `fn(...) R` has shared reusable authority, and
+over `-> fn(...) R` it stays consuming.
+
+A compatible inferred move-only closure converts explicitly and directly into an
+appropriate `@noCopy` named function type, keeping its environment and moving
+ownership with the explicit-move rules. The conversion never passes through a
+copyable function type first.
+
+```sec
+let mut count := 0
+let mut next := capture(ref mut count) fn() int {
+    count += 1
+    return count
+}
+
+let mut action := CounterAction(<-next)
+action()
+action()
+```
+
+After the transfer commits, `next` is unavailable. The exclusive borrow stays with
+the environment now owned by `action`, repeated invocation is legal with the
+needed mutable authority and the captured storage outlives the uses.
+
+The target's copy restriction applies even when the source happens to be copyable,
+and a non-copyable callable never converts into a copyable contract. An otherwise
+permitted conversion to a consuming contract stays possible under the ordinary
+transfer, nominal, lifetime, requirement and effect rules.
+
+Named guarantees (`@noAlloc`, `@noPanic`, `@noBlock`, `@stackBound`,
+`@noReentry`), execution requirements, signatures, parameter modes, target and ABI
+constraints and nominal conversion rules are enforced independently. `@noCopy`
+authorizes nothing otherwise invalid.
+
+`@noCopy` is not a linear-use obligation: an ordinary non-copyable callable may be
+destroyed without being invoked, `-> fn` controls consumption at invocation rather
+than mandatory invocation, and no future linear obligation is erased by a
+conversion to a callable type.
+
+### 48.3 Ownership consequences
+
+Named non-copyable callables are borrowed, moved, returned and stored in aggregates
+and collections under the existing rules. A reference to one grants no permission
+to copy the referent, and borrowing does not make an incompatible copyable
+function-type contract legal; no structural callable-borrow coercion exists.
+
+```sec
+fn Execute(action: ref mut CounterAction) int {
+    return action()
+}
+```
+
+A named reusable non-copyable source passed by value uses the explicit move syntax
+at a transfer boundary; return boundaries stay intrinsically transferring.
+Parameters, fields, union payloads, arrays, collections, assignments, returns and
+generics apply the same compatibility and ownership rules, and aggregate
+classification composes from the contained types. Flow joins, generic
+substitution, reanalysis, imported signatures and persistent analysis artifacts
+keep the classification, and an open callable contract is never copyable merely
+because the known targets are.
+
+### 48.4 Required tests
+
+Accepted: ordinary function or non-capturing lambda into plain `fn`/`mut fn`; a
+lambda with trivially copyable owned capture, where each copy has independent
+state; direct `CounterAction(<-next)` with repeated invocation through
+`ref mut CounterAction`; move, return and aggregate storage of a named
+non-copyable callable. Move-only: inferred closures with a `ref mut` or
+non-consumed move-only capture. Rejected: introducing such a closure into a
+copyable `fn` or `mut fn` through binding, expression, argument, field, return,
+conversion or generic specialization; copying a named `@noCopy` callable or
+converting it to a plain type, also through a borrowed referent; a captured borrow
+escaping through named conversion or aggregate. Invocation consumption of `-> fn`,
+callable guarantees and execution requirements stay checked across imported and
+reanalyzed boundaries. Native execution copies, moves, calls and destroys
+correctly, or rejects an unsupported environment by name without a partial
+artifact.

@@ -35,6 +35,10 @@ func ValidateTargetProfile(definition Definition, profile ResolvedTargetProfile)
 		return fmt.Errorf("invalid target profile for %s/%s: %w", definition.OS, definition.Arch, err)
 	}
 	selected.BoundedMemory = layout.BoundedMemoryFacts{}
+	if err := validateOwnershipBookkeeping(definition, selected.OwnershipBookkeeping); err != nil {
+		return fmt.Errorf("invalid target profile for %s/%s: %w", definition.OS, definition.Arch, err)
+	}
+	selected.OwnershipBookkeeping = layout.OwnershipBookkeepingFacts{}
 	selected.ResourceLimits = ProfileResourceLimits{}
 	selected.ResourcePolicies = ProfileResourcePolicies{}
 	if selected != canonical {

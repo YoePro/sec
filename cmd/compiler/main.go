@@ -6,16 +6,15 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"text/tabwriter"
 
 	"sec/internal/ast"
+	"sec/internal/compiler/planning"
 	"sec/internal/diagnostics"
 	"sec/internal/lexer"
 	"sec/internal/parser"
-	platformtarget "sec/internal/platform/target"
 	"sec/internal/project"
 	"sec/internal/sema"
 )
@@ -60,56 +59,69 @@ func runCLI() {
 		return
 	}
 
+	args = flag.Args()[1:]
+	if cpuCommands[command] {
+		var err error
+		if args, cliCPU, err = takeCPUOption(args); err != nil {
+			reportToolError("usage", "%v", err)
+			exitCLI(1)
+		}
+	}
+
 	if command == "platform" {
-		exitCLI(runPlatformCommand(flag.Args()[1:], os.Stdout, os.Stderr))
+		exitCLI(runPlatformCommand(args, os.Stdout, os.Stderr))
+	}
+
+	if command == "contracts" {
+		exitCLI(runContractsCommand(args, os.Stdout, os.Stderr))
 	}
 
 	if command == "init" {
-		runInitCommand(flag.Args()[1:])
+		runInitCommand(args)
 		return
 	}
 
 	if command == "emit-llvm" {
-		runEmitLLVMCommand(flag.Args()[1:])
+		runEmitLLVMCommand(args)
 		return
 	}
 
 	if command == "emit-ir" {
-		runEmitIRCommand(flag.Args()[1:])
+		runEmitIRCommand(args)
 		return
 	}
 
 	if command == "emit-sec-mlir" {
-		runEmitSecMLIRCommand(flag.Args()[1:])
+		runEmitSecMLIRCommand(args)
 		return
 	}
 
 	if command == "emit-mlir" {
-		runEmitMLIRCommand(flag.Args()[1:])
+		runEmitMLIRCommand(args)
 		return
 	}
 
 	if command == "build" {
-		runBuildCommand(flag.Args()[1:])
+		runBuildCommand(args)
 		return
 	}
 
 	if command == "test" {
-		exitCLI(runTestCommand(flag.Args()[1:], os.Stdout))
+		exitCLI(runTestCommand(args, os.Stdout))
 	}
 
 	if command == "analyse" {
-		runAnalyseCommand(flag.Args()[1:], os.Stdout)
+		runAnalyseCommand(args, os.Stdout)
 		return
 	}
 
 	if command == "check" {
-		runCheckCommand(flag.Args()[1:], os.Stdout)
+		runCheckCommand(args, os.Stdout)
 		return
 	}
 
 	if command == "fmt" {
-		if err := runFmtCommand(flag.Args()[1:]); err != nil {
+		if err := runFmtCommand(args); err != nil {
 			if _, ok := err.(*formatCheckError); ok {
 				fmt.Fprintln(os.Stderr, err)
 			} else {
@@ -125,7 +137,7 @@ func runCLI() {
 			printUsage()
 			exitCLI(1)
 		}
-		inputs := flag.Args()[1:]
+		inputs := args
 		switch command {
 		case "parse":
 			runParseInputs(inputs)
@@ -415,7 +427,7 @@ func runEmitLLVMCommand(args []string) {
 		defer os.Remove(path)
 		llvmPath = path
 	}
-	translateToLLVMIR(llvmDialectPath, llvmPath, mlirBin)
+	translateToLLVMIR(analyzed.Analyzer, llvmDialectPath, llvmPath, mlirBin)
 	if outputFile == "-" {
 		ir, err := os.ReadFile(llvmPath)
 		if err != nil {
@@ -627,80 +639,14 @@ func resolveCoreLibrary(program *ast.Program) {
 	resolveCoreLibraryWithSources(program, nil)
 }
 
+// resolveCoreLibraryWithSources loads the compiler's core sources in front of
+// program. A core source that cannot be read or parsed ends the command.
+// Rules: rules/library/core-library.md; rules/tooling/testing.md — §§ 4.3–4.4, 28.4.
 func resolveCoreLibraryWithSources(program *ast.Program, sourceFiles []string) {
-	root := findCompilerSourceRoot(sourceFiles)
-	markTrustedCoreSources(program, root)
-	if programContainsCoreSource(program) {
-		return
-	}
-	core := parseCoreLibrary(sourceFiles)
-	if core == nil || len(core.Statements) == 0 {
-		return
-	}
-	program.Statements = append(append([]ast.Statement{}, core.Statements...), program.Statements...)
-	mergeSourceProvenance(program, core)
-}
-
-func mergeSourceProvenance(destination, source *ast.Program) {
-	if destination == nil || source == nil {
-		return
-	}
-	if destination.SourceProvenance == nil {
-		destination.SourceProvenance = map[string]ast.SourceProvenance{}
-	}
-	for file, provenance := range source.SourceProvenance {
-		destination.SourceProvenance[file] = provenance
-	}
-}
-
-// markTrustedCoreSources is the compiler-loader trust boundary required by
-// rules/library/core-library.md and correction9.md. Canonical path containment
-// is converted here into explicit provenance consumed by Sema.
-func markTrustedCoreSources(program *ast.Program, root string) {
-	if program == nil {
-		return
-	}
-	coreRoot, err := filepath.Abs(filepath.Join(root, "sec", "core"))
-	if err != nil {
-		return
-	}
-	if resolved, resolveErr := filepath.EvalSymlinks(coreRoot); resolveErr == nil {
-		coreRoot = resolved
-	}
-	if program.SourceProvenance == nil {
-		program.SourceProvenance = map[string]ast.SourceProvenance{}
-	}
-	for _, stmt := range program.Statements {
-		file := statementTokenForSource(stmt).File
-		if file == "" {
-			continue
-		}
-		absolute, absErr := filepath.Abs(file)
-		if absErr != nil {
-			continue
-		}
-		if resolved, resolveErr := filepath.EvalSymlinks(absolute); resolveErr == nil {
-			absolute = resolved
-		}
-		relative, relErr := filepath.Rel(coreRoot, absolute)
-		if relErr == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-			program.SourceProvenance[file] = ast.SourceCore
-		}
-	}
-}
-
-func programContainsCoreSource(program *ast.Program) bool {
-	if program == nil {
-		return false
-	}
-	for _, stmt := range program.Statements {
-		token := statementTokenForSource(stmt)
-		path := filepath.ToSlash(filepath.Clean(token.File))
-		if strings.Contains(path, "/sec/core/") || strings.HasPrefix(path, "sec/core/") {
-			return true
-		}
-	}
-	return false
+	directory := filepath.Join(project.CompilerSourceRootFor(sourceFiles...), "sec", "core")
+	planning.LoadCore(program, directory, func(path string) (*ast.Program, bool) {
+		return parseSourceInclude(path, CompilerTarget{}), true
+	})
 }
 
 func statementTokenForSource(stmt ast.Statement) lexer.Token {
@@ -726,26 +672,6 @@ func statementTokenForSource(stmt ast.Statement) lexer.Token {
 	}
 }
 
-// parseCoreLibrary loads implicit core production sources without core's own
-// tests. Explicit core test selection uses the ordinary test compilation path.
-// Rules: rules/tooling/testing.md — §§4.3–4.4,28.4.
-func parseCoreLibrary(sourceFiles []string) *ast.Program {
-	root := findCompilerSourceRoot(sourceFiles)
-	matches, err := filepath.Glob(filepath.Join(root, "sec", "core", "*.sec"))
-	if err != nil || len(matches) == 0 {
-		return nil
-	}
-	matches = productionDependencySources(matches)
-	sort.Strings(matches)
-	core := &ast.Program{}
-	for _, path := range matches {
-		source := parseSourceInclude(path, CompilerTarget{})
-		core.Statements = append(core.Statements, source.Statements...)
-	}
-	markTrustedCoreSources(core, root)
-	return core
-}
-
 func parseSourceInputs(inputs []string, target CompilerTarget, filterTarget bool) (*ast.Program, diagnosticSummary) {
 	files, err := collectSourceFiles(inputs)
 	if err != nil {
@@ -761,7 +687,7 @@ func parseSourceInputs(inputs []string, target CompilerTarget, filterTarget bool
 	summary := diagnosticSummary{}
 	included := 0
 	for _, file := range files {
-		if filterTarget && !sourcePathMatchesTarget(file, target) {
+		if filterTarget && !platformSourceMatches(file, target) {
 			continue
 		}
 		program, fileSummary := parseSourceFileWithDiagnostics(file)
@@ -802,56 +728,6 @@ func collectSourceRootsFromInputs(inputs []string) []string {
 		return nil
 	}
 	return files
-}
-
-// sourcePathMatchesTarget keeps a source whose platform/<os>[/<arch>] segments
-// name the selected Target. Only an operating system of the target registry
-// selects by OS: any other directory below platform is a platform-common module
-// that participates for every Target.
-// Rules: rules/platform/platform_model.md — § 22 (platform-common and
-// architecture-specific sources); rules/projects/modules.md — §§ 8–9.
-func sourcePathMatchesTarget(path string, target CompilerTarget) bool {
-	parts := strings.Split(filepath.ToSlash(filepath.Clean(path)), "/")
-	for i := 0; i+2 < len(parts); i++ {
-		if parts[i] != "platform" {
-			continue
-		}
-		osPart := parts[i+1]
-		if !isKnownTargetOS(osPart) {
-			return true
-		}
-		if target.OS != "" && osPart != target.OS {
-			return false
-		}
-		if i+3 < len(parts) {
-			archPart := parts[i+2]
-			if isKnownTargetArch(archPart) && target.Arch != "" && archPart != target.Arch {
-				return false
-			}
-		}
-		return true
-	}
-	return true
-}
-
-// isKnownTargetOS reports whether part names an operating system of the target
-// registry. Rules: rules/platform/platform_model.md — § 22.
-func isKnownTargetOS(part string) bool {
-	for _, definition := range platformtarget.Definitions() {
-		if definition.OS == part {
-			return true
-		}
-	}
-	return false
-}
-
-func isKnownTargetArch(part string) bool {
-	switch part {
-	case "amd64", "arm64", "arm32", "armv6", "armv7", "riscv64", "x86", "cortex-m4":
-		return true
-	default:
-		return false
-	}
 }
 
 func collectSourceFiles(inputs []string) ([]string, error) {
@@ -1012,191 +888,6 @@ func validateProgramTarget(program *ast.Program, current CompilerTarget) error {
 
 func resolveStdlibImports(program *ast.Program, target CompilerTarget) {
 	resolveStdlibImportsWithSources(program, target, nil)
-}
-
-func sourceIncludePaths(path string, target CompilerTarget) ([]string, bool) {
-	return sourceIncludePathsWithSources(path, target, nil)
-}
-
-// sourceIncludePathsWithSources selects compiler-owned roots through the project
-// model before ordinary project lookup. An unresolved reserved root never falls
-// through to a project-local module.
-// Rules: rules/projects/projects.md — §16; rules/projects/modules.md — §§8–9.
-func sourceIncludePathsWithSources(path string, target CompilerTarget, sourceFiles []string) ([]string, bool) {
-	resolver := project.NewSourceModuleResolver(findCompilerSourceRoot(sourceFiles), "")
-	if paths, owned := resolver.CompilerImportSources(path); owned {
-		paths = compilerTargetImportSources(paths, target)
-		return paths, len(paths) != 0
-	}
-	return projectIncludePaths(path, sourceFiles)
-}
-
-func resolveCompilerRelativeSourcePath(path string, sourceFiles []string) string {
-	if filepath.IsAbs(path) {
-		return path
-	}
-	if _, err := os.Stat(path); err == nil {
-		return filepath.Clean(path)
-	}
-	return filepath.Join(findCompilerSourceRoot(sourceFiles), path)
-}
-
-func findCompilerSourceRoot(sourceFiles []string) string {
-	starts := []string{}
-	for _, sourceFile := range sourceFiles {
-		if sourceFile != "" {
-			starts = append(starts, filepath.Dir(sourceFile))
-		}
-	}
-	if cwd, err := os.Getwd(); err == nil {
-		starts = append(starts, cwd)
-	}
-	if executable, err := os.Executable(); err == nil {
-		starts = append(starts, filepath.Dir(executable))
-	}
-	return project.DiscoverCompilerSourceRoot(starts)
-}
-
-func projectIncludePaths(path string, sourceFiles []string) ([]string, bool) {
-	trimmed := strings.Trim(strings.TrimSuffix(path, ".sec"), "/")
-	if trimmed == "" || strings.HasPrefix(trimmed, "std/") || strings.HasPrefix(trimmed, "platform/") {
-		return nil, false
-	}
-
-	for _, root := range projectSourceRoots(sourceFiles) {
-		if paths, ok := projectIncludePathsUnderRoot(root, trimmed); ok {
-			return paths, true
-		}
-	}
-	return nil, false
-}
-
-// projectIncludePathsUnderRoot resolves one project import under root through the shared
-// project model, so the CLI and LSP see the same module source set.
-// Rules: rules/projects/modules.md — §§3,8–9.
-func projectIncludePathsUnderRoot(root string, importPath string) ([]string, bool) {
-	return project.ProjectImportSources(root, importPath)
-}
-
-func projectSourceRoots(sourceFiles []string) []string {
-	seen := map[string]bool{}
-	roots := []string{}
-	add := func(root string) {
-		if root == "" {
-			return
-		}
-		root = filepath.Clean(root)
-		if seen[root] {
-			return
-		}
-		seen[root] = true
-		roots = append(roots, root)
-	}
-
-	for _, sourceFile := range sourceFiles {
-		if sourceFile == "" {
-			continue
-		}
-		add(findProjectRoot(sourceFile))
-		add(filepath.Dir(sourceFile))
-	}
-	if cwd, err := os.Getwd(); err == nil {
-		add(findProjectRoot(cwd))
-	}
-	return roots
-}
-
-func findProjectRoot(path string) string {
-	current := filepath.Clean(path)
-	if info, err := os.Stat(current); err == nil && !info.IsDir() {
-		current = filepath.Dir(current)
-	}
-	for {
-		if info, err := os.Stat(filepath.Join(current, ".sec", "sec.toml")); err == nil && !info.IsDir() {
-			return current
-		}
-		parent := filepath.Dir(current)
-		if parent == current {
-			break
-		}
-		current = parent
-	}
-	if info, err := os.Stat(path); err == nil && info.IsDir() {
-		return filepath.Clean(path)
-	}
-	return filepath.Dir(filepath.Clean(path))
-}
-
-func canSourceIncludeModule(name string) bool {
-	switch name {
-	case "fmt", "io", "unicode":
-		return true
-	default:
-		return false
-	}
-}
-
-func canSourceIncludePlatform(path string) bool {
-	return strings.HasPrefix(path, "platform/")
-}
-
-func stdlibModuleName(path string) string {
-	if len(path) > 4 && path[:4] == "std/" {
-		return path[4:]
-	}
-	return path
-}
-
-func stdlibModulePath(name string, target CompilerTarget) string {
-	if target.OS != "" && target.Arch != "" {
-		switch name {
-		case "io":
-			return filepath.Join("sec", "stdlib", name, "write."+target.OS+"."+target.Arch+".sec")
-		}
-	}
-	return filepath.Join("sec", "stdlib", name, name+".sec")
-}
-
-func stdlibModulePaths(name string, target CompilerTarget, sourceFiles []string) []string {
-	primary := resolveCompilerRelativeSourcePath(stdlibModulePath(name, target), sourceFiles)
-	dir := filepath.Dir(primary)
-	matches, err := filepath.Glob(filepath.Join(dir, "*.sec"))
-	if err != nil || len(matches) == 0 {
-		return []string{primary}
-	}
-	sort.Strings(matches)
-
-	seen := map[string]bool{}
-	out := []string{}
-	add := func(path string) {
-		path = filepath.Clean(path)
-		if seen[path] || !sourcePathMatchesTarget(path, target) {
-			return
-		}
-		seen[path] = true
-		out = append(out, path)
-	}
-
-	add(primary)
-	for _, match := range matches {
-		add(match)
-	}
-	return out
-}
-
-func sourceIncludePath(path string, target CompilerTarget) (string, bool) {
-	module := stdlibModuleName(path)
-	if canSourceIncludeModule(module) {
-		return stdlibModulePath(module, target), true
-	}
-	if canSourceIncludePlatform(path) {
-		trimmed := strings.Trim(path, "/")
-		if strings.HasSuffix(trimmed, ".sec") {
-			trimmed = strings.TrimSuffix(trimmed, ".sec")
-		}
-		return filepath.Join("sec", trimmed+".sec"), true
-	}
-	return "", false
 }
 
 func parseSourceInclude(path string, target CompilerTarget) *ast.Program {

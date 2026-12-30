@@ -3,6 +3,8 @@ package target
 import (
 	"encoding/json"
 	"fmt"
+
+	"sec/internal/diagnostics"
 )
 
 // ProfileFamily is a compiler-known capability/policy baseline, independent of
@@ -34,7 +36,7 @@ func ParseProfileFamily(value string) (ProfileFamily, error) {
 			return family, nil
 		}
 	}
-	return "", fmt.Errorf("unknown target-profile family %q; expected hosted, rtos or baremetal", value)
+	return "", diagnostics.PlatformErrorf(diagnostics.UnknownDefinition, "unknown target-profile family %q; expected hosted, rtos or baremetal", value)
 }
 
 // MarshalJSON retains established wire identities and rejects invented families.

@@ -33,6 +33,9 @@ type platformTargetInfo struct {
 	Profile             string                              `json:"profile"`
 	ProfileFamily       platformtarget.ProfileFamily        `json:"profile_family,omitempty"`
 	Status              string                              `json:"status"`
+	CPU                 string                              `json:"cpu,omitempty"`
+	CPUFeatures         []string                            `json:"cpu_features,omitempty"`
+	CPUs                []string                            `json:"selectable_cpus,omitempty"`
 	PointerWidthBits    uint16                              `json:"pointer_width_bits"`
 	Endianness          string                              `json:"endianness"`
 	DataLayout          string                              `json:"data_layout,omitempty"`
@@ -131,6 +134,7 @@ func platformTargetInfoOf(definition platformtarget.Definition) (platformTargetI
 		AtomicFacts: len(plan.Atomics.Facts()), IPCFacts: len(plan.IPC.Facts()), MutexFacts: len(plan.Mutex.Facts()),
 		PhysicalThreads: plan.PhysicalThreads.Defined(), Stages: map[string]bool{}, Fingerprints: plan.Fingerprints(),
 	}
+	info.CPU, info.CPUFeatures, info.CPUs = plan.CPU.Name, plan.CPU.Features, definition.CPUs()
 	if family, err := definition.ProfileFamily(); err == nil {
 		info.ProfileFamily = family
 		profile, err := platformtarget.ResolveTargetProfile(definition, "", "", "")
@@ -202,6 +206,12 @@ func writePlatformTargetInfo(out io.Writer, info platformTargetInfo) {
 	if info.ProfileFingerprints != nil {
 		line("profile fingerprint", "%s", info.ProfileFingerprints.Profile)
 		line("safety policy", "%s", info.SafetyPolicy)
+	}
+	if info.CPU != "" {
+		line("cpu", "%s (selectable: %s)", info.CPU, strings.Join(info.CPUs, ", "))
+		if len(info.CPUFeatures) != 0 {
+			line("cpu features", "%s", strings.Join(info.CPUFeatures, " "))
+		}
 	}
 	line("pointer", "%d bits, %s-endian", info.PointerWidthBits, info.Endianness)
 	if info.DataLayout != "" {

@@ -3340,7 +3340,9 @@ func (p *Parser) parseFunctionDeclarationCore() *ast.FunctionDeclaration {
 	p.skipPeekComments()
 	if p.peekToken.Type == lexer.MLIR {
 		if !unsafeCallable {
-			p.reportMLIRBodyPlacement("function %s needs `unsafe` before `fn` to have an MLIR body at %d:%d", fn.Name.Value, p.peekToken.Line, p.peekToken.Column)
+			marker := p.peekToken
+			p.addDiagnostic(compilerdiagnostics.ParserMLIRRequiresUnsafe, marker, nil, &marker,
+				"function %s needs `unsafe` before `fn` to have an MLIR body at %d:%d", fn.Name.Value, marker.Line, marker.Column)
 		}
 		fn.MLIRBody = p.parseMLIRFunctionBody()
 		return fn

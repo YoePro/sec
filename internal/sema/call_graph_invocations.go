@@ -12,6 +12,7 @@ func (a *Analyzer) recordResolvedCallGraph(expr *ast.CallExpression, function Fu
 	execution, recordCall := a.callGraphExecutionForCall(expr)
 	constraintOwner, constraint := a.constraintCallOwner(function, receiver, isMethodCall)
 	if !a.summaryPass && a.callGraphPathReachable && recordCall {
+		a.noteStaticWriteCall(function.Name, callCalleeDefinitionToken(expr))
 		if dispatch == CallDispatchInterface {
 			a.recordInterfaceGraphCall(contractReceiver, function, callCalleeDefinitionToken(expr), execution)
 		} else if !sameStackExecution(execution) && constraint {

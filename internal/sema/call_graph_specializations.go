@@ -42,6 +42,8 @@ func (a *Analyzer) recordGenericToString(receiver Type, token lexer.Token) {
 			return
 		}
 	}
+	a.noteStaticWriteCall("ToString", token)
+	a.noteUnknownStaticWrites(a.currentCallable, token, constraintCallReason)
 	a.genericConstraintCalls[key] = append(a.genericConstraintCalls[key], genericConstraintCall{
 		parameter: receiver.Name, method: "ToString", token: token, execution: CallExecutionSynchronous,
 		fallback: true, context: a.activeAllocationContext(),
@@ -104,6 +106,8 @@ func (a *Analyzer) recordGenericConstraintCall(receiver Type, method Function, t
 			return
 		}
 	}
+	a.noteStaticWriteCall(method.Name, token)
+	a.noteUnknownStaticWrites(a.currentCallable, token, constraintCallReason)
 	a.genericConstraintCalls[key] = append(a.genericConstraintCalls[key], genericConstraintCall{
 		parameter: receiver.Name, method: method.Name, arguments: len(method.Parameters), token: token, execution: execution,
 		contract:   functionTypeGraphContract(functionTypeFromFunction(method)),

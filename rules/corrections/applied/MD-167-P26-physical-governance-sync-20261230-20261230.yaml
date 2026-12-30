@@ -1,0 +1,54 @@
+# Schema-v2 merge supplement for governance/memory.yaml.
+# Edit the two existing descriptions by exact point ID; preserve state,
+# historical metadata, evidence, independent remainders and other points.
+# No point ID allocation. Baseline 079c010b0cefc6ca352a1110265e77e2c2749a44.
+schema_version: 2
+area: memory
+purpose: MD-167 physical reference/slice layout and transport integration.
+integrations:
+  - id: lowering.reference-model
+    area: profile-selected-reference-lowering
+    remaining:
+      - id: MEM-000306
+        description: >-
+          P26-08 (package26-todo.md; previously narrowed 2026-12-22).
+          MD-167 decisions D2–D5 (2026-12-30) resolve mixed and stored
+          reference representation: the wide direct-reference shape
+          {address, domain, epoch} uses a null domain only for a
+          proven alternative; a non-null domain selects the actual
+          expected epoch. Preserve full logical epoch width, canonical
+          fixed aggregate reference slots, holder versus referent
+          provenance, selected-field/element/payload projections and
+          copy/move/lifetime/authority facts. Consume the P19 logical
+          selected-policy contract (LOWER-000838) and existing P24/P25
+          layout/CallABIPlan machinery; verify and lower only the
+          selected dynamic checks. Preserve the 2026-12-22 call-local
+          validation proof and narrow uniquely recoverable origins,
+          while retaining wide transport where an authorized return
+          or escape could not otherwise recover the selected domain
+          and epoch. Test mixed origins and different Arenas, stored
+          aggregate values, compatible ABI, call-local proof expiry,
+          invalid IR/provenance/guards, and maintained native target
+          widths; keep genuinely unsupported boundaries until verified.
+          The separate remainder, a call returning an Arena reference
+          received inside a Result, still needs sec.return_origins
+          on a Result (MD-084 § 2(3) currently limits it to a direct
+          reference); do not close that remainder through MD-167.
+      - id: MEM-000311
+        description: >-
+          P26-16 (package26-todo.md; moved from P24-25 on 2026-12-20).
+          MD-167 decisions D1–D3 (2026-12-30) resolve layout.md § 21(6):
+          keep {data, len} for proven compact slices; use {data, len,
+          domain, epoch} for dynamic, mixed-policy and canonical stored
+          slice slots, with the null-domain proven sentinel in the
+          common wide form. Preserve the plan's index width, full
+          logical epoch width, exact element extent, original domain
+          dependency, subrange/reborrow lifetime and selected validity.
+          Resolve, verify and lower these descriptors under the
+          existing P24 layout and P26 reference policy; do not attach
+          a local alternative to an Arena or use unselected domains.
+          Add 32/64-bit target layout and native tests, including
+          zero-length slices, mixed and stored slices, no unnecessary
+          generation runtime for compact proven references, and
+          independent malformed descriptor/guard negatives. Coordinate
+          LOWER-000838 and MEM-000306; no duplicate layout or P19 owner.

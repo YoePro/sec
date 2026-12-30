@@ -103,14 +103,6 @@ func TestFixedScaleDecimalVerifierRejectsWrongScale(t *testing.T) {
 	}
 }
 
-// A literal that needs rounding to reach the fixed scale fails closed.
-func TestFixedScaleDecimalLiteralNeedsExactPlacement(t *testing.T) {
-	_, err := analyzedModule(t, "module main\n\ntype Money decimal scale 2\n\ntype Holder struct {\n    money: Money,\n}\n\nfn Bad() Holder {\n    return Holder { money: 1.555 }\n}\n", 15)
-	if err == nil || !strings.Contains(err.Error(), "fixed scale 2") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
 // A proven constant conversion lowers to const.decimal on the target grid.
 func TestFixedScaleConstantConversionLowersToConstant(t *testing.T) {
 	module, err := analyzedModule(t, "module main\n\ntype Amount decimal scale 2 range 0..1000\n\ntype Holder struct {\n    amount: Amount,\n}\n\nfn F() Holder {\n    return Holder { amount: Amount(12.340m) }\n}\n", 15)

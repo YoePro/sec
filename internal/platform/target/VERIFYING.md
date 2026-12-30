@@ -71,3 +71,21 @@ baselines, derived-profile composition, further downstream consumers and
 dependency-based invalidation retain their separate governance points. A test
 timeout is incomplete evidence and must be recorded separately from passing
 commands; do not turn an unknown target fact into support to make a test pass.
+
+## Platform model
+
+`compiler.platform-model` in the same governance file is owned by
+[platform_model.md](../../../rules/platform/platform_model.md). These commands
+cover its implemented slice: target identity and fingerprints, one plan per
+Variant, source selection, separation from the host, the link environment, and
+the plan snapshots of the editor.
+
+```sh
+go test ./internal/platform/target ./internal/project ./internal/sourceimports ./internal/linking -count=1 -timeout=120s
+go test ./cmd/compiler -run '^(TestFourVariantsHaveFourPlans|TestSecTestUsesTheProjectPlan|TestCLISourceSelection|TestPlatformTargetInspection|TestWallClockNeedsTargetCapability|TestVariantsLinkIndependently)$' -count=1 -timeout=120s
+go test ./cmd/lsp -run '^(TestPanicPlanInvalidation|TestAllocationProfileInvalidation|TestInvalidManifestDropsPlanFacts)$' -count=1 -timeout=120s
+```
+
+`TestCLISourceSelection` and the native part of `TestSecTestUsesTheProjectPlan`
+need `SEC_MLIR_BIN` and clang. The real links run only for linux-amd64; the arm64
+link in internal/linking also needs lld.

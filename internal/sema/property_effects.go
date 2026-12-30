@@ -100,6 +100,9 @@ func (a *Analyzer) recordPropertyAccessorEffects(expr ast.Expression, property P
 	if a.summaryPass || !a.callGraphPathReachable || a.currentCallable == "" || a.callGraph == nil {
 		return
 	}
+	if property.GetterCallable != nil && (kind == PropertyRead || kind == PropertyCompoundUpdate) || property.SetterCallable != nil && kind != PropertyRead {
+		a.noteStaticWriteCall(property.Name, expressionToken(expr))
+	}
 	if parameter, ok := a.constraintPropertyOwner(property); ok {
 		if kind == PropertyRead || kind == PropertyCompoundUpdate {
 			a.recordConstraintAccessor(parameter, property, "get", expressionToken(expr))

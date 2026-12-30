@@ -162,7 +162,12 @@ LogicalResult verifyBorrow(Op op, bool mutableResult, bool reborrow) {
       return op.emitOpError("reborrow requires a distinct non-zero source_borrow");
   } else {
     auto place = dyn_cast<PlaceType>(op.getSource().getType());
-    auto array = place ? dyn_cast<ArrayType>(place.getElementType()) : ArrayType{};
+    // A named array has the elements of the array it names
+    // (rules/types/types.md § 22.1).
+    Type viewed = place ? place.getElementType() : Type{};
+    while (auto named = dyn_cast_or_null<NamedType>(viewed))
+      viewed = named.getBase();
+    auto array = dyn_cast_or_null<ArrayType>(viewed);
     // P18 section 101: an owning dynamic-array Place is a contiguous source
     // from schema 14; its range length is the runtime length.
     auto dynamic = place ? dyn_cast<DynamicArrayType>(place.getElementType()) : DynamicArrayType{};

@@ -290,6 +290,8 @@ another semantics-preserving descriptor
 
 P16 chooses none of these.
 
+A safe slice keeps its validity dependency through every subrange and reborrow; its descriptor is `data`, `len` when proven and adds `domain`, `epoch` when dynamic, mixed or stored (`rules/memory/layout.md` §§ 21(6), 21(6a)).
+
 ---
 
 # 8. Empty slices

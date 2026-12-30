@@ -13,7 +13,7 @@ import (
 // `<dBW>(level)`. It derives no factor, reference or failure itself.
 //
 // Rules: rules/types/units.md — §§ 37(6), 38; rules/tooling/lsp.md — "Hover".
-func unitConversionHover(text string, program *ast.Program, analyzer *sema.Analyzer, hovered lexer.Token) (hoverResult, bool) {
+func unitConversionHover(text string, program *ast.Program, analyzer *sema.Analyzer, hovered lexer.Token, checks lspAnalysisChecks) (hoverResult, bool) {
 	for _, expression := range astExpressionsInProgram(program) {
 		if !expressionOwnsTypeToken(expression, hovered) && !unitCalleeOwnsToken(expression, hovered) {
 			continue
@@ -29,7 +29,7 @@ func unitConversionHover(text string, program *ast.Program, analyzer *sema.Analy
 		if typ, known := analyzer.ResolvedTypeOf(expression); known {
 			contents += unitDerivationHoverSuffix(analyzer, typ)
 		}
-		if protected, ok := tryExpressionHover(text, program, analyzer, hovered); ok {
+		if protected, ok := tryExpressionHover(text, program, analyzer, hovered, checks); ok {
 			contents += "\n\n" + protected.Contents.Value
 		}
 		return hoverResult{Contents: markupContent{Kind: "markdown", Value: strings.TrimSpace(contents)}, Range: tokenRange(text, hovered)}, true

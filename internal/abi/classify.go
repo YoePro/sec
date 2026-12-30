@@ -125,9 +125,6 @@ func (model *Model) Classify(request ClassificationRequest) (Classification, err
 			return reject(fmt.Sprintf("the foreign ABI defines no %d-bit integer", value.wide))
 		case value.wide > 64 && !model.physical.foreignInt128:
 			return reject("the foreign ABI defines no 128-bit integer")
-		case model.physical.algorithm == algorithmRISCV && model.physical.floats != 0 && value.bitfields && value.hasFloating() && value.size <= 2*model.physical.word:
-			// The psABI flattens each bitfield as a member of its own.
-			return reject("a small struct with both a floating member and C bitfields")
 		case model.physical.algorithm == algorithmAAPCS32 && request.Position.Kind != ReturnPosition &&
 			value.size > expandedShapeBytes && value.memberAlign < value.align:
 			// The callee would have to move the copy to an aligned address.
@@ -430,15 +427,19 @@ func (c classifier) riscv() (ABIArgSpec, *ABIArgSpec) {
 		}
 		return c.direct("composite in integer registers", c.words(word)...)
 	}
-	if c.model.floats == 0 || c.position.Kind == VarArgPosition || c.value.variant || c.value.overlapping || c.value.size > 2*word || len(c.value.leaves) > 2 {
+	members := c.value.leaves
+	if c.value.bitfields {
+		members = c.value.flat
+	}
+	if c.model.floats == 0 || c.position.Kind == VarArgPosition || c.value.variant || c.value.overlapping || c.value.size > 2*word || len(members) > 2 {
 		return integer(), nil
 	}
 	floating := false
-	parts := make([]ABIValuePartSpec, len(c.value.leaves))
-	for index, member := range c.value.leaves {
+	parts := make([]ABIValuePartSpec, len(members))
+	for index, member := range members {
 		// The psABI pairs a floating member only with a floating or integer
 		// one; an address is neither.
-		if member.address || member.size > word || member.offset%member.size != 0 {
+		if member.address || member.size > word {
 			return integer(), nil
 		}
 		class := IntegerClass

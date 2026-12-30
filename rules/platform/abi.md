@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-16
-- **Last updated:** 2026-12-29 (§ 15 alignment of a raised aggregate); 2026-12-29 (MLIR function bodies); 2026-08-16
+- **Last updated:** 2026-12-30 (§ 15 RISC-V members); 2026-12-29 (§ 15 alignment of a raised aggregate); 2026-12-29 (MLIR function bodies); 2026-08-16
 - **Document revision:** 1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/platform/abi.md`
@@ -433,9 +433,15 @@ Under the System V convention for x86-64 a `long double` in x87's 80-bit format 
 
 A bitfield is an integer part at the bytes it occupies. A struct with a bitfield
 of non-zero width, also an unnamed one, is no homogeneous aggregate. WebAssembly
-passes an aggregate of one bitfield as its base type. The RISC-V conventions with
-floating registers flatten each bitfield as a member of its own; a small struct
-with both a floating member and bitfields is not supported there yet.
+passes an aggregate of one bitfield as its base type.
+
+The RISC-V conventions with floating registers pass a struct of at most two
+registers by its members when it has one or two members, at least one of them is
+floating and neither is an address. Packing does not matter. Each bitfield is a
+member of its own there, also an unnamed one. A zero-width bitfield is no
+member, but a struct that declares one and has two members travels in integer
+registers. The register for a bitfield holds the bytes from its first bit on;
+the bits above the bitfield have no meaning.
 
 ---
 

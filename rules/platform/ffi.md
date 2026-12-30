@@ -1763,6 +1763,10 @@ Integrated 2026-11-20 from `rules/corrections/applied/MD-021-c-binding-environme
 
 **§ 56(9)** The packages that ship with the compiler lie in `sec/platform/c-bindings/ID/VERSION/` below the compiler's own source root, each with its metadata in `c-bindings.toml` and its modules below `bindings.source_root`. The two directory names are the package's identity; metadata that states another one is malformed. The root is the one the running compiler belongs to, never a directory of the project. A selected package records its origin, `compiler` or `project`. A project package with the identity of a shipped one is a conflict when its metadata or the declarations of its modules differ, and otherwise the shipped one stands.
 
+**§ 56(10)** `sec.hosted-c` ships with the compiler and defines the C types below `c::stddef`, `c::stdint`, `c::signal`, `c::wchar`, `c::time` and, except on Windows, `c::posix`, for `c_runtime` `glibc` and `musl` (Linux), `libsystem` (macOS), `freebsd-libc` (FreeBSD) and `ucrt` (Windows). `freebsd-libc` needs `c_runtime_version` 12.0 or later, and `musl` on 32-bit Arm 1.2 or later. `c::stdarg::va_list` is not among them: it is an array type on some targets, which an alias cannot name.
+
+**§ 56(11)** A Variant without `c_bindings` for which no single environment fits is no error until a source uses a binding name. S1078 then states the reason, such as the environments that fit equally well.
+
 ## 57. Foreign stack and reentry contracts
 
 ### 57.1 Source declaration

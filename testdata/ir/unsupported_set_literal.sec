@@ -1,0 +1,7 @@
+module main
+
+fn Pick() bool {
+    let values: set[int] := {1, 2}
+    discard values
+    return true
+}

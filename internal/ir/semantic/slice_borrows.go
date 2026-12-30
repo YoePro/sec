@@ -63,7 +63,8 @@ func verifySliceBorrowOperation(types *TypeTable, op Operation, values map[Value
 			return fmt.Errorf("%s requires a slice source", op.Kind)
 		}
 	} else {
-		array, ok := types.Lookup(source.Element)
+		// A named array has the elements of the array it names (types.md § 22.1).
+		array, ok := types.Lookup(integerCarrierOf(types, source.Element))
 		if source.Kind != TypePlace || !ok || array.Kind != TypeArray && array.Kind != TypeDynamicArray {
 			return fmt.Errorf("%s requires a fixed-array or owning dynamic-array Place", op.Kind)
 		}
@@ -103,7 +104,7 @@ func verifySliceBorrowSource(types *TypeTable, op Operation, values map[ValueID]
 		return verifySliceDerivedFacts(op, sources[op.Operands[0]])
 	}
 	sourceType, _ := types.Lookup(values[op.Operands[0]].Type)
-	array, _ := types.Lookup(sourceType.Element)
+	array, _ := types.Lookup(integerCarrierOf(types, sourceType.Element))
 	if array.Kind == TypeDynamicArray {
 		// An owning array's extent is its runtime length, observed through
 		// the same owner Place (package18 §§ 13, 78).

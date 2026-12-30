@@ -36,6 +36,8 @@ type ResolvedDiscardConvergence struct {
 	// only some paths.
 	Moved            [][]string
 	MovedConditional bool
+	// Settled reports that Place holds nothing to destroy on any path.
+	Settled bool
 }
 
 // ResolvedDiscardConvergenceOf returns detached validated transition facts,

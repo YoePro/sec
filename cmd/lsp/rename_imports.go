@@ -57,7 +57,7 @@ func sourceImports(program *ast.Program, path string, overlay sourceOverlay) []*
 			continue
 		}
 		if imported.ModuleName == "" {
-			for _, source := range sourceIncludePaths(imported.Path, path) {
+			for _, source := range importSources(imported.Path, path) {
 				if module, ok := parseSourceInclude(source, overlay); ok {
 					imported.ModuleName = programModulePath(module)
 					break

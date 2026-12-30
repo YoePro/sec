@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 
+	"sec/internal/ir/semantic"
 	"sec/internal/linking"
 	mlirtoolchain "sec/internal/mlir"
 	"sec/internal/project"
@@ -59,6 +59,12 @@ func runBuildCommand(args []string) {
 	namedTarget := statErr != nil || info.IsDir()
 	cliBuildInvocation = invocation
 	defer func() { cliBuildInvocation = nil }()
+	if err := checkBuildDestinations(selection.jobs); err != nil {
+		reportToolError("output", "%v", err)
+		exitCLI(3)
+	}
+	cliBuildProfile = options.Profile
+	defer func() { cliBuildProfile = "" }()
 	for _, job := range selection.jobs {
 		// MD-021 § 8.7(3): each Variant resolves its own binding environment.
 		cliCBindingVariant, cliPlanTarget = "", ""
@@ -66,11 +72,12 @@ func runBuildCommand(args []string) {
 			cliPlanTarget = selection.target
 			if namedTarget {
 				cliCBindingVariant = job.name
+				cliDiagnostics.plan = &occurrencePlan{Target: selection.target, Variant: job.name, Platform: job.options.Target.String()}
 			}
 		}
 		runBuildVariant(job.options, invocation, job.name)
 	}
-	cliCBindingVariant, cliPlanTarget = "", ""
+	cliCBindingVariant, cliPlanTarget, cliDiagnostics.plan = "", "", nil
 	if invocation != nil {
 		if err := invocation.Commit(); err != nil {
 			reportToolError("build commit", "%v", err)
@@ -96,8 +103,17 @@ func runBuildVariant(options buildCommandOptions, invocation *project.BuildInvoc
 		exitCLI(1)
 	}
 
+	buildOptions, optionProblems := resolveCLIBuildOptions([]string{options.InputFile}, options.Target)
+	for _, problem := range optionProblems {
+		reportToolError("manifest", "%v", problem)
+	}
+	if len(optionProblems) != 0 {
+		printDiagnosticSummary(diagnosticSummary{Errors: len(optionProblems)})
+		exitCLI(3)
+	}
+
 	analyzed := parseAndAnalyzeSourceForTargetWithAnalyzerMode(string(input), options.InputFile, options.Target, false)
-	entryErrors := validateBuildEntry(analyzed, options.InputFile)
+	startup, shutdown, entryErrors := validateBuildEntry(analyzed, options.InputFile)
 	for _, err := range entryErrors {
 		printSemaError(os.Stderr, err)
 	}
@@ -132,14 +148,14 @@ func runBuildVariant(options buildCommandOptions, invocation *project.BuildInvoc
 		}
 		llvmPath = path
 	}
-	translateToLLVMIR(llvmDialectPath, llvmPath, options.MLIRBin)
+	translateToLLVMIR(analyzed.Analyzer, llvmDialectPath, llvmPath, options.MLIRBin)
 	if invocation != nil {
 		data, err := os.ReadFile(llvmPath)
 		if err != nil {
 			reportToolError("read", "%v", err)
 			exitCLI(1)
 		}
-		if err := os.WriteFile(llvmPath, append([]byte(buildVersionLLVMComment(invocation, variant, options)), data...), 0644); err != nil {
+		if err := os.WriteFile(llvmPath, append([]byte(buildVersionLLVMComment(invocation, variant, options, buildOptions)), data...), 0644); err != nil {
 			reportToolError("write", "%v", err)
 			exitCLI(1)
 		}
@@ -163,18 +179,9 @@ func runBuildVariant(options buildCommandOptions, invocation *project.BuildInvoc
 		reportPipelineError("object code generation", err)
 		exitCLI(4)
 	}
-	if err := mlirtoolchain.NewToolchain(options.MLIRBin).CompileObject(llvmPath, objectPath, targetDefinition.LLVMTriple); err != nil {
-		reportPipelineError("object code generation", err)
+	if err := mlirtoolchain.NewToolchain(options.MLIRBin).CompileObject(llvmPath, objectPath, targetDefinition.LLVMTriple, analyzed.Analyzer.PlanCPU().Codegen...); err != nil {
+		reportPipelineError("object code generation", withAsmSource(analyzed.Analyzer, err))
 		exitCLI(4)
-	}
-
-	// rules/compiler/linking.md sections 8, 29, and 37: this is the legacy
-	// direct-driver path. The selected executable and argv are not a canonical
-	// LinkEnvironment/LinkPlan and must eventually be materialized from one.
-	clangPath, err := exec.LookPath(options.Clang)
-	if err != nil {
-		reportPipelineError("link", &linking.Failure{Class: linking.ToolchainInvocationFailure, Tool: options.Clang, Target: targetDefinition.LLVMTriple, Output: options.OutputFile, Detail: "clang not found", Cause: err})
-		exitCLI(1)
 	}
 
 	// Every imported module the program calls is compiled into its own object
@@ -182,14 +189,42 @@ func runBuildVariant(options buildCommandOptions, invocation *project.BuildInvoc
 	moduleObjects, removeModuleObjects := importedModuleObjects(analyzed, options.InputFile, options.Target, entryModule, options.MLIRBin, targetDefinition.LLVMTriple)
 	defer removeModuleObjects()
 
-	clangArgs := append([]string{"-target", targetDefinition.LLVMTriple, objectPath}, moduleObjects...)
+	artifactPath, publishArtifact, removeStaged, err := stagedArtifact(options)
+	if err != nil {
+		reportToolError("temp file", "%v", err)
+		exitCLI(1)
+	}
+	defer removeStaged()
 
-	if err := linking.RunDriver(context.Background(), linking.DriverRequest{Tool: clangPath, Target: targetDefinition.LLVMTriple, Output: options.OutputFile, Arguments: clangArgs, Stdout: os.Stdout, Stderr: os.Stderr}); err != nil {
+	units := append([]linkUnit{{module: entryModule, object: objectPath, entry: semantic.FunctionID(entry)}}, moduleObjects...)
+	origin := "the clang command of the build"
+	if options.Clang != "clang" {
+		origin = "--clang"
+	}
+	plan, err := planLink(context.Background(), linkJob{units: units, driver: linking.ToolchainRequest{Driver: options.Clang, Origin: origin}, target: targetDefinition,
+		planID: analyzed.Analyzer.PlanFingerprints().Plan, variant: variant, output: artifactPath, strip: buildOptions.Strip, startup: startup, shutdown: shutdown})
+	if err == nil {
+		err = plan.Link(context.Background(), os.Stdout, os.Stderr)
+	}
+	if err != nil {
 		reportPipelineError("link", err)
+		removeStaged()
 		if failure, ok := err.(*linking.Failure); ok && failure.Class == linking.ToolchainInvocationFailure {
 			exitCLI(1)
 		}
 		exitCLI(5)
+	}
+	if err := publishArtifact(); err != nil {
+		reportToolError("output", "%v", err)
+		removeStaged()
+		exitCLI(1)
+	}
+
+	if options.LinkPlanFile != "" {
+		if err := writeLinkPlan(options.LinkPlanFile, plan); err != nil {
+			reportToolError("output", "%v", err)
+			exitCLI(1)
+		}
 	}
 
 	printDiagnosticSummary(diagnosticSummary{Warnings: len(analyzed.Analyzer.Warnings())})
@@ -198,6 +233,6 @@ func runBuildVariant(options buildCommandOptions, invocation *project.BuildInvoc
 // buildVersionLLVMComment records the invocation's version and artifact identity
 // in retained LLVM IR without introducing Sec build-metadata declarations.
 // Rules: rules/projects/projects.md — §§30(2),31,34(2); §32(4) API ownership.
-func buildVersionLLVMComment(invocation *project.BuildInvocation, variant string, options buildCommandOptions) string {
-	return fmt.Sprintf("; Sec build version %q artifact %s\n", invocation.Rendered(), invocation.ArtifactIdentity(variant, options.Profile, options.Target.String()))
+func buildVersionLLVMComment(invocation *project.BuildInvocation, variant string, options buildCommandOptions, buildOptions project.BuildOptions) string {
+	return fmt.Sprintf("; Sec build version %q artifact %s\n", invocation.Rendered(), invocation.ArtifactIdentity(variant, options.Profile, options.Target.String(), buildOptions))
 }

@@ -101,6 +101,8 @@ Also keep `StorageIdentity`, `InvalidationDomain`, `EpochDependency`, `BorrowID`
 
 A safe `ref T`/`ref mut T` access requires all applicable guarantees: temporal validity, spatial extent, provenance, initialized valid typed representation, alignment, authority/borrow compatibility, address-space capability, relocation, context/synchronization and trust contract. **One successful generation check is not proof of all the others**. Carry each required guarantee separately through physical lowering and verification.
 
+The requirement is selected per reference: a mixed-policy value carries a null domain for its proven alternative and validates only a non-null selected domain (`rules/memory/layout.md` § 22(7)).
+
 ## § 8. Plan-keyed immutable physical reference decision
 
 Introduce or reuse a read-only plan equivalent to:
@@ -121,6 +123,8 @@ type ReferencePhysicalPlan struct {
 ```
 
 Names/field layout are advisory; do not duplicate existing canonical structures. Cache key includes concrete type, selected representation, target/profile, source authority and all semantic validity domains. No host defaults, no stale/incompatible reuse.
+
+Descriptors follow `rules/memory/layout.md` §§ 21(6a), 22(7)–(8); physical lowering consumes the selected-validity contract of the logical IR and keeps the call transport of `rules/memory/reference_model.md` § 91(4)–(5).
 
 ## § 9. Reference representation choices
 
@@ -173,6 +177,8 @@ Derive physical field, fixed-array element, dynamic element, active variant and 
 ## § 16. Spatial and bounds checks
 
 Guard every unproven element or range access using the canonical P14–P16 and P18 checks. Check signed negative indexes, checked index arithmetic, overflow and `start <= end <= length` before forming an out-of-range pointer. A byte address cannot be fabricated before the necessary bound check merely because it is later discarded. Empty slice bases may have hidden sentinel/null-like physical representation, but never become safe scalar references.
+
+A slice check validates bounds and, for a non-null domain, the selected epoch; a zero-length slice keeps its no-dereference meaning.
 
 ## § 17. Reference validation before use
 

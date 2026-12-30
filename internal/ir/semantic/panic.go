@@ -145,7 +145,7 @@ func verifyNoPanicBlocks(fn *Function, body []*Block, entry BlockID, functions m
 	for _, block := range body {
 		blocks[block.ID] = block
 	}
-	infallibleRemainders := infallibleRemainderFlags(fn)
+	infallible := infallibleSuccessors(fn)
 	visited := map[BlockID]bool{}
 	work := []BlockID{entry}
 	for len(work) > 0 {
@@ -189,9 +189,11 @@ func verifyNoPanicBlocks(fn *Function, body []*Block, entry BlockID, functions m
 					return err
 				}
 			}
-			if op.Kind == OpCondBranch && len(op.Operands) == 1 && len(op.Successors) == 2 && infallibleRemainders[op.Operands[0]] {
-				work = append(work, op.Successors[1].Block)
-				continue
+			if op.Kind == OpCondBranch && len(op.Operands) == 1 && len(op.Successors) == 2 {
+				if taken, ok := infallible[op.Operands[0]]; ok {
+					work = append(work, op.Successors[taken].Block)
+					continue
+				}
 			}
 			for _, successor := range op.Successors {
 				work = append(work, successor.Block)

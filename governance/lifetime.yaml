@@ -196,6 +196,9 @@ integrations:
       - mlir/lib/Analysis/VerifyOwnership.cpp
       - cmd/lsp/availability_hover.go
       - cmd/lsp/ownership_operation_hover.go
+      - internal/sema/forbidden_ownership.go
+      - internal/sema/emptied_variants.go
+      - internal/ir/semantic/ownership_policy.go
     tests:
       - internal/sema/ownership_diagnostics_test.go
       - internal/sema/copy_classification_classes_test.go
@@ -249,6 +252,10 @@ integrations:
       - testdata/build/native/availability_paths.sec
       - testdata/build/native/availability_dynamic.sec
       - testdata/build/native/defer_owner_ends.sec
+      - internal/lowering/secmlir/ownership_policy_test.go
+      - mlir/test/Conversion/SecToLLVM/ownership-policy.mlir
+      - mlir/test/Conversion/SecToLLVM/invalid-ownership-policy.mlir
+      - testdata/build/native/match_decided_owners.sec
     implemented:
       - id: LIFE-000026
         description: 'defer-consumed-owner-cleanup closed 2026-12-07 (defer.md §§ 9-11, 25; destruction.md § 8): a defer body that consumes a captured owner (`defer { Take(<-r) }`, an owned parameter, an immutable local, `defer { arena.Release() }`) moves it out of the capture Place with own.move-from-place and cancels the owner''s automatic cleanup inside the defer region, so the owner is never destroyed a second time after the defer. Semantic IR keeps every owner a defer consumes in tracked storage (markDeferConsumedOwners from Sema''s in-defer cleanup cancellations, ownerInStorage) and reads captured owners by move (readCapturedBinding); a conditional consume cancels only on its consuming path, and a conditionally registered defer cancels a cleanup that is active on its path. The schema-13 cleanup verifier accepts a defer-body cancel of an outer owned action only after a dominating consume of the matching capture and only when that action is active wherever the defer registers. Tests: TestDeferConsumedOwnerCancelsOwnerCleanup (move, conditional consume, conditional registration, immutable local, owned parameter; Semantic IR and dialect verified), schema13-defer-consumed-owner.mlir, invalid-schema13-cleanups.mlir (two defer cancel cases).'
@@ -408,11 +415,21 @@ integrations:
         description: 'Tooling exposes pending versus committed transfer (closed 2026-12-27; ownership.md § 14): hover on a consumed argument says that its source is reserved until every argument has succeeded and that the move commits when the call starts. TestOwnershipOperationHover.'
       - id: LIFE-000104
         description: 'Tooling exposes static versus run-time availability (closed 2026-12-27; ownership.md §§ 21.3, 34): hover on is available says always true, always false or tested at run time, and hover on a discard, a replacement or an exit that needs run-time state names the Place and the lines where its value may have ended. TestAvailabilityHover.'
-    remaining:
       - id: LIFE-000105
         description: 'MD154-000002: Consume frozen ownership bookkeeping policy and existing RuntimeOwnershipRequirements/path facts in Sema, Semantic IR and lowering; require static cleanup where possible, reject only genuine forbidden dynamic ownership state, preserve one-time destruction and legal static path convergence.'
+        verifications:
+          - command: go test ./internal/sema ./internal/ir/semantic ./internal/lowering/...
+            result: 'PASS 2026-12-30: ownership_bookkeeping = forbidden rejects only dynamic ownership state (S1325) and keeps static cleanup'
+            date: "2026-12-30"
+        completed: "2026-12-30"
       - id: LIFE-000106
         description: 'MD154-000003: Cover conditionally available cleanup, replacement, availability tests and error/control-flow edges; verify static path-specific cleanup remains legal and lowered paths do not introduce forbidden bookkeeping. Supply canonical diagnostics facts to tooling.destruction.'
+        verifications:
+          - command: go test ./internal/sema ./internal/ir/semantic ./internal/lowering/...; go test ./cmd/compiler -run '^TestNativeTrackBuildsAndRuns$/^owned_state_tests$'
+            result: 'PASS 2026-12-30: conditional cleanup, replacement, availability tests and error edges under the forbidden policy'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+    remaining: []
     specification:
       required_tests:
         - description: ordinary copy of copyable reusable source preserves source availability
@@ -777,6 +794,7 @@ integrations:
       - testdata/sema/reference_stores/invalid.sec
       - internal/sema/collection_ownership_test.go
       - internal/ir/semantic/hardware_snapshot_end_test.go
+      - internal/sema/free_release_test.go
     implemented:
       - id: LIFE-000130
         description: 'Owner termination (2026-12-02; owner.md §§ 2(7), 6(3)-(4), 6(7)-(8), 6(12), destruction.md § 29(6)): destruction plans replace the Owner/PreparedOwner unsupported boundary: Owner[T] is an ''owner'' plan whose element is T''s own plan (custom free, then fields; non-trivial even for trivial T; no backing reclamation or Arena reset/release), PreparedOwner[T] is a ''prepared-owner'' plan with no payload step (infallible, panic-free, no allocation, never initializes or frees a T). Cleanup effect linking therefore follows exactly the payload''s effects: dropping Owner[Node] or a PreparedOwner satisfies @noPanic/@noAlloc/@noBlock, Owner[Guard] reaches Guard.free''s panic path, a recursive Owner[Chain] graph has a finite plan, a generic Owner[T] stays unproven, and moved-from or Taken owners keep the ordinary no-duplicate-cleanup rule. LSP destruction hover names both plans; Semantic IR stops at its named destruction-plan boundary (internal/sema/destruction_plans.go, cmd/lsp/destruction_hover.go; TestOwnerTermination, TestOwnerDestructionPlans, updated TestOwnerTypesCleanupBoundary; OC-T11 destruction, OC-T12 destruction part). Physical eligible-tail capacity restoration stays with lowering.arena.'
@@ -842,9 +860,14 @@ integrations:
         description: 'volatile-boundary (closed 2026-12-27; destruction.md § 26(1)-(3)): discarding, moving, copying, replacing or leaving a register snapshot adds no hardware access. TestEndingRegisterSnapshotAddsNoHardwareAccess (8 forms).'
       - id: LIFE-000161
         description: 'ffi-allocator-authority (2026-12-27; destruction.md § 22; ffi.md §§ 35-36): no foreign signature takes or returns an owned Sec value, so an owning wrapper keeps both the right to release and the matching deallocator, and keeps ownership until foreign code has accepted the resource; each block is released exactly once on success and on failure. TestForeignSignaturesRejectOwnedSecValues, foreign_owner_transfer.sec.'
-    remaining:
       - id: LIFE-000162
         description: 'custom-free-release-effects: destruction.md § 15.4(4)-(5) proofs beyond discard of self fields inside free need compiler-derived release and consume effect summaries of Sec callables with resource identity and provenance (MD-025 § 6(7)); foreign, opaque or merely named functions are never proven releases (§ 15.4(7); ffi.md § 58.4)'
+        verifications:
+          - command: go test ./internal/sema
+            result: 'PASS 2026-12-30: release and consume summaries of Sec callables inside free (free_release_test.go; destruction.md § 15.4(5))'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+    remaining: []
     specification:
       required_tests:
         - description: trivial scalar has no required runtime destruction operation
@@ -1237,15 +1260,30 @@ integrations:
         description: 'mentor-diagnostic-completeness (2026-12-25; borrowing.md § 32): every borrow conflict names the Place and action, the borrow kind, its origin and holder, why the Places overlap, and the use that keeps it live: a later use, a derived reference, the next loop iteration, a defer or closure, or cleanup at scope end; the help names the restructuring that fits, and a move or discard says that the value cannot leave while a reference needs it'
       - id: LIFE-000263
         description: 'StringView borrows (2026-12-27; MD-126; borrowing.md §§ 5.5, 12(7), 17; references.md § 3.3(5)-(6)): a view keeps its source borrowed through copies, calls, joins, match and try values, structs, arrays, Option, Result and unions, closures, defer, loops and Arena storage, and releases it after its last use; a view of the function''s own storage may not leave it. A temporary is no source for a view (§ 5.5(2)). The value of a match earlier dropped the source of a view, and kept a ref borrowed to the end of the scope. TestStringViewKeepsSourceBorrowed, TestStringViewReleasesSourceAfterLastUse, TestStringViewNeedsLiveSource, TestMatchValueReferenceEndsAtLastUse.'
+      - id: LIFE-000265
+        description: 'MD158-000001: Extend existing known-callee static-write summaries to closed indirect target sets by sound transitive union; use conservative all-mutable-static fallback for open/unknown targets or unproven contributions except existing trusted/proven exclusions.'
+        verifications:
+          - command: go test ./internal/sema -run 'StaticWrite'
+            result: PASS closed target sets use the transitive union; open, unknown and foreign contributions count as writes to every mutable static
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: LIFE-000266
+        description: 'MD158-000002: Check these effects against live mutable-static borrows for function values, closures, interface calls, extern calls and possible foreign callbacks; preserve exact/disjoint Place proofs, ordinary authority and existing trust/contract boundaries.'
+        verifications:
+          - command: go test ./internal/sema -run 'StaticWrite'
+            result: PASS function values, closures, interface, constraint, foreign and property calls are checked against live borrows; disjoint fields stay valid
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: LIFE-000267
+        description: 'MD158-000003: Reuse borrowing diagnostic machinery with relevant call-target, static and live-borrow evidence; test both safe closed-target calls and conservative rejections, including nested unknown contributions and ended borrows.'
+        verifications:
+          - command: go test ./internal/sema -run 'StaticWrite'
+            result: PASS diagnostics name the call, the static, the holder and the write or unknown code; valid and invalid fixtures
+            date: "2026-12-30"
+        completed: "2026-12-30"
     remaining:
       - id: LIFE-000264
         description: 'concurrency-integration: reuse Place/provenance/borrow facts in send/share/data-race analysis without treating borrow exclusivity as sufficient synchronization'
-      - id: LIFE-000265
-        description: 'MD158-000001: Extend existing known-callee static-write summaries to closed indirect target sets by sound transitive union; use conservative all-mutable-static fallback for open/unknown targets or unproven contributions except existing trusted/proven exclusions.'
-      - id: LIFE-000266
-        description: 'MD158-000002: Check these effects against live mutable-static borrows for function values, closures, interface calls, extern calls and possible foreign callbacks; preserve exact/disjoint Place proofs, ordinary authority and existing trust/contract boundaries.'
-      - id: LIFE-000267
-        description: 'MD158-000003: Reuse borrowing diagnostic machinery with relevant call-target, static and live-borrow evidence; test both safe closed-target calls and conservative rejections, including nested unknown contributions and ended borrows.'
     specification:
       required_tests:
         - description: multiple shared borrows of overlapping Place accepted

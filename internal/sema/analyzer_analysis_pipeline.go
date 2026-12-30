@@ -50,7 +50,6 @@ func (a *Analyzer) semanticAnalysisPasses(program *ast.Program) []analysisPass {
 			run: once(func() {
 				a.analyzeFunctionBodies(program)
 				a.analyzeImplBodies(program)
-				a.reportCalleeStaticWriteConflicts()
 				a.linkGeneratedFieldCleanup()
 				a.analyzeTestBodies(program)
 				a.linkFunctionValueCalls()
@@ -72,6 +71,10 @@ func (a *Analyzer) semanticAnalysisPasses(program *ast.Program) []analysisPass {
 				a.validateForeignCallbackContexts()
 				a.validateStructuralCalls()
 			})},
+		{id: "static-write-calls", dependencies: []string{"callable-bodies", "string-materializations"}, priority: 45,
+			run: once(a.reportCalleeStaticWriteConflicts)},
+		{id: "ownership-bookkeeping", dependencies: []string{"callable-bodies", "string-materializations"}, priority: 46,
+			run: once(a.rejectForbiddenOwnershipBookkeeping)},
 		{id: "no-panic", dependencies: []string{"callable-bodies", "string-materializations"}, priority: 50,
 			run: once(func() { a.validateNoPanicGuarantees(program) })},
 		{id: "no-alloc", dependencies: []string{"callable-bodies", "string-materializations"}, priority: 60,

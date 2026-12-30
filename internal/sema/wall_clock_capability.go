@@ -2,6 +2,7 @@ package sema
 
 import (
 	"sec/internal/diagnostics"
+	"sec/internal/layout"
 )
 
 // validateWallClockCapability rejects each reachable call from the program
@@ -43,13 +44,23 @@ func (a *Analyzer) validateWallClockCapability() {
 			if modules[target] != "core" || !a.readsWallClock(target, reads) {
 				continue
 			}
-			a.addErrorAtTokenWithMetadata(site.Source, diagnostics.WallClockCapability,
+			a.addPlatformErrorAtToken(site.Source, diagnostics.WallClockCapability, capabilityCause(state),
 				"Build for a hosted target, or get the time from a device or a parameter on this one; date, time, datetime and duration values need no clock.",
 				"target %s/%s profile %s does not provide the UTC wall clock that this current time read requires (UTCWallClock is %s)",
 				plan.TargetOS, plan.TargetArch, plan.Profile, state.Availability)
 			break
 		}
 	}
+}
+
+// capabilityCause tells a capability that the profile turns off from one that
+// the platform does not have or that nothing shows it has.
+// Rules: rules/platform/platform_model.md — §§ 14, 24.
+func capabilityCause(state layout.CapabilityState) diagnostics.PlatformCause {
+	if state.Availability == layout.CapabilitySupported && state.Activation == layout.CapabilityDisabled {
+		return diagnostics.DisabledCapability
+	}
+	return diagnostics.MissingRequiredCapability
 }
 
 // readsWallClock reports whether a core callable reaches a wall-clock read.

@@ -41,6 +41,8 @@ type CBindingSurface struct {
 	// surface is ever used for another.
 	Fingerprint string
 	Files       map[string]CBindingLayer
+	// Unresolved says why no environment was selected; S1078 repeats it.
+	Unresolved string
 }
 
 // SetCBindingSurface snapshots the selected binding surface before
@@ -49,13 +51,29 @@ type CBindingSurface struct {
 // Rules: MD-021 correction §§ 8.6(5), 8.8(3); rules/foundations/attributes.md — § 95(1).
 func (a *Analyzer) SetCBindingSurface(surface CBindingSurface) {
 	a.recordConfiguration(func(b *Analyzer) { b.SetCBindingSurface(surface) })
-	clone := CBindingSurface{Identity: surface.Identity, Fingerprint: surface.Fingerprint, Files: map[string]CBindingLayer{}}
+	clone := CBindingSurface{Identity: surface.Identity, Fingerprint: surface.Fingerprint, Unresolved: surface.Unresolved, Files: map[string]CBindingLayer{}}
 	for file, layer := range surface.Files {
 		clone.Files[filepath.Clean(file)] = layer
 	}
 	a.cBindingSurface = clone
+	a.refreshPlanFingerprints()
+}
+
+// SetContractTrust snapshots the fingerprint of the external contracts that
+// the plan authorizes, before any fact is published for the plan.
+// Rules: rules/platform/platform_model.md — § 23; rules/platform/ffi.md — § 57.6.
+func (a *Analyzer) SetContractTrust(fingerprint string) {
+	a.recordConfiguration(func(b *Analyzer) { b.SetContractTrust(fingerprint) })
+	a.contractTrust = fingerprint
+	a.refreshPlanFingerprints()
+}
+
+// refreshPlanFingerprints adds the selected bindings and contracts to the
+// fingerprints of the resolved plan. Without a plan there are none.
+// Rules: rules/platform/platform_model.md — § 23.
+func (a *Analyzer) refreshPlanFingerprints() {
 	if a.planFingerprints.Plan != "" {
-		a.planFingerprints = a.targetCapabilityPlan.Fingerprints().WithBindings(clone.Fingerprint)
+		a.planFingerprints = a.targetCapabilityPlan.Fingerprints().WithBindings(a.cBindingSurface.Fingerprint).WithContracts(a.contractTrust)
 	}
 }
 

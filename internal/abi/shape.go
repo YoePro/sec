@@ -59,6 +59,9 @@ type shape struct {
 	// x87 holds the merged classes of a value of at most two eightbytes with an
 	// x87 member (extended.go).
 	x87 [2]eightbyteClass
+	// flat holds the members of a small struct with C bitfields and a floating
+	// member under a convention that passes it by them (flatten.go).
+	flat []leaf
 }
 
 // IncompleteRepresentationError reports a value without a complete resolved
@@ -99,6 +102,12 @@ func (model *Model) shapeOf(id layout.LayoutID) (shape, error) {
 	}
 	if result.extended() && result.size == 2*eightbyte {
 		result.x87 = model.eightbytes(resolved, 0)
+	}
+	if physical := model.physical; physical.algorithm == algorithmRISCV && physical.floats != 0 && result.bitfields && result.hasFloating() && result.size <= 2*physical.word {
+		result.flat = model.flattened(resolved)
+		for _, member := range result.flat {
+			fmt.Fprintf(&text, "/r%d+%d", member.offset, member.size)
+		}
 	}
 	digest := sha256.Sum256([]byte(text.String()))
 	result.identity = fmt.Sprintf("s%d/a%d/%s", result.size, result.align, hex.EncodeToString(digest[:12]))

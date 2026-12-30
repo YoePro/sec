@@ -3,7 +3,7 @@
 
 module attributes {sec.dialect_version = 20 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
   func.func @f(%x: f32) attributes {sec.function_id = "main::f", sec.source_name = "f", sec.extern = false, sec.unsafe = true, sec.parameter_names = ["x"]} {
-    // expected-error @+1 {{input rax cannot carry 'f32'; amd64 floating-point operands require a scalar XMM register}}
+    // expected-error @+1 {{input rax cannot carry 'f32' as a direct register operand}}
     %0 = "sec.asm"(%x) {text = "nop", inputs = ["rax"], outputs = ["xmm0"], clobbers = []} : (f32) -> f32
     return
   }
@@ -13,7 +13,7 @@ module attributes {sec.dialect_version = 20 : i32, sec.semantic_ir_version = 1 :
 
 module attributes {sec.dialect_version = 20 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
   func.func @f(%x: f64) attributes {sec.function_id = "main::f", sec.source_name = "f", sec.extern = false, sec.unsafe = true, sec.parameter_names = ["x"]} {
-    // expected-error @+1 {{output rax cannot carry 'f64'; amd64 floating-point operands require a scalar XMM register}}
+    // expected-error @+1 {{output rax cannot carry 'f64' as a direct register operand}}
     %0 = "sec.asm"(%x) {text = "nop", inputs = ["xmm0"], outputs = ["rax"], clobbers = []} : (f64) -> f64
     return
   }
@@ -63,7 +63,7 @@ module attributes {sec.dialect_version = 25 : i32, sec.semantic_ir_version = 1 :
 
 module attributes {sec.dialect_version = 20 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
   func.func @f(%x: !sec.float) attributes {sec.function_id = "main::f", sec.source_name = "f", sec.extern = false, sec.unsafe = true, sec.parameter_names = ["x"]} {
-    // expected-error @+1 {{input xmm0 requires float32 or float64, not '!sec.float'}}
+    // expected-error @+1 {{input xmm0 uses target-sized '!sec.float'}}
     %0 = "sec.asm"(%x) {text = "nop", inputs = ["xmm0"], outputs = ["xmm1"], clobbers = []} : (!sec.float) -> !sec.float
     return
   }
@@ -73,7 +73,7 @@ module attributes {sec.dialect_version = 20 : i32, sec.semantic_ir_version = 1 :
 
 module attributes {sec.dialect_version = 20 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
   func.func @f(%x: f64) attributes {sec.function_id = "main::f", sec.source_name = "f", sec.extern = false, sec.unsafe = true, sec.parameter_names = ["x"]} {
-    // expected-error @+1 {{input xmm16 cannot carry 'f64'; amd64 floating-point operands require a scalar XMM register}}
+    // expected-error @+1 {{input register 'xmm16' is not an operand register of linux/amd64}}
     %0 = "sec.asm"(%x) {text = "nop", inputs = ["xmm16"], outputs = ["xmm0"], clobbers = []} : (f64) -> f64
     return
   }
@@ -83,7 +83,7 @@ module attributes {sec.dialect_version = 20 : i32, sec.semantic_ir_version = 1 :
 
 module attributes {sec.dialect_version = 20 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
   func.func @f(%x: f32) attributes {sec.function_id = "main::f", sec.source_name = "f", sec.extern = false, sec.unsafe = true, sec.parameter_names = ["x"]} {
-    // expected-error @+1 {{input xmm00 cannot carry 'f32'; amd64 floating-point operands require a scalar XMM register}}
+    // expected-error @+1 {{input register 'xmm00' is not an operand register of linux/amd64}}
     %0 = "sec.asm"(%x) {text = "nop", inputs = ["xmm00"], outputs = ["xmm0"], clobbers = []} : (f32) -> f32
     return
   }

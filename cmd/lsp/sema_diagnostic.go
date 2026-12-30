@@ -78,6 +78,7 @@ func semaDiagnosticWithSources(err sema.Error, severity int, uri string, text st
 	for key, value := range err.Arguments {
 		data.Arguments[key] = value
 	}
+	data.Arguments = diagnostics.WithPlatformCause(data.Arguments, diagnostics.DefaultPlatformCause(err.ID))
 	return diagnostic{
 		Range: lspRange{
 			Start: start,

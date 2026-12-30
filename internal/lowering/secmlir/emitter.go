@@ -171,6 +171,11 @@ func (e *emitter) emitModule() error {
 	fmt.Fprintf(&e.out, "sec.target_os = %s, sec.target_arch = %s, ", mlirString(e.plan.TargetOS), mlirString(e.plan.TargetArch))
 	fmt.Fprintf(&e.out, "sec.target_triple = %s, sec.target_abi = %s, ", mlirString(e.plan.LLVMTriple), mlirString(e.plan.ABI))
 	fmt.Fprintf(&e.out, "sec.target_profile = %s, sec.target_endianness = %s, ", mlirString(e.plan.Profile), mlirString(string(e.plan.Endianness)))
+	if e.plan.Ownership.Policy == layout.OwnershipBookkeepingForbidden {
+		// The cleanup lowering then fails instead of keeping an ownership
+		// flag (destruction.md § 11.2; sec_mlir_dialect_v25.md § 18).
+		e.out.WriteString("sec.ownership_bookkeeping = \"forbidden\", ")
+	}
 	if e.plan.DataLayout != "" {
 		// The verified target data layout: native tagged-union placement
 		// uses the same facts as the canonical resolver (layout.md § 47.5).

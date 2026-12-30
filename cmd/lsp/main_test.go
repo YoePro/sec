@@ -939,7 +939,7 @@ func TestLSPSourceIncludePathsLoadsProjectImportsFromSecProjectRoot(t *testing.T
 		t.Fatal(err)
 	}
 
-	paths := sourceIncludePaths("lexer/token", sourceFile)
+	paths := importSources("lexer/token", sourceFile)
 	if len(paths) != 1 || paths[0] != imported {
 		t.Fatalf("project import paths = %#v, want %#v", paths, []string{imported})
 	}
@@ -979,7 +979,7 @@ fn Identity(value: url.URL) url.URL {
 		t.Fatalf("nested stdlib import produced false diagnostics: %+v", reported)
 	}
 
-	paths := sourceIncludePaths("net/url", sourcePath)
+	paths := importSources("net/url", sourcePath)
 	if len(paths) != 1 || paths[0] != filepath.Join(stdlibModule, "url.sec") {
 		t.Fatalf("net/url paths = %#v, want stdlib module source", paths)
 	}
@@ -1019,7 +1019,7 @@ func TestAnalyzeDoesNotMisclassifyMalformedImportAsUnresolved(t *testing.T) {
 }
 
 func TestLSPSourceIncludePathsLoadsIOPackageFiles(t *testing.T) {
-	paths := sourceIncludePaths("io", "")
+	paths := importSources("io", "")
 	wants := map[string]bool{
 		"write.linux.amd64.sec": false,
 		"file.linux.amd64.sec":  false,
@@ -3299,16 +3299,6 @@ func TestFindSelectorLHSSurvivesTypedNilNodes(t *testing.T) {
 	block := &ast.BlockStatement{Statements: []ast.Statement{(*ast.LetStatement)(nil)}}
 	if expr := findSelectorLHS(block, text, dotOffset); expr != nil {
 		t.Fatalf("typed nil statement returned %T, want nil", expr)
-	}
-}
-
-func TestProgramContainsCoreSourceSkipsNilStatements(t *testing.T) {
-	program := &ast.Program{Statements: []ast.Statement{
-		(*ast.FunctionDeclaration)(nil),
-	}}
-
-	if lspProgramContainsCoreSource(program) {
-		t.Fatal("nil statement should not be treated as core source")
 	}
 }
 

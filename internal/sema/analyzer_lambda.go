@@ -177,11 +177,14 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 	// borrow taken at construction, not the outer Place: outer borrows of
 	// that root were checked when the closure was built (§23).
 	a.borrows = copyBorrows(previousBorrows)
+	captured := map[string]bool{}
 	for _, capture := range expr.Captures {
 		if capture.Name != nil {
 			delete(a.borrows, capture.Name.Value)
+			captured[capture.Name.Value] = true
 		}
 	}
+	a.closureVisibleBorrows(captured)
 	a.defineLambdaCaptures(expr, captureCandidates, previousAssigned)
 	defer a.enterIndependentDeferScope()()
 	// Environment construction executes in the enclosing callable. Only the

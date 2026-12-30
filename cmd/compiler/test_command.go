@@ -16,14 +16,19 @@ import (
 
 	"sec/internal/ast"
 	"sec/internal/lexer"
+	"sec/internal/modules"
+	"sec/internal/project"
 	"sec/internal/sema"
 	"sec/internal/testexec"
 )
 
 // testCommand is `sec test [--list] [--run <pattern>] [--json] [--fail-fast]
-// [--target <os-arch>] [<file_test.sec|dir|glob>...]`.
+// [--target <os-arch>] [--module <path|prefix/...>]... [--file <path>]...`.
+// Legacy positional filesystem inputs remain a separate compatibility form.
 type testCommand struct {
 	inputs   []string
+	modules  []string
+	files    []string
 	run      *regexp.Regexp
 	list     bool
 	json     bool
@@ -88,12 +93,13 @@ type testResult struct {
 // testModuleResult is one test compilation: the selected *_test.sec files of
 // one directory and module together with their production sources.
 type testModuleResult struct {
-	Module      string       `json:"module"`
-	Directory   string       `json:"directory"`
-	Files       []string     `json:"files"`
-	Compiled    bool         `json:"compiled"`
-	Diagnostics int          `json:"diagnostics"`
-	Tests       []testResult `json:"tests"`
+	Module         string                  `json:"module"`
+	ModuleIdentity *modules.ModuleIdentity `json:"moduleIdentity,omitempty"`
+	Directory      string                  `json:"directory"`
+	Files          []string                `json:"files"`
+	Compiled       bool                    `json:"compiled"`
+	Diagnostics    int                     `json:"diagnostics"`
+	Tests          []testResult            `json:"tests"`
 }
 
 type testRunSummary struct {
@@ -142,7 +148,7 @@ func runTestCommand(args []string, out io.Writer) int {
 	// § 26.1: sec test builds a TestCompilationPlan, not a production build.
 	cliCompilationMode = sema.CompilationTest
 	defer func() { cliCompilationMode = sema.CompilationProduction }()
-	groups, err := selectTestSourceGroups(command.inputs)
+	groups, err := selectTestCommandSources(command)
 	if err != nil {
 		reportToolError("test", "%v", err)
 		return 1
@@ -210,11 +216,22 @@ func parseTestCommandArgs(args []string, host CompilerTarget) (testCommand, erro
 			command.json = true
 		case arg == "--fail-fast":
 			command.failFast = true
-		case arg == "--run" || arg == "--target":
+		case arg == "--run" || arg == "--target" || arg == "--module" || arg == "--file":
 			if index+1 >= len(args) {
 				return testCommand{}, fmt.Errorf("%s requires a value", arg)
 			}
 			index++
+			if arg == "--module" || arg == "--file" {
+				if args[index] == "" || strings.HasPrefix(args[index], "--") {
+					return testCommand{}, fmt.Errorf("%s requires a nonempty selector", arg)
+				}
+				if arg == "--module" {
+					command.modules = append(command.modules, args[index])
+				} else {
+					command.files = append(command.files, args[index])
+				}
+				continue
+			}
 			if arg == "--target" {
 				target, ok := parseCompilerTarget(args[index])
 				if !ok {
@@ -239,8 +256,10 @@ func parseTestCommandArgs(args []string, host CompilerTarget) (testCommand, erro
 
 // testSourceGroup is the set of selected test files of one directory.
 type testSourceGroup struct {
-	dir   string
-	files []string
+	dir         string
+	files       []string
+	moduleTests []string // complete applicable module; files remains the run selection
+	identity    *modules.ModuleIdentity
 }
 
 // selectTestSourceGroups selects *_test.sec files. Explicit files must be
@@ -258,7 +277,7 @@ func selectTestSourceGroups(inputs []string) ([]testSourceGroup, error) {
 		if err != nil {
 			return nil, err
 		}
-		root := findProjectRoot(cwd)
+		root := project.RootOf(cwd)
 		if _, err := os.Stat(filepath.Join(root, ".sec", "sec.toml")); err != nil {
 			return nil, fmt.Errorf("no project manifest (.sec/sec.toml) found; pass test files or directories")
 		}
@@ -298,7 +317,7 @@ func selectTestSourceGroups(inputs []string) ([]testSourceGroup, error) {
 				continue
 			}
 			output := ""
-			if root := findProjectRoot(match); hasProjectManifest(root) {
+			if root := project.RootOf(match); hasProjectManifest(root) {
 				output = sameSourceFileKey(filepath.Join(root, "bin"))
 			}
 			err = filepath.WalkDir(match, func(path string, entry fs.DirEntry, err error) error {
@@ -349,9 +368,13 @@ func hasProjectManifest(dir string) bool {
 // discovers the top-level tests declared in the selected files (§27.2). The
 // returned unit carries the selected tests into the run's plan.
 func compileTestGroup(group testSourceGroup, command testCommand, report *testRunReport) (testModuleResult, testPlanUnit) {
-	result := testModuleResult{Directory: group.dir, Files: group.files, Tests: []testResult{}}
+	result := testModuleResult{Directory: group.dir, Files: group.files, Tests: []testResult{}, ModuleIdentity: group.identity}
 	program := &ast.Program{}
-	for _, file := range group.files {
+	compileFiles := group.files
+	if group.moduleTests != nil {
+		compileFiles = group.moduleTests
+	}
+	for _, file := range compileFiles {
 		parsed, counts := parseSourceFileWithDiagnostics(file)
 		printParserWarningsForFile(file, parsed.Warnings)
 		if result.Module == "" && parsed.Program != nil {
@@ -371,7 +394,7 @@ func compileTestGroup(group testSourceGroup, command testCommand, report *testRu
 		result.Diagnostics += diagnostics
 		return result, testPlanUnit{}
 	}
-	analyzer, diagnostics := analyzeTestProgram(program, command.target, group.files)
+	analyzer, diagnostics := analyzeTestProgram(program, command.target, compileFiles)
 	result.Diagnostics += diagnostics
 	if analyzer == nil || diagnostics > 0 {
 		return result, testPlanUnit{}
@@ -404,7 +427,12 @@ func compileTestGroup(group testSourceGroup, command testCommand, report *testRu
 		report.FilteredOut--
 		chosen = append(chosen, metadata)
 	}
-	return result, testPlanUnit{program: program, analyzer: analyzer, files: group.files, selected: chosen}
+	// Lowering takes the program Sema analyzed, without the declarations that
+	// source selection left out.
+	if active := analyzer.ActiveProgram(); active != nil {
+		program = active
+	}
+	return result, testPlanUnit{program: program, analyzer: analyzer, files: compileFiles, selected: chosen}
 }
 
 // completeTestGroup records the outcome of each selected test of one test
@@ -466,25 +494,23 @@ func analyzeTestProgram(program *ast.Program, target CompilerTarget, sourceFiles
 	resolveStdlibImportsWithSources(program, target, sourceFiles)
 	definition, ok := findTargetDefinition(target)
 	if !ok {
-		reportToolError("target", "unsupported target %s", target.String())
+		reportToolError("target", "%s", unsupportedTarget(target))
 		return nil, 1
 	}
-	plan, err := definition.scalarPlan()
-	if err != nil {
-		reportToolError("target", "%s", err)
-		return nil, 1
+	if _, problems := resolveCLIBuildOptions(sourceFiles, target); len(problems) != 0 {
+		for _, problem := range problems {
+			reportToolError("manifest", "%v", problem)
+		}
+		return nil, len(problems)
 	}
-	profile, problems := resolveCLIPlanProfile(sourceFiles, target, definition.Definition)
+	analyzer, problems := newPlanAnalyzer(program, target, definition, sourceFiles, sema.AnalysisStandard)
 	for _, problem := range problems {
-		reportToolError("manifest", "%s", problem)
+		reportPlanProblem(problem)
 	}
 	if len(problems) != 0 {
 		return nil, len(problems)
 	}
-	plan.BoundedMemory = profile.BoundedMemory
-	analyzer := sema.NewAnalyzerWithScalarPlanAndDepth(plan, sema.AnalysisStandard)
 	analyzer.SetCompilationMode(sema.CompilationTest)
-	analyzer.SetHardwareModuleContext(cliHardwareModuleContext(program, target, sourceFiles))
 	analyzer.SetProgramTargetKind(sema.ProgramTargetTest)
 	errors := analyzer.Analyze(program)
 	// The generated harness entry uses the same initialization and shutdown
@@ -548,12 +574,11 @@ func validateProductionGraph(testProgram *ast.Program, target CompilerTarget) in
 	if !ok {
 		return 0
 	}
-	plan, err := definition.scalarPlan()
-	if err != nil {
+	// The test plan reports a rejected plan selection; it is the same one.
+	analyzer, problems := newPlanAnalyzer(production, target, definition, files, sema.AnalysisStandard)
+	if len(problems) != 0 {
 		return 0
 	}
-	analyzer := sema.NewAnalyzerWithScalarPlanAndDepth(plan, sema.AnalysisStandard)
-	analyzer.SetHardwareModuleContext(cliHardwareModuleContext(production, target, files))
 	errors := analyzer.Analyze(production)
 	for _, err := range errors {
 		printSemaError(os.Stderr, err)

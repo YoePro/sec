@@ -59,6 +59,9 @@ arch='amd64'
 	if err := os.WriteFile(path, []byte(text), 0640); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := exec.LookPath("clang"); err != nil {
+		t.Skip("clang unavailable")
+	}
 	stub, err := os.ReadFile("../../testdata/projects/build_tools/clang_stub.sh")
 	if err != nil {
 		t.Fatal(err)
@@ -226,7 +229,9 @@ func TestBuildCLIFilterAndConcurrentEdit(t *testing.T) {
 		t.Fatal(output, err)
 	}
 	current, _ := os.ReadFile(path)
-	t.Setenv("SEC_TEST_EDIT_MANIFEST", path)
+	if err := os.WriteFile(tool+".edit", []byte(path), 0600); err != nil {
+		t.Fatal(err)
+	}
 	output, err = runBuildCLIInDirectory(t, root, filepath.Join(root, "cmd", "worker", "main.sec"), "-o", filepath.Join(root, "binary"), "--clang", tool)
 	if err == nil || !strings.Contains(output, "build commit error") || strings.Contains(output, "built worker version") {
 		t.Fatal(output, err)

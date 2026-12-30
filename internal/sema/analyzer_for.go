@@ -385,7 +385,7 @@ func (a *Analyzer) inferForIterableBindingTypes(stmt *ast.ForStatement) ([]Type,
 			return nil, false
 		}
 		a.recordForRangeStep(stmt)
-		a.recordForRangeProgression(stmt, bindingType)
+		a.recordForRangeProgression(stmt, iterable, bindingType)
 		return []Type{bindingType}, true
 	default:
 		if stmt.Step != nil {
@@ -450,6 +450,7 @@ func (a *Analyzer) inferForIterableBindingTypes(stmt *ast.ForStatement) ([]Type,
 					plan.Binding = ForIteratorDiscardBinding
 				}
 				if !a.summaryPass && a.callGraphPathReachable {
+					a.noteStaticWriteCall(next.Name, stmt.Token)
 					a.recordInterfaceGraphCall(dereferenceType(iterableType), next, stmt.Token, CallExecutionSynchronous)
 					a.recordInterfaceInvocationEffects(a.currentCallable, next.EffectGuarantees, stmt.Token)
 				}
@@ -501,6 +502,7 @@ func (a *Analyzer) inferForIterableBindingTypes(stmt *ast.ForStatement) ([]Type,
 				// its effects, allocation, and reachability belong to the loop's
 				// callable exactly like an explicit method call.
 				if !a.summaryPass && a.callGraphPathReachable {
+					a.noteStaticWriteCall(next.Name, stmt.Token)
 					a.callGraph.addCall(a.currentCallable, next, stmt.Token, CallDispatchStaticMethod, CallExecutionSynchronous)
 					a.recordGenericInstantiation(next, stmt.Token)
 				}
@@ -644,6 +646,9 @@ func (a *Analyzer) inferForRangeBindingType(expr *ast.RangeExpression, step ast.
 					}
 				}
 			}
+		}
+		if value, ok := a.constantRationalValue(step); ok && startType.Kind == DecimalType && a.checkFixedScalePlacement(startType, step, value, "the range step of", false) {
+			return Type{Kind: InvalidType}, false
 		}
 		if value, ok := a.constantRationalValue(step); ok && value.Sign() == 0 {
 			a.addErrorAtToken(expressionToken(step), "for range step must not be zero")

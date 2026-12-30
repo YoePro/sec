@@ -26,6 +26,9 @@ type unavailablePlaceState struct {
 	Availability placeAvailability
 	Reasons      string
 	Origins      []AvailabilityOrigin
+	// Settled marks a conditional end of a value or its payload whose owner holds nothing to
+	// destroy on any path, so its end needs no state (emptied_variants.go).
+	Settled bool
 }
 
 type placeAvailabilityStates map[string]unavailablePlaceState
@@ -122,7 +125,8 @@ func mergeContinuingMoveState(beforeStates placeAvailabilityStates, branches ...
 		if len(origins) > 0 {
 			token = origins[0].Source
 		}
-		states[key] = unavailablePlaceState{Source: token, Availability: certainty, Reasons: joinAvailabilityReasons(reasons), Origins: origins}
+		states[key] = unavailablePlaceState{Source: token, Availability: certainty, Reasons: joinAvailabilityReasons(reasons), Origins: origins,
+			Settled: certainty == availabilityConditional && emptiedOnEveryPath(key, paths)}
 	}
 	return states
 }

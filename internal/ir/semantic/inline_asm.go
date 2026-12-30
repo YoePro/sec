@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"fmt"
+	"slices"
 
 	"sec/internal/ast"
 	"sec/internal/sema"
@@ -24,6 +25,15 @@ type InlineAsmFacts struct {
 	Inputs   []string `json:",omitempty"`
 	Outputs  []string `json:",omitempty"`
 	Clobbers []string `json:",omitempty"`
+	// Target and Dialect say what the text is written for (§§ 9–10).
+	Target  string `json:",omitempty"`
+	Dialect string `json:",omitempty"`
+	// UnknownMemory is the memory clobber. Calls and RawEncoding say that the
+	// text can reach code that nothing here describes. Any other effect of
+	// the asm is unknown, so the absence of a fact proves nothing (§ 105).
+	UnknownMemory bool `json:",omitempty"`
+	Calls         bool `json:",omitempty"`
+	RawEncoding   bool `json:",omitempty"`
 }
 
 // buildInlineAsm lowers a structured or instruction-only asm statement inside
@@ -35,7 +45,11 @@ func (fb *functionBuilder) buildInlineAsm(stmt *ast.AsmStatement) error {
 		return fb.unsupported("asm outside a retained unsafe block", stmt.Token)
 	}
 	authorizedAt := fb.unsafeScopes[len(fb.unsafeScopes)-1]
-	facts := &InlineAsmFacts{}
+	resolved, ok := fb.owner.analyzer.ResolvedInlineAsmOf(stmt)
+	if !ok {
+		return fmt.Errorf("asm at %d:%d has no resolved contract", stmt.Token.Line, stmt.Token.Column)
+	}
+	facts := &InlineAsmFacts{Target: resolved.Target, Dialect: resolved.Dialect, UnknownMemory: resolved.UnknownMemory, Calls: resolved.Text.Calls, RawEncoding: resolved.Text.RawEncoding}
 	operation := Operation{Kind: OpInlineAsm, InlineAsm: facts, UnsafeAuthorization: &authorizedAt, Location: location(stmt.Token)}
 	if stmt.Block == nil {
 		if stmt.Template == nil {
@@ -102,7 +116,7 @@ func (fb *functionBuilder) buildInlineAsm(stmt *ast.AsmStatement) error {
 
 // verifyInlineAsm checks that the retained contract matches the operation's
 // operands and results and that unsafe provenance is present.
-// Rules: rules/platform/inline_assembly.md — §§ 12, 15, 37, 40.
+// Rules: rules/platform/inline_assembly.md — §§ 12, 15, 37, 40, 47, 107, 111.
 func verifyInlineAsm(op Operation) error {
 	facts := op.InlineAsm
 	if facts == nil || facts.Template == "" {
@@ -110,6 +124,9 @@ func verifyInlineAsm(op Operation) error {
 	}
 	if op.UnsafeAuthorization == nil {
 		return fmt.Errorf("asm requires its unsafe authorization")
+	}
+	if facts.UnknownMemory != slices.Contains(facts.Clobbers, "memory") || (facts.Target == "") != (facts.Dialect == "") {
+		return fmt.Errorf("asm facts do not match its contract")
 	}
 	if len(facts.Inputs) != len(op.Operands) || len(facts.Outputs) != len(op.Results) || len(op.Successors) != 0 {
 		return fmt.Errorf("asm registers do not match its operands and results")

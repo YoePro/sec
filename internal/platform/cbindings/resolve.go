@@ -123,7 +123,7 @@ func Resolve(request Request, candidates []Candidate) (*Resolution, []Diagnostic
 		environment Environment
 	}
 	var matches []match
-	var reasons []string
+	var reasons, elsewhere []string
 	environmentFound := false
 	for _, candidate := range valid {
 		for _, name := range candidate.Package.EnvironmentNames() {
@@ -133,6 +133,11 @@ func Resolve(request Request, candidates []Candidate) (*Resolution, []Diagnostic
 			}
 			environmentFound = true
 			if reason := incompatibility(request, runtimeVersion, environment); reason != "" {
+				if environment.OS != request.OS || environment.Arch != request.Arch {
+					// Said only when no environment is for this platform at all.
+					elsewhere = append(elsewhere, candidate.Package.ID+"@"+candidate.Package.Version+"/"+name)
+					continue
+				}
 				reasons = append(reasons, fmt.Sprintf("%s@%s/%s: %s", candidate.Package.ID, candidate.Package.Version, name, reason))
 				continue
 			}
@@ -148,6 +153,8 @@ func Resolve(request Request, candidates []Candidate) (*Resolution, []Diagnostic
 		detail := ""
 		if len(reasons) != 0 {
 			detail = "; " + strings.Join(reasons, "; ")
+		} else if len(elsewhere) != 0 {
+			detail = "; the available environments are for other platforms"
 		}
 		return nil, []Diagnostic{diagnostic("c-bindings.no-candidate", "variant %s (%s/%s %s, c_runtime %q): no compatible C binding environment%s", request.Variant, request.OS, request.Arch, request.ABI, request.CRuntime, detail)}
 	case 1:

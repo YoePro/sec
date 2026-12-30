@@ -45,7 +45,9 @@ func unicodeArtifacts(db *ucdDatabase, output, coreOutput string) (map[string][]
 	if err != nil {
 		return nil, err
 	}
+	const wordFile = "word_break_generated.sec"
 	return map[string][]byte{
+		filepath.Join(filepath.Dir(output), wordFile):               renderWordBreak(db),
 		filepath.Join(coreOutput, "unicode_case_generated.sec"):      casing,
 		filepath.Join(coreOutput, "unicode_full_case_generated.sec"): fullCasing,
 		output: renderUnicodeModule(db, properties),

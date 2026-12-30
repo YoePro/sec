@@ -17,13 +17,13 @@ os = "linux"
 arch = "amd64"
 abi = "gnu"
 c_runtime = "glibc"
-c_bindings = { id = "sec.hosted-c" }
+c_bindings = { id = "demo.hosted-c" }
 `
 
 const bindingPackage = `schema_version = 1
 
 [bindings]
-id = "sec.hosted-c"
+id = "demo.hosted-c"
 version = "1.0.0"
 source_root = "sec/platform"
 

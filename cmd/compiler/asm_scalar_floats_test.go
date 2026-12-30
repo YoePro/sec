@@ -23,7 +23,7 @@ func TestAsmScalarFloatDiagnosticsCLI(t *testing.T) {
 		t.Fatalf("code=%d stdout=%s stderr=%s", code, stdout, stderr)
 	}
 	doc := decodeOccurrenceDocument(t, stderr)
-	if doc.Summary.Errors != 7 || strings.Count(stderr, `"S1207"`) != 7 {
+	if doc.Summary.Errors != 7 || strings.Count(stderr, `"S1207"`) != 6 || strings.Count(stderr, `"S1332"`) != 1 {
 		t.Fatal(stderr)
 	}
 	if _, err := os.Stat(artifact); !os.IsNotExist(err) {

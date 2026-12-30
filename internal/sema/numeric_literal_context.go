@@ -1,6 +1,10 @@
 package sema
 
-import "sec/internal/ast"
+import (
+	"math/big"
+
+	"sec/internal/ast"
+)
 
 // contextualNumericLiteralType publishes a numeric literal's expected type,
 // including signed operands, without inserting a typed runtime conversion.
@@ -148,4 +152,88 @@ func (a *Analyzer) shapeLiteralToQuantityCarrier(operator string, literal ast.Ex
 		return shaped
 	}
 	return Type{Kind: InvalidType}
+}
+
+// shapeConversionLiteral gives an unsuffixed numeric literal argument of an
+// explicit numeric conversion the numeric carrier of the target, before the
+// default type could decide anything: `float64(-0.1)` is the binary64 literal
+// and `int(1.5)` an error, which try does not turn into a value. The contracts
+// and the nominal type of a named target are applied by the conversion. It
+// reports false after diagnosing a literal the carrier cannot represent.
+// Rules: rules/types/types.md — § 17.4(5)–(8);
+// rules/mlir/packages/sec-mlir-dialect_package21.md — P21-16.
+func (a *Analyzer) shapeConversionLiteral(target, actual Type, literal ast.Expression) (Type, bool) {
+	if !unsuffixedNumericLiteral(literal) || hasUnitSemantics(target) || hasUnitSemantics(actual) || !isIntegerType(target) && !literalShapesToContext(target) {
+		return actual, true
+	}
+	carrier, known := target, true
+	for depth := 0; known && carrier.Named && carrier.Underlying != "" && depth < 64; depth++ {
+		carrier, known = a.types[carrier.Underlying]
+	}
+	if !known || carrier.Named || carrier.Kind != target.Kind {
+		return actual, true
+	}
+	if isIntegerType(carrier) && actual.Kind == DecimalType {
+		text := numericLiteralText(literal)
+		switch failure, _ := a.decimalConstantConversionFailure(carrier, literal); failure {
+		case "":
+		case ConversionFailurePrecisionLoss:
+			a.addErrorAtToken(expressionToken(literal), "value %s is not an integer and cannot be represented as %s", text, typeDisplayName(target))
+			return Type{Kind: InvalidType}, false
+		default:
+			a.addErrorAtToken(expressionToken(literal), "value %s overflows %s", text, typeDisplayName(target))
+			return Type{Kind: InvalidType}, false
+		}
+		for operand := literal; ; {
+			a.expressionTypes[operand] = carrier
+			prefix, signed := operand.(*ast.PrefixExpression)
+			if !signed {
+				return carrier, true
+			}
+			delete(a.resolvedOperators, prefix)
+			operand = prefix.Right
+		}
+	}
+	if isIntegerType(carrier) {
+		value, constant := constantIntegerValue(literal)
+		minimum, maximum, bounded := scalarIntegerDomain(carrier)
+		if !constant || !bounded || value.Cmp(minimum) < 0 || value.Cmp(maximum) > 0 {
+			return actual, true // The conversion reports the range below.
+		}
+	}
+	return a.contextualNumericLiteralType(literal, actual, carrier)
+}
+
+// unsuffixedNumericLiteral reports a numeric literal, with any signs, that
+// selects no family of its own.
+// Rules: rules/types/types.md — §§ 17.4(5), 17.4(7).
+func unsuffixedNumericLiteral(expr ast.Expression) bool {
+	return isNumericLiteral(expr) && numericLiteralSuffix(expr) == ""
+}
+
+// numericLiteralText spells a signed literal as it is written.
+// Rules: rules/types/types.md — § 17.4(6).
+func numericLiteralText(expr ast.Expression) string {
+	if prefix, signed := expr.(*ast.PrefixExpression); signed {
+		return prefix.Operator + numericLiteralText(prefix.Right)
+	}
+	return expressionToken(expr).Lexeme
+}
+
+// IntegerValueOfLiteral is the integer that a literal such as 3.0 or
+// 1e3 denotes once context has given it an integer type.
+// Rules: rules/types/types.md — § 17.4(5)–(6).
+func (a *Analyzer) IntegerValueOfLiteral(literal *ast.FloatLiteral) (*big.Int, bool) {
+	if !isIntegerType(a.expressionTypes[literal]) {
+		return nil, false
+	}
+	exact, known := a.decimalExactConstant(literal)
+	if !known {
+		return nil, false
+	}
+	value, known := decimalValueRat(exact)
+	if !known || !value.IsInt() {
+		return nil, false
+	}
+	return new(big.Int).Set(value.Num()), true
 }

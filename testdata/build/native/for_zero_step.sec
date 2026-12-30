@@ -1,0 +1,17 @@
+// A step that turns out to be zero ends the program: the loop would not end.
+module main
+
+fn Count(delta: int) int {
+    let mut count: int := 0
+    for _ in 0..3 step delta {
+        count += 1
+        if count > 10 {
+            break
+        }
+    }
+    return count
+}
+
+fn main() int {
+    return Count(0)
+}

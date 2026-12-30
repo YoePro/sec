@@ -42,7 +42,7 @@ func TestPackage19Profiles(t *testing.T) {
 					t.Run(fmt.Sprintf("%s/%s/%s/%s", arch, mode, policy, fixture), func(t *testing.T) {
 						plan := base
 						plan.Profile = mode
-						resolved, err := target.ResolveTargetProfileWithBoundedMemory(definition, "", "noalloc", "", layout.BoundedMemoryFacts{Policy: policy, Provenance: "variant.test.allocation"})
+						resolved, err := target.ResolveTargetProfileWithPolicies(definition, "", "noalloc", "", layout.BoundedMemoryFacts{Policy: policy, Provenance: "variant.test.allocation"}, layout.OwnershipBookkeepingFacts{})
 						if err != nil {
 							t.Fatal(err)
 						}
@@ -190,7 +190,7 @@ func TestPackage19ProfileProviderGates(t *testing.T) {
 			{}, {Policy: layout.BoundedMemoryStrict, Provenance: "variant.test.allocation"},
 		} {
 			t.Run(fmt.Sprintf("%s/%s/%s", platform.OS, platform.Arch, policy.Policy), func(t *testing.T) {
-				baseline, err := target.ResolveTargetProfileWithBoundedMemory(definition, "", "", "", policy)
+				baseline, err := target.ResolveTargetProfileWithPolicies(definition, "", "", "", policy, layout.OwnershipBookkeepingFacts{})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -198,11 +198,11 @@ func TestPackage19ProfileProviderGates(t *testing.T) {
 					t.Fatalf("family/policy invented provider or strictness: %+v", baseline)
 				}
 				for _, mode := range []string{"hosted", "embedded-arena"} {
-					if _, err := target.ResolveTargetProfileWithBoundedMemory(definition, "", mode, "", policy); err == nil || !strings.Contains(err.Error(), "no verified default provider") {
+					if _, err := target.ResolveTargetProfileWithPolicies(definition, "", mode, "", policy, layout.OwnershipBookkeepingFacts{}); err == nil || !strings.Contains(err.Error(), "no verified default provider") {
 						t.Fatalf("missing %s provider accepted: %v", mode, err)
 					}
 				}
-				if _, err := target.ResolveTargetProfileWithBoundedMemory(definition, "", "noalloc", "sec.system-heap.v1", policy); err == nil || !strings.Contains(err.Error(), "contradicts") {
+				if _, err := target.ResolveTargetProfileWithPolicies(definition, "", "noalloc", "sec.system-heap.v1", policy, layout.OwnershipBookkeepingFacts{}); err == nil || !strings.Contains(err.Error(), "contradicts") {
 					t.Fatalf("noalloc gained provider: %v", err)
 				}
 			})

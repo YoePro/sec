@@ -28,6 +28,12 @@ func (a *Analyzer) recordOwnedCleanupParameters(root CleanupScopeID) {
 		return
 	}
 	for _, parameter := range a.currentFunctionMetadata.Parameters {
+		if element, pack := ownedTypePackElement(parameter); pack && element != "" {
+			if a.ownedPackScopes == nil {
+				a.ownedPackScopes = map[BindingID]CleanupScopeID{}
+			}
+			a.ownedPackScopes[a.bindingIDs[sourceTokenLocation(parameter.Token)]] = root
+		}
 		if parameter.Ref || parameter.MutableRef || parameter.Variadic || parameter.Type.Kind == ReferenceType ||
 			parameter.Type.Kind == InvalidType || !mayRequireDestruction(parameter.Type) {
 			continue
@@ -66,4 +72,15 @@ func (a *Analyzer) ResolvedOwnedCleanupParameterOf(binding BindingID) (ResolvedO
 		return ResolvedOwnedCleanupRegistration{}, false
 	}
 	return cloneOwnedCleanupRegistration(parameter.registration), true
+}
+
+// ownedTypePackElement names the pack T of a parameter `values: ...T` that owns
+// its elements.
+// Rules: rules/declarations/functions.md — § 38A; rules/memory/destruction.md — § 6.
+func ownedTypePackElement(parameter FunctionParameter) (string, bool) {
+	typ := parameter.Type
+	if typ.Kind == VariadicPackType && typ.Element != nil {
+		typ = *typ.Element
+	}
+	return typ.Name, parameter.Variadic && !parameter.Ref && !parameter.MutableRef && typ.Kind == GenericTypePackType
 }

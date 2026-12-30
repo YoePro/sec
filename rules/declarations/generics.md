@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-14
-- **Last updated:** 2026-12-29 (§ 38 generic MLIR bodies); 2026-12-01 (§ 14 interface member effect guarantees, MD-053); 2026-11-01 (§ 15 universal `ToString()`, MD-122; §§ 11–15, 15A, 18, 22–23, 31 error parameters, MD-120); 2026-10-28 (§ 18.1 `Some(value)` payload inference, MD-102); 2026-10-27 (MD-117 heterogeneous type packs, § 16A)
+- **Last updated:** 2026-12-30 (§ 39 callable copy classification); 2026-12-29 (§ 38 generic MLIR bodies); 2026-12-01 (§ 14 interface member effect guarantees, MD-053); 2026-11-01 (§ 15 universal `ToString()`, MD-122; §§ 11–15, 15A, 18, 22–23, 31 error parameters, MD-120); 2026-10-28 (§ 18.1 `Some(value)` payload inference, MD-102); 2026-10-27 (MD-117 heterogeneous type packs, § 16A)
 - **Document revision:** 2.4
 - **Language version:** Sec 0.1
 - **Replaces:** `rules/declarations/generics.txt`
@@ -1247,3 +1247,12 @@ A generic native function may have an MLIR body (`rules/memory/unsafe.md`
 specialization; generic parameters are bound as typed Sec-dialect values and types,
 never by text substitution, and a specialization that fails verification or
 lowering is an error at that instance.
+
+---
+
+## 39. Callable copy classification in generics
+
+Generic substitution keeps the copy classification of a callable argument. A type
+parameter instantiated with a move-only closure or a `@noCopy` function type is
+move-only in that specialization, and no specialization introduces it into a
+copyable function-type contract (`rules/declarations/lambda-functions.md` § 48).

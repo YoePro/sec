@@ -1080,3 +1080,14 @@ configuration. No project configuration form is required now, and no file needs 
 duplicate declaration. External artifact resolution, plugin discovery, loading,
 trust, distribution and version selection are not specified, and source selection
 never downloads or runs host plugins.
+
+
+## Amendment — CLI selectors preserve module identity (MD-160)
+
+The CLI selectors defined in `rules/tooling/cli.md` § 12 consume the canonical
+project module identities of § 7, not short module declarations or filesystem
+name guesses. `prefix/...` is selector syntax, never a new Sec import form.
+White-box `compiler/parser` and integration `tests/parser` remain distinct.
+An exact file selector filters test identities while preserving the complete
+semantic module and required support/dependencies. Dependency sources can be
+loaded, but dependency tests cannot be selected from the importing project.

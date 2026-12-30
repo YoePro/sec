@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"reflect"
 
 	"sec/internal/configedit"
 )
@@ -117,7 +116,7 @@ func (w *Workspace) Apply(plan Plan) (EditResult, error) {
 		return EditResult{}, ErrApproval
 	}
 	reject := func(id, msg string) (EditResult, error) {
-		return EditResult{Rejected: true, Diagnostics: []Diagnostic{{id, msg}}}, nil
+		return EditResult{Rejected: true, Diagnostics: []Diagnostic{{ID: id, Message: msg}}}, nil
 	}
 	data, err := w.root.ReadFile(File)
 	if os.IsNotExist(err) || err == nil && configedit.SHA256(data) != plan.BeforeSHA256 {
@@ -126,11 +125,13 @@ func (w *Workspace) Apply(plan Plan) (EditResult, error) {
 	if err != nil {
 		return EditResult{}, err
 	}
+	// The digest covers every field a saved plan holds; the facts that only the
+	// resolver keeps are not in it, so a plan read back from a file still matches.
 	regenerated, diagnostics, err := w.PlanChange(plan.Operation)
 	if err != nil {
 		return EditResult{}, err
 	}
-	if len(diagnostics) > 0 || regenerated == nil || !reflect.DeepEqual(*regenerated, plan) {
+	if len(diagnostics) > 0 || regenerated == nil || regenerated.PlanSHA256 != plan.PlanSHA256 {
 		return reject("project-config.invalid-plan", "proposal no longer matches canonical validation; nothing written")
 	}
 	edit := Apply(string(data), plan.Operation)

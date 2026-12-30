@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"path/filepath"
 
 	"sec/internal/ast"
 	"sec/internal/diagnostics"
@@ -73,79 +72,23 @@ func analyzeProgramWithSourcesForReport(program *ast.Program, target CompilerTar
 
 	targetDefinition, ok := findTargetDefinition(target)
 	if !ok {
-		reportToolError("target", "unsupported target %s", target.String())
+		reportToolError("target", "%s", unsupportedTarget(target))
 		summary.Errors++
 		printDiagnosticSummary(summary)
 		exitCLI(1)
 	}
-	scalarPlan, err := targetDefinition.scalarPlan()
-	if err != nil {
-		reportToolError("target", "%s", err)
-		summary.Errors++
-		printDiagnosticSummary(summary)
-		exitCLI(1)
-	}
-	// MD-021 § 8.6(5): the Variant's C binding environment is resolved and
-	// frozen before declaration collection.
-	// MD-139: profile and allocation selections are validated before analysis.
-	profile, selectionProblems := resolveCLIPlanProfile(sourceFiles, target, targetDefinition.Definition)
-	for _, problem := range selectionProblems {
-		reportToolError("manifest", "%s", problem)
+	analyzer, problems := newPlanAnalyzer(program, target, targetDefinition, sourceFiles, depth)
+	for _, problem := range problems {
+		reportPlanProblem(problem)
 		summary.Errors++
 	}
-	if len(selectionProblems) > 0 {
+	if len(problems) > 0 {
 		printDiagnosticSummary(summary)
-		exitCLI(3)
-	}
-	scalarPlan.BoundedMemory = profile.BoundedMemory
-	analyzer := sema.NewAnalyzerWithScalarPlanAndDepth(scalarPlan, depth)
-	if _, variant, ok := cliPlanVariant(sourceFiles, target); ok {
-		analyzer.SetPlanVariant(cliPlanTarget, variant)
-	}
-	bindingPlan, bindingProblems := resolveCLICBindingPlan(sourceFiles, target)
-	for _, problem := range bindingProblems {
-		reportToolError("c-bindings", "%s", problem)
-		summary.Errors++
-	}
-	if len(bindingProblems) > 0 {
-		printDiagnosticSummary(summary)
-		exitCLI(3)
-	}
-	if problems := applyCLICBindingPlan(bindingPlan, program, analyzer); len(problems) > 0 {
-		for _, problem := range problems {
-			reportToolError("c-bindings", "%s", problem)
-			summary.Errors++
+		if problems[0].Category == "target" {
+			exitCLI(1)
 		}
-		printDiagnosticSummary(summary)
 		exitCLI(3)
 	}
-	// MD-143 § 113B: BuildInfo.Current() reads the plan's frozen metadata.
-	if snapshot := cliBuildInfo(sourceFiles, target); snapshot != nil {
-		analyzer.SetBuildInfo(*snapshot)
-	}
-	analyzer.SetHardwareModuleContext(cliHardwareModuleContext(program, target, sourceFiles))
-	analyzer.SetDiagnosticRules(projectDiagnosticRules(sourceFiles))
-	// Requested sources receive optional analysis before imported core bodies.
-	// Rules: rules/analysis/pitfall_analysis.md — "Interactive analysis";
-	// rules/compiler/compiler_analysis.md — §15.
-	analyzer.SetPitfallSourcePriority(sourceFiles)
-	// The owning Target's kind is known before analysis, so a library
-	// Target never acquires a program-entry root (initialization.md § 26).
-	if len(sourceFiles) > 0 {
-		analyzer.SetProgramTargetKind(buildTargetKind(sourceFiles[0]))
-	}
-	// attributes.md § 13: @target and @when select active source from the
-	// plan's target identity and the manifest's typed parameters.
-	selection, parameterProblems := cliSourceSelection(target, sourceFiles)
-	for _, problem := range parameterProblems {
-		reportToolError("manifest", "%s", problem)
-		summary.Errors++
-	}
-	if len(parameterProblems) > 0 {
-		printDiagnosticSummary(summary)
-		exitCLI(3)
-	}
-	analyzer.SetSourceSelection(selection)
 	errors := analyzer.Analyze(program)
 	if retainErrors {
 		onlyConformance := true
@@ -182,21 +125,6 @@ func analyzeProgramWithSourcesForReport(program *ast.Program, target CompilerTar
 		printDiagnosticSummary(summary)
 	}
 	return analyzer, nil
-}
-
-// projectDiagnosticRules reads the `[diagnostics.rules]` policy of the
-// project governing the first source, so a configurable diagnostic such as
-// A2005 can be disabled or promoted (rules/tooling/diagnostics.md § 18).
-// Without a manifest the registered defaults apply.
-func projectDiagnosticRules(sourceFiles []string) diagnostics.RulePolicy {
-	if len(sourceFiles) == 0 {
-		return nil
-	}
-	data, err := os.ReadFile(filepath.Join(findProjectRoot(sourceFiles[0]), ".sec", "sec.toml"))
-	if err != nil {
-		return nil
-	}
-	return diagnostics.ParseRulePolicy(string(data))
 }
 
 // deferSemaWarnings lets a command that filters and presents warnings itself

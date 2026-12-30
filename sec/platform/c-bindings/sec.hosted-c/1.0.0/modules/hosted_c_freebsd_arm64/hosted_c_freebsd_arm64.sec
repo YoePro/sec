@@ -1,0 +1,5 @@
+module hosted_c_freebsd_arm64
+
+// Types of FreeBSD on 64-bit Arm.
+
+@cAlias(name: "c::wchar::wchar_t", target: c::uint)

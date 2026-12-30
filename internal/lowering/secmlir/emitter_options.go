@@ -90,6 +90,14 @@ func EmitWithOptions(module *semantic.Module, plan layout.ResolvedScalarPlan, op
 	if module.BoundedMemory.WithDefault() != plan.BoundedMemory.WithDefault() {
 		return nil, fmt.Errorf("Semantic IR bounded-memory facts do not match the selected plan")
 	}
+	if module.Ownership.WithDefault() != plan.Ownership.WithDefault() {
+		return nil, fmt.Errorf("Semantic IR ownership-bookkeeping facts do not match the selected plan")
+	}
+	if plan.Ownership.Policy == layout.OwnershipBookkeepingForbidden {
+		if err := semantic.VerifyOwnershipPolicy(module); err != nil {
+			return nil, fmt.Errorf("verify ownership bookkeeping policy: %w", err)
+		}
+	}
 	// MD-152 §3(2): executable emission requires a valid proof. The
 	// closed zero-demand case uses Sema's existing allocation facts.
 	if plan.BoundedMemory.Policy == layout.BoundedMemoryStrict {

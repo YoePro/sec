@@ -27,6 +27,7 @@ integrations:
       - rules/tooling/diagnostics.md
       - rules/tooling/formatter.md
       - rules/tooling/lsp.md
+      - rules/corrections/applied/MD-160-cli-module-and-test-selectors-correction-20261230-20261230.md
     code:
       - internal/ast/ast.go
       - internal/parser/parser.go
@@ -74,6 +75,14 @@ integrations:
       - vscode/src/targets.ts
       - vscode/package.json
       - vscode/README.md
+      - governance/testing-closure-review.md
+      - internal/project/selection/registry.go
+      - internal/project/selection/selectors.go
+      - internal/project/selection/README.md
+      - internal/compiler/planning/project_sources.go
+      - internal/compiler/planning/plan.go
+      - cmd/compiler/test_project_selection.go
+      - cmd/compiler/cli_help.go
     tests:
       - internal/parser/parser_test.go
       - internal/cst/roles_test.go
@@ -125,6 +134,16 @@ integrations:
       - internal/sema/task_yield_context_diagnostics_test.go
       - internal/sema/interrupt_entry_calls_test.go
       - internal/sema/try_assignment_flow_test.go
+      - internal/traceability/testing_matrix_test.go
+      - internal/traceability/testing_matrix_governance_test.go
+      - internal/project/selection/selectors_test.go
+      - internal/compiler/planning/project_sources_test.go
+      - internal/compiler/planning/project_sources_linux_test.go
+      - cmd/compiler/test_project_selection_test.go
+      - testdata/projects/test_selectors/manifest.toml
+      - testdata/projects/test_selectors/calc/cases_test.sec
+      - testdata/projects/test_selectors/calc/helpers_test.sec
+      - testdata/projects/test_selectors/tests/calc/integration_test.sec
     implemented:
       - id: TEST-000001
         description: 'Standard-library import spelling synchronized (verified 2026-11-10): rules/projects/modules.md § 8 and projects.md § 16(2) use direct canonical logical paths such as `import "io"` and `import "net/http"`; no source-visible std/ prefix remains in either rulebook'
@@ -210,6 +229,10 @@ integrations:
         description: 'LT-H selection before final linking (2026-12-07; testing.md § 28.7; linking.md §§ 34-35): sec test builds the test artifact from the selected test entries only and, before compiling and linking, prunes the Semantic IR of the test module and of every transitively imported module to what the selected entries and their subtest functions reach through call.direct/call.foreign (including cleanup regions; custom free functions of destruction plans stay roots): unselected test bodies, helpers only other tests use and unused production functions leave the artifact, unused import declarations are dropped, and an imported module no retained function references is not compiled or linked at all. The same path builds every target artifact sec test produces, so a constrained target receives the same pruned set. Module-level data is not pruned by this item'
       - id: TEST-000042
         description: 'LT-I required regression matrix (2026-12-07; testing.md § 43): internal/traceability TestTestingRegressionMatrix maps each of the 74 required rows of §§ 43.1-43.7 (parser, Sema, subtest, discovery, CLI, LSP, provider), in rulebook order, to the regression tests that cover it and fails when a rulebook row is unmapped, a mapped test function does not exist or an open part does not name a remaining item here. New coverage for the matrix: TestSecTestOutcomeCombinations (all pass, one fail, all skipped with the skip note, mixed pass/skip, zero selected; text, JSON and exit status) and a no-heap-import check of the harness object in both static-harness tests (§ 36.4). TestSecTestDependencyScope passes again: target source filtering treated platform/scopedep as an operating-system directory; only an OS of the target registry now selects by OS, other platform modules are platform-common (platform_model.md § 22). Rows whose facility is still unimplemented keep their open part in LT-B2 (ExpectEqual/RequireEqual execution), LT-G3b (runtime subtest names) and LT-J/LT-K (editor Run/Debug)'
+        verifications:
+          - command: go test ./internal/traceability; go test -race ./internal/traceability; go vet ./internal/traceability
+            result: 'PASS: repaired existing LT-I matrix after schema-v2 cutover. Uses canonical TEST-000054/055 and shared governance.ParseV2Fragment Remaining membership, replacing legacy quoted-line/prose matching. New tests prove state/prose/Unicode/folded separation and fail closed on invalid schema, duplicate identities or malformed lists. Full normal traceability1.526s, race14.137s and vet pass under systemd MemoryMax=2G,MemorySwapMax=0,GOMAXPROCS=2,GOMEMLIMIT=384MiB. This is maintenance of an already implemented obligation, not a new completion; no state changes.'
+            date: "2026-12-30"
       - id: TEST-000043
         description: 'LT-B2a equality expectation execution (2026-12-07, split from LT-B2; testing.md §§ 18.1-18.6, 19.4): Sema publishes ResolvedTestingOperation.Equality, a TestingEqualityPlan whose compiler-owned expected == actual comparison carries the facts of an ordinary == (literal shaping, unit comparison, the resolved operator) over the already inferred operands; Semantic IR lowers ExpectEqual like Expect and RequireEqual like Require over that comparison, so each operand is evaluated exactly once in expected-then-actual order and compared with the canonical equality of its type (types whose ordinary == has no lowering stay at that same explicit boundary). The failure site records that the values were not equal and the compared type; the provider Failure (NotEqual, Type) and sec test report it as values are not equal (type T) plus the optional literal message, in text and JSON (notEqual, type)'
       - id: TEST-000044
@@ -234,13 +257,15 @@ integrations:
         description: 'LT-B3b Expect, ExpectEqual and Log in test defer bodies (2026-12-23; split 2026-12-07 from LT-B3; testing.md §§ 9.1, 9.5, 21.3, 21.5(7)-(13), 22.7; defer.md § 34): a test or subtest whose defers record operations receives its failure state by mutable reference from its caller, which reads it after the call and therefore after cleanup, so a failed cleanup expectation fails an invocation that completed, passed, skipped, returned or left through an error, while logs and successful expectations change no outcome. The deferred block captures the state Place; the Semantic IR verifier rejects terminal events and cleared states there. sec.subtest site 0 names the body of the test itself, and cleanup.defer_register accepts the hidden allocation context as its first capture, so runtime text works in ordinary defers too. testing.Run in a defer stays an explicit boundary, since § 21.5(5) does not authorize it. Tests: TestSecTestRecordsDeferredExpectations, TestDeferredTestRecordsDecideTheOutcomeAfterCleanup, native defer_allocates.sec, invalid-schema13-ownership-ops.mlir.'
     remaining:
       - id: TEST-000054
-        description: 'LT-J2 editor Run with a selected logical Target/Variant (split 2026-12-08 from LT-J; testing.md §§ 26.4, 39.5-39.7; projects.md § 20; blocked by MD-160): sec test cannot select a project Target/Variant yet, so the LSP keeps Run unavailable (with its reason, no command) while the editor has one selected instead of running another plan; once MD-160 fixes how sec test names a Target (and takes --variant), the Run command carries the selection and the editor runs it'
+        description: "LT-J2 editor Run with a selected logical Target/Variant (split 2026-12-08 from LT-J; testing.md §§ 26.4, 39.5-39.7; projects.md § 20). MD-160 (owner decision 2026-12-30) resolves the named sec test Target, --variant and --profile selection, plus explicit --module and --file scope. Generate the same compiler-owned canonical command and TestCompilationPlan for editor Run as for CLI, retaining exact test identities, structured JSON, selected Target/Variant/Profile and valid test execution provider. Update LT-J's old physical-input command generation to the resolved selectors without a second runner. Test selected logical Target/Variant/Profile execution, module/file/name selection, exact command parity, unsupported execution with its reason and no host/default plan fallback. Keep Run unavailable for genuinely unsupported plans until verified; LT-K Debug remains separate."
       - id: TEST-000055
         description: 'LT-K editor Debug of a selected test (split 2026-12-07 from LT-E; testing.md §§ 35.2, 39.7): a Debug action launches the same static harness artifact under a debugger with the selected test only; depends on compiler.debug-information-v1 for source-level stepping'
-      - id: TEST-000056
-        description: 'LT-F2 canonical module/path selectors for sec test (split 2026-12-07 from LT-F; testing.md §§ 28.3, 28.5; blocked by MD-160): implement the selector syntax the owner decides in MD-160 (import-path selectors, filesystem paths, Target-based or flag form), including white-box versus tests/ integration module selection and dependency-test selection; today sec test takes filesystem paths, directories, globs and --run'
       - id: TEST-000057
         description: 'MD-090 str rune-edit execution (decided 2026-11-16, rules/corrections/applied/MD-090-stdlib-str-rune-edit-positions-20261116-20261117.md; stdlib_str.md §§ 11.1-11.9 synchronized; entry removed from missing-decisions.yaml 2026-12-04): run the 56 tests in sec/stdlib/str/edit_test.sec (Insert/RemoveRange/ReplaceRange with zero-based rune indexes, no NotRuneBoundary) through sec test once the static harness above and P23 native string materialization exist; any failure is a library or compiler bug, not an open decision'
+        verifications:
+          - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go run -trimpath ./cmd/compiler test --json sec/stdlib/str/edit_test.sec
+            result: 'FAIL: actual configured native attempt stops in semantic analysis of the complete str module, CLI compilation exit3 (go run exit status3), one failed module, selected0/passed0/executed0. Six mandatory diagnostics: S3101 unused character pattern bindings at whitespace.sec310:9,393:9,481:9; S3103 unused ToTitle.value at case.sec110:12 and Normalize.value/form at normalize.sec54:14/29. No Sec source/test edited, suppressed or substituted. TEST-000057 remains Remaining. Concrete blockers and all11 open obligations documented in governance/testing-closure-review.md; no native success/skip/closure claimed.'
+            date: "2026-12-30"
     specification:
       required_tests:
         - description: "MD-161 T01: testing.Pass() directly inside a test defer -> Sema rejection."
@@ -365,10 +390,21 @@ integrations:
         result: passed on 2026-10-11 with S1145 for a test-only function, type and static used from production, members of a test-only type covered by the type, Test -> Production accepted, and sec test failing compilation for a test-only helper and a test-only import while a production import stays valid; `sec sema sec` matches HEAD and stdlib sec test --list fails only on pre-existing library errors
       - command: go test ./internal/sema -count=1; go test ./internal/ir/semantic -count=1; go test ./internal/sema -run 'Test(TestingTerminationIsTerminalControlFlow|Testing|TestDeclaration|TestPlan)' -count=1; go test ./internal/ir/semantic -run TestTestEntr -count=1; SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test ./internal/lowering/secmlir -count=1; go test ./cmd/compiler -run 'TestPlanBoundaryCLI|SecTest|DiagnosticCatalog' -count=1; go test ./cmd/lsp -run 'TestPlanBoundaryLSP|LSPTestSelectionMatchesCLI|LSPTestDiscoveryMetadata|LSPIntegrationTestDiscovery|LSPProjectTestsTreeImports|Testing' -count=1; go test ./internal/traceability -count=1; go vet ./internal/sema ./internal/ir/semantic; go run ./cmd/yamlstatus check
         result: "Passed 2026-12-07 for LT-A/LT-B: complete Sema (35.2s), Semantic IR (9.6s) and secmlir (22.3s) suites; five focused test-entry tests and the Sema termination-flow test; LSP subsets (32.6s); traceability; vet; governance 0 problems. cmd/compiler subsets pass except TestSecTestDependencyScope (unresolved import platform/scopedep), which fails identically on a clean HEAD worktree and is pre-existing. No MLIR/LLVM lowering, harness or Sec test execution is claimed (LT-D/LT-E)."
+      - result: 'Closure review: testing.yaml has7 Remaining plus4 Partial. TEST-000054/056 wait on open MD-160. TEST-000055/089/090 require debug infrastructure/emission; current build support rejects non-None debug output. TEST-000057 actual native attempt fails before execution on6 existing str-module unused binding/parameter diagnostics, with no Sec edits. TEST-000091 remains generic incremental differential infrastructure work. Existing partials retain raw diagnostic migration, global obligation auditing, debugger harness and campaign breadth. Shared closure report records exact evidence; matrix v2 compatibility fixed and full traceability normal/race/vet pass. No points falsely completed.'
+        date: "2026-12-30"
     corrections:
       applied:
         - rules/corrections/applied/compiler-testing-cross-rulebook-correction-20260926.md
-    partial: []
+    partial:
+      - id: TEST-000056
+        description: "LT-F2 canonical project module/path selectors (split 2026-12-07 from LT-F; testing.md §§ 26.4, 28.2-28.7; projects.md § 20; modules.md § 7). MD-160 (owner decision 2026-12-30) resolves positional named Target selection, repeatable --module exact canonical import path or prefix/... and --file exact project-root-relative test file, union/deduplication followed by --run filtering. Preserve default project white-box plus integration scope; named Target defaults to its production-graph project white-box tests, explicit scope uses the selected plan and can name distinct tests/ integration modules. Do not run external dependencies' own tests. Resolve canonical identity and physical project containment including aliases/nested boundaries; reject invalid or unresolved selectors rather than guessing or silently including unrelated tests. Select all named Target Variants unless filtered, apply the selected build profile and reject/report unavailable execution without host fallback. Share selector resolution with sec check and sec analyse where applicable, preserve the separate sec build Target model, and migrate old sec test file/directory/glob forms with focused help. Test exact and recursive identities, repeated/overlapping selectors, file containment, integration/dependency scope, Target/Variant/ Profile selection, name intersection, no duplicate execution, and shared CLI behavior. Coordinate TEST-000054 editor Run without duplicating implementation ownership."
+        verifications:
+          - command: go test -p 1 ./internal/project/... ./internal/traceability -count=1 -timeout=90s; go test -p 1 -race ./internal/project/selection -count=1 -v -timeout=90s; go vet -p 1 ./internal/project/selection (resource-scoped); bin/yamlstatus books --indir . --check
+            result: 'PASS for the MD-160 selector foundation, not whole TEST-000056: registry-supplied canonical ModuleInstances and applicable sources are bound to one governing project/plan; exact and recursive segment-based module selectors and exact root-relative file selectors resolve without module scanning or short-name fallback. Union/deduplication, deterministic detached results, full semantic module support versus selected files, empty known-module test scope, production-file mode for future check/analyse consumers, wrong syntax/case/missing scope, physical containment/symlink/nested-project rejection, stale support ownership and changed project UUID are tested. Project package 0.205s, initial selector 0.015s and full traceability 0.672s PASS; final five-case selector race suite PASS; vet PASS. Book validation: 117 rulebooks and 134 static files. MD-160 integrated into cli.md section12, testing/project/module cross-references, status inventory and existing TEST-000054/056 descriptions; correction and full decision record archived. Remaining: real compiler registry production/overlays, CLI test/check/analyse wiring, Target graph defaults, Variant/Profile execution, old positional-input migration, name-filter composition and editor parity. No new public flags or actual selected-plan test execution is claimed; TEST-000054 remains Remaining and TEST-000056 Partial.'
+            date: "2026-12-30"
+          - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test -p 1 ./cmd/compiler -run '^TestProjectTestSelectors' -count=1 -timeout=90s; go test -p 1 -race ./internal/compiler/planning ./internal/project/selection -count=1 -timeout=90s; go vet -p 1 ./internal/compiler/planning ./cmd/compiler (all resource-scoped)
+            result: 'PASS for MD-160 explicit CLI scope execution: planning.Request.ProjectSourceRegistry produces the disk-backed canonical project/plan catalog using shared module/layout/file-target facts. sec test --module/--file retains complete semantic module test helpers, unions and deduplicates selected scope before --run, excludes dependencies own tests and reports canonical moduleIdentity. CLI suite PASS 0.762s includes three real native runs (file, union plus name filter, integration module), each one selected/passed and zero skipped/unavailable; foreign-target execution explicitly unavailable with zero passed, no host fallback. Full planning/selector race PASS 1.348s/1.156s; vet PASS. Existing focused test-command/help regression PASS 50.005s. Earlier broader compiler selection exceeded cumulative 90s at TestProjectTestsTreeIsTestOnly; no full compiler-suite pass is claimed. TEST-000056 remains Partial: overlays, check/analyse, named Target graph defaults, Variant/Profile execution, positional migration, editor parity and combined native execution of equal-short-name modules remain. Listing distinguishes their canonical identities; standalone integration module executes natively. TEST-000054 remains Remaining. No point closed; testing counts remain Implemented 80, Remaining 6, Partial 5.'
+            date: "2026-12-30"
   - id: testing.compiler-verification-v1
     area: compiler-testing-and-conformance
     lifecycle:
@@ -424,6 +460,7 @@ integrations:
       - internal/testsupport/implementation_mutation.go
       - internal/testsupport/mutation_process_linux.go
       - internal/testsupport/mutation_process_other.go
+      - governance/testing-closure-review.md
     tests:
       - cmd/compiler/diagnostic_catalog_test.go
       - internal/parser/parser_test.go

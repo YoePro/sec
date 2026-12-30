@@ -829,9 +829,14 @@ integrations:
         description: 'no hidden global destruction registry (2026-12-25: the LLVM IR contains no exit handler, constructor/destructor table or registry; TestProvenProgramsCarryNoHiddenRuntime)'
       - id: MEM-000144
         description: 'static owned destruction is accepted only where the profile supports deterministic teardown: hosted enables it, every other profile reports S1232; TestStaticDestructionFollowsTheProfile (2026-12-27)'
-    remaining:
       - id: MEM-000145
         description: provide a project/target compilation policy that rejects code requiring dynamic ownership/destruction bookkeeping when deterministic runtime-free ownership is required
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestBuildCLIForbiddenOwnershipBookkeeping$'
+            result: PASS; ownership_bookkeeping = "forbidden" reports S1325 (MD-154, 2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+    remaining:
       - id: MEM-000146
         description: respect ISR/execution-context restrictions once the canonical ISR rulebook defines permitted cleanup/effect behavior
       - id: MEM-000147
@@ -1607,6 +1612,9 @@ integrations:
     rules:
       - rules/mlir/packages/sec-mlir-dialect_package26.md
       - rules/corrections/applied/md015-md061-duration-reborrow-correction-20261015.md
+      - rules/corrections/applied/MD-167-mixed-reference-validity-and-layout-correction-20261230-20261230.md
+      - rules/memory/layout.md
+      - rules/memory/reference_model.md
     code:
       - internal/ir/semantic/native_owned_arena.go
       - internal/ir/semantic/reference_lowering.go
@@ -1692,7 +1700,7 @@ integrations:
       - id: MEM-000305
         description: 'Narrowed 2026-12-22 (MD-140 stage 4b, moved from P19 by owner decision 2026-11-30): the exhaustion vector of a panic profile that runs cleanup (T41). Fixed, growable and, since 2026-12-27, borrowed Arenas (T16, T19; TestArenaEpochLimitRunsBorrowed) are done'
       - id: MEM-000306
-        description: 'Narrowed 2026-12-22 (package26-todo.md P26-08): Arena references held in aggregates or sharing a holder with an ordinary reference or one of another Arena, and payload projections through them (both wait for MD-167); and a call that returns an Arena reference it received inside a Result, which needs sec.return_origins on a Result (MD-084 § 2(3) limits it to a direct reference)'
+        description: "P26-08 (package26-todo.md; previously narrowed 2026-12-22). MD-167 decisions D2–D5 (2026-12-30) resolve mixed and stored reference representation: the wide direct-reference shape {address, domain, epoch} uses a null domain only for a proven alternative; a non-null domain selects the actual expected epoch. Preserve full logical epoch width, canonical fixed aggregate reference slots, holder versus referent provenance, selected-field/element/payload projections and copy/move/lifetime/authority facts. Consume the P19 logical selected-policy contract (LOWER-000838) and existing P24/P25 layout/CallABIPlan machinery; verify and lower only the selected dynamic checks. Preserve the 2026-12-22 call-local validation proof and narrow uniquely recoverable origins, while retaining wide transport where an authorized return or escape could not otherwise recover the selected domain and epoch. Test mixed origins and different Arenas, stored aggregate values, compatible ABI, call-local proof expiry, invalid IR/provenance/guards, and maintained native target widths; keep genuinely unsupported boundaries until verified. The separate remainder, a call returning an Arena reference received inside a Result, still needs sec.return_origins on a Result (MD-084 § 2(3) currently limits it to a direct reference); do not close that remainder through MD-167."
       - id: MEM-000307
         description: lower stable/weak handle resolution with domain/slot/generation identity
       - id: MEM-000308
@@ -1702,7 +1710,7 @@ integrations:
       - id: MEM-000310
         description: 'Moved from P15-42 (owner decision 2026-10-31): MD-081 static-held borrows: a module-lifetime borrow in the reference model (facts on static.load of a reference-typed static, verifiers) and its Sec MLIR spelling (a static whose initializer is another static''s sec.place.static root); Semantic IR rejects such a static explicitly until then'
       - id: MEM-000311
-        description: 'Moved from P24-25 (2026-12-20, under the owner decision of 2026-12-19 that Arena-backed refs/slices are P26; package26-todo.md P26-16): the dynamic-epoch Arena-backed slice descriptor. MD-167 (open) must fix where the domain and expected epoch live before layout.md § 21(6) {data, len} is extended; until then the resolver and --sec-verify-resolved-layouts reject a complete dynamic-epoch slice'
+        description: "P26-16 (package26-todo.md; moved from P24-25 on 2026-12-20). MD-167 decisions D1–D3 (2026-12-30) resolve layout.md § 21(6): keep {data, len} for proven compact slices; use {data, len, domain, epoch} for dynamic, mixed-policy and canonical stored slice slots, with the null-domain proven sentinel in the common wide form. Preserve the plan's index width, full logical epoch width, exact element extent, original domain dependency, subrange/reborrow lifetime and selected validity. Resolve, verify and lower these descriptors under the existing P24 layout and P26 reference policy; do not attach a local alternative to an Arena or use unselected domains. Add 32/64-bit target layout and native tests, including zero-length slices, mixed and stored slices, no unnecessary generation runtime for compact proven references, and independent malformed descriptor/guard negatives. Coordinate LOWER-000838 and MEM-000306; no duplicate layout or P19 owner."
     specification:
       required_tests:
         - description: address-only optimized ref

@@ -1,54 +1,49 @@
 package target
 
-import (
-	"fmt"
+// FactOrigin is the kind of source that decided a plan fact.
+// Rules: rules/platform/platform_model.md — §§ 20, 24.
+type FactOrigin string
 
-	"sec/internal/layout"
+const (
+	OriginCompilerDefault FactOrigin = "compiler-default"
+	OriginRegistry        FactOrigin = "target-registry"
+	OriginTargetProfile   FactOrigin = "target-profile"
+	OriginProject         FactOrigin = "project"
+	OriginBuildProfile    FactOrigin = "build-profile"
+	OriginVariant         FactOrigin = "variant"
+	OriginTarget          FactOrigin = "target"
+	OriginTargetVariant   FactOrigin = "target-variant"
+	OriginCommandLine     FactOrigin = "command-line"
+	// OriginConstraint is a rule of the platform that no scope can change.
+	OriginConstraint FactOrigin = "target-constraint"
 )
 
-// FactProvenance explains why one resolved plan fact has its value
-// (platform_model.md §§ 19, 20): the fact, its canonical value and the
-// configuration source or registry entry that supplied it.
+// FactMutability says who may change a plan fact.
+// Rules: rules/platform/target_profiles.md — § 27.
+type FactMutability string
+
+const (
+	// MutableOverridable is a value that a project or an invocation selects
+	// among those the target supports.
+	MutableOverridable FactMutability = "overridable"
+	// MutableFixedByTarget is a property of the target. A scope may name it,
+	// but only with the target's own value.
+	MutableFixedByTarget FactMutability = "fixed-by-target"
+	// MutableDerived follows from other facts and has no key of its own.
+	MutableDerived FactMutability = "derived"
+)
+
+// FactProvenance explains why one resolved plan fact has its value: the fact,
+// its canonical value, the kind of source that decided it, that source and who
+// may change it. The source is a manifest scope, an option or a registry entry. It explains only and is never
+// part of a fingerprint.
+// Rules: rules/platform/platform_model.md — §§ 20, 23, 24;
+// rules/platform/target_profiles.md — §§ 21, 27.
 type FactProvenance struct {
-	Fact   string
-	Value  string
-	Source string
-}
-
-// Resolution is a resolved plan with its fingerprints and provenance.
-// Provenance is explanatory and never part of a fingerprint.
-type Resolution struct {
-	Plan         layout.ResolvedScalarPlan
-	Fingerprints layout.PlanFingerprints
-	Provenance   []FactProvenance
-}
-
-// Resolve resolves the plan of a requested target and records, in a fixed
-// fact order, where each fact came from: the target identity from the
-// request's source (for example a command-line --target, a manifest Target
-// or the documented host default) and every derived fact from the compiler's
-// target registry definition.
-// Rules: rules/platform/platform_model.md — §§ 20, 23, 26, 27.
-func Resolve(requested Target, source string) (Resolution, error) {
-	definition, found := Find(requested)
-	if !found {
-		return Resolution{}, fmt.Errorf("unsupported target %s-%s (from %s)", requested.OS, requested.Arch, source)
-	}
-	plan, err := definition.ScalarPlan()
-	if err != nil {
-		return Resolution{}, err
-	}
-	registry := "target registry " + definition.OS + "-" + definition.Arch
-	resolution := Resolution{Plan: plan, Fingerprints: plan.Fingerprints()}
-	add := func(fact, value, origin string) {
-		resolution.Provenance = append(resolution.Provenance, FactProvenance{Fact: fact, Value: value, Source: origin})
-	}
-	add("os", plan.TargetOS, source)
-	add("arch", plan.TargetArch, source)
-	add("profile", plan.Profile, registry)
-	add("abi", plan.ABI, registry)
-	add("pointer-width", fmt.Sprint(plan.PointerWidthBits), registry)
-	add("endianness", string(plan.Endianness), registry)
-	add("llvm-triple", plan.LLVMTriple, registry)
-	return resolution, nil
+	Fact   string     `json:"fact"`
+	Value  string     `json:"value"`
+	Origin FactOrigin `json:"origin"`
+	Source string     `json:"source"`
+	// Mutability says whether a selection may change the value.
+	Mutability FactMutability `json:"mutability"`
 }

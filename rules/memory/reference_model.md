@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-02
-- Last updated: 2026-12-22 (§ 45(6)–(7) validation for one call); 2026-11-28 (§ 33(6) Arena reset headroom query, MD-153); 2026-11-25 (§ 40 Arena epoch exhaustion, MD-140); 2026-10-19 (P16-04 slice facts, § 14(8)–(12))
+- Last updated: 2026-12-30 (§ 91 selected validity and call transport; §§ 2(7), 14(14)); 2026-12-22 (§ 45(6)–(7) validation for one call); 2026-11-28 (§ 33(6) Arena reset headroom query, MD-153); 2026-11-25 (§ 40 Arena epoch exhaustion, MD-140); 2026-10-19 (P16-04 slice facts, § 14(8)–(12))
 - Document revision: 2.0
 - Sec language version: 0.1
 - Canonical path: `rules/memory/reference_model.md`
@@ -90,6 +90,8 @@ or another representation preserving every required semantic guarantee.
 § 2(5) In particular, a profile must not silently reinterpret `ref T` as a raw pointer.
 
 § 2(6) Where a safe-reference guarantee cannot be proven or dynamically preserved, the safe operation is rejected or an explicit raw/unsafe boundary is required.
+
+§ 2(7) A safe-reference requirement belongs to the selected reference, not to every possible static origin (§ 91).
 
 ---
 
@@ -410,6 +412,7 @@ the initialized-`T` requirement of ordinary references, `ref string` keeps its
 meaning as a reference to a complete `string` Place, and no raw rune pointer is
 exposed.
 
+§ 14(14) The descriptor of a slice is `data`, `len` when proven and adds `domain` and `epoch` when its validity is dynamic, mixed or stored (`rules/memory/layout.md` §§ 21(6), 21(6a), 22(7)–(8)).
 
 ---
 
@@ -1875,3 +1878,63 @@ static proof removes runtime reference metadata/checks.
 § 90(13) Profiles that cannot prove or check a safe-reference guarantee reject the safe operation or require an explicit RawPtr/unsafe boundary.
 
 § 90(14) The reference model requires no mandatory garbage collector, reference counter, handle table, allocator, generation manager, or general runtime.
+
+---
+
+## § 91 Selected validity and call transport
+
+§ 91(1) Source semantics for references, borrowing, lifetime, escape, invalidation
+and Arena failure are unchanged by the representation rules here. A reference join
+may have a finite set of possible origins, which static borrow, alias and escape
+analysis considers in full, while runtime validity concerns the actually selected
+reference only. A proven reference omits generation checks; a stale dynamic access
+takes the existing panic or trap (§§ 44–45), and logical epoch width, domain
+identity and exhaustion are unchanged (§§ 33–40).
+
+§ 91(2) When continuing paths may give a proven or a dynamically checked reference
+of the same type, the result keeps a selected validity requirement, for direct
+references and slices alike. Each alternative keeps its origin, authority,
+identity, lifetime and dependency; the join is never modelled as uniformly proven,
+as attached to one Arena or as unchecked. A uniform proven set may stay compact,
+and uniform dynamic alternatives keep their selected metadata even across several
+Arenas.
+
+§ 91(3) At a use requiring validity a null domain takes the proven path without
+reading a record, and a non-null domain validates that domain's current epoch
+against the stored one. No unselected domain is validated. The proven alternative
+is produced only when proof facts authorize it: a runtime check, an invalidated
+epoch, missing metadata, an unproved origin or a raw pointer cannot be relabelled
+proven. CFG specialization and check elimination are permitted only when they
+preserve the selected validity and all observable behavior.
+
+§ 91(4) A dynamic reference or slice validated once at a call (§ 45(6)–(7)) keeps
+its domain and expected epoch: the call-local proof neither erases them nor passes
+to another value written into the same holder. A reference that escapes through a
+return, aggregate payload, field store or other permitted escape keeps or soundly
+recovers its original metadata; a null domain is never stored as a substitute.
+External, indirect and interface calls, aggregate arguments and Arena effects keep
+their conservative invalidation and conflict rules.
+
+§ 91(5) When narrowing a received reference or slice would prevent unique recovery
+of its metadata on a permitted escape, the wide form is kept through the call and
+the selected metadata is preserved; no separate origin identity is added. Narrow
+passing stays where the metadata is uniquely recoverable from origin facts, and
+non-escaping parameters may use the proven form. The ABI is chosen from the
+resolved callable contract, origin and escape facts and the plan, never per
+invocation from an argument's origin; indirect and interface calls keep the
+contract's ABI, using adapters where sound.
+
+§ 91(6) Where a permitted escape cannot yet restore the metadata, the wide
+transport is required implementation work behind an explicit unsupported boundary;
+it neither drops checks nor forbids valid source. The separate return-origin
+transport of a reference received inside a `Result` is not defined by this
+section.
+
+§ 91(7) Required tests cover proven-only compact forms without generation runtime;
+dynamic slices carrying data, length, domain and epoch at 32 and 64 bits with full
+epoch width; mixed local and Arena joins and different Arenas, where resetting an
+unselected Arena does not affect the selected value and a selected stale one
+panics; fixed aggregate layout with proven and dynamic fields, elements and
+payloads; rejection of forged proven states, mismatched domain or epoch and missing
+guards; unchanged static rejection of conflicting mutation and escape; and calls
+returning one of several origins and stored escaping views.

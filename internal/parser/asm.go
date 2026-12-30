@@ -91,11 +91,11 @@ func (p *Parser) parseAsmBlock() *ast.AsmBlock {
 			}
 			block.Outputs = outputs
 		case contextualClobbers:
-			clobbers, ok := p.parseAsmClobbers()
+			clobbers, tokens, ok := p.parseAsmClobbers()
 			if !ok {
 				return nil
 			}
-			block.Clobbers = clobbers
+			block.Clobbers, block.ClobberTokens = clobbers, tokens
 		default:
 			p.addError("unknown asm section %q at %d:%d", p.curToken.Lexeme, p.curToken.Line, p.curToken.Column)
 			p.skipCurrentBlock()
@@ -128,7 +128,7 @@ func (p *Parser) parseAsmInputs() ([]ast.AsmOperand, bool) {
 			p.addError("expected asm input at %d:%d", p.curToken.Line, p.curToken.Column)
 			return nil, false
 		}
-		register := p.curToken.Lexeme
+		register := p.curToken
 		if !p.expectPeek(lexer.LPAREN) {
 			return nil, false
 		}
@@ -140,7 +140,7 @@ func (p *Parser) parseAsmInputs() ([]ast.AsmOperand, bool) {
 		if !p.expectPeek(lexer.RPAREN) {
 			return nil, false
 		}
-		inputs = append(inputs, ast.AsmOperand{Register: register, Value: value})
+		inputs = append(inputs, ast.AsmOperand{Register: register.Lexeme, RegisterToken: register, Value: value})
 		p.nextToken()
 	}
 	return inputs, true
@@ -168,7 +168,7 @@ func (p *Parser) parseAsmOutputs() ([]ast.AsmOutput, bool) {
 			p.addError("expected asm output at %d:%d", p.curToken.Line, p.curToken.Column)
 			return nil, false
 		}
-		output := ast.AsmOutput{Register: p.curToken.Lexeme}
+		output := ast.AsmOutput{Register: p.curToken.Lexeme, RegisterToken: p.curToken}
 		if p.peekToken.Type == lexer.LPAREN {
 			p.nextToken()
 			if !p.expectPeek(lexer.IDENT) {
@@ -189,13 +189,14 @@ func (p *Parser) parseAsmOutputs() ([]ast.AsmOutput, bool) {
 
 // parseAsmClobbers retains explicitly declared destroyed machine resources.
 // Rules: rules/platform/inline_assembly.md — §§15,17–18,30,35–37.
-func (p *Parser) parseAsmClobbers() ([]string, bool) {
+func (p *Parser) parseAsmClobbers() ([]string, []lexer.Token, bool) {
 	defer p.withRecoveryContext(RecoveryContextAsm)()
 	if !p.expectPeek(lexer.COLON) {
-		return nil, false
+		return nil, nil, false
 	}
 
 	clobbers := []string{}
+	var tokens []lexer.Token
 	p.nextToken()
 	for p.curToken.Type != lexer.RBRACE && p.curToken.Type != lexer.EOF {
 		if p.curToken.Type == lexer.COMMENT || p.curToken.Type == lexer.COMMA {
@@ -203,16 +204,17 @@ func (p *Parser) parseAsmClobbers() ([]string, bool) {
 			continue
 		}
 		if p.curToken.Type == lexer.IDENT && p.peekToken.Type == lexer.COLON {
-			return clobbers, true
+			return clobbers, tokens, true
 		}
 		if p.curToken.Type != lexer.IDENT {
 			p.addError("expected asm clobber at %d:%d", p.curToken.Line, p.curToken.Column)
-			return nil, false
+			return nil, nil, false
 		}
 		clobbers = append(clobbers, p.curToken.Lexeme)
+		tokens = append(tokens, p.curToken)
 		p.nextToken()
 	}
-	return clobbers, true
+	return clobbers, tokens, true
 }
 
 // parseUnsupportedVolatileAsm diagnoses C-style modifiers without reserving

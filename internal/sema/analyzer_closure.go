@@ -173,6 +173,7 @@ func (a *Analyzer) recordFunctionValueCall(call *ast.CallExpression, calleeType 
 	if !record {
 		return
 	}
+	a.noteStaticWriteCall(call.Callee.String(), call.Token)
 	identity, ok := a.callableIdentityForExpression(call.Callee)
 	if !ok {
 		contract := functionTypeGraphContract(calleeType)

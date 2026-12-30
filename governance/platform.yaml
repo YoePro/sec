@@ -206,6 +206,9 @@ integrations:
       - internal/sema/volatile_aggregate_test.go
       - testdata/sema/volatile_aggregate_invalid.sec
       - testdata/sema/volatile_aggregate_valid.sec
+      - cmd/compiler/volatile_boundary_test.go
+      - testdata/build/native/volatile_boundaries.sec
+      - testdata/sema/volatile_managed_read_invalid.sec
     implemented:
       - id: PLAT-000034
         description: accepted @address bindings retain Addressed and Volatile metadata while binding mutability remains separate
@@ -229,11 +232,98 @@ integrations:
         description: Direct VolatileRead/VolatileWrite on a generic pointee T is rejected without a proven physical eligibility contract, including inside generic impl methods and with ordinary interface constraints. The shared Sema guard preserves RawPtr[void] diagnostics and ordinary generic Read/Write, publishes no successful volatile effect for rejected operations, and is shared by CLI and LSP. Concrete pointees still require the separately tracked CompilationPlan-sensitive physical access plan before lowering.
       - id: PLAT-000044
         description: VolatileRead/VolatileWrite on struct, array, union and Result aggregate pointees now requires an explicit physical layout and access contract; the current frontend supplies no verified aggregate access contract and rejects such operations before publishing successful volatile effects or IR. Regressions cover empty and ordinary structs, named struct/array wrappers, fixed and dynamic arrays, generic struct instantiations, unions, Option and Result. Ordinary raw-pointer aggregate Read/Write, user methods with volatile-like names and concrete scalar volatile sites retain their separate checks. Physical contract production, aggregate realization and target-sensitive eligibility remain open.
-    remaining:
       - id: PLAT-000045
         description: introduce canonical volatile/external-storage access semantics distinct from type qualification
+        verifications:
+          - command: go test ./internal/ir/semantic -run '^TestVolatileSnapshotBoundary$'
+            result: PASS TestVolatileSnapshotBoundary (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
       - id: PLAT-000046
         description: keep ordinary RawPtr Read/Write distinct from explicit volatile access
+        verifications:
+          - command: go test ./internal/lowering/secmlir -run '^TestVolatileEmissionKeepsEveryAccess$'
+            result: PASS TestVolatileEmissionKeepsEveryAccess (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000053
+        description: preserve exact physical access width and reject illegal split, merge, narrow, or widen transformations
+        verifications:
+          - command: go test ./internal/ir/semantic -run '^TestVolatileAccessVerifierRejectsContradictions$'
+            result: PASS TestVolatileAccessVerifierRejectsContradictions (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000056
+        description: keep volatile distinct from cacheability, coherence, DMA ownership, atomics, synchronization, and hardware barriers
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestVolatileAccessAddsNoOtherSemantics$'
+            result: PASS TestVolatileAccessAddsNoOtherSemantics (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000057
+        description: preserve distinct volatile reads/writes against removal, duplication, speculation, hoisting, coalescing, and deduplication
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestVolatileAccessesReachLLVM$'
+            result: PASS TestVolatileAccessesReachLLVM (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000058
+        description: keep volatile from acting as a global compiler barrier and emit stronger ordering only when its contract requires it
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestVolatileAccessAddsNoOtherSemantics$'
+            result: PASS TestVolatileAccessAddsNoOtherSemantics (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000060
+        description: prevent volatile from substituting for shared-memory atomic or synchronization semantics
+        verifications:
+          - command: go test ./internal/ir/semantic -run '^TestVolatileAccessVerifierRejectsContradictions$'
+            result: PASS TestVolatileAccessVerifierRejectsContradictions (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000063
+        description: introduce CompilationPlan-sensitive volatile readable and writable eligibility
+        verifications:
+          - command: go test ./internal/ir/semantic -run '^TestVolatilePlanFollowsTarget$'
+            result: PASS TestVolatilePlanFollowsTarget (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000064
+        description: reject physical materialization that bypasses value domains, ownership, validity, destruction, or runtime invariants
+        verifications:
+          - command: go test ./internal/sema -run '^TestVolatileManagedReadIsRejected$'
+            result: PASS TestVolatileManagedReadIsRejected (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000066
+        description: carry external-storage/volatile effects and resolved contracts through Semantic IR and Sec MLIR
+        verifications:
+          - command: go test ./internal/lowering/secmlir -run '^TestVolatileEmissionKeepsEveryAccess$'
+            result: PASS TestVolatileEmissionKeepsEveryAccess (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000067
+        description: make target lowering reject impossible physical materialization rather than approximate semantics
+        verifications:
+          - command: go test ./internal/lowering/secmlir -run '^TestVolatileEmissionRequiresPhysicalPlan$'
+            result: PASS TestVolatileEmissionRequiresPhysicalPlan (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000068
+        description: ensure volatile access has no intrinsic Sec runtime dependency
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestVolatileAccessAddsNoOtherSemantics$'
+            result: PASS TestVolatileAccessAddsNoOtherSemantics (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000073
+        description: update verification commands after the first end-to-end volatile vertical slice is implemented
+        verifications:
+          - command: 'go test ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir ./cmd/compiler -run ''^TestVolatile''; SEC_MLIR_BIN set: go test ./cmd/compiler -run ''^TestNativeTrackBuildsAndRuns$/^volatile_(access|boundaries)$'''
+            result: PASS, native programs exit 0 (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+    remaining:
       - id: PLAT-000047
         description: make every @address binding resolve against an applicable canonical region/storage contract for its complete extent
       - id: PLAT-000048
@@ -246,38 +336,18 @@ integrations:
         description: model physical access contracts with address domain/space, permissions, widths, alignment, byte order, ordering, memory attributes, and side effects
       - id: PLAT-000052
         description: support non-unified address-space models without compiler-host address assumptions
-      - id: PLAT-000053
-        description: preserve exact physical access width and reject illegal split, merge, narrow, or widen transformations
       - id: PLAT-000054
         description: validate @address alignment statically and preserve dynamic RawPtr alignment obligations
       - id: PLAT-000055
         description: resolve MMIO/device byte order from target/device contracts rather than compiler-host endian behavior
-      - id: PLAT-000056
-        description: keep volatile distinct from cacheability, coherence, DMA ownership, atomics, synchronization, and hardware barriers
-      - id: PLAT-000057
-        description: preserve distinct volatile reads/writes against removal, duplication, speculation, hoisting, coalescing, and deduplication
-      - id: PLAT-000058
-        description: keep volatile from acting as a global compiler barrier and emit stronger ordering only when its contract requires it
       - id: PLAT-000059
         description: represent compiler ordering and hardware ordering separately
-      - id: PLAT-000060
-        description: prevent volatile from substituting for shared-memory atomic or synchronization semantics
       - id: PLAT-000061
         description: preserve stronger register/device effects without redefining their transaction model in volatile.md
       - id: PLAT-000062
         description: allow read-modify-write only when the complete owning contract defines a semantics-preserving operation
-      - id: PLAT-000063
-        description: introduce CompilationPlan-sensitive volatile readable and writable eligibility
-      - id: PLAT-000064
-        description: reject physical materialization that bypasses value domains, ownership, validity, destruction, or runtime invariants
       - id: PLAT-000065
         description: ensure @address declarations themselves perform no physical access or implicit initialization
-      - id: PLAT-000066
-        description: carry external-storage/volatile effects and resolved contracts through Semantic IR and Sec MLIR
-      - id: PLAT-000067
-        description: make target lowering reject impossible physical materialization rather than approximate semantics
-      - id: PLAT-000068
-        description: ensure volatile access has no intrinsic Sec runtime dependency
       - id: PLAT-000069
         description: consume target/device region knowledge without making volatile.md own its package format
       - id: PLAT-000070
@@ -286,8 +356,6 @@ integrations:
         description: add diagnostics for region, space, permission, width, alignment, representation, unsafe, ordering, and lowering failures
       - id: PLAT-000072
         description: add the complete volatile, @address, RawPtr, representation, physical-access, ordering, device, IR, Hosted, and cross-target regression matrix
-      - id: PLAT-000073
-        description: update verification commands after the first end-to-end volatile vertical slice is implemented
     verifications:
       - command: GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema -count=1 -timeout=120s; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/sema ./cmd/compiler ./cmd/lsp -run "TestVolatile(Aggregate|Generic)Eligibility|TestCompilerKnownRawPointerVolatile|TestVolatilePhysicalPlanBoundary" -count=1 -timeout=120s; GOTMPDIR="$HOME/.cache/sec-gotmp" go test -p 4 ./internal/ir/semantic -run TestVolatile -count=1 -timeout=120s; GOTMPDIR="$HOME/.cache/sec-gotmp" go vet ./internal/sema ./cmd/compiler ./cmd/lsp
         result: "Passed 2026-11-17: full Sema 27.199s; focused Sema/CLI/LSP 0.076s/0.132s/3.887s; volatile Semantic IR tests 0.151s; vet passed. All 20 aggregate invalid accesses were accepted before the fix. Regressions cover ten aggregate type forms, both read and write, rejection without volatile effects or IR artifacts, exact LSP call lines, unchanged ordinary aggregate pointer access, user-defined methods and concrete scalar volatile snapshots. This completes the explicit-contract frontend guard; producing verified physical contracts and aggregate target realization remain open."
@@ -643,6 +711,16 @@ integrations:
       - internal/layout/mutex_capabilities.go
       - internal/layout/physical_thread_capability.go
       - internal/sema/program_plans.go
+      - internal/linking/link_environment.go
+      - internal/project/import_sources.go
+      - internal/compiler/planning/plan.go
+      - internal/platform/target/cpu.go
+      - internal/layout/cpu.go
+      - cmd/compiler/cpu_selection.go
+      - internal/platform/target/native_cpu.go
+      - internal/diagnostics/platform_cause.go
+      - internal/platform/target/plan_verification.go
+      - internal/platform/target/provenance.go
     tests:
       - internal/platform/target/identity_test.go
       - cmd/lsp/target_identity_test.go
@@ -651,6 +729,25 @@ integrations:
       - internal/platform/target/provenance_test.go
       - internal/layout/capability_state_test.go
       - internal/sema/runtime_capability_state_test.go
+      - cmd/compiler/variant_plans_test.go
+      - cmd/lsp/invalid_manifest_test.go
+      - internal/platform/target/cpu_test.go
+      - internal/platform/target/registry_test.go
+      - internal/platform/target/plan_construction_test.go
+      - internal/layout/cpu_test.go
+      - internal/compiler/planning/cpu_test.go
+      - internal/mlir/processor_object_test.go
+      - cmd/compiler/cpu_selection_test.go
+      - cmd/compiler/variant_diagnostics_test.go
+      - cmd/lsp/cpu_selection_test.go
+      - internal/platform/projectconfig/cpu_test.go
+      - internal/platform/target/native_cpu_test.go
+      - internal/diagnostics/platform_cause_test.go
+      - internal/platform/target/plan_verification_test.go
+      - internal/project/plan_provenance_test.go
+      - cmd/compiler/platform_cause_test.go
+      - cmd/compiler/cross_compilation_test.go
+      - internal/compiler/planning/trust_test.go
     implemented:
       - id: PLAT-000139
         description: 'MD-111 target address domains (2026-10-30; internal/layout/address_domains.go, internal/platform/target): ResolvedScalarPlan.AddressDomains carries the target-supplied domains with identity, address width, addressable unit and linearity, validated (unique, positive widths) and bound into the atomic-capability plan identity by deep equality; every CPU target supplies the linear byte-addressed cpu-physical domain with the CPU address width and WebAssembly supplies none; Sema reads them through Analyzer.AddressDomain (TestTargetsSupplyAddressDomains, TestScalarPlanRejectsInvalidAddressDomains).'
@@ -664,31 +761,253 @@ integrations:
         description: 'Canonical capability state model (2026-12-03; platform_model.md §14; target_profiles.md §3): layout.CapabilityAvailability supplies Supported, Unsupported and Unknown independently of CapabilityActivation Enabled, Disabled and NotApplicable. Allocation, atomic, IPC, mutex and physical-thread availability APIs alias this single vocabulary; allocation and atomic activation alias the shared permission type. CapabilityState retains both axes and AllowsUse requires Supported plus Enabled without changing facts or supplying context/provenance/implementation proof. Allocation Arena-context queries and initialization runtime requirements consume it. Explicit Unknown availability is distinct from invalid/missing construction state; unresolved activation retains the existing empty atomic and unknown allocation wire spellings, and neither is a resolved permission. Existing domain producer validation remains authoritative, including optional unknown atomic obligations and profile-wide restrictions. Cross-product tests cover every established and malformed state, immutable queries, wire compatibility, alias type identity and initialization consumers. This closes the state-model requirement; complete family baselines, capability producers, contextual permissions and executable qualification retain their separate owners.'
       - id: PLAT-000144
         description: The ABIModel is selected once from the CompilationPlan and is the only ABI source of Sema positions, Semantic IR call plans, Sec MLIR and object compatibility (2026-12-22; internal/abi/model.go, lowering.abi-model). Machine-stack analysis and debug information read it when they exist
+      - id: PLAT-000149
+        description: add explicit BuildProfile versus TargetProfile separation in platform resolution and downstream plan consumers
+        verifications:
+          - command: go test ./internal/project -run '^TestResolvePlanSelectionErrors$'
+            result: PASS TestResolvePlanSelectionErrors (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000161
+        description: add a resolved LinkEnvironment for object format, entry conventions, startup requirements, relocation/link capabilities, and target libraries while keeping detailed linking semantics in its own rulebook
+        verifications:
+          - command: go test ./internal/linking -run '^TestLinkEnvironmentAndToolchainRejections$'
+            result: PASS TestLinkEnvironmentAndToolchainRejections (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000162
+        description: separate platform semantic capabilities from CompilerTargetSupport and toolchain availability so missing compiler emission/link support is not reported as invalid source or missing hardware capability
+        verifications:
+          - command: go test ./internal/platform/target -run '^TestCompilerTargetSupportIsSeparateFromPlatformSemantics$'
+            result: PASS TestCompilerTargetSupportIsSeparateFromPlatformSemantics (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000163
+        description: add UTCWallClock as a canonical capability and require Supported + Enabled only for reachable private core _now reads, never merely for temporal declarations
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestWallClockNeedsTargetCapability$'
+            result: PASS TestWallClockNeedsTargetCapability (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000168
+        description: add platform source selection from canonical resolved identities rather than inferring semantics from directory depth or file presence
+        verifications:
+          - command: go test ./internal/project -run '^TestPlatformSourceMatchesOnlyTheCompilersTree$'
+            result: PASS TestPlatformSourceMatchesOnlyTheCompilersTree (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000184
+        description: add multi-Variant regression coverage for one logical Target built as linux-amd64, linux-arm64, linux-armv7, and windows-amd64 with four concrete plans and isolated plan-dependent results
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestFourVariantsHaveFourPlans$'
+            result: PASS TestFourVariantsHaveFourPlans (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000186
+        description: add LSP project/config/registry watchers that resolve new plan snapshots and invalidate affected diagnostics, analyses, hovers, and other plan-dependent state without restart
+        verifications:
+          - command: go test ./cmd/lsp -run '^TestPanicPlanInvalidation$'
+            result: PASS TestPanicPlanInvalidation (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000187
+        description: when configuration becomes temporarily invalid, invalidate prior positive plan-dependent results while retaining sound target-independent editor functionality
+        verifications:
+          - command: go test ./cmd/lsp -run '^TestInvalidManifestDropsPlanFacts$'
+            result: PASS TestInvalidManifestDropsPlanFacts (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000192
+        description: expose an inspectable read-only resolved-plan view for diagnostics, tests, LSP, and future target-info tooling
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestPlatformTargetInspection$'
+            result: PASS TestPlatformTargetInspection (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000193
+        description: update implementation-status verification commands when the first conforming platform-model vertical slice is integrated
+        verifications:
+          - command: go test ./internal/platform/target ./internal/project ./internal/sourceimports ./internal/linking
+            result: PASS; the commands are in internal/platform/target/VERIFYING.md (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000146
+        description: add canonical Target and Variant platform-resolution integration that produces one concrete CompilationPlan for each requested Target x Variant pair
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestFourVariantsHaveFourPlans$'
+            result: PASS (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000150
+        description: add immutable registry snapshots and immutable verified CompilationPlan snapshots for each compiler/LSP generation
+        verifications:
+          - command: go test ./internal/platform/target -run '^TestPlansShareNoMutableState$'
+            result: PASS (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000151
+        description: add typed resolved ArchitectureModel facts including CPU baseline, optional TuneCPU, resolved CPU features, pointer/word properties, endianness, alignment, and target hardware capabilities required by consumers
+        verifications:
+          - command: go test ./internal/platform/target -run '^(TestDefaultCPUIsTheTargetsOwn|TestCPUResolution|TestCPURegistryAgreesWithLLVM)$'
+            result: PASS (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000152
+        description: support explicit project and CLI CPU selection without implicit host CPU fallback
+        verifications:
+          - command: go test ./internal/compiler/planning ./cmd/compiler -run '^(TestCPUSelectionPrecedence|TestCPUSelectionBuildsAndRuns)$'
+            result: PASS (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000153
+        description: support explicit native-CPU discovery only as a requested resolution step and freeze the detected canonical CPU/features into the plan
+        verifications:
+          - command: go test ./internal/platform/target ./internal/compiler/planning -run '^(TestNativeCPUDiscovery|TestHostCPUIsAskedOnlyForNative)$'
+            result: PASS (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000156
+        description: distinguish configuration precedence from compatibility so a higher-precedence override selects only among legal alternatives
+        verifications:
+          - command: go test ./internal/compiler/planning -run '^TestCPUSelectionPrecedence$'
+            result: PASS (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000166
+        description: add deterministic default selection for omitted ABI, CPU, and other target facts and reject ambiguous defaults
+        verifications:
+          - command: go test ./internal/platform/target ./internal/compiler/planning -run '^(TestDefaultCPUIsTheTargetsOwn|TestRegistryIsConsistent|TestCPUSelectionPrecedence)$'
+            result: PASS (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000167
+        description: add CPU feature dependency/conflict validation and ensure TuneCPU cannot broaden the CPU capability baseline
+        verifications:
+          - command: go test ./internal/platform/target ./internal/mlir -run '^(TestCPUResolution|TestObjectsUseThePlansCPU)$'
+            result: PASS (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000172
+        description: keep Target and Variant identity on plan-dependent diagnostics and support safe presentation grouping without merging distinct per-plan semantic results
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestBuildDiagnosticsNameTheVariant$'
+            result: PASS (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000175
+        description: enforce project/package source-path trust boundaries for platform source mappings and prevent external metadata from injecting arbitrary host filesystem sources
+        verifications:
+          - command: go test ./internal/project ./internal/platform/cbindings -run '^(TestPlatformSourceMatchesOnlyTheCompilersTree|TestWorkspaceSymlinkEscape)$'
+            result: PASS (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000179
+        description: prevent arbitrary partially initialized CompilationPlans from becoming valid compiler inputs
+        verifications:
+          - command: go test ./internal/platform/target -run '^TestPlansAreConstructedByTheResolver$'
+            result: PASS (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000181
+        description: keep TuneCPU-only changes out of semantic fingerprints when they affect only optimization while invalidating the appropriate optimization/codegen artifacts
+        verifications:
+          - command: go test ./internal/layout -run '^TestCPUFingerprintDomains$'
+            result: PASS (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000189
+        description: add deterministic registry validation, resolution, fingerprints, source selection, and diagnostic ordering independent of map order, filesystem enumeration, and parallel compiler scheduling
+        verifications:
+          - command: go test ./internal/platform/target -run '^(TestRegistryIsConsistent|TestResolutionIsOrderIndependent)$'
+            result: PASS (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000155
+        description: "reject incompatible explicit CPU, architecture, ABI, feature, TargetProfile and allocation combinations regardless of configuration precedence (closed 2026-12-30: each incompatible value is rejected in every scope that can set it and from --cpu; TestIncompatibleSelectionsAreRejectedInEveryScope, TestCPUSelectionPrecedence). The Device part is PLAT-000154"
+        verifications:
+          - command: go test ./internal/diagnostics ./internal/platform/... ./internal/project ./internal/compiler/planning ./internal/layout
+            result: 'PASS 2026-12-30: TestIncompatibleSelectionsAreRejectedInEveryScope, TestCPUSelectionPrecedence'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000169
+        description: "validate required platform/runtime source implementations before later linker failure obscures missing platform support (closed 2026-12-30: an import without a source for the target and a name whose every variant is excluded are reported by analysis as missing-platform-implementation, before any lowering or link tool runs; a runtime facility the profile lacks is S1229; TestPlatformCausesInOutput)"
+        verifications:
+          - command: go test ./cmd/compiler -run '^(TestPlatformCausesInOutput|TestCrossCompilationFollowsThePlan|TestFourVariantsHaveFourPlans|TestPlatformProjectCLI)$'
+            result: 'PASS 2026-12-30: TestPlatformCausesInOutput'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000170
+        description: "add canonical resolution provenance so diagnostics/tooling can explain whether an effective value came from a compiler default, TargetProfile, project Variant, Target override, or command-line override (closed 2026-12-30: PlanSelection.Provenance gives value, origin and source of every plan fact and sec platform project resolve shows it; TestPlanFactsHaveProvenance, TestResolutionShowsTheCPU). The Device origin is PLAT-000154"
+        verifications:
+          - command: go test ./internal/diagnostics ./internal/platform/... ./internal/project ./internal/compiler/planning ./internal/layout
+            result: 'PASS 2026-12-30: TestPlanFactsHaveProvenance, TestResolutionShowsTheCPU'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000171
+        description: "add structured platform diagnostics distinguishing unknown definitions, invalid configuration, unsupported combinations, disabled capabilities, missing required capabilities, missing platform implementation, missing compiler support, missing toolchain support, and malformed registry definitions (closed 2026-12-30: diagnostics.PlatformCause, set by the producer and shown as platform_cause in CLI JSON and LSP data; diagnostics.md § 14(3b); TestPlatformCause, TestRejectedSelectionsHaveACause, TestPlatformCausesInOutput, TestManifestCPUDiagnostics)"
+        verifications:
+          - command: go test ./cmd/compiler -run '^(TestPlatformCausesInOutput|TestCrossCompilationFollowsThePlan|TestFourVariantsHaveFourPlans|TestPlatformProjectCLI)$'
+            result: 'PASS 2026-12-30: TestPlatformCause, TestRejectedSelectionsHaveACause, TestPlatformCausesInOutput, TestManifestCPUDiagnostics'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000177
+        description: "make platform fact derivation acyclic for Sec 0.1 and perform cross-domain compatibility validation after independently resolving the participating models (closed 2026-12-30: CPU, profile and policies resolve from the registry and their own selection, VerifyPlan runs last; TestDomainsResolveIndependently)"
+        verifications:
+          - command: go test ./internal/diagnostics ./internal/platform/... ./internal/project ./internal/compiler/planning ./internal/layout
+            result: 'PASS 2026-12-30: TestDomainsResolveIndependently'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000178
+        description: "add a CompilationPlan verifier that checks required identities/facts, feature legality, cross-domain compatibility, runtime/execution requirements and source-selection coherence before freeze (closed 2026-12-30: Definition.VerifyPlan and Request.Configure; TestPlanVerification changes 18 facts one at a time). Device constraints are PLAT-000154"
+        verifications:
+          - command: go test ./internal/diagnostics ./internal/platform/... ./internal/project ./internal/compiler/planning ./internal/layout
+            result: 'PASS 2026-12-30: TestPlanVerification'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000180
+        description: "add domain-specific semantic fingerprints for architecture/layout, memory, runtime, execution, ABI, link, and optimization dependencies plus a composite plan identity where useful (closed 2026-12-30: layout.PlanFingerprints has all of them, Optimization since the CPU model; TestPlanFingerprintSemanticDependencies, TestCPUFingerprintDomains, TestDefinitionChangeReachesOnlyItsPlans)"
+        verifications:
+          - command: go test ./internal/diagnostics ./internal/platform/... ./internal/project ./internal/compiler/planning ./internal/layout
+            result: 'PASS 2026-12-30: TestPlanFingerprintSemanticDependencies, TestCPUFingerprintDomains'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000185
+        description: "add cross-compilation tests proving pointer width, endianness, ABI, object format, CPU features, memory facts, and platform source selection come from the CompilationPlan rather than the compiler host (closed 2026-12-30: TestCrossCompilationFollowsThePlan builds one program for all six targets that emit code and reads the ELF and Mach-O objects; where the project's llc lacks a target the test uses a system llc 21 or 22 and otherwise skips the object; TestHostIsQueriedOnlyAtSelection)"
+        verifications:
+          - command: go test ./cmd/compiler -run '^(TestPlatformCausesInOutput|TestCrossCompilationFollowsThePlan|TestFourVariantsHaveFourPlans|TestPlatformProjectCLI)$'
+            result: 'PASS 2026-12-30: TestCrossCompilationFollowsThePlan, six targets, four of them with the system llc-22'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000188
+        description: "add registry dependency tracking so CPU, ABI, runtime, execution, memory, profile, and other definition changes invalidate only dependent plans where precision permits (closed 2026-12-30: the domain fingerprints are the tracked dependency; TestDefinitionChangeReachesOnlyItsPlans). Device definitions are PLAT-000154"
+        verifications:
+          - command: go test ./internal/diagnostics ./internal/platform/... ./internal/project ./internal/compiler/planning ./internal/layout
+            result: 'PASS 2026-12-30: TestDefinitionChangeReachesOnlyItsPlans'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000191
+        description: "reserve separately resolved accelerator devices without implementing GPU execution or memory semantics as part of the Sec 0.1 platform-model milestone (closed 2026-12-30: layout.CPUModel is the primary processor, an accelerator is a separate future model and its name is no CPU feature; platform_model.md § 8; TestRejectedSelectionsHaveACause)"
+        verifications:
+          - command: go test ./internal/platform/... ./internal/project ./internal/compiler/planning ./internal/layout
+            result: 'PASS 2026-12-30: TestRejectedSelectionsHaveACause'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000195
+        description: "MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) freeze the effective analysis-contract authorization set, selected package identities, versions, fingerprints and compatibility facts against the CompilationPlan before dependent proofs are published, bind Sema-produced declaration fingerprints in a plan-qualified snapshot, and invalidate dependent proofs on a trust-policy change (platform_model.md § 23; test T62; closed 2026-12-30: PlanFingerprints.Contracts through TrustAuthorization.Fingerprint and Analyzer.SetContractTrust; facts keep plan and declaration fingerprint, StackEvidence.StaleTrust; [profile.P.trust] now follows [build].profile and --profile; TestContractTrustIsPartOfThePlan)"
+        verifications:
+          - command: go test ./internal/platform/... ./internal/project ./internal/compiler/planning ./internal/layout
+            result: 'PASS 2026-12-30: TestContractTrustIsPartOfThePlan'
+            date: "2026-12-30"
+        completed: "2026-12-30"
     remaining:
       - id: PLAT-000145
         description: 'MD-111 hardware fact assembly (rules/corrections/applied/MD-111-hardware-facts-approved-decision-20261030-20261121.md §§ 1(6)-1(7), 12; platform_model.md §§ 10, 20 amendments): target-supplied AddressDomainIdentity with addressable unit and address width (e.g. cpu-physical), the declaration-only A pass, B normalization and overrides, one frozen CompilationPlan with a canonical hardware fingerprint, no influence of hardware metadata on source/Variant/@when selection, deterministic order, and incremental invalidation of exactly the dependent plan/capability/binding layers (§ 13(6) differential tests)'
-      - id: PLAT-000146
-        description: add canonical Target and Variant platform-resolution integration that produces one concrete CompilationPlan for each requested Target x Variant pair
       - id: PLAT-000147
         description: keep Target as the logical product and Variant as the concrete platform-specific build configuration throughout compiler and tooling APIs
       - id: PLAT-000148
         description: introduce typed canonical identities for platform, architecture, CPU, Device, ABI, TargetProfile, runtime, execution, memory, and link definitions instead of downstream free-form target strings
-      - id: PLAT-000149
-        description: add explicit BuildProfile versus TargetProfile separation in platform resolution and downstream plan consumers
-      - id: PLAT-000150
-        description: add immutable registry snapshots and immutable verified CompilationPlan snapshots for each compiler/LSP generation
-      - id: PLAT-000151
-        description: add typed resolved ArchitectureModel facts including CPU baseline, optional TuneCPU, resolved CPU features, pointer/word properties, endianness, alignment, and target hardware capabilities required by consumers
-      - id: PLAT-000152
-        description: support explicit project and CLI CPU selection without implicit host CPU fallback
-      - id: PLAT-000153
-        description: support explicit native-CPU discovery only as a requested resolution step and freeze the detected canonical CPU/features into the plan
       - id: PLAT-000154
-        description: add optional Device definitions that may provide and constrain architecture, CPU, features, memory regions, MMIO, interrupt inputs, source mapping, and other concrete hardware facts
-      - id: PLAT-000155
-        description: reject incompatible explicit CPU, architecture, ABI, feature, TargetProfile, runtime, execution, and Device combinations regardless of configuration precedence
-      - id: PLAT-000156
-        description: distinguish configuration precedence from compatibility so a higher-precedence override selects only among legal alternatives
+        description: "add optional Device definitions that may provide and constrain architecture, CPU, features, memory regions, MMIO, interrupt inputs, source mapping, and other concrete hardware facts; they also give @target its device and board identity, and the diagnostics for an unknown device or board and for a device that contradicts its board or CPU (attributes.md § 20(4)). The Device is then also an origin in PlanSelection.Provenance, its constraints are checked by Definition.VerifyPlan whatever the precedence, and a changed Device definition reaches only the plans that use it (moved here from PLAT-000155, 170, 178 and 188 on 2026-12-30)"
       - id: PLAT-000157
         description: add canonical MemoryEnvironment identities and facts for address spaces, memory spaces, MMIO, Device regions, and pointer-relevant platform properties without redefining storage ownership/lifetime semantics
       - id: PLAT-000158
@@ -697,76 +1016,24 @@ integrations:
         description: add canonical ExecutionEnvironment facts for threads, tasks, interrupts, scheduling, preemption, nesting, masking, reentry, context transitions, and physical stack domains by referencing the owning concurrency/interrupt models
       - id: PLAT-000160
         description: expose resolved preemption/nesting/reentry relationships to race, deadlock, stack, and ISR analyses instead of making those analyses derive platform semantics from raw priorities or OS names
-      - id: PLAT-000161
-        description: add a resolved LinkEnvironment for object format, entry conventions, startup requirements, relocation/link capabilities, and target libraries while keeping detailed linking semantics in its own rulebook
-      - id: PLAT-000162
-        description: separate platform semantic capabilities from CompilerTargetSupport and toolchain availability so missing compiler emission/link support is not reported as invalid source or missing hardware capability
-      - id: PLAT-000163
-        description: add UTCWallClock as a canonical capability and require Supported + Enabled only for reachable private core _now reads, never merely for temporal declarations
       - id: PLAT-000164
         description: reject or defer consumers that require Unknown platform facts instead of guessing from the compiler host or another target
       - id: PLAT-000165
         description: add deterministic TargetProfile capability/constraint composition without arbitrary registry inheritance or late overwrite semantics
-      - id: PLAT-000166
-        description: add deterministic default selection for omitted ABI, CPU, and other target facts and reject ambiguous defaults
-      - id: PLAT-000167
-        description: add CPU feature dependency/conflict validation and ensure TuneCPU cannot broaden the CPU capability baseline
-      - id: PLAT-000168
-        description: add platform source selection from canonical resolved identities rather than inferring semantics from directory depth or file presence
-      - id: PLAT-000169
-        description: validate required platform/runtime source implementations before later linker failure obscures missing platform support
-      - id: PLAT-000170
-        description: add canonical resolution provenance so diagnostics/tooling can explain whether an effective value came from a compiler default, TargetProfile, project Variant, Target override, Device, or command-line override
-      - id: PLAT-000171
-        description: add structured platform diagnostics distinguishing unknown definitions, invalid configuration, unsupported combinations, disabled capabilities, missing required capabilities, missing platform implementation, missing compiler support, missing toolchain support, and malformed registry definitions
-      - id: PLAT-000172
-        description: keep Target and Variant identity on plan-dependent diagnostics and support safe presentation grouping without merging distinct per-plan semantic results
       - id: PLAT-000173
         description: add declarative external platform/Device definition schema support after the built-in typed registry path is stable; do not require arbitrary executable compiler plugins for target definitions
       - id: PLAT-000174
         description: schema-validate external registry definitions and reject unknown references, duplicate identities, illegal overrides, feature conflicts, malformed numeric/address ranges, invalid memory regions, and invalid interrupt metadata before plan resolution
-      - id: PLAT-000175
-        description: enforce project/package source-path trust boundaries for platform source mappings and prevent external metadata from injecting arbitrary host filesystem sources
       - id: PLAT-000176
         description: add explicit registry/domain ownership and override/refinement rules so Device metadata may refine concrete hardware facts without redefining underlying architecture/CPU semantics
-      - id: PLAT-000177
-        description: make platform fact derivation acyclic for Sec 0.1 and perform cross-domain compatibility validation after independently resolving the participating models
-      - id: PLAT-000178
-        description: add a CompilationPlan verifier that checks required identities/facts, feature legality, Device constraints, cross-domain compatibility, runtime/execution requirements, source-selection coherence, and fingerprint readiness before freeze
-      - id: PLAT-000179
-        description: prevent arbitrary partially initialized CompilationPlans from becoming valid compiler inputs
-      - id: PLAT-000180
-        description: add domain-specific semantic fingerprints for architecture/layout, memory, runtime, execution, ABI, link, and optimization dependencies plus a composite plan identity where useful
-      - id: PLAT-000181
-        description: keep TuneCPU-only changes out of semantic fingerprints when they affect only optimization while invalidating the appropriate optimization/codegen artifacts
       - id: PLAT-000182
         description: add plan-domain dependency declarations so compiler passes and analyses can invalidate only target-dependent results affected by changed platform facts
       - id: PLAT-000183
         description: support safe target-independent cache reuse across multiple CompilationPlans and prevent reuse of stale plan-dependent results
-      - id: PLAT-000184
-        description: add multi-Variant regression coverage for one logical Target built as linux-amd64, linux-arm64, linux-armv7, and windows-amd64 with four concrete plans and isolated plan-dependent results
-      - id: PLAT-000185
-        description: add cross-compilation tests proving pointer width, endianness, ABI, object format, CPU features, memory facts, and platform source selection come from the CompilationPlan rather than the compiler host
-      - id: PLAT-000186
-        description: add LSP project/config/registry watchers that resolve new plan snapshots and invalidate affected diagnostics, analyses, hovers, and other plan-dependent state without restart
-      - id: PLAT-000187
-        description: when configuration becomes temporarily invalid, invalidate prior positive plan-dependent results while retaining sound target-independent editor functionality
-      - id: PLAT-000188
-        description: add registry dependency tracking so Device, CPU, ABI, runtime, execution, memory, profile, and other definition changes invalidate only dependent plans where precision permits
-      - id: PLAT-000189
-        description: add deterministic registry validation, resolution, fingerprints, source selection, and diagnostic ordering independent of map order, filesystem enumeration, and parallel compiler scheduling
       - id: PLAT-000190
         description: add property/fuzz tests for frozen-plan invariants, Device constraints, TuneCPU capability containment, capability-state distinctions, malformed external metadata, and deterministic resolution
-      - id: PLAT-000191
-        description: reserve separately resolved accelerator devices without implementing GPU execution or memory semantics as part of the Sec 0.1 platform-model milestone
-      - id: PLAT-000192
-        description: expose an inspectable read-only resolved-plan view for diagnostics, tests, LSP, and future target-info tooling
-      - id: PLAT-000193
-        description: update implementation-status verification commands when the first conforming platform-model vertical slice is integrated
       - id: PLAT-000194
         description: 'MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) runtime and platform contract authority: source-less runtime/platform stack and reentry claims supplied by their owning definitions under canonical operation identities, source-declared helpers bound to their declaration, no project override (ffi.md § 57.2; tests T41, T42)'
-      - id: PLAT-000195
-        description: MD-045 (2026-12-08, rules/corrections/applied/MD-045-callable-and-external-stack-contracts-correction-2026-12-08-20261208.md) freeze the effective analysis-contract authorization set, selected package identities, versions, fingerprints and compatibility facts in or against the CompilationPlan before dependent proofs are published, bind Sema-produced declaration fingerprints in a plan-qualified snapshot, and invalidate dependent proofs on a trust-policy change (platform_model.md § 23; test T62)
     specification:
       required_tests:
         - description: "MD-045 T62: Change library, package contents, authorization or underlying call graph -> Dependent facts invalidated."
@@ -834,6 +1101,9 @@ integrations:
       - internal/platform/target/safety_policy.go
       - internal/layout/context_capability.go
       - internal/sema/atomic_context_policy.go
+      - internal/platform/target/ownership_bookkeeping.go
+      - internal/layout/ownership_bookkeeping.go
+      - internal/platform/target/provenance.go
     tests:
       - internal/project/bounded_memory_test.go
       - cmd/compiler/c_bindings_plan_test.go
@@ -855,6 +1125,7 @@ integrations:
       - internal/layout/context_capability_test.go
       - internal/sema/atomic_context_policy_test.go
       - internal/lowering/secmlir/atomic_evidence_test.go
+      - internal/project/plan_provenance_test.go
     implemented:
       - id: PLAT-000196
         description: 'MD-152 bounded-memory policy resolution (2026-12-13; projects.md § 19(14a), target_profiles.md § 41B): canonical manifest parsing and scope precedence freeze permissive or strict with provenance, rejecting invalid values and any scope that weakens mandatory strict. Profile identity, allocation and scalar-plan memory fingerprints include both fields. Compiler and LSP plan consumers share profile resolution; Sema and serialized Semantic IR carry the resolved facts into lowering. Strict emission stops with the named P19 capacity-verification capability boundary. Demand/capacity verification and its diagnostic matrix remain with lowering.sec-mlir-package19.'
@@ -886,6 +1157,69 @@ integrations:
         description: 'Context capability dominance (2026-12-03; target_profiles.md §19; atomics.md §37A(8),(11)-(12); semantic_ir.md §123B(3)): CapabilityState.ForContext accepts only canonical categories and explicit inheritance or disabling. Availability is preserved; no local policy can grant permission absent globally, invent availability, normalize a missing category to Ordinary or restore disabled permission. Profile producers alias the same restriction type. Atomic queries inherit global permission through this service; operation/context facts cannot override it, and detached ProfilePolicy access exposes global denial even when carrier/layout proof is incomplete. Sema now reports mandatory S1261 for reachable global Disabled/NotApplicable use independently of physical Supported/Unsupported/Unknown or missing-layout facts, retaining physical truth and policy reason/provenance separately and avoiding a duplicate physical denial. A physical implementation without resolved global activation stays an Unknown requirement with its explicit missing fact; the existing IR obligation representation preserves it and the executable emission gate rejects it. Only explicit qualified Enabled policy plus physical evidence yields supported IR. Tests cover every category/state/restriction, malformed overrides, immutable snapshots, source denial and unresolved-permission cases, and analysis-IR/emission behavior. A temporary overlay suppressing the source gate reproduces the former failure: zero errors instead of four on supported operations under Disabled. No source syntax, target support, runtime implementation, or wire/schema change is introduced; complete per-facility context-policy producers and physical qualification retain their separate owners.'
       - id: PLAT-000210
         description: 'ResolvedTargetProfile verification recipe (2026-12-03): internal/platform/target/VERIFYING.md provides checkout-root commands for complete platform/project/layout race suites, focused CLI/LSP inspection and selection, atomic source-to-IR policy evidence, vet, traceability and canonical governance checks. Each group states its acceptance boundary; synthetic provider/runtime facts and focused consumer passes do not qualify real targets or complete all profiles. The first represented profile slice has reproducible passing evidence; provider qualification, full capabilities, derived profiles and invalidation retain their separate Remaining points. The retired implementation-status.yaml is not recreated. No production or MCP changes were required.'
+      - id: PLAT-000241
+        description: 'MD154-000001: Resolve ownership_bookkeeping allowed/forbidden with allowed default independent of target family, non-weakenable mandatory platform/target prohibition, existing scope precedence and provenance; freeze and fingerprint the effective policy, independent of MD-152 bounded_memory; expose it to all plan consumers.'
+        verifications:
+          - command: go test ./internal/platform/... ./internal/project ./internal/layout
+            result: 'PASS 2026-12-30: ownership_bookkeeping resolved with provenance, frozen and fingerprinted, separate from bounded_memory'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000222
+        description: introduce canonical TargetProfile and immutable ResolvedTargetProfile models distinct from platform, runtime, execution environment, device, architecture, and BuildProfile
+        verifications:
+          - command: go test ./internal/platform/target -run '^TestResolveTargetProfileBaselines$'
+            result: PASS TestResolveTargetProfileBaselines (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000223
+        description: preserve capability availability separately from activation and reject attempts to enable unsupported capability
+        verifications:
+          - command: go test ./internal/platform/target -run '^TestProfileDispositionResolution$'
+            result: PASS TestProfileDispositionResolution (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000229
+        description: prevent TargetProfile and BuildProfile from weakening mandatory safety to undefined behavior
+        verifications:
+          - command: go test ./internal/platform/target -run '^TestProfileSafetyPolicyEveryFamily$'
+            result: PASS TestProfileSafetyPolicyEveryFamily (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000234
+        description: reject internally inconsistent profiles before source feature use is considered
+        verifications:
+          - command: go test ./internal/platform/target -run '^TestValidateTargetProfileRejectsContradictoryFacts$'
+            result: PASS TestValidateTargetProfileRejectsContradictoryFacts (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000237
+        description: make LSP use the same profile resolution as CLI builds
+        verifications:
+          - command: go test ./cmd/lsp -run '^TestPlanSelectionDiagnosticsOnManifest$'
+            result: PASS TestPlanSelectionDiagnosticsOnManifest (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000230
+        description: "retain provenance for all relevant resolved profile facts (closed 2026-12-30: PlanSelection.Provenance for family, allocation, provider and policies; resource limits, stack models and enforcement keep their own; TestPlanFactsHaveProvenance). The Device source is PLAT-000154"
+        verifications:
+          - command: go test ./internal/platform/... ./internal/project ./internal/compiler/planning ./internal/layout
+            result: 'PASS 2026-12-30: TestPlanFactsHaveProvenance'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000232
+        description: "implement deterministic precedence from family baseline through target/platform defaults and constraints, project Target/Variant policy, and legal CLI overrides (closed 2026-12-30: TestPlanPrecedenceAndMutability adds the scopes one by one). Device constraints are PLAT-000154"
+        verifications:
+          - command: go test ./internal/platform/... ./internal/project ./internal/compiler/planning ./internal/layout
+            result: 'PASS 2026-12-30: TestPlanPrecedenceAndMutability'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000233
+        description: "classify facts as overridable, fixed by the target, or derived and reject illegal overrides (closed 2026-12-30: FactProvenance.Mutability; TestPlanPrecedenceAndMutability, TestIncompatibleSelectionsAreRejectedInEveryScope). Facts fixed by a Device are PLAT-000154"
+        verifications:
+          - command: go test ./internal/platform/... ./internal/project ./internal/compiler/planning ./internal/layout
+            result: 'PASS 2026-12-30: TestPlanPrecedenceAndMutability, TestIncompatibleSelectionsAreRejectedInEveryScope'
+            date: "2026-12-30"
+        completed: "2026-12-30"
     partial:
       - id: PLAT-000211
         description: 'Started (moved to partial 2026-11-21; the text records the done part and what remains): MD-139 plan wiring. cmd/compiler resolveCLIPlanProfile calls ResolvePlanSelection for the plan''s Target–Variant (sec build per Variant; check through the unique os/arch Variant, the same selection as the C binding plan) and ResolveTargetProfile for any explicit profile/mode/provider, and reports configuration errors before analysis with exit 3 (TestValidateCLIPlanSelection). Since 2026-11-22 the LSP reports the same errors on the manifest at the owning [variant.V], [target.T.variant.V] or allocation table (cmd/lsp/plan_selection_diagnostics.go; TestPlanSelectionDiagnosticsOnManifest). Remaining: making layout.AllocationCapabilities a projection of the frozen ResolvedTargetProfile instead of the registry profile string (correction § 5(6)) and P18/P19 consumption; until the sec.system-heap.v1 catalog records exist (MD-151 decided 2026-11-24; item "MD-151 catalog records" below), enabling the projection would turn hosted allocation into availability unknown, so it is sequenced after them, not blocked by a decision'
@@ -910,10 +1244,6 @@ integrations:
         description: 'QNX target support (owner decision 2026-11-20): register QNX Neutrino targets (for example x86_64 and aarch64 nto-qnx triples) with verified data layouts (target_profiles.md § 40) and a two-step build: the native track emits objects, then QNX qcc links them; qcc is an accepted external final step like clang today'
       - id: PLAT-000221
         description: 'MD-034 implementation (correction §§ 2(5), 3(4)-(5); allocation.md § 22(9)): ResolveTargetProfile already freezes freestanding/BareMetal and RTOS with heap allocation disabled by default (provider Absent). Remaining, not blocked by a decision: make layout.AllocationCapabilities a projection of that frozen profile for the BareMetal/RTOS families. Mapping the registry label `freestanding` directly is non-conforming (§ 22(9): a registry field is not a resolved policy); tried and reverted 2026-11-23. The projection turns on the strict reachable-graph no-allocation proof (§ 22(9) last sentence) for those targets, which today rejects programs calling compiler-known Task members (Task.Current/Task.Yield) because they lack complete allocation-effect contracts (TestMainTaskIdentityIndependentOfTarget on baremetal/freertos); those contracts belong to the out-of-phase concurrency/task work. MD-151 (decided 2026-11-24) declares no provider for these families, so they stay provider-Absent unless a later decision adds one; the hosted projection follows the MD-151 items below'
-      - id: PLAT-000222
-        description: introduce canonical TargetProfile and immutable ResolvedTargetProfile models distinct from platform, runtime, execution environment, device, architecture, and BuildProfile
-      - id: PLAT-000223
-        description: preserve capability availability separately from activation and reject attempts to enable unsupported capability
       - id: PLAT-000224
         description: implement the Sec 0.1 family baseline matrix for allocation, tasks, scheduler, threads, detached execution, TLS, synchronization, atomics, interrupts, MMIO, dynamic linking, static destruction, safety, and panic
       - id: PLAT-000225
@@ -924,32 +1254,18 @@ integrations:
         description: require detached-execution shutdown/cancellation contracts independently of basic task support
       - id: PLAT-000228
         description: implement typed context-sensitive blocking, cancellation, panic, allocation, interrupt, and safety policies
-      - id: PLAT-000229
-        description: prevent TargetProfile and BuildProfile from weakening mandatory safety to undefined behavior
-      - id: PLAT-000230
-        description: retain provenance for all relevant resolved profile facts
       - id: PLAT-000231
         description: support derived/custom profiles with one canonical base lineage and no Sec 0.1 multiple inheritance
-      - id: PLAT-000232
-        description: implement deterministic precedence from family baseline through target/platform defaults, device/runtime constraints, project Target/Variant policy, and legal CLI overrides
-      - id: PLAT-000233
-        description: classify facts as overridable, target/device-fixed, or derived where required and reject illegal overrides
-      - id: PLAT-000234
-        description: reject internally inconsistent profiles before source feature use is considered
       - id: PLAT-000235
         description: validate program requirements against the frozen profile without mutating it
       - id: PLAT-000236
         description: provide canonical typed capability/policy/context/resource query interfaces to Sema, analyses, initialization, lowering, linking, and LSP
-      - id: PLAT-000237
-        description: make LSP use the same profile resolution as CLI builds
       - id: PLAT-000238
         description: implement dependency-based incremental invalidation across profile changes
       - id: PLAT-000239
         description: add diagnostics distinguishing unsupported, supported-but-disabled, inconsistent profile, illegal override, resource violation, unavailable proof, context violation, and panic restriction with provenance
       - id: PLAT-000240
         description: add family, capability, resource, safety, panic, derived-profile, override, consumer consistency, cross-compilation, fingerprint, and determinism regression tests
-      - id: PLAT-000241
-        description: 'MD154-000001: Resolve ownership_bookkeeping allowed/forbidden with allowed default independent of target family, non-weakenable mandatory platform/target prohibition, existing scope precedence and provenance; freeze and fingerprint the effective policy, independent of MD-152 bounded_memory; expose it to all plan consumers.'
     specification:
       required_tests:
         - description: "MD154-000001: Hosted/RTOS/BareMetal defaults, legal profile/Variant/Target overrides, mandatory prohibition conflict, malformed settings, independent bounded-memory combinations, frozen plan and cache identity."
@@ -1056,6 +1372,15 @@ integrations:
       - mlir/include/sec/Dialect/Sec/SecRawPointerOps.td
       - mlir/lib/Dialect/Sec/RawPointerOps.cpp
       - mlir/lib/Conversion/SecToLLVM/Strings.cpp
+      - internal/platform/assembly/registers.go
+      - internal/platform/assembly/scan.go
+      - internal/platform/assembly/rules.go
+      - internal/platform/assembly/symbols.go
+      - internal/mlir/assembly_errors.go
+      - cmd/compiler/asm_errors.go
+      - cmd/lsp/asm_hover.go
+      - mlir/lib/Dialect/Sec/AsmRegisters.cpp
+      - mlir/include/sec/Dialect/Sec/AsmRegisters.h
     tests:
       - cmd/compiler/println_native_test.go
       - testdata/build/native/println
@@ -1096,6 +1421,13 @@ integrations:
       - cmd/lsp/asm_local_forms_test.go
       - testdata/platform/asm_local_forms.sec
       - testdata/platform/asm_local_forms_invalid.sec
+      - internal/platform/assembly/assembly_test.go
+      - internal/sema/asm_contract_test.go
+      - cmd/compiler/asm_errors_test.go
+      - cmd/lsp/asm_contract_test.go
+      - mlir/test/Conversion/SecToLLVM/inline-asm-targets.mlir
+      - testdata/platform/asm_contract.sec
+      - testdata/platform/asm_contract_invalid.sec
     implemented:
       - id: PLAT-000242
         description: parser recognizes asm statements and the structured asm block form
@@ -1131,91 +1463,241 @@ integrations:
         description: 'Scalar float asm operands (2026-12-25; inline_assembly.md §§18-24,26,28-31,37-40): the supported amd64 asm target accepts only primitive fixed float32/f32 and float64/f64 in its baseline scalar xmm0..xmm15 class, retaining scalar representation independently of the 128-bit register container. Sema reports mandatory S1207 on incompatible input/output classes, platform float, integer/RawPtr in XMM and unqualified extended float-register spellings; schema-20 verification independently enforces f32/f64 and accepts explicit baseline XMM clobbers. Existing lowering transports native floats to LLVM inline_asm with exact typed inputs/results, no implicit integer bridge or widening. Source-to-IR/emission, CLI/LSP, negative dialect and native tests cover both widths, both directions, xmm15 and explicit xmm14 clobber. Other architectures still fail closed at their existing unresolved asm-target boundary; this adds no SIMD/Sec vector operands, ISA-extension qualification or new syntax.'
       - id: PLAT-000258
         description: 'Ordinary target assembly forms (2026-12-25; inline_assembly.md §§3,11-12,30,42,64-66,87-88): structured asm no longer requires artificial outputs. Empty, input-only and clobber-only contracts retain their actual arities and observable normal fallthrough through Sema, Semantic IR, Sec MLIR and LLVM. Real decoded multiline target instructions, numeric local labels, internal forward/backward branches and target-approved block-local alignment (.p2align on the supported amd64 assembler) reach object emission and execute correctly. Negative controls retain explicit unsafe authorization and the enclosing Sec function''s return obligation. Source-backed tests verify exact template retention, no invented outputs or Sec CFG successors, final side-effecting LLVM operations and actual native execution. General directive classification, object-model restrictions and stronger control-flow validation remain owned by their separate open requirements.'
+      - id: PLAT-000260
+        description: "retain target applicability scope in its owning target rulebook; asm must only consume the already resolved CompilationPlan (closed 2026-12-30: asm reads the plan's target only; @target selection stays in attributes.md; inline_assembly.md § 157)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestAsmContract, TestAsmContractLSP'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000261
+        description: "define the canonical target assembler dialect per resolved target and reject block-local dialect switching that escapes the target contract (closed 2026-12-30: one dialect per target, S1333 for every switch)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestCheck, TestFacts'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000262
+        description: "reserve future target-defined SIMD/GPU machine operand categories without making Sec vectors/tensors direct asm operands (closed 2026-12-30: vector and mask registers are clobbers only, and shaped values are refused as operands; a later category is a new assembly.Class)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestAsmOperandWidths, sema type matrix'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000266
+        description: "support same physical register as input and output without conflating Sec value identity or implying in-place mutation (closed 2026-12-30: the input keeps its value and an input register can also be a clobber, native test)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestAsmSharedRegister, TestAsmContractRuns'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000267
+        description: "support target machine resources beyond general registers where the target contract defines them (closed 2026-12-30: flags, floating-point status, vector and mask registers per target)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestRegisters'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000268
+        description: "represent memory as compiler-visible unknown memory interaction rather than hardware ordering/synchronization/completion (closed 2026-12-30: memory ends the proofs about memory and gives no order or atomic fact)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestAsmEndsMemoryProofs, TestAsmEffects'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000270
+        description: "represent external/system effects separately from ordinary memory effects (closed 2026-12-30: the unknown external effect is separate from memory: an asm without a memory clobber may still block)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestAsmEffects'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000271
+        description: "preserve canonical hardware, atomic, ordering, completion, cache, DMA, and interrupt effects only through explicit owning compiler/platform contracts rather than mnemonic inference (closed 2026-12-30: no instruction name gives a fact, mfence, lock and pause included)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestAsmEffects'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000272
+        description: "ensure raw atomic instructions do not automatically provide Sec atomic/race-freedom proofs (closed 2026-12-30: lock xadd has the facts of nop)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestAsmEffects'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000273
+        description: "ensure raw interrupt-mask instructions do not automatically provide Sec critical-section/preemption proofs (closed 2026-12-30: cli, cpsid and daifset give no exclusion)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestAsmEffects, TestCheck'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000274
+        description: "enforce one Sec entry and normal fallthrough or explicit no-return semantics for ordinary asm (closed 2026-12-30: asm always continues; the old rule that an asm with outputs returned from the function is gone. An asm that never continues needs a source form, MD-177, PLAT-000277)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestInlineAsmBlockReturnsThroughReturn, TestCheck'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000275
+        description: "allow target-local labels and internal branches while rejecting arbitrary jumps into or out of Sec CFG (closed 2026-12-30: numeric and .L labels, S1334 for jumps out)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestCheck, TestAsmContractRuns'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000276
+        description: "reject ordinary inline asm as a direct machine return from the enclosing Sec function or canonical ISR/exception return (closed 2026-12-30: S1334 for returns on every target)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestCheck'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000278
+        description: "reject persistent stack-pointer changes and permanent stack switching as ordinary inline asm (closed 2026-12-30: S1335)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestCheck'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000279
+        description: "keep naked/manual machine-entry semantics behind a stronger compiler/platform contract rather than implicit asm behavior (closed 2026-12-30: returns, stack pointer writes and unwind directives are refused, and no attribute makes a naked function)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestCheck'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000281
+        description: "treat opaque runtime-address calls conservatively when positive callable/ISR/effect proof is required (closed 2026-12-30: an indirect call may block, panic, allocate and write any static; the stack is aligned for it on amd64)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestAsmEffects, inline-asm-targets.mlir'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000283
+        description: "reject ordinary inline asm directives that create sections, global/weak symbols, object placement, hidden file inclusion, or compiler-owned debug/unwind metadata (closed 2026-12-30: S1333)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestCheck'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000284
+        description: "classify target assembler directives into local-allowed versus object-model-affecting/forbidden categories (closed 2026-12-30: assembly.localDirectives and directiveReason)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestCheck'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000285
+        description: "permit target-approved raw instruction encodings without treating raw bytes as a waiver of asm effects/clobbers/control-flow contracts (closed 2026-12-30: data directives are allowed and make the asm opaque)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestCheck, TestAsmEffects'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000286
+        description: "validate ISA, CPU feature/extension, execution mode, privilege, platform authority, and known context requirements against CompilationPlan even when the assembler can encode the instruction (closed 2026-12-30: S1337 for known CPU features and privileged instructions; the plan's CPU and hosted profile decide)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestFeaturesFollowThePlan, TestCheck, TestAsmContract'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000287
+        description: "prevent inline assembly directives from silently enabling CPU/ISA capabilities absent from the CompilationPlan (closed 2026-12-30: .arch, .cpu, .fpu, .option and the like are S1333)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestCheck'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000289
+        description: "keep raw machine/OS error conventions as low-level scalar outputs and construct Result/domain types outside the asm boundary (closed 2026-12-30: an output is a fixed-width primitive or RawPtr; the platform modules build their Result outside asm)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestAsmOperandTypes, TestAsmContract'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000290
+        description: "keep machine faults/exceptions/traps distinct from ordinary Result error propagation (closed 2026-12-30: asm has no Result and no path for a fault; a fault is no Sec error)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestAsmEffects'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000291
+        description: "propagate inline asm effects and trust provenance through canonical effect analysis (closed 2026-12-30: blocking, panic, allocation and static writes go through the call graph; each asm is a trust site of its callable)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestAsmEffects, TestAsmExplicitUnsafeBoundary'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000292
+        description: "introduce a first-class resolved inline-assembly Semantic IR operation carrying all correctness-relevant contracts and source provenance (closed 2026-12-30: InlineAsmFacts has target, dialect, memory, calls and raw encodings with the operands, clobbers and unsafe provenance; the verifier checks them)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: internal/ir/semantic Asm tests'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000293
+        description: "preserve the complete asm contract through Sec MLIR until dependent analyses consume it or equivalent lower-level facts are frozen (closed 2026-12-30: sec.asm keeps text, registers and clobbers to the LLVM boundary; the analyses use the effect facts before that)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: inline-asm.mlir, inline-asm-targets.mlir, invalid-inline-asm.mlir'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000294
+        description: "reject backend materialization that would weaken clobber, width, observability, target, control-flow, ordering, completion, or symbol semantics (closed 2026-12-30: the verifier resolves every name again; a clobbered input becomes an unread output, since LLVM would keep it)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: invalid-inline-asm.mlir, inline-asm-targets.mlir, TestAsmForOtherTargets'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000298
+        description: "map target assembler diagnostics back to exact inline-assembly source lines and contract entries (closed 2026-12-30: S1338 in build and emit-llvm; sec test still shows the tool's text)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestAsmAssemblerErrorsHaveSourcePlaces'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000299
+        description: "make LSP use the exact compiler CompilationPlan and target assembler semantics rather than host architecture assumptions (closed 2026-12-30: the same Sema code and project target)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestAsmContractLSP'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PLAT-000300
+        description: "provide hover/navigation for resolved target, operands, outputs, clobbers, effects, validation state, and compiler-visible symbol dependencies (closed 2026-12-30: hover shows target, dialect, operands, clobbers, memory, control flow and what is still unchecked. Navigation to symbols comes with PLAT-000280)"
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestAsmContractLSP'
+            date: "2026-12-30"
+        completed: "2026-12-30"
     remaining:
       - id: PLAT-000259
         description: synchronize grammar, unsafe, effects, platform, FFI, ISR, stack, linking, Semantic IR, MLIR, diagnostics, formatter, and LSP references
-      - id: PLAT-000260
-        description: retain target applicability scope in its owning target rulebook; asm must only consume the already resolved CompilationPlan
-      - id: PLAT-000261
-        description: define the canonical target assembler dialect per resolved target and reject block-local dialect switching that escapes the target contract
-      - id: PLAT-000262
-        description: reserve future target-defined SIMD/GPU machine operand categories without making Sec vectors/tensors direct asm operands
       - id: PLAT-000263
-        description: resolve fixed registers, register classes, immediates, address/memory operands, and target-defined constraints against target knowledge rather than LLVM spelling
+        description: "resolve register classes, immediates, address/memory operands, and target-defined constraints against target knowledge rather than LLVM spelling. Fixed registers are done for amd64, arm64, ARM and RISC-V (2026-12-30); the source forms of the rest are MD-177 (7)"
       - id: PLAT-000264
-        description: validate immediate width/range and known operand-form restrictions before final backend emission where practical
+        description: "validate immediate width/range and known operand-form restrictions before final backend emission where practical. Immediate operands have no source form yet: MD-177 (7)"
       - id: PLAT-000265
-        description: resolve output types independently from physical register width and make outputs available only after normal asm completion
-      - id: PLAT-000266
-        description: support same physical register as input and output without conflating Sec value identity or implying in-place mutation
-      - id: PLAT-000267
-        description: support target machine resources beyond general registers where the target contract defines them
-      - id: PLAT-000268
-        description: represent memory as compiler-visible unknown memory interaction rather than hardware ordering/synchronization/completion
+        description: "resolve output types independently from physical register width and make outputs available only after normal asm completion. The second half is done (TestAsmSharedRegister); an output still takes the function's return type: MD-177 (1)"
       - id: PLAT-000269
-        description: support precise known memory footprints where practical instead of forcing every asm operation to unknown memory
-      - id: PLAT-000270
-        description: represent external/system effects separately from ordinary memory effects
-      - id: PLAT-000271
-        description: preserve canonical hardware, atomic, ordering, completion, cache, DMA, and interrupt effects only through explicit owning compiler/platform contracts rather than mnemonic inference
-      - id: PLAT-000272
-        description: ensure raw atomic instructions do not automatically provide Sec atomic/race-freedom proofs
-      - id: PLAT-000273
-        description: ensure raw interrupt-mask instructions do not automatically provide Sec critical-section/preemption proofs
-      - id: PLAT-000274
-        description: enforce one Sec entry and normal fallthrough or explicit no-return semantics for ordinary asm
-      - id: PLAT-000275
-        description: allow target-local labels and internal branches while rejecting arbitrary jumps into or out of Sec CFG
-      - id: PLAT-000276
-        description: reject ordinary inline asm as a direct machine return from the enclosing Sec function or canonical ISR/exception return
+        description: "support precise known memory footprints where practical instead of forcing every asm operation to unknown memory. Source form: MD-177 (6)"
       - id: PLAT-000277
-        description: introduce compiler-visible bounded temporary stack-effect contracts and feed them to canonical stack analysis
-      - id: PLAT-000278
-        description: reject persistent stack-pointer changes and permanent stack switching as ordinary inline asm
-      - id: PLAT-000279
-        description: keep naked/manual machine-entry semantics behind a stronger compiler/platform contract rather than implicit asm behavior
+        description: "introduce compiler-visible contracts for bounded temporary stack use, fed to canonical stack analysis, and for an asm that never continues. Source forms: MD-177 (3) and (4)"
       - id: PLAT-000280
-        description: represent machine calls to Sec/foreign/platform symbols through compiler-visible canonical symbol dependencies and resolved ABI/effect contracts
-      - id: PLAT-000281
-        description: treat opaque runtime-address calls conservatively when positive callable/ISR/effect proof is required
+        description: "represent machine calls to Sec/foreign/platform symbols through compiler-visible canonical symbol dependencies and resolved ABI/effect contracts, with editor navigation. Such a call is S1336 today. Source form: MD-177 (2)"
       - id: PLAT-000282
-        description: permit target relocations derived from compiler-visible symbols while keeping local asm labels assembler-owned
-      - id: PLAT-000283
-        description: reject ordinary inline asm directives that create sections, global/weak symbols, object placement, hidden file inclusion, or compiler-owned debug/unwind metadata
-      - id: PLAT-000284
-        description: classify target assembler directives into local-allowed versus object-model-affecting/forbidden categories
-      - id: PLAT-000285
-        description: permit target-approved raw instruction encodings without treating raw bytes as a waiver of asm effects/clobbers/control-flow contracts
-      - id: PLAT-000286
-        description: validate ISA, CPU feature/extension, execution mode, privilege, platform authority, and known context requirements against CompilationPlan even when the assembler can encode the instruction
-      - id: PLAT-000287
-        description: prevent inline assembly directives from silently enabling CPU/ISA capabilities absent from the CompilationPlan
+        description: "permit target relocations derived from compiler-visible symbols while keeping local asm labels assembler-owned. Local labels are done (2026-12-30); symbols wait for MD-177 (2)"
       - id: PLAT-000288
         description: model syscalls, supervisor calls, traps, hypercalls, firmware calls, and other execution-environment transitions through explicit platform contracts
-      - id: PLAT-000289
-        description: keep raw machine/OS error conventions as low-level scalar outputs and construct Result/domain types outside the asm boundary
-      - id: PLAT-000290
-        description: keep machine faults/exceptions/traps distinct from ordinary Result error propagation
-      - id: PLAT-000291
-        description: propagate inline asm effects and trust provenance through canonical effect analysis
-      - id: PLAT-000292
-        description: introduce a first-class resolved inline-assembly Semantic IR operation carrying all correctness-relevant contracts and source provenance
-      - id: PLAT-000293
-        description: preserve the complete asm contract through Sec MLIR until dependent analyses consume it or equivalent lower-level facts are frozen
-      - id: PLAT-000294
-        description: reject backend materialization that would weaken clobber, width, observability, target, control-flow, ordering, completion, or symbol semantics
       - id: PLAT-000295
         description: make LTO/inlining preserve live asm observability and target/context legality while still permitting unreachable containing code to be removed
       - id: PLAT-000296
         description: export compatible separate-compilation summaries for functions containing asm without requiring consumers to reparse assembly text
       - id: PLAT-000297
         description: make validation/materialization caches sensitive to asm text, semantic contract, relevant CompilationPlan facts, assembler dialect, ABI, and backend/toolchain semantics
-      - id: PLAT-000298
-        description: map target assembler diagnostics back to exact inline-assembly source lines and contract entries
-      - id: PLAT-000299
-        description: make LSP use the exact compiler CompilationPlan and target assembler semantics rather than host architecture assumptions
-      - id: PLAT-000300
-        description: provide hover/navigation for resolved target, operands, outputs, clobbers, effects, validation state, and compiler-visible symbol dependencies
       - id: PLAT-000301
         description: add the complete parser, unsafe, operand-width/type, clobber, observability, memory, control-flow, stack, directive, target-feature, privilege, syscall, embedded, hardware/concurrency, ISR, symbol/linking, LTO, separate-compilation, diagnostics/LSP, incremental, and determinism regression matrix
     specification:

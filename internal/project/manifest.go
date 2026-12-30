@@ -108,6 +108,11 @@ func parseManifest(path, text, completing string) (*Manifest, []ManifestError) {
 	for _, issue := range ValidateTrustTables(text) {
 		diagnostics = append(diagnostics, ManifestError{Line: issue.Line, Message: issue.Message, ID: issue.ID})
 	}
+	// MD-164: every compiler option and output path, selected or not, must be
+	// valid (projects.md §§ 22(7), 26(10)).
+	for _, issue := range append(ValidateBuildOptions(text), ValidateOutputPaths(text, "")...) {
+		diagnostics = append(diagnostics, ManifestError{Line: issue.Line, Message: issue.Message, ID: issue.ID})
+	}
 	var counters map[string]BuildCounter
 	if len(diagnostics) == 0 {
 		var counterErrors []ManifestError

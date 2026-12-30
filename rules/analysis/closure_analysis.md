@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-09
-- **Last updated:** 2026-12-08 (§§ 20(8), 52(8) named callable-type guarantees); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-30 (§ 91 closure copy classification); 2026-12-08 (§§ 20(8), 52(8) named callable-type guarantees); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 2
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/analysis/closure_analysis.md`
@@ -2889,3 +2889,13 @@ analysis.
 Mutable implementation status belongs in implementation-status.yaml, not in
 this normative rulebook.
 ```
+
+---
+
+## § 91 Copy classification of closures
+
+**§ 91(1)** Closure analysis derives the copy classification from the complete
+environment and keeps it across flow joins, introductions, abstraction and
+published facts. An unknown environment is not copyable, and an open callable
+contract is never classified from a known subset of its targets
+(`rules/declarations/lambda-functions.md` § 48).

@@ -290,6 +290,19 @@ An explicitly selected CPU may broaden the permitted machine instruction capabil
 set relative to a generic architecture baseline, but only through canonical CPU and
 feature resolution.
 
+The compiler's registry has these processors. The first of each architecture is the
+default when nothing is selected:
+
+| Architecture | CPUs |
+| --- | --- |
+| `amd64` | `generic-amd64`, `x86-64-v2`, `x86-64-v3`, `x86-64-v4`, `raptorlake` |
+| `arm64` | `generic-arm64`, `cortex-a72`, `cortex-a76` |
+| `armv6`, `armv7`, `riscv32`, `riscv64` | `generic-<architecture>` |
+| `cortex-m0`, `cortex-m3`, `cortex-m4`, `cortex-m7` | the core itself |
+
+`@target(cpu: ...)` compares with the canonical name of the resolved CPU
+(`rules/foundations/attributes.md` § 17).
+
 ### 6.3 TuneCPU
 
 `TuneCPU` is an optional optimization preference distinct from the CPU capability
@@ -324,6 +337,11 @@ features required by the selected CPU or Device
 Feature dependencies and conflicts must be validated before the CompilationPlan is
 frozen.
 
+Enabling a feature also enables the features it requires. Disabling a feature also
+removes the CPU defaults that require it, but it is an error when an explicitly
+enabled feature requires it. A feature that the architecture's ABI requires, such as
+`sse2` on `amd64` and `neon` on `arm64`, cannot be disabled.
+
 Downstream consumers observe the resolved feature set. They do not repeat feature
 merge logic.
 
@@ -334,11 +352,17 @@ explicitly override CPU, TuneCPU, Device, or related target selections where the
 platform model permits the override.
 
 Such overrides participate in ordinary CompilationPlan resolution and compatibility
-validation.
+validation. `--cpu <name>` selects the CPU for one invocation of `sec build`,
+`check`, `analyse`, `test` and the `emit-*` commands (`rules/tooling/cli.md` § 2).
 
 No host CPU is used implicitly as a target CPU.
 
-If an explicit `native`-style CPU request is supported, host discovery occurs only
+`--cpu native` selects the computer the compiler runs on: the registered CPU with the
+most features that it has all of, and its other registered features. It is an error for
+any other target and where the operating system does not describe the processor. The
+manifest does not accept `native`, since it would mean another CPU on every computer.
+
+When an explicit `native`-style CPU request is made, host discovery occurs only
 as an explicit resolver step. The detected host CPU and features are immediately
 converted to canonical target facts. Later compiler stages do not query host CPU
 state again.
@@ -948,6 +972,16 @@ Precedence selects among legal configuration alternatives. Compatibility constra
 determine legality. A higher-precedence CLI value does not make an incompatible
 CPU/Device or ABI/architecture combination valid.
 
+**Implementation contract (2026-12-30).** The CPU with its features, the target
+profile and the allocation, bounded-memory and ownership policies are each
+resolved from the registry and their own selection only. No domain reads another
+domain's result. Every resolved fact keeps its value, the kind of source that
+decided it (`compiler-default`, `target-registry`, `target-profile`, `project`,
+`build-profile`, `variant`, `target`, `target-variant`, `command-line` or
+`target-constraint`), that source, and whether a selection may change it
+(`overridable`, `fixed-by-target` or `derived`). `sec platform project resolve` shows them in
+a fixed order.
+
 ---
 
 **Amendment MD-111 (2026-10-30, `rules/corrections/applied/MD-111-hardware-facts-approved-decision-20261030-20261121.md` § 12).** Hardware facts are
@@ -986,6 +1020,13 @@ Arbitrary partially initialized CompilationPlans are not valid compiler inputs.
 Compiler implementations should enforce construction through an internal resolver or
 builder followed by verification and freeze rather than allowing unrelated passes to
 construct ad-hoc plans.
+
+**Implementation contract (2026-12-30).** `Definition.VerifyPlan` runs after the
+last fact is set. It compares the identities, representation facts and
+alignments with the registry and checks that the CPU and every feature is
+registered, that required features are present, and that each policy is resolved
+and keeps the platform's constraints. Source selection must use the CPU of the
+plan.
 
 After freeze, the plan is immutable for one compilation or analysis generation.
 Configuration changes create new plans rather than mutating facts beneath existing
@@ -1095,6 +1136,11 @@ dependent proof and summary; unaffected independent analysis is reused only
 under the ordinary compatibility rules, and provenance survives scope merging
 for diagnostics and inspection.
 
+**Implementation contract (2026-12-30).** `PlanFingerprints.Contracts` identifies
+the authorized packages with version, content and origin. It changes the
+execution and the composite fingerprint, and no other domain. The scope that
+wrote the list is not part of it.
+
 ---
 
 ## 24. Diagnostics
@@ -1138,6 +1184,14 @@ does not require fabricated assumptions. Dependency-blocked secondary errors sho
 be suppressed rather than cascading from missing prerequisite facts.
 
 Diagnostic ordering and representative causes are deterministic.
+
+**Implementation contract (2026-12-30).** The resolver gives each error its cause,
+and the diagnostic carries it as `platform_cause`
+(`rules/tooling/diagnostics.md` § 14(3b)). An import whose module has no source for
+the target, and a name whose every variant is excluded, are
+`missing-platform-implementation`. Analysis reports them before any lowering or
+link step. A code generator or linker that is absent or lacks the target is
+`missing-toolchain-support`.
 
 ---
 

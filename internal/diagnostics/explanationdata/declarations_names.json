@@ -1077,6 +1077,24 @@
     ],
     "since": "Sec 0.1.1"
   },
+  "S1331": {
+    "description": "An @target selection can never match a target.",
+    "explanation": "The compiler knows its operating systems, architectures and CPUs. A selector value outside them, or a CPU of another architecture than the one named beside it, keeps the declaration out of every build, which would otherwise be silent. Rules: rules/foundations/attributes.md, section 20(4).",
+    "common_causes": [
+      "A misspelled operating system, architecture or CPU name.",
+      "A CPU selected together with another architecture."
+    ],
+    "valid_alternatives": [
+      "Use a name from `sec platform target list` or `sec platform target info`.",
+      "Remove the selector that contradicts the other one."
+    ],
+    "example": "Scenario: @target(arch: \"amd64\", cpu: \"cortex-m4\") names a CPU that no amd64 target has.",
+    "related": [
+      "S1238",
+      "S1237"
+    ],
+    "since": "Sec 0.1.1"
+  },
   "S1238": {
     "description": "No declaration variant is active where one is required.",
     "explanation": "An unresolved logical declaration cannot be supplied by an excluded variant or a fallback chosen from the compiler host. Rules: rules/foundations/attributes.md §24.",

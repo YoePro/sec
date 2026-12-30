@@ -463,6 +463,7 @@ func (a *Analyzer) inferInterpolatedStringLiteral(expr *ast.InterpolatedStringLi
 			a.recordReceiverReferencePlan(*hole.UserFunction, part.Expression)
 		}
 		if hole.UserFunction != nil && !a.summaryPass && a.callGraphPathReachable {
+			a.noteStaticWriteCall(hole.UserFunction.Name, part.Token)
 			a.callGraph.addCall(a.currentCallable, *hole.UserFunction, part.Token, CallDispatchStaticMethod, CallExecutionSynchronous)
 		}
 	}
@@ -1497,6 +1498,10 @@ func (a *Analyzer) inferConversionExpression(expr *ast.ConversionExpression) (re
 	if valueType.Kind == InvalidType {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
+	valueType, ok = a.shapeConversionLiteral(targetType, valueType, expr.Value)
+	if !ok {
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	}
 
 	if (targetType.Kind == RawPtrType || valueType.Kind == RawPtrType) && !a.authorizeUnsafe(UnsafeRawAddressConvert, "RawPtr conversion", expr.Token, nil, nil) {
 		a.addErrorAtTokenWithMetadata(expr.Token, diagnostics.RawPointerUnsafeRequired,
@@ -2296,7 +2301,6 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 		if !a.applyCalleeArenaParameterResets(arenaCallee, receiverExpression, sourceArgs, preparedSpreadValues) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 		}
-		a.recordCalleeStaticWrites(best[0].Function, callCalleeDefinitionToken(expr))
 		a.recordCallArgumentUnitConversions(best[0].Function, sourceArgs, a.callArgumentTypesForFunction(best[0].Function, sourceArgTypes, methodReceiver, isMethodCall))
 		a.setDefinitions(callCalleeDefinitionToken(expr), best[0].Function.Token)
 		dispatch := CallDispatchDirect
@@ -2788,7 +2792,6 @@ func (a *Analyzer) inferCallExpressionWithExpected(expr *ast.CallExpression, exp
 		if !a.applyCalleeArenaParameterResets(function, nil, args, runtimeSpreadValues) {
 			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 		}
-		a.recordCalleeStaticWrites(function, callCalleeDefinitionToken(expr))
 		a.recordCallArgumentUnitConversions(function, args, argTypes)
 		a.setDefinitions(callCalleeDefinitionToken(expr), function.Token)
 		dispatch := CallDispatchDirect
@@ -2798,6 +2801,7 @@ func (a *Analyzer) inferCallExpressionWithExpected(expr *ast.CallExpression, exp
 		a.recordResolvedCall(expr, function, dispatch, Type{})
 		a.recordGenericInstantiation(function, callCalleeDefinitionToken(expr))
 		if execution, recordCall := a.callGraphExecutionForCall(expr); !a.summaryPass && a.callGraphPathReachable && recordCall {
+			a.noteStaticWriteCall(function.Name, callCalleeDefinitionToken(expr))
 			a.callGraph.addCall(a.currentCallable, function, callCalleeDefinitionToken(expr), dispatch, execution)
 		}
 		a.setCallReferenceOrigin(expr, function, args, false)
@@ -3043,6 +3047,10 @@ func (a *Analyzer) inferCallAsConversion(expr *ast.CallExpression) (result Type,
 	if valueType.Kind == InvalidType {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
+	valueType, ok := a.shapeConversionLiteral(targetType, valueType, expr.Arguments[0])
+	if !ok {
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	}
 
 	if (targetType.Kind == RawPtrType || valueType.Kind == RawPtrType) && !a.authorizeUnsafe(UnsafeRawAddressConvert, "RawPtr conversion", expr.Token, nil, nil) {
 		a.addErrorAtTokenWithMetadata(expr.Token, diagnostics.RawPointerUnsafeRequired,
@@ -3197,6 +3205,7 @@ func (a *Analyzer) inferTryExpression(expr *ast.TryExpression) (Type, expression
 	} else {
 		marked := a.markTryChainReceivers(expr.Expression)
 		valueType, _ = a.inferExpression(expr.Expression)
+		a.acceptCollectionTransaction(expr.Expression)
 		for _, receiver := range marked {
 			delete(a.tryChainReceivers, receiver)
 		}

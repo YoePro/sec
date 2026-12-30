@@ -41,7 +41,7 @@ func declaredOverloads(analyzer *sema.Analyzer, uri, text string, pos position, 
 // counts and categories instead of every site (owner decision 2026-12-03,
 // rules/tooling/lsp.md § 33(4a)). Unknown facts stay marked unknown.
 // Rules: rules/tooling/lsp.md — § 12(4)–(6), § 33(4a); rules/memory/allocation.md — § 29.
-func callGraphHoverSummary(analyzer *sema.Analyzer, graph *sema.CallGraph, id sema.CallableID) string {
+func callGraphHoverSummary(analyzer *sema.Analyzer, graph *sema.CallGraph, id sema.CallableID, checks lspAnalysisChecks) string {
 	incoming, outgoing := graph.Incoming(id), graph.Outgoing(id)
 	lines := []string{
 		"**Call graph**",
@@ -69,9 +69,9 @@ func callGraphHoverSummary(analyzer *sema.Analyzer, graph *sema.CallGraph, id se
 		allocation += "; unresolved: " + strings.Join(countedLines(reasons), "; ")
 	}
 	lines = append(lines, allocation)
-	summary := graph.EffectSummary(id)
+	summary := checks.effectSummary(graph, id)
 	if !summary.MayPanic {
-		lines = append(lines, "May panic: `no`")
+		lines = append(lines, checks.noPanicLine("May panic: `no`"))
 	} else {
 		sites, reasons := 0, map[string]bool{}
 		for _, effect := range summary.DirectEffects {
@@ -117,6 +117,9 @@ func callGraphHoverSummary(analyzer *sema.Analyzer, graph *sema.CallGraph, id se
 			line += " (" + strings.Join(names, ", ") + ")"
 		}
 		lines = append(lines, line)
+		if off := checks.offLine(); off != "" {
+			lines = append(lines, off)
+		}
 	}
 	if causes := graph.EffectCauses(id); len(causes) > 0 {
 		kinds := []string{}

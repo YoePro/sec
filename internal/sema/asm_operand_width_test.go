@@ -2,6 +2,7 @@ package sema
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"sec/internal/diagnostics"
@@ -42,7 +43,7 @@ unsafe fn Widths(full: uint64, half: int32, size: uint, ptr: RawPtr[byte]) int {
 // Target-sized int/uint are refused on every target (the int output of a
 // function returning int too); on amd64 an integer or RawPtr operand of a
 // general-purpose register has exactly its width. The scalar XMM class
-// rejects integers; unresolved arm64 registers keep separate validation.
+// rejects integers. arm64 has the same rules for its own registers.
 // Rules: rules/platform/inline_assembly.md — §§ 18, 23-25, 29.
 func TestAsmOperandWidths(t *testing.T) {
 	for _, tc := range []struct {
@@ -58,13 +59,20 @@ func TestAsmOperandWidths(t *testing.T) {
 			"asm output rax cannot use target-sized int as a direct register operand",
 		}},
 		{"arm64", []string{
-			"asm output rax cannot use target-sized int as a direct register operand",
-			"asm input rdi cannot use target-sized uint as a direct register operand",
-			"asm output rax cannot use target-sized int as a direct register operand",
+			"asm output x0 cannot use target-sized int as a direct register operand",
+			"asm input x1 cannot use target-sized uint as a direct register operand",
+			"asm input x2 is 64 bits but int32 is 32 bits",
+			"asm input w3 is 32 bits but RawPtr[byte] is 64 bits",
+			"asm input d0 requires float32 or float64, not uint64",
+			"asm output x0 cannot use target-sized int as a direct register operand",
 		}},
 	} {
 		t.Run(tc.arch, func(t *testing.T) {
-			p := parser.New(lexer.NewWithFile(asmWidthSource, "widths.sec"))
+			source := asmWidthSource
+			if tc.arch == "arm64" {
+				source = strings.NewReplacer("rax(", "x0(", "rdi(", "x1(", "rsi(", "x2(", "esi(", "w2(", "rdx(", "x3(", "edx(", "w3(", "xmm0(", "d0(").Replace(source)
+			}
+			p := parser.New(lexer.NewWithFile(source, "widths.sec"))
 			parsed := p.Parse()
 			if parsed.HasErrors {
 				t.Fatal(p.Errors())

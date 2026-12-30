@@ -187,6 +187,8 @@ func (a *Analyzer) callableEffectGuaranteeFailure(id CallableID, guarantee Guara
 					failure.kind, failure.unknown = "foreign call with unknown blocking behavior", true
 				case BlockEffectUnknownCallee:
 					failure.kind, failure.unknown = "call with unknown blocking behavior", true
+				case BlockEffectAssembly:
+					failure.kind, failure.unknown = "asm with unknown blocking behavior", true
 				case BlockEffectOperation:
 					failure.kind = "blocking operation " + effect.Operation
 				}

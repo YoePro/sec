@@ -24,7 +24,7 @@ func (a *Analyzer) reportAtomicProfileRestriction(source lexer.Token, requiremen
 	if requirement.Key.FailureOrder != "" {
 		orders += "/" + requirement.Key.FailureOrder
 	}
-	a.addErrorAtTokenWithMetadata(source, diagnostics.AtomicTargetCapability,
+	a.addPlatformErrorAtToken(source, diagnostics.AtomicTargetCapability, diagnostics.DisabledCapability,
 		"Remove the reachable atomic use or select a target/profile that permits it. A context-specific implementation cannot enable a globally forbidden capability. "+policy.Reason+" Profile policy: "+policy.Provenance,
 		"selected target %s/%s profile %s does not permit %s with order %s in %s context: global atomic activation is %s",
 		a.targetCapabilityPlan.TargetOS, a.targetCapabilityPlan.TargetArch, a.targetCapabilityPlan.Profile, subject, orders, requirement.Key.Context, policy.Activation)

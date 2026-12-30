@@ -1324,5 +1324,23 @@
       "S1311"
     ],
     "since": "Sec 0.1.1"
+  },
+  "S1325": {
+    "description": "An operation needs ownership state at run time, and the plan forbids it.",
+    "explanation": "Some of the paths that reach the operation still hold the value and others have ended it, so only a hidden flag in the running program could tell which. The project option ownership_bookkeeping = \"forbidden\", or the target, forbids such flags. The compiler does not skip the destruction, move it or keep other hidden state instead. Several paths are not an error by themselves: cleanup that each path decides on its own is static. Rules: rules/memory/destruction.md § 11.2; rules/memory/ownership.md § 22; rules/platform/target_profiles.md § 41C.",
+    "common_causes": [
+      "A value is moved or discarded in one branch of an if and the scope ends after the branches join.",
+      "A discard, an assignment or an is available test follows branches that disagree on whether the value is still held."
+    ],
+    "valid_alternatives": [
+      "Discard the value in the branches that still hold it, before the paths join.",
+      "Do the work that depends on the value inside the branch that decides it, or return from that branch.",
+      "Set ownership_bookkeeping = \"allowed\" when the target permits it."
+    ],
+    "example": "if send { Send(<-packet) } else { discard packet }",
+    "related": [
+      "S1315"
+    ],
+    "since": "Sec 0.1.1"
   }
 }

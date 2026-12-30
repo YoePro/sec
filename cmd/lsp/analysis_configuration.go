@@ -7,6 +7,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"sec/internal/ast"
+	"sec/internal/compiler/planning"
 	"sec/internal/diagnostics"
 	platformtarget "sec/internal/platform/target"
 	"sec/internal/project"
@@ -37,107 +38,62 @@ func newLSPAnalyzerForInputs(uri string, program *ast.Program, overlay sourceOve
 // newLSPAnalyzerForInputsAtDepth binds the selected snapshot budget to the shared
 // target-aware analyzer; no safety proof is disabled by a reduced depth.
 // Rules: rules/compiler/compiler_analysis.md — §§60(1–5),62(1–3);
-// rules/tooling/lsp.md — "Configuration", "Snapshots";
-// rules/tooling/testing.md — §§25–26,39.3 (separate compilation views).
+// rules/tooling/lsp.md — "Configuration", "Snapshots".
 func newLSPAnalyzerForInputsAtDepth(uri string, program *ast.Program, overlay sourceOverlay, depth sema.AnalysisDepth) *sema.Analyzer {
 	analyzer := newTargetLSPAnalyzer(uri, program, overlay, depth)
-	// Test documents use their own test compilation view for all editor
-	// queries; ordinary production documents retain the production default.
-	if sema.IsTestOnlySource(pathFromURI(uri)) {
-		analyzer.SetCompilationMode(sema.CompilationTest)
-	}
-	applyLSPCBindingPlan(analyzer, program, pathFromURI(uri))
-	applyLSPBuildInfo(analyzer, pathFromURI(uri), overlay)
-	analyzer.SetHardwareModuleContext(lspHardwareModuleContext(program, pathFromURI(uri)))
-	analyzer.SetDiagnosticRules(lspDiagnosticRules(pathFromURI(uri)))
-	if kind, ok := lspSourceTargetKind(pathFromURI(uri), overlay); ok {
-		analyzer.SetProgramTargetKind(kind)
-	}
-	analyzer.SetSourceSelection(lspSourceSelection(analyzer, pathFromURI(uri), overlay))
+	configureLSPAnalyzer(analyzer, program, pathFromURI(uri), overlay)
 	return analyzer
 }
 
-// lspSourceSelection gives the editor the CLI's source selection: the
-// analysis plan's target identity and the governing manifest's typed
-// parameters, from the unsaved manifest when open. Manifest parameter
-// problems are reported by manifest diagnostics, not here.
-// Rules: rules/foundations/attributes.md — §§ 13, 27; rules/tooling/lsp.md — "Target-aware analysis".
-func lspSourceSelection(analyzer *sema.Analyzer, sourcePath string, overlay sourceOverlay) sema.SourceSelection {
+// configureLSPAnalyzer gives the editor's analyzer the facts that the commands
+// give theirs, for the target of its scalar plan. Problems with the plan are
+// reported on the manifest, not here.
+// Rules: rules/tooling/lsp.md — "Target-aware analysis"; rules/tooling/testing.md —
+// §§25–26,39.3 (separate compilation views); rules/compiler/compiler_pipeline.md — § 26.
+func configureLSPAnalyzer(analyzer *sema.Analyzer, program *ast.Program, sourcePath string, overlay sourceOverlay) {
+	// Test documents use their own test compilation view for all editor
+	// queries; ordinary production documents retain the production default.
+	if sema.IsTestOnlySource(sourcePath) {
+		analyzer.SetCompilationMode(sema.CompilationTest)
+	}
 	targetOS, targetArch := analyzer.PlanTarget()
-	selection := sema.SourceSelection{
-		Target:     map[string]string{},
-		Parameters: map[string]sema.CompileTimeParameter{},
-		Normalize: func(selector, value string) string {
-			switch selector {
-			case "os":
-				return platformtarget.NormalizeOS(value)
-			case "arch":
-				return platformtarget.NormalizeArch(value)
-			}
-			return value
-		},
-	}
-	if targetOS != "" {
-		selection.Target["os"] = targetOS
-	}
-	if targetArch != "" {
-		selection.Target["arch"] = targetArch
-	}
-	selection.Parameters = lspManifestParameters(sourcePath, overlay)
-	return selection
+	request := lspPlanRequest(sourcePath, overlay, platformtarget.Target{OS: targetOS, Arch: targetArch})
+	request.Configure(analyzer, program)
+	policy := diagnostics.ParseRulePolicy(request.Manifest)
+	analyzer.SetDiagnosticRules(analysisChecksForSource(sourcePath, overlay).diagnosticRules(policy))
 }
 
-// lspManifestParameters reads the typed compile-time parameters of the
-// manifest governing sourcePath (unsaved manifest first), with the Variant,
-// Target and Target-and-Variant overrides of the editor's plan applied
-// (projects.md §§ 24, 25(2); attributes.md § 27).
-func lspManifestParameters(sourcePath string, overlay sourceOverlay) map[string]sema.CompileTimeParameter {
-	result := map[string]sema.CompileTimeParameter{}
+// lspPlanRequest names the plan of a document to the shared plan resolution:
+// its manifest with unsaved changes, and the Target and Variant selected in
+// the editor when they are for platform. A document's own `#target` may ask
+// for another platform; the selection then does not apply.
+// Rules: rules/tooling/lsp.md — "Target-aware analysis", "Snapshots";
+// rules/projects/projects.md — §§ 17, 19, 25(2).
+func lspPlanRequest(sourcePath string, overlay sourceOverlay, platform platformtarget.Target) planning.Request {
+	request := planning.Request{Platform: platform}
 	if sourcePath == "" {
-		return result
+		return request
 	}
-	root := findProjectRoot(sourcePath)
-	manifestPath := filepath.Join(root, ".sec", "sec.toml")
-	manifest, ok := overlay.Sources[normalizedSourcePath(manifestPath)]
+	request.Sources = []string{sourcePath}
+	if path, text, found := lspProjectManifest(sourcePath, overlay); found {
+		request.Manifest, request.ManifestPath = text, path
+	}
+	selected, ok := overlay.Targets[normalizedSourcePath(project.RootOf(sourcePath))]
 	if !ok {
-		data, err := os.ReadFile(manifestPath)
-		if err != nil {
-			return result
-		}
-		manifest = string(data)
+		return request
 	}
-	targetName, variantName := "", ""
-	if owner, found := project.TargetForSource(project.ParseManifestTargets(manifest), root, sourcePath); found {
-		targetName = owner.Name
+	if plan, resolved := selectedLSPPlan(sourcePath, overlay); !resolved || plan.TargetOS == platform.OS && plan.TargetArch == platform.Arch {
+		request.Target, request.Variant = selected.LogicalTarget, selected.Variant
 	}
-	// The editor's explicit Target/Variant selection is the plan whose
-	// Variant and Target-and-Variant overrides apply (projects.md § 25(2)).
-	if selected, ok := overlay.Targets[normalizedSourcePath(root)]; ok {
-		if selected.LogicalTarget != "" {
-			targetName = selected.LogicalTarget
-		}
-		variantName = selected.Variant
-	}
-	parameters, _ := project.ParseManifestParameters(manifest, targetName, variantName)
-	for name, parameter := range parameters {
-		result[name] = sema.CompileTimeParameter{Kind: parameter.Kind, Bool: parameter.Bool, Text: parameter.Text}
-	}
-	return result
+	return request
 }
 
-// lspDiagnosticRules reads the governing project's `[diagnostics.rules]`
-// policy, the same policy the compiler CLI applies, so configurable
-// diagnostics are disabled or promoted identically in the editor
-// (rules/tooling/diagnostics.md § 18; rules/tooling/lsp.md "Configuration").
-func lspDiagnosticRules(sourcePath string) diagnostics.RulePolicy {
-	if sourcePath == "" {
-		return nil
-	}
-	data, err := os.ReadFile(filepath.Join(findProjectRoot(sourcePath), ".sec", "sec.toml"))
-	if err != nil {
-		return nil
-	}
-	return diagnostics.ParseRulePolicy(string(data))
+// lspManifestParameters are the typed compile-time parameters that a document
+// sees, with the overrides of the editor's plan applied.
+// Rules: rules/projects/projects.md — §§ 24, 25(2); rules/foundations/attributes.md — § 27.
+func lspManifestParameters(sourcePath string, overlay sourceOverlay) map[string]sema.CompileTimeParameter {
+	selection, _ := lspPlanRequest(sourcePath, overlay, lspActiveTarget(nil, sourcePath, overlay)).SourceSelection()
+	return selection.Parameters
 }
 
 func newTargetLSPAnalyzer(uri string, program *ast.Program, overlay sourceOverlay, depth sema.AnalysisDepth) *sema.Analyzer {
@@ -205,7 +161,7 @@ func lspAllowsHostScalarPlan(sourcePath string, overlay sourceOverlay) bool {
 	if sourcePath == "" {
 		return true
 	}
-	root := normalizedSourcePath(findProjectRoot(sourcePath))
+	root := normalizedSourcePath(project.RootOf(sourcePath))
 	if _, selected := overlay.Targets[root]; selected {
 		return false
 	}

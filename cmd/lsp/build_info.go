@@ -3,44 +3,19 @@ package main
 import (
 	"crypto/sha256"
 	"fmt"
-	"path/filepath"
 
-	"sec/internal/platform/buildinfo"
 	platformtarget "sec/internal/platform/target"
 	"sec/internal/sema"
 )
 
-// applyLSPBuildInfo gives the editor the CLI's BuildInfo snapshot for the
-// analysis plan's target, read from the overlay manifest. Editor analysis
-// has no build invocation, so the stored build number is used and never
-// reserved or incremented; an unresolved plan leaves BuildInfo.Current()
-// to S1258 exactly as in `sec check`.
-// Rules: rules/compiler/compiler_known_members.md — § 113B(3)-(4);
-// rules/tooling/lsp.md — "Target-aware analysis".
-func applyLSPBuildInfo(analyzer *sema.Analyzer, sourcePath string, overlay sourceOverlay) {
-	targetOS, targetArch := analyzer.PlanTarget()
-	if snapshot := resolveLSPBuildInfo(sourcePath, overlay, targetOS, targetArch); snapshot != nil {
-		analyzer.SetBuildInfo(*snapshot)
-	}
-}
-
 // resolveLSPBuildInfo resolves the same observable inputs for analysis and cache
 // validation. Missing or ambiguous metadata remains unavailable, never a host
-// fallback. No source metadata collection or build-number increment occurs.
+// fallback. Editor analysis has no build invocation, so the stored build number
+// is used and never reserved or incremented.
 // Rules: rules/compiler/compiler_known_members.md — §113B(1–4);
-// rules/projects/projects.md — §§33–34.
+// rules/projects/projects.md — §§33–34; rules/tooling/lsp.md — "Target-aware analysis".
 func resolveLSPBuildInfo(sourcePath string, overlay sourceOverlay, targetOS, targetArch string) *sema.BuildInfoSnapshot {
-	if sourcePath == "" || targetOS == "" || targetArch == "" {
-		return nil
-	}
-	manifestPath, text, ok := lspProjectManifest(sourcePath, overlay)
-	if !ok {
-		return nil
-	}
-	return buildinfo.Resolve(buildinfo.Request{
-		ProjectRoot: filepath.Dir(filepath.Dir(manifestPath)), SourceFile: normalizedSourcePath(sourcePath),
-		ManifestText: text, Platform: platformtarget.Target{OS: targetOS, Arch: targetArch},
-	})
+	return lspPlanRequest(sourcePath, overlay, platformtarget.Target{OS: targetOS, Arch: targetArch}).BuildInfo()
 }
 
 // lspBuildInfoIdentity fingerprints complete observable metadata. Unavailable

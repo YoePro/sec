@@ -1076,16 +1076,15 @@
     "description": "This callable cannot have an MLIR body.",
     "explanation": "Only a native function or method declared unsafe can have an MLIR body. The text is hand-written code that the compiler cannot prove safe, so the declaration says so to every caller. Rules: rules/foundations/grammar.md §§32(6), 36(3); rules/memory/unsafe.md §56.2.",
     "common_causes": [
-      "The function or method is not declared unsafe.",
       "The body is written on an extern function, an interface requirement or a lambda."
     ],
     "valid_alternatives": [
-      "Declare the function unsafe fn, and call it from a safe function that establishes what it requires.",
       "Write the MLIR body on a named unsafe function and call that function."
     ],
     "example": "unsafe fn NoOp() void mlir { func.return }",
     "related": [
-      "L1022"
+      "L1022",
+      "P2047"
     ],
     "since": "Sec 0.1"
   }

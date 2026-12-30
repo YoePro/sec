@@ -186,7 +186,7 @@ func (fb *functionBuilder) packElementPlace(index *ast.IndexExpression, fields [
 		return builtValue{}, fb.unsupported("try of a pack index", index.Token)
 	}
 	source.signedIndex = signed
-	place := fb.sequenceElementPlace(source, position, boolType, loc)
+	place := fb.sequenceElementPlace(source, position, boolType, false, loc)
 	for _, field := range fields {
 		plan, _ := fb.owner.analyzer.ResolvedStructMemberOf(field)
 		fieldType, err := fb.owner.internType(fb.owner.concreteType(plan.MemberType))

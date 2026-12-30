@@ -1,0 +1,47 @@
+// inline_assembly.md §§ 30, 35-39, 66, 82: one register gives a value and
+// takes another, an input register the asm changes is also a clobber, a .L
+// label is local to each copy of its asm.
+module main
+
+fn Shared(value: uint64) uint64 {
+    unsafe {
+        asm {
+            "jmp .Lend\n.byte 0x90\n.Lend: addq $1, %rax\nmovq $0, %rcx"
+            inputs: rax(value), rcx(value)
+            outputs: rax(result)
+            clobbers: rcx, flags
+        }
+        return result + value
+    }
+}
+
+fn CountDown(start: uint32) uint32 {
+    unsafe {
+        asm {
+            "xorl %eax, %eax\n1: incl %eax\nsubl $1, %ecx\njnz 1b"
+            inputs: ecx(start)
+            outputs: eax(steps)
+            clobbers: ecx, flags
+        }
+        return steps
+    }
+}
+
+fn LowByte(value: uint8) uint8 {
+    unsafe {
+        asm {
+            "notb %al"
+            inputs: al(value)
+            outputs: al(result)
+        }
+        return result
+    }
+}
+
+fn main() int {
+    if Shared(4) != 9 { return 1 }
+    if Shared(6) != 13 { return 2 }
+    if CountDown(5) != 5 { return 3 }
+    if LowByte(1) != 254 { return 4 }
+    return 0
+}

@@ -20,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"sec/internal/ast"
+	"sec/internal/compiler/planning"
 	"sec/internal/diagnostics"
 	"sec/internal/formatter"
 	"sec/internal/lexer"
@@ -3017,7 +3018,7 @@ func prepareProgramForLSP(program *ast.Program, sourceFile string, overlay sourc
 		}
 	}
 	resolveCoreSources(program, sourceFile, overlay)
-	return append(rootErrors, resolveSourceImportsForTarget(program, map[string]bool{}, sourceFile, target, overlay)...)
+	return append(rootErrors, resolveSourceImportsForTarget(program, sourceFile, target, overlay)...)
 }
 
 func diagnosticBelongsToSource(err sema.Error, sourceFile string) bool {
@@ -3032,47 +3033,14 @@ func resolveCoreSources(program *ast.Program, sourceFile string, overlays ...sou
 	if program == nil {
 		return
 	}
-	root := findSecSourceRoot(sourceFile)
+	root := project.CompilerSourceRootFor(sourceFile)
 	coreRoot := filepath.Join(root, "sec", "core")
 	if sourceCoreRoot, ok := lspCoreRootForSource(sourceFile); ok {
 		coreRoot = sourceCoreRoot
 	}
-	markLSPTrustedCoreSources(program, coreRoot)
-	if lspProgramContainsCoreSource(program) {
-		return
-	}
-	matches, err := filepath.Glob(filepath.Join(coreRoot, "*.sec"))
-	if err != nil || len(matches) == 0 {
-		return
-	}
-	// Implicit core is production source only; core's own tests belong to an
-	// explicit test compilation (testing.md §§ 4.3–4.4, 28.4), as in the CLI.
-	production := matches[:0]
-	for _, match := range matches {
-		if !strings.HasSuffix(match, "_test.sec") {
-			production = append(production, match)
-		}
-	}
-	matches = production
-	sort.Strings(matches)
-	coreStatements := []ast.Statement{}
-	for _, match := range matches {
-		imported, ok := parseSourceInclude(match, firstSourceOverlay(overlays))
-		if !ok {
-			continue
-		}
-		coreStatements = append(coreStatements, imported.Statements...)
-		program.RecoveredSyntax = append(program.RecoveredSyntax, imported.RecoveredSyntax...)
-		program.Documentation = append(program.Documentation, imported.Documentation...)
-		if program.SourceProvenance == nil {
-			program.SourceProvenance = map[string]ast.SourceProvenance{}
-		}
-		program.SourceProvenance[match] = ast.SourceCore
-	}
-	if len(coreStatements) == 0 {
-		return
-	}
-	program.Statements = append(append([]ast.Statement{}, coreStatements...), program.Statements...)
+	planning.LoadCore(program, coreRoot, func(path string) (*ast.Program, bool) {
+		return parseSourceInclude(path, firstSourceOverlay(overlays))
+	})
 }
 
 // lspCoreRootForSource recognizes an editor buffer that was loaded from the
@@ -3087,53 +3055,6 @@ func lspCoreRootForSource(sourceFile string) (string, bool) {
 		return "", false
 	}
 	return dir, true
-}
-
-// markLSPTrustedCoreSources mirrors the trusted workspace loader boundary from
-// rules/library/core-library.md and correction9.md. Sema consumes only the
-// resulting provenance and never grants privilege from token path spelling.
-func markLSPTrustedCoreSources(program *ast.Program, coreRoot string) {
-	root, err := filepath.Abs(coreRoot)
-	if err != nil {
-		return
-	}
-	if resolved, resolveErr := filepath.EvalSymlinks(root); resolveErr == nil {
-		root = resolved
-	}
-	if program.SourceProvenance == nil {
-		program.SourceProvenance = map[string]ast.SourceProvenance{}
-	}
-	for _, stmt := range program.Statements {
-		token, ok := lspStatementTokenForSource(stmt)
-		if !ok || token.File == "" {
-			continue
-		}
-		absolute, absErr := filepath.Abs(token.File)
-		if absErr != nil {
-			continue
-		}
-		if resolved, resolveErr := filepath.EvalSymlinks(absolute); resolveErr == nil {
-			absolute = resolved
-		}
-		relative, relErr := filepath.Rel(root, absolute)
-		if relErr == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-			program.SourceProvenance[token.File] = ast.SourceCore
-		}
-	}
-}
-
-func lspProgramContainsCoreSource(program *ast.Program) bool {
-	for _, stmt := range program.Statements {
-		token, ok := lspStatementTokenForSource(stmt)
-		if !ok || token.File == "" {
-			continue
-		}
-		path := filepath.ToSlash(filepath.Clean(token.File))
-		if strings.Contains(path, "/sec/core/") || strings.HasPrefix(path, "sec/core/") {
-			return true
-		}
-	}
-	return false
 }
 
 func lspStatementTokenForSource(stmt ast.Statement) (lexer.Token, bool) {
@@ -3191,114 +3112,6 @@ func lspStatementTokenForSource(stmt ast.Statement) (lexer.Token, bool) {
 	default:
 		return lexer.Token{}, false
 	}
-}
-
-// sourceIncludePaths uses the shared project model for compiler-owned roots;
-// project modules are considered only when no compiler root owns the path.
-// Rules: rules/projects/projects.md — §16; rules/projects/modules.md — §§8–9.
-func sourceIncludePaths(path string, sourceFile string) []string {
-	resolver := project.NewSourceModuleResolver(findSecSourceRoot(sourceFile), "")
-	if paths, owned := resolver.CompilerImportSources(path); owned {
-		return paths
-	}
-	return lspProjectIncludePaths(path, sourceFile)
-}
-
-func findSecSourceRoot(sourceFile string) string {
-	starts := []string{}
-	if sourceFile != "" {
-		starts = append(starts, filepath.Dir(sourceFile))
-	}
-	if cwd, err := os.Getwd(); err == nil {
-		starts = append(starts, cwd)
-	}
-	if executable, err := os.Executable(); err == nil {
-		starts = append(starts, filepath.Dir(executable))
-	}
-	return project.DiscoverCompilerSourceRoot(starts)
-}
-
-func sourceIncludePath(path string) (string, bool) {
-	module := strings.TrimPrefix(path, "std/")
-	switch module {
-	case "fmt":
-		return filepath.Join("sec", "stdlib", "fmt", "fmt.sec"), true
-	case "io":
-		return filepath.Join("sec", "stdlib", "io", "write.linux.amd64.sec"), true
-	case "unicode":
-		return filepath.Join("sec", "stdlib", "unicode", "unicode.sec"), true
-	}
-	if strings.HasPrefix(path, "platform/") {
-		trimmed := strings.Trim(path, "/")
-		trimmed = strings.TrimSuffix(trimmed, ".sec")
-		return filepath.Join("sec", trimmed+".sec"), true
-	}
-	return "", false
-}
-
-func lspProjectIncludePaths(path string, sourceFile string) []string {
-	trimmed := strings.Trim(strings.TrimSuffix(path, ".sec"), "/")
-	if trimmed == "" || strings.HasPrefix(trimmed, "std/") || strings.HasPrefix(trimmed, "platform/") {
-		return nil
-	}
-	for _, root := range lspProjectSourceRoots(sourceFile) {
-		if paths, ok := lspProjectIncludePathsUnderRoot(root, trimmed); ok {
-			return paths
-		}
-	}
-	return nil
-}
-
-// lspProjectIncludePathsUnderRoot resolves one project import under root through the shared
-// project model, so the CLI and LSP see the same module source set.
-// Rules: rules/projects/modules.md — §§3,8–9.
-func lspProjectIncludePathsUnderRoot(root string, importPath string) ([]string, bool) {
-	return project.ProjectImportSources(root, importPath)
-}
-
-func lspProjectSourceRoots(sourceFile string) []string {
-	seen := map[string]bool{}
-	roots := []string{}
-	add := func(root string) {
-		if root == "" {
-			return
-		}
-		root = filepath.Clean(root)
-		if seen[root] {
-			return
-		}
-		seen[root] = true
-		roots = append(roots, root)
-	}
-	if sourceFile != "" {
-		add(findProjectRoot(sourceFile))
-		add(filepath.Dir(sourceFile))
-	}
-	if cwd, err := os.Getwd(); err == nil {
-		add(findProjectRoot(cwd))
-	}
-	return roots
-}
-
-func findProjectRoot(path string) string {
-	current := filepath.Clean(path)
-	if info, err := os.Stat(current); err == nil && !info.IsDir() {
-		current = filepath.Dir(current)
-	}
-	for {
-		if info, err := os.Stat(filepath.Join(current, ".sec", "sec.toml")); err == nil && !info.IsDir() {
-			return current
-		}
-		parent := filepath.Dir(current)
-		if parent == current {
-			break
-		}
-		current = parent
-	}
-	if info, err := os.Stat(path); err == nil && info.IsDir() {
-		return filepath.Clean(path)
-	}
-	return filepath.Dir(filepath.Clean(path))
 }
 
 // findSelectorLHS locates the receiver at the cursor's exact dot token in the

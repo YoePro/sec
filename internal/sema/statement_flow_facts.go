@@ -134,8 +134,8 @@ func (a *Analyzer) deriveStatementFlow(statement ast.Statement) ResolvedStatemen
 	case *ast.ForStatement:
 		flow.DefinitelyReturns = len(statement.Bindings) == 0 && statement.Iterable == nil && !a.blockHasReachableBreakToCurrentLoop(statement.Body)
 	case *ast.UnsafeStatement:
-		flow.DefinitelyReturns = unsafeAsmReturns(statement) || a.blockDefinitelyReturns(statement.Body)
-		flow.CanFallThrough = !unsafeAsmReturns(statement) && a.blockCanFallThrough(statement.Body)
+		flow.DefinitelyReturns = a.blockDefinitelyReturns(statement.Body)
+		flow.CanFallThrough = a.blockCanFallThrough(statement.Body)
 	}
 	if flow.DefinitelyReturns {
 		flow.CanFallThrough = false

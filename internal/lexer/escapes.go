@@ -41,6 +41,38 @@ func DecodeStringText(text string) (string, bool) {
 	return decodeEscapedText([]rune(text))
 }
 
+// StringLiteralColumn gives the source column of a byte offset in a decoded
+// ordinary string literal, so a problem inside its text can be shown there.
+//
+// Rules:
+//   - rules/tooling/diagnostics.md — §9 "Source locations"
+//   - rules/foundations/lexical_structure.md — §15 "Escapes"
+func StringLiteralColumn(token Token, offset int) int {
+	source := []rune(token.Lexeme)
+	decoded, index := 0, 1
+	for index < len(source)-1 {
+		width := 1
+		if source[index] == '\\' {
+			width = 2
+			switch source[index+1] {
+			case 'x':
+				width = 4
+			case 'u':
+				for index+width < len(source) && source[index+width-1] != '}' {
+					width++
+				}
+			}
+		}
+		text, ok := decodeEscapedText(source[index:min(index+width, len(source))])
+		if !ok || decoded+len(text) > offset {
+			break
+		}
+		decoded += len(text)
+		index += width
+	}
+	return token.Column + index
+}
+
 // decodeQuotedLiteral materializes Sec's escape inventory independently of
 // Go's quoted-literal syntax, notably supporting Sec's \u{H...} spelling.
 //

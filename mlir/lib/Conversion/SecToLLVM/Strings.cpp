@@ -29,7 +29,9 @@
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "mlir/Parser/Parser.h"
 #include "mlir/Transforms/DialectConversion.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/StringExtras.h"
+#include "sec/Dialect/Sec/AsmRegisters.h"
 #include "sec/Dialect/Sec/SecDialect.h"
 #include "sec/Dialect/Sec/SecOps.h"
 #include "sec/Dialect/Sec/SecTypes.h"
@@ -2745,30 +2747,77 @@ public:
   }
 };
 
-// sec.asm becomes one side-effecting llvm.inline_asm in AT&T syntax, the
-// canonical dialect of linux/amd64 (inline_assembly.md § 10). Constraints
-// are generated from the Sec contract: "={reg}" per output, "{reg}" per
-// input, "~{x}" per declared clobber and nothing else (§ 40). A literal `$`
-// of the text is escaped, since it would otherwise name an LLVM operand.
+// The text for LLVM. A literal `$` would name an LLVM operand, so it is
+// doubled. A .L label gets the unique number of this copy of the asm, so a
+// function that is inlined twice does not define the label twice.
+// Rules: inline_assembly.md — §§ 66, 82, 115-116.
+std::string asmText(StringRef source) {
+  std::string text;
+  auto inName = [](char c) { return llvm::isAlnum(c) || c == '_' || c == '.' || c == '$'; };
+  for (size_t at = 0; at < source.size();) {
+    if (source.substr(at).starts_with(".L") && (at == 0 || !inName(source[at - 1]))) {
+      StringRef name = source.substr(at).take_while(inName);
+      text += name.str() + "${:uid}";
+      at += name.size();
+      continue;
+    }
+    text.push_back(source[at]);
+    if (source[at++] == '$')
+      text.push_back('$');
+  }
+  return text;
+}
+
+// Whether an amd64 template has a call or lcall instruction; syscall is none.
+// Rules: inline_assembly.md — §§ 71, 81.
+bool asmCalls(StringRef text) {
+  for (size_t at = text.find_insensitive("call"); at != StringRef::npos; at = text.find_insensitive("call", at + 1))
+    if (at == 0 || !llvm::isAlpha(text[at - 1]) || llvm::toLower(text[at - 1]) == 'l')
+      return true;
+  return false;
+}
+
+// sec.asm becomes one side-effecting llvm.inline_asm in the target's
+// canonical dialect (inline_assembly.md § 10; AT&T is also LLVM's name for the
+// only dialect of the other targets). Constraints come from the Sec contract:
+// "={reg}" per output, "{reg}" per input, "~{x}" per declared clobber and
+// nothing else (§ 40). LLVM keeps an input register, so an input that is also
+// a clobber (§ 38) becomes an output that nobody reads. A clobber that is an
+// output says nothing new (§ 39). A call on amd64 needs an aligned stack and no
+// red zone below it (§ 71).
 class AsmLowering : public StringPattern<sec::AsmOp> {
 public:
   using StringPattern::StringPattern;
   LogicalResult matchAndRewrite(sec::AsmOp op, OpAdaptor adaptor,
                                 ConversionPatternRewriter &rewriter) const override {
     Location loc = op.getLoc();
-    SmallVector<std::string> constraints;
-    for (Attribute output : op.getOutputs())
-      constraints.push_back("={" + cast<StringAttr>(output).getValue().str() + "}");
-    for (Attribute input : op.getInputs())
-      constraints.push_back("{" + cast<StringAttr>(input).getValue().str() + "}");
-    for (Attribute clobber : op.getClobbers())
-      constraints.push_back("~{" + cast<StringAttr>(clobber).getValue().str() + "}");
-    std::string text;
-    for (char c : op.getText()) {
-      text.push_back(c);
-      if (c == '$')
-        text.push_back('$');
+    auto arch = op->getParentOfType<ModuleOp>()->getAttrOfType<StringAttr>("sec.target_arch").getValue();
+    SmallVector<std::string> constraints, clobbers;
+    auto overlaps = [&](StringRef name, ArrayAttr registers) -> std::optional<size_t> {
+      for (auto [index, other] : llvm::enumerate(registers.getAsValueRange<StringAttr>()))
+        if (sec::asmRegistersOverlap(sec::resolveAsmRegister(arch, name), sec::resolveAsmRegister(arch, other)))
+          return index;
+      return std::nullopt;
+    };
+    for (StringRef output : op.getOutputs().getAsValueRange<StringAttr>())
+      constraints.push_back(("={" + output + "}").str());
+    llvm::SmallSetVector<size_t, 4> changed;
+    for (StringRef clobber : op.getClobbers().getAsValueRange<StringAttr>()) {
+      if (overlaps(clobber, op.getOutputs()))
+        continue;
+      if (auto input = overlaps(clobber, op.getInputs())) {
+        changed.insert(*input);
+        continue;
+      }
+      if (clobber == "flags" && arch != "amd64")
+        clobber = "cc";
+      clobbers.push_back(("~{" + clobber + "}").str());
     }
+    for (size_t input : changed)
+      constraints.push_back("={" + cast<StringAttr>(op.getInputs()[input]).getValue().str() + "}");
+    for (StringRef input : op.getInputs().getAsValueRange<StringAttr>())
+      constraints.push_back(("{" + input + "}").str());
+    llvm::append_range(constraints, clobbers);
     // Signed/unsigned carriers cross as signless integers of the same width;
     // bridges are folded with the finalize pass's own.
     auto signless = [&](Type type) -> Type {
@@ -2784,6 +2833,8 @@ public:
       return failure();
     for (Type type : semantic)
       results.push_back(signless(type));
+    for (size_t input : changed)
+      results.push_back(operands[input].getType());
     Type result;
     if (results.size() == 1)
       result = results.front();
@@ -2791,13 +2842,13 @@ public:
       result = LLVM::LLVMStructType::getLiteral(rewriter.getContext(), results);
     auto dialect = LLVM::AsmDialectAttr::get(rewriter.getContext(), LLVM::AsmDialect::AD_ATT);
     auto inline_ = rewriter.create<LLVM::InlineAsmOp>(
-        loc, result, operands, text, llvm::join(constraints, ","),
-        /*has_side_effects=*/true, /*is_align_stack=*/false, LLVM::tailcallkind::TailCallKind::None,
+        loc, result, operands, asmText(op.getText()), llvm::join(constraints, ","),
+        /*has_side_effects=*/true, /*is_align_stack=*/arch == "amd64" && asmCalls(op.getText()), LLVM::tailcallkind::TailCallKind::None,
         dialect, /*operand_attrs=*/ArrayAttr());
     SmallVector<Value> values;
-    if (results.size() == 1)
+    if (results.size() == 1 && !semantic.empty())
       values.push_back(inline_.getRes());
-    for (int64_t index = 0; results.size() > 1 && index < int64_t(results.size()); ++index)
+    for (int64_t index = 0; results.size() > 1 && index < int64_t(semantic.size()); ++index)
       values.push_back(rewriter.create<LLVM::ExtractValueOp>(loc, inline_.getRes(), ArrayRef<int64_t>{index}));
     for (auto [value, type] : llvm::zip_equal(values, semantic))
       value = bridge(rewriter, loc, value, type);

@@ -1,0 +1,26 @@
+module hosted_c_freebsd_armv7
+
+// Types of FreeBSD on 32-bit Arm.
+
+@cAlias(name: "c::stddef::size_t", target: c::uint)
+@cAlias(name: "c::stddef::ptrdiff_t", target: c::int)
+
+@cAlias(name: "c::stdint::int64_t", target: c::long_long)
+@cAlias(name: "c::stdint::uint64_t", target: c::ulong_long)
+@cAlias(name: "c::stdint::intmax_t", target: c::long_long)
+@cAlias(name: "c::stdint::uintmax_t", target: c::ulong_long)
+@cAlias(name: "c::stdint::intptr_t", target: c::int)
+@cAlias(name: "c::stdint::uintptr_t", target: c::uint)
+
+@cAlias(name: "c::wchar::wchar_t", target: c::uint)
+
+@cAlias(name: "c::time::time_t", target: c::long_long)
+@cAlias(name: "c::time::clock_t", target: c::uint)
+
+@cAlias(name: "c::posix::ssize_t", target: c::int)
+@cAlias(name: "c::posix::off_t", target: c::long_long)
+@cAlias(name: "c::posix::id_t", target: c::long_long)
+@cAlias(name: "c::posix::dev_t", target: c::ulong_long)
+@cAlias(name: "c::posix::ino_t", target: c::ulong_long)
+@cAlias(name: "c::posix::nlink_t", target: c::ulong_long)
+@cAlias(name: "c::posix::blkcnt_t", target: c::long_long)

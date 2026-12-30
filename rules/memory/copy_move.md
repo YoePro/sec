@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-12
-- **Last updated:** 2026-12-06 (§§ 3.1(2), 3.3(1), 3.4(3): no semantically copyable classification; rules/corrections/applied/copy-semantic-removal-correction-2026-12-06-20261206.md); 2026-11-30 (§ 9.5 MD-130 static storage in every transfer context); 2026-10-30 (§ 18(3) example: an impl method is written `fn`); 2026-10-27 (MD-117 variadic pack arguments, § 8.3(5)); 2026-10-21 (explicit move at ordinary value arguments, §§ 8.1(4–5))
+- **Last updated:** 2026-12-30 (§ 4.7 callable copyability); 2026-12-06 (§§ 3.1(2), 3.3(1), 3.4(3): no semantically copyable classification; rules/corrections/applied/copy-semantic-removal-correction-2026-12-06-20261206.md); 2026-11-30 (§ 9.5 MD-130 static storage in every transfer context); 2026-10-30 (§ 18(3) example: an impl method is written `fn`); 2026-10-27 (MD-117 variadic pack arguments, § 8.3(5)); 2026-10-21 (explicit move at ordinary value arguments, §§ 8.1(4–5))
 - **Document revision:** 2.2
 - **Sec language version:** 0.1 and 0.1.1
 - **Canonical path:** `rules/memory/copy_move.md`
@@ -198,6 +198,8 @@ writes and borrows retain their own operation requirements.
 **§ 4.7(4)** A closure capturing `ref mut` is move-only unless the borrowing rulebook defines a safe reborrow operation instead of copy.
 
 **§ 4.7(5)** A consuming `-> fn` callable value is move-only even when its stored captures would otherwise be copyable.
+
+**§ 4.7(6)** A plain `fn` or `mut fn` type admits only callable values whose environment is implicitly copyable; a move-only closure keeps its classification through every introduction and never converts into such a type. A `@noCopy` named function type is move-only for every value (`rules/declarations/lambda-functions.md` § 48). Invocation consumption (`-> fn`) is independent of this.
 
 ---
 

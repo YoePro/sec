@@ -132,6 +132,7 @@ func (a *Analyzer) linkOwnedCleanupRegistrationEffects(invocation CallableID, re
 // rules/declarations/interfaces.md — §6 Amendment MD-053;
 // rules/foundations/attributes.md — @noAlloc, @noPanic, @noBlock verification.
 func (a *Analyzer) recordUnknownCleanupEffects(invocation CallableID, registration ResolvedCleanupRegistrationSite) {
+	a.noteUnknownStaticWrites(invocation, registration.Source, "the cleanup of this value may run any code")
 	a.callGraph.addEffect(invocation, EffectSite{Kind: EffectMayPanicUnknownCallee, Source: registration.Source})
 	a.callGraph.addArenaEffect(invocation, ArenaEffectSite{Kind: ArenaEffectUnknownCallee, Source: registration.Source, UnknownAllocation: true, OpenDispatch: true})
 	a.callGraph.addBlockEffect(invocation, BlockEffectSite{Kind: BlockEffectUnknownCallee, Source: registration.Source})

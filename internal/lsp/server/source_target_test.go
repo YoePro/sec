@@ -10,6 +10,7 @@ import (
 	"sec/internal/parser"
 	platformtarget "sec/internal/platform/target"
 	"sec/internal/sema"
+	"sec/internal/sourceimports"
 )
 
 const (
@@ -83,7 +84,11 @@ func TestAssembleModuleSelectsSiblingsForTheActiveTarget(t *testing.T) {
 func TestAssembleModuleUsesTheDocumentsOwnTarget(t *testing.T) {
 	_, _, windows := writePlatformModule(t)
 	program := parser.New(lexer.NewWithFile(windowsPlatformSource, windows)).Parse().Program
-	AssembleModule(program, windows, SourceOverlay{})
+	target, directed := ProgramTarget(program)
+	if !directed || target != (platformtarget.Target{OS: "windows", Arch: "amd64"}) {
+		t.Fatalf("document target = %v, %t", target, directed)
+	}
+	AssembleModuleForTarget(program, windows, SourceOverlay{}, target)
 	if files := assembledFiles(program); files["file.linux.amd64.sec"] {
 		t.Fatalf("windows document assembled the linux file: %v", files)
 	}
@@ -92,13 +97,13 @@ func TestAssembleModuleUsesTheDocumentsOwnTarget(t *testing.T) {
 func TestProgramMatchesTarget(t *testing.T) {
 	parse := func(text string) *ast.Program { return parser.New(lexer.New(text)).Parse().Program }
 	linux := platformtarget.Target{OS: "linux", Arch: "amd64"}
-	if !ProgramMatchesTarget(parse("module os\n"), linux) {
+	if !sourceimports.ProgramMatchesTarget(parse("module os\n"), linux) {
 		t.Fatal("an undirected file applies to every target")
 	}
-	if !ProgramMatchesTarget(parse("#target(os: \"linux\", arch: \"any\")\nmodule os\n"), linux) {
+	if !sourceimports.ProgramMatchesTarget(parse("#target(os: \"linux\", arch: \"any\")\nmodule os\n"), linux) {
 		t.Fatal("arch any matches")
 	}
-	if ProgramMatchesTarget(parse("#target(os: \"linux\", arch: \"arm64\")\nmodule os\n"), linux) {
+	if sourceimports.ProgramMatchesTarget(parse("#target(os: \"linux\", arch: \"arm64\")\nmodule os\n"), linux) {
 		t.Fatal("another architecture does not match")
 	}
 }

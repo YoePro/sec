@@ -1,0 +1,5 @@
+module hosted_c_freebsd_amd64
+
+// Types of FreeBSD on x86-64.
+
+@cAlias(name: "c::wchar::wchar_t", target: c::int)

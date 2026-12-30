@@ -1,0 +1,11 @@
+module hosted_c_unix
+
+// POSIX types that Linux, macOS and FreeBSD agree on.
+
+@cAlias(name: "c::posix::pid_t", target: c::int)
+@cAlias(name: "c::posix::uid_t", target: c::uint)
+@cAlias(name: "c::posix::gid_t", target: c::uint)
+@cAlias(name: "c::posix::socklen_t", target: c::uint)
+@cAlias(name: "c::posix::in_port_t", target: c::ushort)
+@cAlias(name: "c::posix::in_addr_t", target: c::uint)
+@cAlias(name: "c::posix::useconds_t", target: c::uint)

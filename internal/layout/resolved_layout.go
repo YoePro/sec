@@ -226,6 +226,8 @@ type ResolvedLayout struct {
 	// zero. C calling conventions depend on both.
 	Bitfields         bool `json:",omitempty"`
 	OccupiedBitfields bool `json:",omitempty"`
+	// UnnamedBitfields are the `_` bitfields in declaration order.
+	UnnamedBitfields []ResolvedUnnamedBitfield `json:",omitempty"`
 	// Element and Count describe a fixed array; Variants an enum/union;
 	// Descriptor names the descriptor family (slice, string, reference).
 	Element LayoutID

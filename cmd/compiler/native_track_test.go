@@ -120,6 +120,8 @@ func TestNativeTrackBuildsAndRuns(t *testing.T) {
 		{"generic_owned_unions", 0, false},
 		{"generic_enums", 0, false},
 		{"owned_state_tests", 0, false},
+		{"match_decided_owners", 0, false},
+		{"literal_conversions", 0, false},
 		{"union_empty_state", 0, false},
 		{"union_empty_owned", 0, false},
 		{"init_construction", 0, false},
@@ -220,6 +222,7 @@ func TestNativeTrackBuildsAndRuns(t *testing.T) {
 		{"owned_struct_moves", 0, false},
 		{"static_edges", 0, false},
 		{"volatile_access", 0, false},
+		{"volatile_boundaries", 0, false},
 		{"arena_from_buffer", 0, false},
 		{"fixed_storage", 0, false},
 		{"large_arrays", 0, false},
@@ -349,6 +352,10 @@ func TestNativeTrackBuildsAndRuns(t *testing.T) {
 		{"assert_false", 0, false},
 		{"rounded_logarithms", 0, false},
 		{"returned_held_slices", 0, false},
+		{"for_progressions", 42, false},
+		{"for_zero_step", 0, true},
+		{"for_contract_step", 0, true},
+		{"switch_order", 42, false},
 	} {
 		t.Run(test.fixture, func(t *testing.T) {
 			program := filepath.Join(t.TempDir(), test.fixture)

@@ -9,6 +9,8 @@ import (
 	"sort"
 
 	"sec/internal/configedit"
+	"sec/internal/diagnostics"
+	"sec/internal/layout"
 	"sec/internal/platform/target"
 	"sec/internal/project"
 )
@@ -29,6 +31,14 @@ type Operation struct {
 type Diagnostic struct {
 	ID      string `json:"id"`
 	Message string `json:"message"`
+	// Cause is the platform cause of a rejected plan, where it has one.
+	Cause diagnostics.PlatformCause `json:"cause,omitempty"`
+}
+
+// planProblem is a rejected plan with the cause that the resolver gave it.
+// Rules: rules/platform/platform_model.md — § 24.
+func planProblem(plan string, err error) Diagnostic {
+	return Diagnostic{ID: "manifest.plan-selection", Message: fmt.Sprintf("%s: %v", plan, err), Cause: diagnostics.PlatformCauseOf(err)}
 }
 
 type EditResult struct {
@@ -44,7 +54,7 @@ type EditResult struct {
 // Rules: rules/projects/projects.md §§19(11)-(16),25(2); rules/platform/target_profiles.md §41.
 func Resolve(text string) ([]ResolutionEntry, []Diagnostic) {
 	fail := func(err error) ([]ResolutionEntry, []Diagnostic) {
-		return nil, []Diagnostic{{"project-config.invalid", err.Error()}}
+		return nil, []Diagnostic{{ID: "project-config.invalid", Message: err.Error()}}
 	}
 	if _, errors := project.ParseManifest(filepath.Join(string(filepath.Separator), "workspace", filepath.FromSlash(File)), text); len(errors) > 0 {
 		return fail(fmt.Errorf("%v", errors))
@@ -125,26 +135,27 @@ func Resolve(text string) ([]ResolutionEntry, []Diagnostic) {
 		errs = append(errs, more...)
 		if len(errs) > 0 {
 			for _, err := range errs {
-				problems = append(problems, Diagnostic{"manifest.plan-selection", fmt.Sprintf("Target %s Variant %s: %v", p.target, p.variant, err)})
+				problems = append(problems, planProblem(fmt.Sprintf("Target %s Variant %s", p.target, p.variant), err))
 			}
 			continue
 		}
-		platform, ok := target.Parse(selectors.OS + "-" + selectors.Arch)
-		if !ok {
-			problems = append(problems, Diagnostic{"manifest.plan-selection", fmt.Sprintf("Variant %s: unknown target %s/%s", p.variant, selectors.OS, selectors.Arch)})
+		definition, err := target.ResolveIdentity(target.Target{OS: selectors.OS, Arch: selectors.Arch})
+		if err != nil {
+			problems = append(problems, planProblem("Variant "+p.variant, err))
 			continue
 		}
-		definition, ok := target.Find(platform)
-		if !ok {
-			problems = append(problems, Diagnostic{"manifest.plan-selection", fmt.Sprintf("Variant %s: target is not registered", p.variant)})
-			continue
-		}
+		platform := target.Target{OS: definition.OS, Arch: definition.Arch}
 		profile, err := selection.ResolveTargetProfile(definition)
 		if err != nil {
-			problems = append(problems, Diagnostic{"manifest.plan-selection", fmt.Sprintf("Target %s Variant %s: %v", p.target, p.variant, err)})
+			problems = append(problems, planProblem(fmt.Sprintf("Target %s Variant %s", p.target, p.variant), err))
 			continue
 		}
-		resolutions = append(resolutions, ResolutionEntry{p.target, p.variant, platform, definition.LLVMTriple, definition.ABI, selection, profile})
+		cpu, err := selection.ResolvePlatform(definition)
+		if err != nil {
+			problems = append(problems, planProblem(fmt.Sprintf("Target %s Variant %s", p.target, p.variant), err))
+			continue
+		}
+		resolutions = append(resolutions, ResolutionEntry{p.target, p.variant, platform, definition.LLVMTriple, definition.ABI, cpu, selection, profile, selection.Provenance(definition, profile, cpu, "[variant."+p.variant+"]")})
 	}
 	if len(problems) > 0 {
 		return nil, problems
@@ -159,8 +170,11 @@ type ResolutionEntry struct {
 	Platform  target.Target                `json:"platform"`
 	Triple    string                       `json:"triple"`
 	ABI       string                       `json:"abi"`
+	CPU       layout.CPUModel              `json:"cpu"`
 	Selection project.PlanSelection        `json:"selection"`
 	Profile   target.ResolvedTargetProfile `json:"profile"`
+	// Provenance says what decided each of these facts.
+	Provenance []target.FactProvenance `json:"provenance"`
 }
 
 // Apply is the sole typed profile/allocation editor. It validates the exact
@@ -171,7 +185,7 @@ func Apply(text string, op Operation) EditResult {
 	result := EditResult{Text: text, Diagnostics: []Diagnostic{}}
 	reject := func(err error) EditResult {
 		result.Rejected = true
-		result.Diagnostics = []Diagnostic{{"project-config.invalid-edit", err.Error()}}
+		result.Diagnostics = []Diagnostic{{ID: "project-config.invalid-edit", Message: err.Error()}}
 		return result
 	}
 	doc, err := project.ParseManifestDocument(text)

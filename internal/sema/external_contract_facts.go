@@ -132,7 +132,7 @@ func ForeignContractSubject(function Function, library string) (analysiscontract
 	if function.CVariadic {
 		facts = append(facts, "variadic")
 	}
-	return analysiscontracts.Subject{Kind: analysiscontracts.Foreign, Declaration: true, Declared: claims,
+	return analysiscontracts.Subject{Kind: analysiscontracts.Foreign, Name: function.Name, Declaration: true, Declared: claims,
 		Identity: func(packageID string) (string, string) {
 			id := analysiscontracts.ContractID(analysiscontracts.Foreign, append([]string{packageID}, facts...)...)
 			return id, analysiscontracts.DeclarationFingerprint(id, claims, string(semantics))

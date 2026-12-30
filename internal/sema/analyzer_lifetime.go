@@ -250,7 +250,7 @@ func (a *Analyzer) checkBorrowCreation(expr ast.Expression, mutable bool, token 
 //   - rules/memory/ownership.md — §§20–21 lifecycle facts end with new mutation authority
 func (a *Analyzer) checkBorrowCreationPlace(place Place, mutable bool, token lexer.Token) bool {
 	if mutable {
-		a.recordStaticWrite(place)
+		a.recordStaticWrite(place, token)
 		a.noteExclusiveAccess(place, token)
 	}
 	if place.AmbiguousProvenance {

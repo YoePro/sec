@@ -31,6 +31,7 @@ func UnresolvedSourceImport(stmt *ast.ImportStatement) Error {
 func ImportWithoutTargetSource(stmt *ast.ImportStatement, target string) Error {
 	issue := UnresolvedSourceImport(stmt)
 	issue.Message = fmt.Sprintf("import %q has no source file for target %s", stmt.Path, target)
+	issue.Arguments = diagnostics.WithPlatformCause(issue.Arguments, diagnostics.MissingPlatformImplementation)
 	issue.Help = "Every source file of the module selects another target. Add a source file for this target, or import the module only from sources of the targets it supports."
 	return issue
 }

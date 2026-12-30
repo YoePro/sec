@@ -170,22 +170,34 @@ func (a *Analyzer) decimalConstantConversionFailure(target Type, expr ast.Expres
 // ordinary unsuffixed numeric literal shaping, including signed spellings.
 // Rules: rules/foundations/operators.md — literal shaping; P21 §§7–10,23.
 func explicitDecimalLiteral(expr ast.Expression) bool {
+	return numericLiteralSuffix(expr) == "m"
+}
+
+// explicitFloatLiteral reports a signed literal with the g suffix, a value of
+// the binary family that an integer conversion has to check.
+// Rules: rules/types/types.md — §§ 11(8), 17.4(7).
+func explicitFloatLiteral(expr ast.Expression) bool { return numericLiteralSuffix(expr) == "g" }
+
+// numericLiteralSuffix is the family suffix of a numeric literal with any
+// signs, and empty for every other expression.
+// Rules: rules/types/types.md — "Numeric literal suffixes", § 17.4(7).
+func numericLiteralSuffix(expr ast.Expression) string {
 	for {
 		prefix, ok := expr.(*ast.PrefixExpression)
 		if !ok {
 			break
 		}
 		if prefix.Operator != "+" && prefix.Operator != "-" {
-			return false
+			return ""
 		}
 		expr = prefix.Right
 	}
 	switch expr.(type) {
 	case *ast.IntegerLiteral, *ast.FloatLiteral:
 		_, suffix := ast.SplitNumericLiteralSuffix(expressionToken(expr).Lexeme)
-		return suffix == "m"
+		return suffix
 	}
-	return false
+	return ""
 }
 
 // primitiveNumericConstantFailures checks a known primitive value at the
@@ -198,7 +210,7 @@ func explicitDecimalLiteral(expr ast.Expression) bool {
 func (a *Analyzer) primitiveNumericConstantFailures(target, source Type, expr ast.Expression) ([]ConversionFailureKind, bool) {
 	if !(numericConversionPlanType(target) || decimalCoreReceiver(target)) ||
 		!(numericConversionPlanType(source) || decimalCoreReceiver(source)) ||
-		(source.Kind != FloatType && target.Kind != FloatType && source.Kind != DecimalType && target.Kind != DecimalType) || source.Kind == BoolType || isUntypedNumericExpression(expr) && !explicitDecimalLiteral(expr) {
+		(source.Kind != FloatType && target.Kind != FloatType && source.Kind != DecimalType && target.Kind != DecimalType) || source.Kind == BoolType || isUntypedNumericExpression(expr) && !explicitDecimalLiteral(expr) && !(isIntegerType(target) && explicitFloatLiteral(expr)) {
 		return nil, false
 	}
 	// A planless platform float binding has no single rounded finite value.

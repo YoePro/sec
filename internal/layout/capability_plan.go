@@ -16,6 +16,8 @@ import "maps"
 func capabilityPlanBase(p ResolvedScalarPlan) ResolvedScalarPlan {
 	// MD-152 §41B: proof policy does not change target operation capability.
 	p.BoundedMemory = BoundedMemoryFacts{}
+	// MD-154 §41C: neither does the ownership bookkeeping policy.
+	p.Ownership = OwnershipBookkeepingFacts{}
 	p.Atomics = AtomicCapabilities{}
 	p.IPC = IPCCapabilities{}
 	p.Mutex = MutexCapabilities{}

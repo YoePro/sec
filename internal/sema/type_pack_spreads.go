@@ -435,6 +435,7 @@ func (a *Analyzer) inferTypePackForward(call *ast.CallExpression, functions []Fu
 	}
 	a.recordResolvedCall(call, target, dispatch, receiver.Type)
 	if execution, recordCall := a.callGraphExecutionForCall(call); !a.summaryPass && a.callGraphPathReachable && recordCall {
+		a.noteStaticWriteCall(target.Name, callCalleeDefinitionToken(call))
 		for _, candidate := range candidates {
 			a.callGraph.addCall(a.currentCallable, candidate, callCalleeDefinitionToken(call), dispatch, execution)
 		}

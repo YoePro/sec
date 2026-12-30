@@ -77,7 +77,8 @@ func (fb *functionBuilder) buildSequenceReferenceFor(stmt *ast.ForStatement, typ
 		return true, err
 	}
 	placeType, _ := fb.owner.module.Types.Lookup(place.typ)
-	arrayType, known := fb.owner.module.Types.Lookup(placeType.Element)
+	// A named array has the elements of the array it names (types.md § 22.1).
+	arrayType, known := fb.owner.module.Types.Lookup(integerCarrierOf(fb.owner.module.Types, placeType.Element))
 	if !known || arrayType.Kind != TypeArray {
 		return true, fb.unsupported("for ref source type", stmt.Token)
 	}
@@ -193,7 +194,7 @@ func (fb *functionBuilder) buildSequenceLoop(stmt *ast.ForStatement, source sequ
 	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{more.id}, Successors: []BranchTarget{{Block: body.ID}, {Block: exit.ID}}, LoopID: loop.id, LoopEdge: LoopEdgeCondition, Location: loc})
 
 	fb.current = body
-	place := fb.sequenceElementPlace(source, position, boolType, loc)
+	place := fb.sequenceElementPlace(source, position, boolType, true, loc)
 	var element builtValue
 	if source.borrow != nil {
 		borrow := source.borrow.Element
@@ -297,10 +298,11 @@ func (fb *functionBuilder) sequenceSourceOf(expr ast.Expression, slice bool, loc
 }
 
 // sequenceElementPlace forms the element Place at a uint position behind its
-// bounds guard; the failing edge is the ordinary bounds panic.
+// bounds guard; the failing edge is the ordinary bounds panic. With inLoop the
+// position is that of a loop which has already found it below the length.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package16.md — §§ 50–58;
 // rules/mlir/packages/sec-mlir-dialect_package18.md — §§ 40–41, 74–79.
-func (fb *functionBuilder) sequenceElementPlace(source sequenceSource, position builtValue, boolean TypeID, loc Location) builtValue {
+func (fb *functionBuilder) sequenceElementPlace(source sequenceSource, position builtValue, boolean TypeID, inLoop bool, loc Location) builtValue {
 	predicate, access, failureName := OpSliceIndexInBounds, OpSliceElementPlace, "slice-index"
 	if source.dynamic {
 		predicate, access, failureName = OpDynamicArrayIndexInBounds, OpDynamicArrayElementPlace, sema.DynamicArrayIndexPanicOperation
@@ -309,7 +311,7 @@ func (fb *functionBuilder) sequenceElementPlace(source sequenceSource, position 
 		predicate, access, failureName = OpPlaceArrayIndexInBounds, OpPlaceArrayElement, "fixed-array-index"
 	}
 	operands := []ValueID{source.value.id, position.id}
-	guard := fb.result(Operation{Kind: predicate, Operands: operands, ArrayIndexSigned: source.signedIndex, ReferenceGuard: source.validity, Location: loc}, boolean)
+	guard := fb.result(Operation{Kind: predicate, Infallible: inLoop, Operands: operands, ArrayIndexSigned: source.signedIndex, ReferenceGuard: source.validity, Location: loc}, boolean)
 	success, failure := fb.newBlock(), fb.newBlock()
 	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{guard.id}, Successors: []BranchTarget{{Block: success.ID}, {Block: failure.ID}}, Location: loc})
 	fb.current = failure

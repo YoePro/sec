@@ -164,7 +164,7 @@ func (linker *Linker) Assemble(statements []ast.Statement, qualifier string) {
 func (linker *Linker) BindProgram(program *ast.Program, statements []ast.Statement, bindings map[*ast.ImportStatement]string) {
 	var own, core []ast.Statement
 	for _, statement := range statements {
-		if statement != nil && program.SourceProvenance[statementFile(statement)] == ast.SourceCore {
+		if statement != nil && program.SourceProvenance[StatementFile(statement)] == ast.SourceCore {
 			core = append(core, statement)
 		} else {
 			own = append(own, statement)
@@ -195,7 +195,7 @@ func (linker *Linker) Bind(statements []ast.Statement, bindings map[*ast.ImportS
 		if _, isImport := statement.(*ast.ImportStatement); isImport || statement == nil {
 			continue
 		}
-		file := statementFile(statement)
+		file := StatementFile(statement)
 		// Parameters and locals of a function hide a module only inside it.
 		// Other declarations also name members that code elsewhere reaches
 		// without a qualifier.
@@ -255,9 +255,9 @@ func LocalQualifier(imported *ast.ImportStatement) string {
 	return trimmed[strings.LastIndex(trimmed, "/")+1:]
 }
 
-// statementFile returns the source file of a top-level statement; it is empty
+// StatementFile returns the source file of a top-level statement; it is empty
 // for a source that was parsed without a file name.
-func statementFile(statement ast.Statement) string {
+func StatementFile(statement ast.Statement) string {
 	file := ""
 	ast.Visit(statement, func(node any) bool {
 		if file != "" {

@@ -17,7 +17,7 @@ import (
 // Rules:
 //   - rules/tooling/lsp.md — "Hover", try and protected-operand hover
 //   - rules/errors/errorhandling.md — §§ 8–9, 12, 15–16
-func tryExpressionHover(text string, program *ast.Program, analyzer *sema.Analyzer, hovered lexer.Token) (hoverResult, bool) {
+func tryExpressionHover(text string, program *ast.Program, analyzer *sema.Analyzer, hovered lexer.Token, checks lspAnalysisChecks) (hoverResult, bool) {
 	for _, expression := range astExpressionsInProgram(program) {
 		tryExpression, ok := expression.(*ast.TryExpression)
 		if !ok {
@@ -49,7 +49,7 @@ func tryExpressionHover(text string, program *ast.Program, analyzer *sema.Analyz
 			return hoverResult{}, false
 		}
 		return hoverResult{
-			Contents: markupContent{Kind: "markdown", Value: tryExpressionHoverContents(analyzer, tryExpression, carrier, resolved)},
+			Contents: markupContent{Kind: "markdown", Value: tryExpressionHoverContents(analyzer, tryExpression, carrier, resolved, checks)},
 			Range:    rng,
 		}, true
 	}
@@ -98,7 +98,7 @@ func tryRootOperandToken(expression ast.Expression, hovered lexer.Token) (lexer.
 //   - rules/tooling/lsp.md — "Hover"
 //   - rules/errors/errorhandling.md — §§ 9, 12, 15–16 and §§ 37.4, 37.10
 //   - rules/corrections/applied/lsp-errorhandling-correction-20260824.md — "Try hover"
-func tryExpressionHoverContents(analyzer *sema.Analyzer, expression *ast.TryExpression, carrier sema.Type, resolved sema.ResolvedTry) string {
+func tryExpressionHoverContents(analyzer *sema.Analyzer, expression *ast.TryExpression, carrier sema.Type, resolved sema.ResolvedTry, checks lspAnalysisChecks) string {
 	lines := []string{"### `try`"}
 	carrierLabel := "Protected operation type"
 	if carrier.Kind == sema.ResultType || carrier.Kind == sema.UnionType && carrier.Name == "Option" {
@@ -205,7 +205,7 @@ func tryExpressionHoverContents(analyzer *sema.Analyzer, expression *ast.TryExpr
 		}
 		lines = append(lines, errorIdentityHoverLines(resolved)...)
 	}
-	lines = append(lines, tryRemainingPanicHoverLines(analyzer, expression)...)
+	lines = append(lines, tryRemainingPanicHoverLines(analyzer, expression, checks)...)
 
 	return strings.Join(lines, "\n\n")
 }
@@ -213,20 +213,27 @@ func tryExpressionHoverContents(analyzer *sema.Analyzer, expression *ast.TryExpr
 // tryRemainingPanicHoverLines shows the panic paths a try leaves in its
 // protected expression; try converts only the failures it handles and never
 // catches panic (errorhandling.md § 31). Nothing is shown when Sema has no
-// fact or no panic path remains.
+// fact or no panic path remains. A path of an analysis that is off is left
+// out and the line says so.
 //
 // Rules:
 //   - rules/tooling/lsp.md — try hover "remaining panic effect"
 //   - rules/analysis/effect_analysis.md — try removes only the supported panic path
-func tryRemainingPanicHoverLines(analyzer *sema.Analyzer, expression *ast.TryExpression) []string {
+func tryRemainingPanicHoverLines(analyzer *sema.Analyzer, expression *ast.TryExpression, checks lspAnalysisChecks) []string {
 	remaining, ok := analyzer.ResolvedTryRemainingPanicsOf(expression)
 	if !ok || len(remaining) == 0 {
 		return nil
 	}
 	lines := []string{"Remaining panic effect: `may panic` (try does not catch panic)"}
+	omitted := false
 	for _, panic := range remaining {
-		reasons := make([]string, 0, len(panic.PanicReasonIDs))
-		for _, id := range panic.PanicReasonIDs {
+		shownReasons, shown := checks.shownReasons(panic.PanicReasonIDs)
+		omitted = omitted || len(shownReasons) != len(panic.PanicReasonIDs)
+		if !shown {
+			continue
+		}
+		reasons := make([]string, 0, len(shownReasons))
+		for _, id := range shownReasons {
 			if definition, found := diagnostics.PanicReasonByID(id); found {
 				reasons = append(reasons, definition.Name)
 			}
@@ -240,6 +247,12 @@ func tryRemainingPanicHoverLines(analyzer *sema.Analyzer, expression *ast.TryExp
 		} else {
 			lines = append(lines, fmt.Sprintf("- `%s` at line %d%s", panic.Kind, panic.Source.Line, reasonText))
 		}
+	}
+	if omitted {
+		if len(lines) == 1 {
+			lines[0] = "Remaining panic effect: `not determined`"
+		}
+		lines = append(lines, checks.offLine())
 	}
 	return lines
 }

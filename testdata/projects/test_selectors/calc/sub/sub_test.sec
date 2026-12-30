@@ -1,0 +1,2 @@
+module sub
+test "nested" { assert true }

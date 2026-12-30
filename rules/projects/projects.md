@@ -1034,6 +1034,20 @@ toolchain
 profile
 ```
 
+§ 19(7a) `cpu` names one processor of the Variant's architecture and `features` lists CPU features to enable beyond that processor's own (`rules/platform/platform_model.md` § 6):
+
+```toml
+[variant.server]
+os = "linux"
+arch = "amd64"
+cpu = "x86-64-v3"
+features = ["aes"]
+```
+
+Both keys are also accepted in `[target.<name>]` and `[target.<name>.variant.<variant-name>]`. Each follows the scope order of § 25(2): a more specific scope replaces the value. An omitted `cpu` selects the architecture's generic processor. A name that the architecture does not have, and a repeated or empty feature name, is a configuration error.
+
+§ 19(7b) `abi` states the ABI of the Variant's platform. Every registered platform has one ABI (`sec platform target info` shows it), which applies when `abi` is omitted. It may be named as the registry does or by the environment that ends the target triple, so `linux-riscv64` accepts both `lp64d` and `gnu`. Naming another one is a configuration error; the compiler never builds for a different ABI than the one requested.
+
 § 19(8) Project manifests express toolchain intent.
 
 § 19(9) Machine-specific SDK paths, compiler installation paths and local toolchain paths belong in user or CI configuration rather than the portable Project manifest.
@@ -2283,3 +2297,15 @@ external_contracts = []
 ## References
 
 - RFC 9562 — Universally Unique IDentifiers (UUIDs): https://www.rfc-editor.org/rfc/rfc9562.html
+
+
+## Amendment — canonical CLI project selectors (MD-160)
+
+The canonical module paths of § 13 and logical Targets, Variants and build
+profiles of §§ 18, 20–22 and 25 are selected for testing through
+`rules/tooling/cli.md` § 12. A positional test selector names a declared Target,
+never a guessed directory or module. Explicit module/file scope chooses project
+tests under that same configuration, including an explicitly named integration
+module outside the production import graph. No Target of kind test is required
+for ordinary language tests. This changes neither production build products nor
+project ownership, containment or source-selection rules.

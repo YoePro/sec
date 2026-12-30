@@ -23,7 +23,8 @@ type buildSelection struct {
 // Variants for `sec build <TargetName>`. A platform override filters the same
 // logical build, rather than reserving a separate number per Variant.
 // The selected build profile (--profile, else [build].profile) separates the
-// default output bin/<target>/<variant>/<profile>/<artifact>.
+// default output bin/<target>/<variant>/<profile>/<artifact>, which
+// [target.<name>].output replaces.
 // Rules: rules/projects/projects.md — §§17,19,20(4),21,22,26,29(3–5),30(1–2),36.
 func selectBuildJobs(options buildCommandOptions) (buildSelection, error) {
 	if info, err := os.Stat(options.InputFile); err == nil && !info.IsDir() {
@@ -120,6 +121,10 @@ func selectBuildJobs(options buildCommandOptions) (buildSelection, error) {
 			return buildSelection{}, fmt.Errorf("Target artifact must be a filename")
 		}
 	}
+	output, _ := table["output"].(string)
+	if problems := project.ValidateOutputPaths(manifest.Text(), options.Profile); len(problems) != 0 && !options.OutputSet {
+		return buildSelection{}, problems[0]
+	}
 	build, _ := doc.Table("build")
 	profile, _ := build["profile"].(string)
 	if options.Profile != "" {
@@ -148,19 +153,19 @@ func selectBuildJobs(options buildCommandOptions) (buildSelection, error) {
 		job := options
 		job.InputFile, job.Target, job.Profile = input, platform, profile
 		if !options.OutputSet {
-			if !project.ValidProjectKey(profile) {
+			if output == "" && !project.ValidProjectKey(profile) {
 				return buildSelection{}, fmt.Errorf("named Target output requires a configured [build].profile, --profile or explicit -o")
 			}
-			filename := artifact
-			if platform.OS == "windows" && !strings.HasSuffix(filename, ".exe") {
-				filename += ".exe"
-			}
-			job.OutputFile = filepath.Join(root, "bin", selection.target, name, profile, filename)
+			product := project.Artifact{Target: selection.target, Variant: name, Profile: profile, OS: platform.OS, Name: artifact, Output: output}
+			job.OutputFile, job.ProjectRoot = filepath.Join(root, filepath.FromSlash(product.Path())), root
 			if job.LLVMOutputFile != "" {
 				job.LLVMOutputFile = job.OutputFile + ".ll"
 			}
 			if job.MLIROutputFile != "" {
 				job.MLIROutputFile = job.OutputFile + ".mlir"
+			}
+			if job.LinkPlanFile != "" {
+				job.LinkPlanFile = job.OutputFile + ".link.json"
 			}
 		}
 		selection.jobs = append(selection.jobs, buildVariant{job, name})

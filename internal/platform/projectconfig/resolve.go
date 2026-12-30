@@ -2,6 +2,7 @@ package projectconfig
 
 import (
 	"fmt"
+	"sec/internal/layout"
 	"sec/internal/platform/cbindingplan"
 	"sec/internal/platform/target"
 	"sec/internal/project"
@@ -24,6 +25,9 @@ type ResolvedFacts struct {
 	Arch      string                       `json:"arch"`
 	Triple    string                       `json:"triple"`
 	ABI       string                       `json:"abi"`
+	CPU       layout.CPUModel              `json:"cpu"`
+	// Provenance says what decided each fact, in a fixed order.
+	Provenance []target.FactProvenance `json:"provenance"`
 }
 
 // Resolve returns the same selected profile and binding plan consumed by the
@@ -34,7 +38,7 @@ type ResolvedFacts struct {
 func (w *Workspace) Resolve(targetName, variant string) (Resolution, error) {
 	out := Resolution{Selection: ResolutionSelection{Target: targetName, Variant: variant}, Diagnostics: []Diagnostic{}}
 	if targetName == "" || variant == "" {
-		out.Diagnostics = append(out.Diagnostics, Diagnostic{"workspace.unknown-plan", "explicit declared Target and Variant are required"})
+		out.Diagnostics = append(out.Diagnostics, Diagnostic{ID: "workspace.unknown-plan", Message: "explicit declared Target and Variant are required"})
 		return out, nil
 	}
 	data, err := w.root.ReadFile(File)
@@ -50,14 +54,14 @@ func (w *Workspace) Resolve(targetName, variant string) (Resolution, error) {
 		if entry.Target != targetName || entry.Variant != variant {
 			continue
 		}
-		out.Selection.Facts = &ResolvedFacts{entry.Selection, entry.Profile, entry.Platform.OS, entry.Platform.Arch, entry.Triple, entry.ABI}
+		out.Selection.Facts = &ResolvedFacts{entry.Selection, entry.Profile, entry.Platform.OS, entry.Platform.Arch, entry.Triple, entry.ABI, entry.CPU, entry.Provenance}
 		plan, problems := cbindingplan.ResolveSnapshotInRoot(w.root, w.identity, variant, entry.Platform, data)
 		out.Binding = plan
 		for _, problem := range problems {
-			out.Diagnostics = append(out.Diagnostics, Diagnostic{"workspace.binding-resolution", problem})
+			out.Diagnostics = append(out.Diagnostics, Diagnostic{ID: "workspace.binding-resolution", Message: problem})
 		}
 		return out, nil
 	}
-	out.Diagnostics = append(out.Diagnostics, Diagnostic{"workspace.unknown-plan", fmt.Sprintf("Target %q Variant %q is not a declared plan", targetName, variant)})
+	out.Diagnostics = append(out.Diagnostics, Diagnostic{ID: "workspace.unknown-plan", Message: fmt.Sprintf("Target %q Variant %q is not a declared plan", targetName, variant)})
 	return out, nil
 }

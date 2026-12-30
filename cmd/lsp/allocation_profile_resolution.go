@@ -6,6 +6,7 @@ import (
 
 	"sec/internal/layout"
 	platformtarget "sec/internal/platform/target"
+	"sec/internal/project"
 )
 
 // lspAllocationCapabilities resolves common allocation facts independently of
@@ -20,7 +21,7 @@ func lspAllocationCapabilities(sourcePath string) layout.AllocationCapabilities 
 	if sourcePath == "" {
 		return unknown
 	}
-	root := findProjectRoot(sourcePath)
+	root := project.RootOf(sourcePath)
 	variants, targets, err := readLSPProjectTargets(filepath.Join(root, ".sec", "sec.toml"))
 	if os.IsNotExist(err) {
 		if definition, found := platformtarget.Find(platformtarget.Host()); found {

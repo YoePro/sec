@@ -80,6 +80,15 @@ func (a *Analyzer) ScalarPlanWidthBits() uint16 {
 	return a.scalarPlanWidthBits
 }
 
+// PlanCPU is the selected CompilationPlan's processor.
+// Rules: rules/platform/platform_model.md — §§ 6, 9.
+func (a *Analyzer) PlanCPU() layout.CPUModel {
+	if a == nil {
+		return layout.CPUModel{}
+	}
+	return a.targetCapabilityPlan.CPU
+}
+
 // PlanTarget is the selected CompilationPlan's os and arch identity, empty
 // when the analyzer was built without a plan; source selection matches
 // `@target` selectors against it.
@@ -131,4 +140,10 @@ func (a *Analyzer) planSelectionDisplay() string {
 // Rules: rules/platform/target_profiles.md §41B(4).
 func (a *Analyzer) BoundedMemoryFacts() layout.BoundedMemoryFacts {
 	return a.targetCapabilityPlan.BoundedMemory
+}
+
+// OwnershipBookkeepingFacts returns the resolved policy of the selected plan.
+// Rules: rules/platform/target_profiles.md §41C(3).
+func (a *Analyzer) OwnershipBookkeepingFacts() layout.OwnershipBookkeepingFacts {
+	return a.targetCapabilityPlan.Ownership
 }

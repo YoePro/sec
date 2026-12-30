@@ -2497,6 +2497,8 @@ It does not add a runtime origin tag merely for borrow checking.
 Dereference uses the actual runtime reference representation while compile-time
 alias analysis conservatively considers every possible origin.
 
+A finite origin set serves static analysis. Runtime validity concerns only the selected reference, whose representation follows `rules/memory/layout.md` § 22(7) and `rules/memory/reference_model.md` § 91.
+
 ---
 
 # 103. Unknown provenance

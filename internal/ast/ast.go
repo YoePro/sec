@@ -1644,17 +1644,22 @@ type AsmBlock struct {
 	Inputs   []AsmOperand
 	Outputs  []AsmOutput
 	Clobbers []string
+	// ClobberTokens are the source places of Clobbers.
+	ClobberTokens []lexer.Token
 }
 
 type AsmOperand struct {
-	Register string
-	Value    Expression
+	Register      string
+	RegisterToken lexer.Token
+	Value         Expression
 }
 
 type AsmOutput struct {
-	Register string
-	Name     string
-	Token    lexer.Token
+	Register      string
+	RegisterToken lexer.Token
+	Name          string
+	// Token is the place of Name.
+	Token lexer.Token
 }
 
 type StructStatement struct {

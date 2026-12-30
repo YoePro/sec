@@ -2,44 +2,38 @@ package target
 
 import (
 	"testing"
+
+	"sec/internal/layout"
 )
 
-// Plan resolution is deterministic and explains itself: the same request
-// yields the same fingerprints, the provenance names where each fact came
-// from without changing any fingerprint, and each domain fingerprint
-// changes exactly with the facts of its domain.
+// Plan resolution is deterministic, and each domain fingerprint changes with
+// the facts of its domain only. What selected a value explains it, but never
+// reaches a fingerprint: see project.PlanSelection.Provenance.
 // Rules: rules/platform/platform_model.md — §§ 20, 23, 27.
 func TestPlanResolutionFingerprintsAndProvenance(t *testing.T) {
-	linux := Target{OS: "linux", Arch: "amd64"}
-	explicit, err := Resolve(linux, "command-line --target")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for attempt := 0; attempt < 5; attempt++ {
-		again, err := Resolve(linux, "host default")
+	resolve := func(target Target) layout.PlanFingerprints {
+		t.Helper()
+		definition, err := ResolveIdentity(target)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if again.Fingerprints != explicit.Fingerprints {
-			t.Fatalf("fingerprints depend on provenance or attempt: %+v vs %+v", again.Fingerprints, explicit.Fingerprints)
+		plan, err := definition.ScalarPlan()
+		if err != nil {
+			t.Fatal(err)
 		}
-		if again.Provenance[0].Source != "host default" {
-			t.Errorf("provenance = %+v", again.Provenance)
+		return plan.Fingerprints()
+	}
+	linux := resolve(Target{OS: "linux", Arch: "amd64"})
+	for range 5 {
+		if again := resolve(Target{OS: "linux", Arch: "amd64"}); again != linux {
+			t.Fatalf("fingerprints depend on the attempt: %+v vs %+v", again, linux)
 		}
 	}
-	if len(explicit.Provenance) != 7 || explicit.Provenance[0] != (FactProvenance{Fact: "os", Value: "linux", Source: "command-line --target"}) ||
-		explicit.Provenance[2].Source != "target registry linux-amd64" {
-		t.Errorf("provenance = %+v", explicit.Provenance)
+	arm := resolve(Target{OS: "linux", Arch: "arm64"})
+	if arm.Architecture == linux.Architecture || arm.Link == linux.Link || arm.Plan == linux.Plan || arm.Runtime != linux.Runtime {
+		t.Errorf("arm64 vs amd64 fingerprints: %+v vs %+v", arm, linux)
 	}
-	arm, err := Resolve(Target{OS: "linux", Arch: "arm64"}, "command-line --target")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if arm.Fingerprints.Architecture == explicit.Fingerprints.Architecture || arm.Fingerprints.Link == explicit.Fingerprints.Link ||
-		arm.Fingerprints.Plan == explicit.Fingerprints.Plan || arm.Fingerprints.Runtime != explicit.Fingerprints.Runtime {
-		t.Errorf("arm64 vs amd64 fingerprints: %+v vs %+v", arm.Fingerprints, explicit.Fingerprints)
-	}
-	if _, err := Resolve(Target{OS: "plan9", Arch: "mips"}, "manifest target shop"); err == nil {
+	if _, err := ResolveIdentity(Target{OS: "plan9", Arch: "mips"}); err == nil {
 		t.Error("an unknown target resolved")
 	}
 }

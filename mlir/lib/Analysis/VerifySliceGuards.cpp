@@ -167,7 +167,12 @@ LogicalResult verifyConstruction(Operation *op, DominanceInfo &dominance) {
       return op->emitOpError("dynamic-array range must use the same owner's runtime length");
     return success();
   }
-  auto array = place ? dyn_cast<ArrayType>(place.getElementType()) : ArrayType{};
+  // A named array has the elements of the array it names
+  // (rules/types/types.md § 22.1).
+  Type viewed = place ? place.getElementType() : Type{};
+  while (auto named = dyn_cast_or_null<NamedType>(viewed))
+    viewed = named.getBase();
+  auto array = dyn_cast_or_null<ArrayType>(viewed);
   auto constant = extent ? extent.getDefiningOp<ConstIntOp>() : ConstIntOp{};
   if (!array || !constant || constant.getValue() != array.getLength())
     return op->emitOpError("fixed-array range requires its exact source extent");

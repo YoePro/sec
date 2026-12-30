@@ -10,6 +10,7 @@ add_mlir_dialect_library(SecMLIRDialect
   OwnershipOps.cpp
   DynamicArrayOps.cpp
   ArenaOps.cpp
+  AsmRegisters.cpp
   StructOps.cpp
   ContractOps.cpp
   LayoutTable.cpp

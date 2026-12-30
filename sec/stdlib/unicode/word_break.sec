@@ -1,0 +1,179 @@
+module unicode
+
+/*
+ * Sec Standard Library - unicode - Default word boundaries
+ *
+ * File:        stdlib/unicode/word_break.sec
+ * Revision:    1
+ * Updated:     2026-12-30
+ *
+ * Standards:
+ * Unicode 18.0.0, UAX #29 rev. 49, sections 4.1 and 6.2.
+ * https://www.unicode.org/reports/tr29/tr29-49.html
+ *
+ * Data:
+ * Word_Break from unicodegen and Extended_Pictographic from core/rune.
+ */
+
+/**
+ * Returns the exclusive end of the first default word segment in a suffix.
+ *
+ * Description:
+ *   Treats start as the beginning of text. Start at zero and pass each
+ *   returned index to the next call for full-text segmentation. Segments
+ *   include whitespace, punctuation and other non-word material.
+ *
+ * Parameters:
+ *   - runes: Borrowed Unicode scalars in input order.
+ *   - start: Zero-based scalar index, normally a known word boundary.
+ *
+ * Returns:
+ *   A scalar index greater than start, or runes.Len if at or past the end.
+ *
+ * Ownership:
+ *   Borrows the array for the call and retains no references.
+ *
+ * Allocation:
+ *   Uses constant auxiliary space and performs no allocation.
+ *
+ * Standards:
+ *   - Unicode 18.0.0, UAX #29, WB1 through WB999.
+ */
+fn NextWordBoundary(runes: ref rune[], start: uint) uint {
+    if start >= runes.Len {
+        return runes.Len
+    }
+
+    // WB1. Keep the adjacent class for WB3 and the last two significant
+    // classes for WB5 onward. Ignore runs are scanned at most twice.
+    let mut adjacent := _WordBreakClass(runes[start])
+    let mut left := adjacent
+    let mut before := _WB.Other
+    let mut oddRI := left == _WB.RegionalIndicator
+    let mut index := start + 1
+    while index < runes.Len {
+        let right := _WordBreakClass(runes[index])
+        if _BreakBefore(runes, index, before, left, adjacent, right, oddRI) {
+            return index
+        }
+        if !_Ignored(right) {
+            before = left
+            left = right
+            oddRI = right == _WB.RegionalIndicator && !oddRI
+        }
+        adjacent = right
+        index += 1
+    }
+    return runes.Len // WB2
+}
+
+fn _BreakBefore(runes: ref rune[], index: uint, before: _WB, left: _WB, adjacent: _WB, right: _WB, oddRI: bool) bool {
+    // WB3, WB3a, WB3b, WB3c and WB3d apply before the ignore rule.
+    if adjacent == _WB.CR && right == _WB.LF {
+        return false
+    }
+    if _LineBreak(adjacent) || _LineBreak(right) {
+        return true
+    }
+    if adjacent == _WB.ZWJ && runes[index].IsExtendedPictographic {
+        return false
+    }
+    if adjacent == _WB.WSegSpace && right == _WB.WSegSpace {
+        return false
+    }
+    if _Ignored(right) {
+        return false // WB4
+    }
+
+    // WB5 through WB7c. Only punctuation can require lookahead.
+    if _AHLetter(left) {
+        if _AHLetter(right) {
+            return false
+        }
+        if _LetterMid(right) && _AHLetter(_FollowingClass(runes, index)) {
+            return false
+        }
+    }
+    if _AHLetter(before) && _LetterMid(left) && _AHLetter(right) {
+        return false
+    }
+    if left == _WB.HebrewLetter {
+        if right == _WB.SingleQuote {
+            return false
+        }
+        if right == _WB.DoubleQuote && _FollowingClass(runes, index) == _WB.HebrewLetter {
+            return false
+        }
+    }
+    if before == _WB.HebrewLetter && left == _WB.DoubleQuote && right == _WB.HebrewLetter {
+        return false
+    }
+
+    // WB8 through WB12.
+    if left == _WB.Numeric {
+        if right == _WB.Numeric || _AHLetter(right) {
+            return false
+        }
+        if _NumberMid(right) && _FollowingClass(runes, index) == _WB.Numeric {
+            return false
+        }
+    }
+    if right == _WB.Numeric {
+        if _AHLetter(left) || (before == _WB.Numeric && _NumberMid(left)) {
+            return false
+        }
+    }
+
+    // WB13, WB13a and WB13b.
+    if left == _WB.Katakana && right == _WB.Katakana {
+        return false
+    }
+    if right == _WB.ExtendNumLet && (_WordBase(left) || left == _WB.ExtendNumLet) {
+        return false
+    }
+    if left == _WB.ExtendNumLet && _WordBase(right) {
+        return false
+    }
+
+    // WB15 and WB16. Each completed RI pair restarts the parity count.
+    if oddRI && right == _WB.RegionalIndicator {
+        return false
+    }
+    return true // WB999
+}
+
+fn _FollowingClass(runes: ref rune[], index: uint) _WB {
+    let mut cursor := index + 1
+    while cursor < runes.Len {
+        let kind := _WordBreakClass(runes[cursor])
+        if !_Ignored(kind) {
+            return kind
+        }
+        cursor += 1
+    }
+    return _WB.Other
+}
+
+fn _Ignored(kind: _WB) bool {
+    return kind == _WB.Extend || kind == _WB.Format || kind == _WB.ZWJ
+}
+
+fn _LineBreak(kind: _WB) bool {
+    return kind == _WB.CR || kind == _WB.LF || kind == _WB.Newline
+}
+
+fn _AHLetter(kind: _WB) bool {
+    return kind == _WB.ALetter || kind == _WB.HebrewLetter
+}
+
+fn _LetterMid(kind: _WB) bool {
+    return kind == _WB.MidLetter || kind == _WB.MidNumLet || kind == _WB.SingleQuote
+}
+
+fn _NumberMid(kind: _WB) bool {
+    return kind == _WB.MidNum || kind == _WB.MidNumLet || kind == _WB.SingleQuote
+}
+
+fn _WordBase(kind: _WB) bool {
+    return _AHLetter(kind) || kind == _WB.Numeric || kind == _WB.Katakana
+}

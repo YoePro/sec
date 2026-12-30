@@ -1,0 +1,18 @@
+{
+  "S3004": {
+    "description": "A stored local value is overwritten before it is read, and removing that store is proven to have no observable effect.",
+    "explanation": "The proof identifies the same canonical local binding, a guaranteed overwrite and no intervening read. Evaluation, property access, ownership, borrowing, destruction, volatile and target-visible effects must all be preserved. Calls are not assumed pure; unresolved facts produce no dead-store finding. Rules: rules/tooling/diagnostics.md §§21(1)-(2a),21(7)-(10).",
+    "common_causes": [
+      "A pure assignment to an unaliased primitive local is followed by another assignment before any read."
+    ],
+    "valid_alternatives": [
+      "Remove the earlier redundant assignment, retaining any evaluation or cleanup whose absence of effects has not been proven."
+    ],
+    "example": "Scenario: value = 1 followed by value = 2 before a read; the first assignment has no evaluation or ownership effects.",
+    "related": [
+      "S3101",
+      "S3001"
+    ],
+    "since": "Sec 0.1.1"
+  }
+}

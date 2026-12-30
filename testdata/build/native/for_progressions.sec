@@ -1,0 +1,218 @@
+// Ranges whose step is known only at run time, ranges over named types and
+// over int256, and loops over a named array. Exit 42; another status names the
+// failing check.
+module main
+
+type Id int
+
+type Port int range 1..10
+
+type Odd int odd
+
+type Ratio float range 0.0..1.0
+
+type Price decimal scale 2
+
+type Row int[3]
+
+static let mut trace: int := 0
+
+fn Mark(value: int, tag: int) int {
+    trace = trace * 10 + tag
+    return value
+}
+
+fn Digits(first: int, last: int, delta: int) int {
+    let mut seen: int := 0
+    for value in first..last step delta {
+        seen = seen * 10 + value
+    }
+    return seen
+}
+
+fn DigitsBelow(first: int, last: int, delta: int) int {
+    let mut seen: int := 0
+    for value in first..<last step delta {
+        if value == 4 {
+            continue
+        }
+        seen = seen * 10 + value
+    }
+    return seen
+}
+
+fn CountSmall(first: int8, last: int8, delta: int8) int {
+    let mut count: int := 0
+    for _ in first..last step delta {
+        count += 1
+    }
+    return count
+}
+
+fn CountUnsigned(first: uint64, last: uint64, delta: uint64) int {
+    let mut count: int := 0
+    for _ in first..last step delta {
+        count += 1
+    }
+    return count
+}
+
+fn CountWide(first: int256, last: int256, delta: int256) int {
+    let mut count: int := 0
+    for _ in first..last step delta {
+        count += 1
+    }
+    return count
+}
+
+fn CountFloat(first: float, last: float, delta: float) int {
+    let mut count: int := 0
+    for _ in first..last step delta {
+        count += 1
+    }
+    return count
+}
+
+fn CountDecimal(first: decimal, last: decimal, delta: decimal) int {
+    let mut count: int := 0
+    for _ in first..last step delta {
+        count += 1
+    }
+    return count
+}
+
+@noPanic
+fn Bits(delta: int, values: ref int[]) int {
+    let mut bits: int := 0
+    if delta > 0 {
+        for _ in 0..9 step delta {
+            bits = bits | 1
+        }
+    }
+    for value in values {
+        bits = bits | value
+    }
+    return bits
+}
+
+fn SumRow(row: ref Row) int {
+    let mut total: int := 0
+    for value in row {
+        total += value
+    }
+    return total
+}
+
+fn main() int {
+    // Both directions, and a direction that yields nothing.
+    if Digits(1, 7, 3) != 147 || Digits(7, 1, -3) != 741 {
+        return 1
+    }
+    if Digits(7, 1, 3) != 0 || Digits(1, 7, -3) != 0 || Digits(5, 5, -1) != 5 {
+        return 2
+    }
+    if DigitsBelow(1, 7, 3) != 1 || DigitsBelow(7, 1, -3) != 7 {
+        return 3
+    }
+
+    // No value past the end is computed at the limits of the type.
+    if CountSmall(-128, 127, 100) != 3 || CountSmall(127, -128, -127) != 3 || CountSmall(120, 127, 7) != 2 {
+        return 4
+    }
+    if CountUnsigned(18446744073709551614, 18446744073709551615, 1) != 2 || CountUnsigned(0, 18446744073709551615, 9223372036854775808) != 2 {
+        return 5
+    }
+    let top := int256.Max
+    let bottom := int256.Min
+    if CountWide(top - 2, top, 2) != 2 || CountWide(bottom + 1, bottom, -1) != 2 || CountWide(bottom, top, top) != 3 {
+        return 6
+    }
+    let mut constant: int := 0
+    for _ in bottom..top step int256.Max {
+        constant += 1
+    }
+    if constant != 3 {
+        return 7
+    }
+
+    if CountFloat(0.0g, 1.0g, 0.1g) != 11 || CountFloat(1.0g, 0.0g, -0.25g) != 5 || CountFloat(0.0g, 1.0g, -0.25g) != 0 {
+        return 8
+    }
+    if CountDecimal(0.0, 1.0, 0.1) != 11 || CountDecimal(1.0, 0.0, -0.5) != 3 {
+        return 9
+    }
+
+    // Start, end and step are each evaluated once, in that order.
+    for _ in Mark(1, 1)..Mark(9, 2) step Mark(2, 3) {
+        trace += 1000
+    }
+    if trace != 5123 {
+        return 10
+    }
+
+    // A named type keeps its name, and its contracts hold for every value.
+    let firstId: Id := 1
+    let lastId: Id := 7
+    let mut ids: int := 0
+    for id in firstId..lastId step 3 {
+        let kept: Id := id
+        ids = ids * 10 + int(kept)
+    }
+    let firstPort: Port := 8
+    let lastPort: Port := 10
+    for port in firstPort..lastPort {
+        ids = ids + int(port)
+    }
+    if ids != 174 {
+        return 11
+    }
+    let firstOdd: Odd := 7
+    let lastOdd: Odd := 1
+    let mut odds: int := 0
+    for item in firstOdd..lastOdd step -2 {
+        odds = odds * 10 + int(item)
+    }
+    if odds != 7531 {
+        return 12
+    }
+    let none: Ratio := 0.0
+    let all: Ratio := 1.0
+    let mut high: int := 0
+    for ratio in none..all step 0.25 {
+        if ratio > 0.3g {
+            high += 1
+        }
+    }
+    let low: Price := 1.00
+    let dear: Price := 1.10
+    for price in low..dear step 0.05 {
+        if price >= low {
+            high += 10
+        }
+    }
+    if high != 33 {
+        return 13
+    }
+
+    let numbers: int[3] := [2, 4, 8]
+    if Bits(3, ref numbers[..]) != 15 {
+        return 14
+    }
+
+    // A named array is iterated as the array it names.
+    let mut row: Row := [1, 2, 3]
+    for ref mut value in row {
+        *value *= 2
+    }
+    let mut total: int := 0
+    for value in row {
+        total += value
+    }
+    for value in ref row[1..] {
+        total += value
+    }
+    if total != 22 || SumRow(ref row) != 12 {
+        return 15
+    }
+    return 42
+}

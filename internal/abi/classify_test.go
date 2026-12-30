@@ -73,6 +73,15 @@ func structType(name string, fields ...cType) cType {
 	return cType{requirement: requirement, c: "struct " + name, declaration: declaration + fmt.Sprintf("struct %s { %s};\n", name, body)}
 }
 
+// packedType is a struct under #pragma pack. The source keeps one of equal
+// lines, so the pragmas name the struct.
+func packedType(name string, pack int64, fields ...cType) cType {
+	value := structType(name, fields...)
+	value.requirement.Pack = big.NewInt(pack)
+	value.declaration = fmt.Sprintf("#pragma pack(push,%d) // %s\n%s#pragma pack(pop) // %s\n", pack, name, value.declaration, name)
+	return value
+}
+
 // alignedType is a struct with its own minAlign, _Alignas-like in C.
 func alignedType(name string, alignment int64, fields ...cType) cType {
 	value := structType(name, fields...)
@@ -368,6 +377,18 @@ func abiCases(longDouble bool) []abiCase {
 		one("bitfield and float", structType("BitFloat", typeF64, bitfieldType(typeI32, 5))),
 		one("floats around an unnamed bitfield", structType("BitGap", typeF32, unnamedBitfieldType(typeI32, 0), typeF32)),
 		one("floats around unnamed bits", structType("BitUnnamed", typeF32, unnamedBitfieldType(typeI32, 3), typeF32)),
+		one("bitfield then float", structType("BitFirst", bitfieldType(typeI64, 20), typeF32)),
+		one("float and part of a long", structType("BitLong", typeF32, bitfieldType(typeI64, 3))),
+		one("float and two bitfields", structType("BitPair", typeF32, bitfieldType(typeI32, 3), bitfieldType(typeI32, 3))),
+		one("float and unnamed bits", structType("BitPadding", typeF32, unnamedBitfieldType(typeI32, 5))),
+		one("float after zero width", structType("BitZeroFirst", unnamedBitfieldType(typeI32, 0), typeF32, bitfieldType(typeI32, 3))),
+		one("float before zero width", structType("BitZeroLast", typeF64, bitfieldType(typeI32, 3), unnamedBitfieldType(typeI32, 0))),
+		one("zero width in a member", structType("BitZeroInner", structType("BitZeroHeld", unnamedBitfieldType(typeI32, 0), typeF32), typeI32)),
+		one("float and nested bitfield", structType("BitHeldFloat", structType("BitHeld", bitfieldType(typeU16, 9)), typeF32)),
+		one("float and pointer bits", structType("BitPointer", typeF32, typePtr, bitfieldType(typeI32, 3))),
+		one("packed float", packedType("PackedFloat", 1, typeI8, typeF32)),
+		one("packed double", packedType("PackedDouble", 2, typeI16, typeF64)),
+		one("packed floats", packedType("PackedFloats", 1, typeF32, typeF64)),
 		one("bitfield union", unionType("BitUnion", bitfieldType(typeU32, 3))),
 		one("bitfield union member", unionType("BitUnionTwo", bitfieldType(typeU16, 9), typeI8)),
 		one("nested bitfield", structType("BitNested", structType("BitInner", bitfieldType(typeI64, 40)))),
@@ -482,7 +503,7 @@ func TestCTransportMatchesClang(t *testing.T) {
 				planned, err := fixture.plan(abi.ConventionC, test.result, test.parameters...)
 				if err != nil {
 					var unsupported *abi.UnsupportedTransportError
-					if errors.As(err, &unsupported) && (strings.Contains(err.Error(), "128-bit") || strings.Contains(err.Error(), "C bitfields")) {
+					if errors.As(err, &unsupported) && strings.Contains(err.Error(), "128-bit") {
 						continue
 					}
 					t.Fatalf("%s: %v", test.name, err)

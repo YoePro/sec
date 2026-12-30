@@ -867,6 +867,19 @@ struct LowerFailureEndpointsPass
   }
 };
 
+// How many bits of a termination status the system reports to whoever waits
+// for the program: a POSIX system keeps the low eight, read as 0..255, and
+// Windows keeps all 32. Both have 1 as the ordinary failure status
+// (EXIT_FAILURE). A system without a known mapping gets none
+// (initialization.md § 23).
+std::optional<unsigned> terminationStatusBits(StringRef os) {
+  if (os == "windows")
+    return 32;
+  if (llvm::is_contained({"linux", "macos", "freebsd", "openbsd", "netbsd"}, os))
+    return 8;
+  return std::nullopt;
+}
+
 struct LowerCommandEntryPass
     : sec::impl::SecLowerCommandEntryBase<LowerCommandEntryPass> {
   using SecLowerCommandEntryBase::SecLowerCommandEntryBase;
@@ -899,9 +912,16 @@ struct LowerCommandEntryPass
       return signalPassFailure();
     }
 
+    auto os = module->getAttrOfType<StringAttr>("sec.target_os");
+    std::optional<unsigned> statusBits = terminationStatusBits(os ? os.getValue() : StringRef());
+    if (!statusBits) {
+      source.emitError() << "no command termination status mapping is defined for the target system '"
+                         << (os ? os.getValue() : StringRef("unknown")) << "'";
+      return signalPassFailure();
+    }
+
     // The hosted startup adapter maps the logical termination status to the
-    // C int of the target (initialization.md § 23 leaves the physical
-    // mapping to the execution environment; MD-101).
+    // C int of the target (initialization.md § 23; MD-101).
     MLIRContext *context = module.getContext();
     Type cInt = IntegerType::get(context, 32);
     OpBuilder builder = OpBuilder::atBlockEnd(module.getBody());
@@ -918,10 +938,27 @@ struct LowerCommandEntryPass
       if (function->hasAttr("sec.static_teardown"))
         builder.create<func::CallOp>(source.getLoc(), function, ValueRange{});
     });
+    // A status the system cannot report is replaced by its failure status
+    // before the narrowing, so that no nonzero status becomes zero.
+    Location loc = source.getLoc();
+    auto constant = [&](int64_t value) -> Value {
+      return builder.create<arith::ConstantIntOp>(loc, value, status.getWidth());
+    };
+    if (*statusBits < status.getWidth()) {
+      Value direct;
+      if (*statusBits == 8) {
+        direct = builder.create<arith::CmpIOp>(loc, arith::CmpIPredicate::ule, result, constant(255));
+      } else {
+        Value narrowed = builder.create<arith::TruncIOp>(loc, builder.getIntegerType(*statusBits), result);
+        Value widened = builder.create<arith::ExtSIOp>(loc, status, narrowed);
+        direct = builder.create<arith::CmpIOp>(loc, arith::CmpIPredicate::eq, widened, result);
+      }
+      result = builder.create<arith::SelectOp>(loc, direct, result, constant(1));
+    }
     if (status.getWidth() > 32)
-      result = builder.create<arith::TruncIOp>(source.getLoc(), cInt, result);
+      result = builder.create<arith::TruncIOp>(loc, cInt, result);
     else if (status.getWidth() < 32)
-      result = builder.create<arith::ExtSIOp>(source.getLoc(), cInt, result);
+      result = builder.create<arith::ExtSIOp>(loc, cInt, result);
     builder.create<func::ReturnOp>(source.getLoc(), result);
   }
 };

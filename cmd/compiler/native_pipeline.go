@@ -7,6 +7,7 @@ import (
 	semantic "sec/internal/ir/semantic"
 	secmlirlowering "sec/internal/lowering/secmlir"
 	mlirtoolchain "sec/internal/mlir"
+	"sec/internal/sema"
 )
 
 // The single compilation track (MD-101, user decision 2026-10-17):
@@ -118,7 +119,7 @@ func buildSemanticUnit(analyzed analyzedProgram, inputFile string, maxPackage ui
 func emitSecDialectModule(module *semantic.Module, analyzed analyzedProgram, target CompilerTarget, export bool) []byte {
 	targetDefinition, ok := findTargetDefinition(target)
 	if !ok {
-		reportToolError("target", "unsupported target %s", target.String())
+		reportToolError("target", "%s", unsupportedTarget(target))
 		exitCLI(1)
 	}
 	scalarPlan, err := targetDefinition.scalarPlan()
@@ -127,6 +128,7 @@ func emitSecDialectModule(module *semantic.Module, analyzed analyzedProgram, tar
 		exitCLI(1)
 	}
 	scalarPlan.BoundedMemory = analyzed.Analyzer.BoundedMemoryFacts()
+	scalarPlan.Ownership = analyzed.Analyzer.OwnershipBookkeepingFacts()
 	options := secmlirlowering.EmitOptions{ExportSymbols: export}
 	options.DialectVersion = secmlirlowering.RequiredSchema(module, dialectSchemaVersion)
 	if explicitDialectSchema != 0 {
@@ -204,10 +206,12 @@ func lowerToLLVMDialect(secMLIR []byte, entry string, mlirBin string, keepSecPat
 	return llvmDialectPath, cleanup
 }
 
-// translateToLLVMIR translates LLVM dialect MLIR to textual LLVM IR.
-func translateToLLVMIR(llvmDialectPath string, llvmPath string, mlirBin string) {
+// translateToLLVMIR translates LLVM dialect MLIR to textual LLVM IR. The
+// analyzer places errors of the target's assembler in the source.
+// Rules: rules/platform/inline_assembly.md — §§ 123, 127.
+func translateToLLVMIR(analyzer *sema.Analyzer, llvmDialectPath string, llvmPath string, mlirBin string) {
 	if err := mlirtoolchain.NewToolchain(mlirBin).TranslateToLLVMIR(llvmDialectPath, llvmPath); err != nil {
-		reportPipelineError("LLVM IR translation", err)
+		reportPipelineError("LLVM IR translation", withAsmSource(analyzer, err))
 		exitCLI(4)
 	}
 }

@@ -139,6 +139,9 @@ func VerifyProgramPlans(initialization *ProgramInitializationPlan, shutdown *Pro
 			"Select a TargetProfile that provides this facility, or remove the operation that requires it.",
 			"this target cannot provide the %s required by %s (TargetProfile %s: %s)",
 			runtimeFacilityDisplay(requirement.Facility), requirement.Reason, profileDisplay(initialization.Profile), requirement.Capability))
+		if requirement.Capability == "disabled" {
+			errors[len(errors)-1].Arguments = diagnostics.WithPlatformCause(nil, diagnostics.DisabledCapability)
+		}
 	}
 	startup := map[string][]string{}
 	for _, action := range initialization.StartupActions {

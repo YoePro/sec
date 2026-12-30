@@ -1,5 +1,5 @@
 // Package linking owns native linker-boundary outcomes, not source semantics or
-// a second compilation track. Canonical LinkPlan construction has its own owner.
+// a second compilation track. link_plan.go builds the canonical LinkPlan.
 package linking
 
 import (
@@ -73,13 +73,16 @@ type DriverRequest struct {
 	// contract's scope; preparation freezes the effective mode.
 	LinkEnvironment string
 	Reproducibility *LinkReproducibilityPolicy
+	// Verify checks the candidate against its link plan before publication; an
+	// error keeps the previous output.
+	Verify func(candidate string) error
 }
 
 // RunDriver classifies by the failing operation, never by stderr keywords.
 // Missing/start/crash/cancellation failures are invocation failures; a normally
 // exited unsuccessful driver is a resolution failure. A successful driver must
-// produce a fresh nonempty regular candidate before atomic publication. This is
-// the minimum output check, not the future full LinkPlan artifact verifier.
+// produce a fresh nonempty regular candidate before atomic publication. A link
+// plan adds its own artifact verification through Verify.
 // Preparation freezes execution state and any explicit reproducibility policy.
 // Rules: rules/compiler/linking.md §§50-51,60-61,64; rules/compiler/compiler_pipeline.md §§32-34.
 func RunDriver(ctx context.Context, request DriverRequest) error {
@@ -143,6 +146,11 @@ func RunPreparedDriver(ctx context.Context, invocation DriverInvocation) error {
 	}
 	if !info.Mode().IsRegular() || info.Size() == 0 {
 		return fail(ArtifactVerificationFailure, "linker output must be a nonempty regular file", nil)
+	}
+	if request.Verify != nil {
+		if err := request.Verify(candidate); err != nil {
+			return fail(ArtifactVerificationFailure, "the linked image does not satisfy its link plan", err)
+		}
 	}
 	if err := os.Rename(candidate, facts.Output); err != nil {
 		return fail(ArtifactVerificationFailure, "cannot publish verified candidate", err)

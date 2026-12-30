@@ -1,0 +1,60 @@
+module main
+
+type Totals struct {
+    count: int,
+    errors: int,
+}
+
+static let mut Shared: Totals := Totals { count: 0, errors: 0 }
+static let mut Other: int := 0
+
+fn Nothing() void {}
+
+fn CountOther() void {
+    Other = Other + 1
+}
+
+fn CountError() void {
+    Shared.errors = Shared.errors + 1
+}
+
+// Neither possible target writes Shared.
+fn ClosedSet(which: bool) int {
+    let mut run := Nothing
+    if which {
+        run = CountOther
+    }
+    let loan := ref Shared
+    run()
+    return loan.count
+}
+
+// CountError writes another field than the borrowed one.
+fn DisjointField() int {
+    let loan := ref Shared.count
+    CountError()
+    return *loan
+}
+
+// The loan ends before the unknown call.
+fn EndedLoan(callback: fn() void) int {
+    let loan := ref Shared
+    let count := loan.count
+    callback()
+    return count
+}
+
+// Building a closure runs nothing.
+fn Construction() int {
+    let loan := ref Shared
+    let clear := fn() void {
+        Shared.count = 0
+    }
+    let count := loan.count
+    clear()
+    return count
+}
+
+fn main() int {
+    return ClosedSet(true) + DisjointField() + EndedLoan(Nothing) + Construction()
+}

@@ -54,7 +54,7 @@ func assembleCLIModuleSources(program *ast.Program, target CompilerTarget) diagn
 			if info, err := os.Stat(file); err == nil && info.IsDir() {
 				continue
 			}
-			if seen[file] || strings.HasSuffix(file, "_test.sec") || !sourcePathMatchesTarget(file, target) {
+			if seen[file] || strings.HasSuffix(file, "_test.sec") || !platformSourceMatches(file, target) {
 				continue
 			}
 			seen[file] = true

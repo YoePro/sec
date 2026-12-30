@@ -33,6 +33,8 @@ type Source struct {
 // Rules: rules/platform/ffi.md — §§ 57.1, 57.2, 57.6.
 type Subject struct {
 	Kind Kind
+	// Name is the source name, for people only; no identity depends on it.
+	Name string
 	// Identity gives the contract identity that the subject has in one
 	// contract package, and the fingerprint of its declaration, if any.
 	Identity func(packageID string) (id, declarationFingerprint string)

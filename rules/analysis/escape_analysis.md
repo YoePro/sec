@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-08
-- **Last updated:** 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-30 (§ 38(7) static writes through calls, MD-158); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 2.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/analysis/escape_analysis.md`
@@ -1327,6 +1327,8 @@ one exists and otherwise falls back conservatively.
 **§ 38(5)** The full callable-target/capture model is refined by `rules/analysis/closure_analysis.md`.
 
 **§ 38(6)** Escape analysis must remain sound before that additional precision exists.
+
+**§ 38(7)** Whether such a call may write mutable static storage that the caller has borrowed is decided by `rules/memory/borrowing.md` § 28(7)–(11), not by retention (MD-158).
 
 ---
 

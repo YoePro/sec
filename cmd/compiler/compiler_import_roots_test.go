@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"sec/internal/project"
 )
 
 // Both frontends must select compiler-owned modules ahead of project modules
@@ -32,13 +34,13 @@ func TestCompilerImportRootSelection(t *testing.T) {
 		{"platform/missing", ""}, {"platform", ""}, {"std/missing", ""},
 		{"ordinary/module", "ordinary/module.sec"}, {"../outside", ""},
 	} {
-		paths, ok := sourceIncludePathsWithSources(tc.path, CompilerTarget{OS: "linux", Arch: "amd64"}, []string{source})
+		paths, _ := project.ImportSources(tc.path, source)
 		if tc.want == "" {
-			if ok || len(paths) != 0 {
+			if len(paths) != 0 {
 				t.Fatalf("%s fell through or fabricated a source: %v", tc.path, paths)
 			}
-		} else if !ok || len(paths) != 1 || paths[0] != filepath.Join(root, filepath.FromSlash(tc.want)) {
-			t.Fatalf("%s: %v %v, want %s", tc.path, paths, ok, tc.want)
+		} else if len(paths) != 1 || paths[0] != filepath.Join(root, filepath.FromSlash(tc.want)) {
+			t.Fatalf("%s: %v, want %s", tc.path, paths, tc.want)
 		}
 	}
 }

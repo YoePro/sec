@@ -1,0 +1,15 @@
+module hosted_c_linux
+
+// Types that Linux has with glibc and with musl on every architecture.
+
+@cAlias(name: "c::signal::sig_atomic_t", target: c::int)
+
+@cAlias(name: "c::wchar::wint_t", target: c::uint)
+
+@cAlias(name: "c::time::clock_t", target: c::long)
+@cAlias(name: "c::time::clockid_t", target: c::int)
+
+@cAlias(name: "c::posix::mode_t", target: c::uint)
+@cAlias(name: "c::posix::id_t", target: c::uint)
+@cAlias(name: "c::posix::sa_family_t", target: c::ushort)
+@cAlias(name: "c::posix::nfds_t", target: c::ulong)

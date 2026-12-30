@@ -1,0 +1,92 @@
+{
+  "P2047": {
+    "description": "An embedded MLIR body requires an explicitly unsafe callable.",
+    "explanation": "An embedded MLIR body requires an explicitly unsafe callable. The original MLIR detail and available callable, operation, dialect and target facts travel through the ordinary Sec diagnostic occurrence. Rules: rules/memory/unsafe.md §56; rules/tooling/diagnostics.md §§7–10,14.",
+    "common_causes": [
+      "The mlir body marker follows a function or method without unsafe."
+    ],
+    "valid_alternatives": [
+      "Declare the callable unsafe and satisfy its caller obligations, or use an ordinary Sec body."
+    ],
+    "example": "Scenario: fn F() void mlir { func.return } is rejected; unsafe fn is the permitted boundary.",
+    "related": [
+      "P2046"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1326": {
+    "description": "An embedded MLIR body has an invalid scope or binding.",
+    "explanation": "An embedded MLIR body has an invalid scope or binding. The original MLIR detail and available callable, operation, dialect and target facts travel through the ordinary Sec diagnostic occurrence. Rules: rules/memory/unsafe.md §56; rules/tooling/diagnostics.md §§7–10,14.",
+    "common_causes": [
+      "An operation refers to an unavailable Sec entry binding or an out-of-scope MLIR value."
+    ],
+    "valid_alternatives": [
+      "Use the declared entry bindings and MLIR lexical scope; do not capture unbound Sec locals."
+    ],
+    "example": "Scenario: the body refers to a value not bound by its signature or MLIR region.",
+    "related": [
+      "S1327"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1327": {
+    "description": "Authored embedded MLIR fails IR verification.",
+    "explanation": "Authored embedded MLIR fails IR verification. The original MLIR detail and available callable, operation, dialect and target facts travel through the ordinary Sec diagnostic occurrence. Rules: rules/memory/unsafe.md §56; rules/tooling/diagnostics.md §§7–10,14.",
+    "common_causes": [
+      "The source-authored operation or region violates the selected dialect verifier."
+    ],
+    "valid_alternatives": [
+      "Correct the authored IR using the retained verifier detail. Compiler-transformation failures belong to the internal compiler failure path instead."
+    ],
+    "example": "Scenario: an authored operation has incompatible operand and result types.",
+    "related": [
+      "S1326"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1328": {
+    "description": "Embedded MLIR is incompatible with the selected compiler or dialect contract.",
+    "explanation": "Embedded MLIR is incompatible with the selected compiler or dialect contract. The original MLIR detail and available callable, operation, dialect and target facts travel through the ordinary Sec diagnostic occurrence. Rules: rules/memory/unsafe.md §56; rules/tooling/diagnostics.md §§7–10,14.",
+    "common_causes": [
+      "The authored IR requires an identifiable incompatible dialect version or representation contract."
+    ],
+    "valid_alternatives": [
+      "Use IR compatible with the selected compiler and dialect; obsolete physical IR is never silently reinterpreted."
+    ],
+    "example": "Scenario: an operation uses an obsolete identifiable representation contract.",
+    "related": [
+      "S1330"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1329": {
+    "description": "Embedded MLIR violates a selected-target requirement.",
+    "explanation": "Embedded MLIR violates a selected-target requirement. The original MLIR detail and available callable, operation, dialect and target facts travel through the ordinary Sec diagnostic occurrence. Rules: rules/memory/unsafe.md §56; rules/tooling/diagnostics.md §§7–10,14.",
+    "common_causes": [
+      "The selected CompilationPlan cannot satisfy an operation target requirement."
+    ],
+    "valid_alternatives": [
+      "Use an operation valid for the selected target or a defined compile-time target selection. Do not substitute host facts."
+    ],
+    "example": "Scenario: a target-specific operation is unavailable on the selected target.",
+    "related": [
+      "S1330"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1330": {
+    "description": "The compiler cannot lower a required embedded MLIR body or operation.",
+    "explanation": "The compiler cannot lower a required embedded MLIR body or operation. The original MLIR detail and available callable, operation, dialect and target facts travel through the ordinary Sec diagnostic occurrence. Rules: rules/memory/unsafe.md §56; rules/tooling/diagnostics.md §§7–10,14.",
+    "common_causes": [
+      "The current compiler path lacks the required body or dialect lowering."
+    ],
+    "valid_alternatives": [
+      "Use a supported compiler capability or an ordinary Sec implementation; this finding does not prove the source invalid."
+    ],
+    "example": "Scenario: a recognized unsafe MLIR callable reaches an unimplemented Semantic IR body boundary.",
+    "related": [
+      "S1328"
+    ],
+    "since": "Sec 0.1.1"
+  }
+}

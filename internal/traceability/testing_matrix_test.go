@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"sec/internal/governance"
 )
 
 // testingMatrixRow maps one required coverage row of testing.md § 43 to the
@@ -109,8 +111,8 @@ var testingMatrix = []testingMatrixRow{
 	// metadata comes from the test-discovery request.
 	{"43.6", "test discovery from compiler workspace", []string{"cmd/lsp.TestLSPTestDiscoveryMetadata"}, nil},
 	{"43.6", "test CodeLens metadata where supported", []string{"cmd/lsp.TestLSPTestDiscoveryMetadata", "cmd/lsp.TestLSPTestDiscoveryTargetContext"}, nil},
-	{"43.6", "Run Test selection", []string{"cmd/lsp.TestLSPTestDiscoveryMetadata", "cmd/lsp.TestLSPTestSelectionMatchesCLI", "cmd/lsp.TestLSPTestRunActionNeedsCanonicalPlan"}, []string{"LT-J2"}},
-	{"43.6", "Debug Test selection", []string{"cmd/lsp.TestLSPTestDiscoveryMetadata"}, []string{"LT-K"}},
+	{"43.6", "Run Test selection", []string{"cmd/lsp.TestLSPTestDiscoveryMetadata", "cmd/lsp.TestLSPTestSelectionMatchesCLI", "cmd/lsp.TestLSPTestRunActionNeedsCanonicalPlan"}, []string{"TEST-000054"}},
+	{"43.6", "Debug Test selection", []string{"cmd/lsp.TestLSPTestDiscoveryMetadata"}, []string{"TEST-000055"}},
 	{"43.6", "same-module test diagnostics", []string{"cmd/lsp.TestTestPlanBoundaryLSP", "cmd/lsp.TestTestSourceHelperVisibilityLSP"}, nil},
 	{"43.6", "integration-test diagnostics", []string{"cmd/lsp.TestLSPProjectTestsTreeImports", "cmd/lsp.TestLSPIntegrationTestDiscovery"}, nil},
 	{"43.6", "test-only imports", []string{"cmd/lsp.TestLSPProjectTestsTreeImports"}, nil},
@@ -227,28 +229,36 @@ func testFunctions(t *testing.T, dir string) map[string]bool {
 	return found
 }
 
-// remainingTestingItems collects the leading identifiers of every remaining
-// entry in a governance file.
+// remainingTestingItems consumes canonical v2 point identities, rather than
+// guessing legacy IDs from quoted scalar lines or task-description prefixes.
+// Rules: rules/tooling/testing.md §43; governance/governance-schema-v2.md §§2,4,9.
 func remainingTestingItems(t *testing.T, path string) map[string]bool {
 	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	items := map[string]bool{}
-	inRemaining, indent := false, 0
-	for _, line := range strings.Split(string(data), "\n") {
-		trimmed := strings.TrimLeft(line, " ")
-		depth := len(line) - len(trimmed)
-		if strings.HasSuffix(trimmed, ":") && !strings.HasPrefix(trimmed, "- ") {
-			inRemaining, indent = trimmed == "remaining:", depth
-			continue
-		}
-		if inRemaining && depth > indent && strings.HasPrefix(trimmed, `- "`) {
-			if fields := strings.Fields(strings.TrimPrefix(trimmed, `- "`)); len(fields) > 0 {
-				items[fields[0]] = true
-			}
-		}
+	items, err := remainingTestingPointIDs(path, data)
+	if err != nil {
+		t.Fatal(err)
 	}
 	return items
+}
+
+// remainingTestingPointIDs reuses the shared closed local fragment model. Only
+// actual remaining-list membership counts; prose and historical aliases cannot
+// make a completed/partial obligation appear open. Invalid input fails closed.
+// Rules: rules/tooling/testing.md §43; governance/governance-schema-v2.md §§2,4,9.
+func remainingTestingPointIDs(path string, data []byte) (map[string]bool, error) {
+	fragment, err := governance.ParseV2Fragment(path, data, nil)
+	if err != nil {
+		return nil, err
+	}
+	items := map[string]bool{}
+	for _, integration := range fragment.Snapshot().Integrations {
+		for _, point := range integration.Remaining {
+			items[point.ID.String()] = true
+		}
+	}
+	return items, nil
 }

@@ -49,7 +49,7 @@ func ValidateTargetConfiguration(text string) []ManifestError {
 	}
 
 	variants, _ := doc.Table("variant")
-	operatingSystems, architectures := knownPlatformNames()
+	operatingSystems, architectures := PlatformNames()
 	for _, name := range sortedKeys(variants) {
 		table, ok := variants[name].(map[string]any)
 		if !ok {
@@ -149,9 +149,10 @@ func checkPlatformName(report func([]string, string, ...any), variant, key strin
 	report([]string{"variant", variant, key}, "variant.%s.%s %v is not a canonical %s name; use one of %s", variant, key, quoteValue(value), key, strings.Join(names, ", "))
 }
 
-// knownPlatformNames joins the rulebook's canonical names with the names of
+// PlatformNames joins the rulebook's canonical names with the names of
 // every registered target definition.
-func knownPlatformNames() (map[string]bool, map[string]bool) {
+// Rules: rules/projects/projects.md — § 19(4)–(6).
+func PlatformNames() (map[string]bool, map[string]bool) {
 	operatingSystems, architectures := map[string]bool{}, map[string]bool{}
 	for _, name := range canonicalOperatingSystems {
 		operatingSystems[name] = true

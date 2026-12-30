@@ -19,12 +19,13 @@ const maxCodePoint = 0x10FFFF
 // accepts for unicodeVersion. A different file, even one with a matching
 // version header, is rejected so generated tables never drift silently.
 var ucdFileHashes = map[string]string{
-	"UnicodeData.txt":           "0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950",
-	"SpecialCasing.txt":         "8538dea57c184f1ef3783885ea79677b10f6efa06423717157e63712f14d1ad2",
-	"DerivedCoreProperties.txt": "09c928886a178fcafd93c29e4bd59073a058e5a100b716d425cb563ab50f68c9",
-	"CaseFolding.txt":           "a004797658a457bec4dc11683e39f69249ea3b595b752dbea6721c4c9f587b0d",
-	"PropList.txt":              "f438f532e8737bb8a2702126cdf9c4af5e357c58c7acf9d9eb2fc7c1a1d955d6",
-	"emoji/emoji-data.txt":      "80d00f8e616a0ef27fd6b8de3b758c06383b5d917e2977709578e68baf733bf1",
+	"UnicodeData.txt":                 "0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950",
+	"SpecialCasing.txt":               "8538dea57c184f1ef3783885ea79677b10f6efa06423717157e63712f14d1ad2",
+	"DerivedCoreProperties.txt":       "09c928886a178fcafd93c29e4bd59073a058e5a100b716d425cb563ab50f68c9",
+	"CaseFolding.txt":                 "a004797658a457bec4dc11683e39f69249ea3b595b752dbea6721c4c9f587b0d",
+	"PropList.txt":                    "f438f532e8737bb8a2702126cdf9c4af5e357c58c7acf9d9eb2fc7c1a1d955d6",
+	"emoji/emoji-data.txt":            "80d00f8e616a0ef27fd6b8de3b758c06383b5d917e2977709578e68baf733bf1",
+	"auxiliary/WordBreakProperty.txt": "8dbfa17063e11084201f33c3e76d485d3b9166930c71db8e39ed1c9234171aec",
 }
 
 // codePointRange is an inclusive range of code points.
@@ -48,7 +49,8 @@ type specialCasing struct {
 // ucdDatabase holds the UCD facts the generator consumes for one exact
 // Unicode version.
 type ucdDatabase struct {
-	version string
+	version   string
+	wordBreak []wordRange
 
 	// generalCategory maps every assigned code point to its two-letter
 	// General_Category value. Unlisted code points are Cn.
@@ -74,7 +76,7 @@ type ucdDatabase struct {
 	turkicFolding map[rune]rune
 }
 
-// loadUCD reads the six UCD files from dir, verifies that each one is the
+// loadUCD reads the pinned UCD files from dir, verifies that each one is the
 // pinned file for version, and parses them.
 func loadUCD(dir string, version string) (*ucdDatabase, error) {
 	db := &ucdDatabase{version: version}
@@ -88,6 +90,7 @@ func loadUCD(dir string, version string) (*ucdDatabase, error) {
 		{"CaseFolding.txt", func(r io.Reader) error { return db.parseCaseFolding(r, version) }},
 		{"PropList.txt", func(r io.Reader) error { return db.parseBinaryProperties(r, "PropList", version) }},
 		{"emoji/emoji-data.txt", func(r io.Reader) error { return db.parseBinaryProperties(r, "emoji-data", version) }},
+		{"auxiliary/WordBreakProperty.txt", func(r io.Reader) error { return db.parseWordBreak(r, version) }},
 	}
 	for _, step := range steps {
 		path := filepath.Join(dir, step.name)

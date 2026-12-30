@@ -971,5 +971,227 @@
       "S1261"
     ],
     "since": "Sec 0.1 / 0.1.1; see the owning rulebook."
+  },
+  "C1010": {
+    "description": "A key of [build] or [profile.<name>] is no compiler option.",
+    "explanation": "The compiler accepts only the options it knows, so a misspelled option stops the build instead of being ignored. Rules: rules/projects/projects.md § 22.",
+    "common_causes": [
+      "The option name is misspelled.",
+      "A key that belongs to another table is written in [build]."
+    ],
+    "valid_alternatives": [
+      "Correct the name.",
+      "Move the key to the table that owns it."
+    ],
+    "example": "[build]\noptimization = \"none\"",
+    "related": [
+      "C1011",
+      "C1012"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "C1011": {
+    "description": "A compiler option has a value of the wrong type or outside its values.",
+    "explanation": "Every option has a TOML type and a closed set of values. Rules: rules/projects/projects.md § 22.",
+    "common_causes": [
+      "A boolean is written as a string.",
+      "The value is one that another toolchain uses."
+    ],
+    "valid_alternatives": [
+      "Use one of the values that the message lists."
+    ],
+    "example": "[profile.release]\nstrip = true",
+    "related": [
+      "C1010"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "C1012": {
+    "description": "A key that is no longer a compiler option is used as one.",
+    "explanation": "Sec has one compilation track, so backend selects nothing. Diagnostic severity has its own table, and bounds_checks and overflow_checks are editor settings that never change the program. Rules: rules/projects/projects.md §§ 22, 23.",
+    "common_causes": [
+      "The manifest was written for an earlier version.",
+      "A check was meant to be turned off in the built program."
+    ],
+    "valid_alternatives": [
+      "Remove backend.",
+      "Put bounds_checks and overflow_checks in [analysis]."
+    ],
+    "example": "[analysis]\nbounds_checks = false",
+    "related": [
+      "C1010"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "C1013": {
+    "description": "The selected target or toolchain cannot provide a requested option value.",
+    "explanation": "The build stops because a weaker result than the one requested would go unnoticed. Rules: rules/projects/projects.md §§ 22, 25.",
+    "common_causes": [
+      "The option value is not implemented for this target yet.",
+      "The option was set in [build] for every target although one of them lacks it."
+    ],
+    "valid_alternatives": [
+      "Remove the option or choose a value that the target supports.",
+      "Set the option only in the Variant that supports it."
+    ],
+    "example": "[profile.debug]\noptimization = \"none\"",
+    "related": [
+      "C1011"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "C1014": {
+    "description": "The output path of a Target is not inside the Project.",
+    "explanation": "An output path is relative to the Project root and may leave it neither by .. nor through a symbolic link. Nothing is written when the path is refused. Rules: rules/projects/projects.md § 26.",
+    "common_causes": [
+      "The path is absolute or contains ...",
+      "A directory of the path is a link to somewhere else."
+    ],
+    "valid_alternatives": [
+      "Write a path below the Project root.",
+      "Leave output out to use bin/<target>/<variant>/<profile>."
+    ],
+    "example": "[target.worker]\noutput = \"out/worker\"",
+    "related": [
+      "C1015"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "C1015": {
+    "description": "Two artifacts would be written to the same path.",
+    "explanation": "The later artifact would replace the earlier one, so the build stops before anything is written. One output path cannot serve several Variants or profiles. Rules: rules/projects/projects.md § 26.",
+    "common_causes": [
+      "A Target with output has several Variants or profiles.",
+      "Two Targets name the same output."
+    ],
+    "valid_alternatives": [
+      "Give each Target its own output.",
+      "Leave output out, so that Variant and profile become part of the path."
+    ],
+    "example": "[target.worker]\noutput = \"out/worker\"\nvariants = [\"linux-amd64\"]",
+    "related": [
+      "C1014"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1332": {
+    "description": "An asm block names a register that the target does not have, or uses one in a way it cannot be used.",
+    "explanation": "Registers belong to the selected target, never to the computer that runs the compiler. Two operands cannot share one register, and the compiler or the platform owns some registers, such as the stack pointer. Rules: rules/platform/inline_assembly.md, sections 9, 18-20, 35, 37-41 and 73.",
+    "common_causes": [
+      "A register of another architecture.",
+      "Two inputs or two outputs in the same register.",
+      "The stack pointer, frame pointer or a status register as an operand or clobber."
+    ],
+    "valid_alternatives": [
+      "Use a register of the target, and select the source file with @target when the code is for one architecture."
+    ],
+    "example": "Scenario: a build for linux-arm64 has the input rax(number).",
+    "related": [
+      "S1207",
+      "S1331"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1333": {
+    "description": "An asm template has a directive or symbol that reaches outside the asm operation.",
+    "explanation": "An asm operation holds instructions, local labels, data and alignment. Symbols, sections, input files, debug data, the assembler's dialect and the enabled instructions belong to the compiler and the project. Rules: rules/platform/inline_assembly.md, sections 10, 83-85, 87, 88 and 92.",
+    "common_causes": [
+      "A directive such as .globl, .section, .include or .arch.",
+      "A named label, which would become a symbol of the object file."
+    ],
+    "valid_alternatives": [
+      "Declare functions and data in Sec, and select CPU features in the project.",
+      "Use numeric labels such as 1: or names that start with .L."
+    ],
+    "example": "Scenario: the template \".section .init\" tries to choose where its code is placed.",
+    "related": [
+      "S1336"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1334": {
+    "description": "An asm template leaves its operation another way than past its last instruction.",
+    "explanation": "Ordinary asm has one entry and continues with the next Sec statement. A return or a jump out would skip defer, destruction and the compiler's own exit code. Rules: rules/platform/inline_assembly.md, sections 63-70.",
+    "common_causes": [
+      "A machine return instruction.",
+      "A jump to a symbol, to an address, or to a label the template does not define."
+    ],
+    "valid_alternatives": [
+      "Let the asm end and write return in Sec.",
+      "Jump only to labels in the same template."
+    ],
+    "example": "Scenario: the template \"ret\" returns from the enclosing function.",
+    "related": [
+      "S1335",
+      "S1336"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1335": {
+    "description": "An asm template changes the stack pointer.",
+    "explanation": "The compiler owns the stack frame and may keep values below the stack pointer. Listing the stack pointer as a clobber does not permit a change. Rules: rules/platform/inline_assembly.md, sections 72-76.",
+    "common_causes": [
+      "A push or pop instruction.",
+      "An instruction that writes to the stack pointer."
+    ],
+    "valid_alternatives": [
+      "Use another register or a Sec local variable for temporary storage."
+    ],
+    "example": "Scenario: \"pushq %rax\" saves a register on the stack.",
+    "related": [
+      "S1332",
+      "S1334"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1336": {
+    "description": "An asm template names a symbol that the compiler does not know about.",
+    "explanation": "Assembly text is not a source for what a program needs from the linker. The compiler must know each function and variable that a program depends on. Rules: rules/platform/inline_assembly.md, sections 78, 79 and 86.",
+    "common_causes": [
+      "A call to a function by its name.",
+      "The address of a global variable by its name."
+    ],
+    "valid_alternatives": [
+      "Call the function from Sec, or pass its address as an operand."
+    ],
+    "example": "Scenario: \"call malloc\" depends on a C function that no Sec declaration names.",
+    "related": [
+      "S1334"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1337": {
+    "description": "The build cannot run an instruction in an asm template.",
+    "explanation": "An assembler can know an instruction that the selected CPU lacks or that a program may not use. unsafe gives neither a CPU feature nor machine privilege. Rules: rules/platform/inline_assembly.md, sections 14 and 91-93.",
+    "common_causes": [
+      "The project's CPU lacks the feature.",
+      "A privileged instruction in a program for an operating system.",
+      "The target has no inline assembly."
+    ],
+    "valid_alternatives": [
+      "Select a CPU with the feature or enable it in the project.",
+      "Use a service of the operating system."
+    ],
+    "example": "Scenario: \"popcntq %rax, %rax\" is built for the generic amd64 CPU.",
+    "related": [
+      "S1332"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1338": {
+    "description": "The target's assembler does not accept an instruction in an asm template.",
+    "explanation": "Sec checks the asm contract. The assembler owns the instructions and says what is wrong with them. Rules: rules/platform/inline_assembly.md, sections 123, 125 and 127.",
+    "common_causes": [
+      "A misspelled instruction.",
+      "An operand that the instruction cannot have."
+    ],
+    "valid_alternatives": [
+      "Correct the instruction for the target's assembler."
+    ],
+    "example": "Scenario: \"movqq %rax, %rbx\" is not an instruction.",
+    "related": [
+      "S1337"
+    ],
+    "since": "Sec 0.1.1"
   }
 }

@@ -15,7 +15,7 @@ import (
 // object list does not depend on import or file order. The returned cleanup
 // removes the temporary files.
 // Rules: rules/compiler/semantic_ir.md — § 5(1); rules/compiler/linking.md — §§ 9, 15, 18–19.
-func importedModuleObjects(analyzed analyzedProgram, inputFile string, target CompilerTarget, entry *semantic.Module, mlirBin string, triple string) ([]string, func()) {
+func importedModuleObjects(analyzed analyzedProgram, inputFile string, target CompilerTarget, entry *semantic.Module, mlirBin string, triple string) ([]linkUnit, func()) {
 	temporary := []string{}
 	cleanup := func() {
 		for _, path := range temporary {
@@ -32,7 +32,7 @@ func importedModuleObjects(analyzed analyzedProgram, inputFile string, target Co
 		reportPipelineError(moduleABIStage, err)
 		exitCLI(4)
 	}
-	objects := []string{}
+	objects := []linkUnit{}
 	for _, name := range names {
 		secMLIR := emitSecDialectModule(units[name], analyzed, target, true)
 		llvmDialectPath, removeDialect := lowerToLLVMDialect(secMLIR, "", mlirBin, "")
@@ -46,7 +46,7 @@ func importedModuleObjects(analyzed analyzedProgram, inputFile string, target Co
 		if removeLLVM {
 			temporary = append(temporary, llvmPath)
 		}
-		translateToLLVMIR(llvmDialectPath, llvmPath, mlirBin)
+		translateToLLVMIR(analyzed.Analyzer, llvmDialectPath, llvmPath, mlirBin)
 		removeDialect()
 		objectPath, removeObject, err := createTempOutputPath(".o")
 		if err != nil {
@@ -57,12 +57,12 @@ func importedModuleObjects(analyzed analyzedProgram, inputFile string, target Co
 		if removeObject {
 			temporary = append(temporary, objectPath)
 		}
-		if err := mlirtoolchain.NewToolchain(mlirBin).CompileObject(llvmPath, objectPath, triple); err != nil {
+		if err := mlirtoolchain.NewToolchain(mlirBin).CompileObject(llvmPath, objectPath, triple, analyzed.Analyzer.PlanCPU().Codegen...); err != nil {
 			cleanup()
-			reportPipelineError("object code generation", err)
+			reportPipelineError("object code generation", withAsmSource(analyzed.Analyzer, err))
 			exitCLI(4)
 		}
-		objects = append(objects, objectPath)
+		objects = append(objects, linkUnit{module: units[name], object: objectPath, export: true})
 	}
 	return objects, cleanup
 }

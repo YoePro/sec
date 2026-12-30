@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-04
-- **Last updated:** 2026-12-08 (§§ 96–98 callable stack and reentry guarantees; §§ 3, 5.3, 7, 68, 72, 84, 85, 93); 2026-12-01 (§ 68(7) interface method requirements, MD-053); 2026-11-07 (stable chapter, subsection, and paragraph numbering); 2026-09-29
+- **Last updated:** 2026-12-30 (§§ 52(5), 68(8) `@noCopy` on named function types); 2026-12-08 (§§ 96–98 callable stack and reentry guarantees; §§ 3, 5.3, 7, 68, 72, 84, 85, 93); 2026-12-01 (§ 68(7) interface method requirements, MD-053); 2026-11-07 (stable chapter, subsection, and paragraph numbering); 2026-09-29
 - **Document revision:** 1.2
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/foundations/attributes.md`
@@ -1622,6 +1622,8 @@ type references
 
 **§ 52(4)** A variable cannot override the copy policy of its type.
 
+**§ 52(5)** A named native function-type declaration is a valid `@noCopy` target, for `fn`, `mut fn` and `-> fn` types (`rules/declarations/lambda-functions.md` § 48.2). No inline annotation exists on an anonymous function type, binding, parameter or field.
+
 ---
 
 ## § 53 `@noCopy` and fields
@@ -1949,8 +1951,9 @@ type Callback fn() void
 ```
 
 No inline placement exists: `type Calculator @noReentry fn(int) int` and an
-attributed anonymous parameter or field type are invalid. `@isr`,
-`@interrupt`, `@interruptSafe` and every other attribute remain invalid on a
+attributed anonymous parameter or field type are invalid. `@noCopy`
+is the one other attribute allowed there (§ 52(5)). `@isr`, `@interrupt`,
+`@interruptSafe` and every other attribute remain invalid on a
 function type.
 
 **§ 68(9)** `@stackBound` and `@noReentry` may attach to ordinary named functions, named

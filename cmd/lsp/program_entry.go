@@ -1,12 +1,9 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
-
 	"sec/internal/ast"
 	"sec/internal/lexer"
-	"sec/internal/project"
+	platformtarget "sec/internal/platform/target"
 	"sec/internal/sema"
 )
 
@@ -44,28 +41,9 @@ func lspProgramEntryErrors(analyzer *sema.Analyzer, program *ast.Program, source
 	return analyzer.ValidateProgramEntry(kind, module, anchor)
 }
 
-// lspSourceTargetKind reads the kind of the manifest Target that owns a
-// source, from the unsaved manifest overlay when present. It is the same
-// selection the entry check uses, and it is applied before analysis so a
-// library Target never acquires a program-entry root
-// (initialization.md § 26).
+// lspSourceTargetKind is the kind of the project Target that owns a source, as
+// the analyzer of the document has it.
+// Rules: rules/projects/projects.md — §§ 17, 49(1–2); rules/compiler/initialization.md — § 26.
 func lspSourceTargetKind(sourcePath string, overlay sourceOverlay) (sema.ProgramTargetKind, bool) {
-	if sourcePath == "" {
-		return "", false
-	}
-	root := findProjectRoot(sourcePath)
-	manifestPath := filepath.Join(root, ".sec", "sec.toml")
-	manifest, ok := overlay.Sources[normalizedSourcePath(manifestPath)]
-	if !ok {
-		data, err := os.ReadFile(manifestPath)
-		if err != nil {
-			return "", false
-		}
-		manifest = string(data)
-	}
-	target, found := project.TargetForSource(project.ParseManifestTargets(manifest), root, sourcePath)
-	if !found || target.Kind == "" {
-		return "", false
-	}
-	return sema.ProgramTargetKind(target.Kind), true
+	return lspPlanRequest(sourcePath, overlay, platformtarget.Target{}).TargetKind()
 }

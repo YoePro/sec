@@ -31,8 +31,10 @@ arch = "amd64"
 abi = "gnu"
 c_runtime = "glibc"
 c_runtime_version = "2.39"
+c_bindings = { id = "demo.hosted-c" }
 
 [variant.windows-amd64]
+c_bindings = { id = "demo.hosted-c" }
 os = "windows"
 arch = "amd64"
 abi = "msvc"
@@ -43,10 +45,10 @@ c_runtime = "ucrt"
 	}
 	file := filepath.Join(root, ".sec", "platform", "c-bindings.toml")
 
-	if code, out := runCBindings(t, "init", "--id", "sec.hosted-c", "--version", "1.0.0", "--source-root", "sec/platform", "--file", file, "--json"); code != 0 || !strings.Contains(out, `"changed": true`) {
+	if code, out := runCBindings(t, "init", "--id", "demo.hosted-c", "--version", "1.0.0", "--source-root", "sec/platform", "--file", file, "--json"); code != 0 || !strings.Contains(out, `"changed": true`) {
 		t.Fatalf("init = %d %s", code, out)
 	}
-	if code, out := runCBindings(t, "init", "--id", "sec.hosted-c", "--version", "1.0.0", "--source-root", "sec/platform", "--file", file, "--json"); code != 0 || !strings.Contains(out, `"changed": false`) {
+	if code, out := runCBindings(t, "init", "--id", "demo.hosted-c", "--version", "1.0.0", "--source-root", "sec/platform", "--file", file, "--json"); code != 0 || !strings.Contains(out, `"changed": false`) {
 		t.Fatalf("repeated init = %d %s", code, out)
 	}
 	before, _ := os.ReadFile(file)
@@ -83,7 +85,7 @@ modules = ["c/linux/glibc/amd64"]
 			Environments map[string]json.RawMessage `json:"environments"`
 		} `json:"package"`
 	}
-	if code != 0 || json.Unmarshal([]byte(out), &shown) != nil || len(shown.FileSHA) != 64 || shown.Package.ID != "sec.hosted-c" || len(shown.Package.Environments) != 1 {
+	if code != 0 || json.Unmarshal([]byte(out), &shown) != nil || len(shown.FileSHA) != 64 || shown.Package.ID != "demo.hosted-c" || len(shown.Package.Environments) != 1 {
 		t.Fatalf("show = %d %s", code, out)
 	}
 	if code, out := runCBindings(t, "validate", "--file", file, "--variant", "linux-amd64", "--json"); code != 2 || !strings.Contains(out, "c-bindings.missing-module") {
@@ -151,7 +153,7 @@ func decodeCBindingsResult(t *testing.T, out string) cBindingsCLIResult {
 // permission preservation and the stable JSON result contract.
 func TestPlatformCBindingsMutations(t *testing.T) {
 	file := filepath.Join(t.TempDir(), ".sec", "platform", "c-bindings.toml")
-	if code, out := runCBindings(t, "init", "--id", "sec.hosted-c", "--version", "1.0.0", "--source-root", "sec/platform", "--file", file); code != 0 {
+	if code, out := runCBindings(t, "init", "--id", "demo.hosted-c", "--version", "1.0.0", "--source-root", "sec/platform", "--file", file); code != 0 {
 		t.Fatalf("init = %d %s", code, out)
 	}
 	if info, err := os.Stat(file); err != nil || info.Mode().Perm() != 0o644 {
@@ -195,7 +197,7 @@ func TestPlatformCBindingsMutations(t *testing.T) {
 		}
 	}
 	final, _ := os.ReadFile(file)
-	want := "schema_version = 1\n\n# keep this comment\n[bindings]\nid = \"sec.hosted-c\"\nversion = \"1.1.0\"\nsource_root = \"sec/platform\"\n\n" +
+	want := "schema_version = 1\n\n# keep this comment\n[bindings]\nid = \"demo.hosted-c\"\nversion = \"1.1.0\"\nsource_root = \"sec/platform\"\n\n" +
 		"[modules]\ncommon = [\"c/common\"]\n\n[environments.linux-amd64-glibc]\nos = \"linux\"\narch = \"amd64\"\nabi = \"gnu\"\nc_runtime = \"glibc\"\nmodules = [\"c/linux/glibc/amd64\"]\n"
 	if string(final) != want {
 		t.Fatalf("final file:\n%s\nwant:\n%s", final, want)

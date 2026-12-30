@@ -151,21 +151,18 @@ func analysisForTargetContext(ctx context.Context, uri, text string, overlay sou
 	}
 	lspserver.AssembleModuleForTarget(program, path, overlay.Sources, target)
 	resolveCoreSources(program, path, overlay)
-	imports := resolveSourceImportsForTarget(program, map[string]bool{}, path, target, overlay)
-	analyzer := newLSPAnalyzerWithOverlay(uri, program, overlay)
+	imports := resolveSourceImportsForTarget(program, path, target, overlay)
+	var analyzer *sema.Analyzer
 	var planKey any
 	if definition, found := platformtarget.Find(target); found {
-		plan, err := definition.ScalarPlan()
-		if selected, ok := selectedLSPPlan(path, overlay); ok && selected.TargetOS == target.OS && selected.TargetArch == target.Arch {
-			plan, err = selected, nil
-		}
-		if err == nil {
+		if plan, problems := lspPlanRequest(path, overlay, target).ScalarPlan(definition); len(problems) == 0 {
 			planKey = plan
 			analyzer = sema.NewAnalyzerWithScalarPlanAndDepth(plan, sema.AnalysisInteractive)
-			analyzer.SetSourceSelection(lspSourceSelection(analyzer, path, overlay))
-			applyLSPCBindingPlan(analyzer, program, path)
-			applyLSPBuildInfo(analyzer, path, overlay)
+			configureLSPAnalyzer(analyzer, program, path, overlay)
 		}
+	}
+	if analyzer == nil {
+		analyzer = newLSPAnalyzerWithOverlay(uri, program, overlay)
 	}
 	analysisCache.Lock()
 	epoch := analysisCache.epoch

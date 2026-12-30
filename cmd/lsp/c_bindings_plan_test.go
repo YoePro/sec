@@ -15,8 +15,8 @@ func TestLSPUsesVariantCBindingEnvironment(t *testing.T) {
 	root := t.TempDir()
 	files := map[string]string{
 		".sec/sec.toml": "[project]\nname = \"demo\"\n\n[version]\nmajor = 1\nminor = 0\nrevision = 0\nbuild = 0\nformat = \"[major].[minor].[revision]\"\n\n" +
-			"[variant.linux-amd64]\nos = \"linux\"\narch = \"amd64\"\nabi = \"gnu\"\nc_runtime = \"glibc\"\nc_bindings = { id = \"sec.hosted-c\" }\n",
-		".sec/platform/c-bindings.toml": "schema_version = 1\n\n[bindings]\nid = \"sec.hosted-c\"\nversion = \"1.0.0\"\nsource_root = \"sec/platform\"\n\n" +
+			"[variant.linux-amd64]\nos = \"linux\"\narch = \"amd64\"\nabi = \"gnu\"\nc_runtime = \"glibc\"\nc_bindings = { id = \"demo.hosted-c\" }\n",
+		".sec/platform/c-bindings.toml": "schema_version = 1\n\n[bindings]\nid = \"demo.hosted-c\"\nversion = \"1.0.0\"\nsource_root = \"sec/platform\"\n\n" +
 			"[environments.linux-amd64-glibc]\nos = \"linux\"\narch = \"amd64\"\nabi = \"gnu\"\nc_runtime = \"glibc\"\nmodules = [\"c/linux\"]\n",
 		"sec/platform/c/linux/linux.sec": "module linux\n\n@cAlias(name: \"c::stddef::size_t\", target: c::ulong)\n",
 		"app/app.sec":                    "module app\n\nfn Use() void {\n    let size: c::stddef::size_t := 1\n    discard size\n}\n",

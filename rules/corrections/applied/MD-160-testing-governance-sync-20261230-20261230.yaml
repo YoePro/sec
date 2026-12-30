@@ -1,0 +1,56 @@
+# Schema-v2 merge supplement for governance/testing.yaml.
+# Edit existing point descriptions by exact ID; preserve state, evidence,
+# historical metadata and all other entries. No new point IDs.
+# Baseline 079c010b0cefc6ca352a1110265e77e2c2749a44; target 0.1.1.
+schema_version: 2
+area: testing
+purpose: Canonical project test selectors and logical Target editor Run.
+integrations:
+  - id: tooling.language-testing
+    area: language-testing-and-tooling
+    remaining:
+      - id: TEST-000054
+        description: >-
+          LT-J2 editor Run with a selected logical Target/Variant
+          (split 2026-12-08 from LT-J; testing.md §§ 26.4, 39.5-39.7;
+          projects.md § 20). MD-160 (owner decision 2026-12-30) resolves
+          the named sec test Target, --variant and --profile selection,
+          plus explicit --module and --file scope. Generate the same
+          compiler-owned canonical command and TestCompilationPlan
+          for editor Run as for CLI, retaining exact test identities,
+          structured JSON, selected Target/Variant/Profile and valid
+          test execution provider. Update LT-J's old physical-input
+          command generation to the resolved selectors without a
+          second runner. Test selected logical Target/Variant/Profile
+          execution, module/file/name selection, exact command parity,
+          unsupported execution with its reason and no host/default
+          plan fallback. Keep Run unavailable for genuinely unsupported
+          plans until verified; LT-K Debug remains separate.
+      - id: TEST-000056
+        description: >-
+          LT-F2 canonical project module/path selectors
+          (split 2026-12-07 from LT-F; testing.md §§ 26.4, 28.2-28.7;
+          projects.md § 20; modules.md § 7). MD-160 (owner decision
+          2026-12-30) resolves positional named Target selection,
+          repeatable --module exact canonical import path or
+          prefix/... and --file exact project-root-relative test
+          file, union/deduplication followed by --run filtering.
+          Preserve default project white-box plus integration scope;
+          named Target defaults to its production-graph project
+          white-box tests, explicit scope uses the selected plan and
+          can name distinct tests/ integration modules. Do not run
+          external dependencies' own tests. Resolve canonical identity
+          and physical project containment including aliases/nested
+          boundaries; reject invalid or unresolved selectors rather
+          than guessing or silently including unrelated tests.
+          Select all named Target Variants unless filtered, apply
+          the selected build profile and reject/report unavailable
+          execution without host fallback. Share selector resolution
+          with sec check and sec analyse where applicable, preserve
+          the separate sec build Target model, and migrate old sec test
+          file/directory/glob forms with focused help. Test exact and
+          recursive identities, repeated/overlapping selectors, file
+          containment, integration/dependency scope, Target/Variant/
+          Profile selection, name intersection, no duplicate execution,
+          and shared CLI behavior. Coordinate TEST-000054 editor Run
+          without duplicating implementation ownership.

@@ -51,17 +51,21 @@ type ResourceBlock struct {
 }
 
 // ResourceFlow consumes finite canonical resource identities and an explicit
-// reachable-edge CFG. InitialHeld describes represented caller/entry facts.
+// reachable-edge CFG. InitialHeld and InitialWaits retain caller/entry facts;
+// EntryUnreachable explicitly denotes bottom, rather than a reachable empty
+// state. Initial waits are possible dependencies, not simultaneous-wait proofs.
 // Absence of an event/identity never proves complete source coverage. The producer
 // removes proven-unreachable edges and must normalize alias/ownership facts into
 // this scope before supplying successful acquisition or complete release events.
 // Rules: rules/analysis/deadlock_analysis.md §§5–6,12–20,41–43,47,59.
 type ResourceFlow struct {
-	Scope       string
-	Resources   []NodeID
-	Entry       FlowBlockID
-	InitialHeld []HeldResource
-	Blocks      []ResourceBlock
+	Scope            string
+	Resources        []NodeID
+	Entry            FlowBlockID
+	InitialHeld      []HeldResource
+	InitialWaits     []NodeID
+	EntryUnreachable bool
+	Blocks           []ResourceBlock
 }
 
 // ResourceState is detached point-local data. PossibleWaits contains a may-wait

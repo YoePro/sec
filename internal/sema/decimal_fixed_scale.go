@@ -408,6 +408,65 @@ func FixedDecimalScaleContractOf(typ Type) (ScaleContract, bool) {
 	return fixedDecimalScaleContract(typ)
 }
 
+// checkFixedScalePlacement rejects a compile-time value that has no place on
+// the grid of a fixed-scale decimal type: it would be rounded, or its
+// coefficient is wider than the type's. A conversion also names the error its
+// runtime form would return.
+// Rules: rules/types/types.md — §§ 12.1(2), 45A(1), 45A(3).
+func (a *Analyzer) checkFixedScalePlacement(target Type, expr ast.Expression, exact *big.Rat, use string, conversion bool) bool {
+	scale, fixed := fixedDecimalScaleContract(target)
+	if !fixed || scale.Value > maxFixedScaleMagnitude || scale.Value < -maxFixedScaleMagnitude {
+		return false
+	}
+	failure := func(name string) string {
+		if conversion {
+			return " (ConversionError." + name + ")"
+		}
+		return ""
+	}
+	token := expressionToken(expr)
+	scaled := scaledRat(exact, scale.Value)
+	if !scaled.IsInt() {
+		a.addErrorAtTokenWithMetadata(token, diagnostics.ValueViolatesContract, fmt.Sprintf("use a value with at most %d fractional digits, or round it explicitly", scale.Value),
+			"%s cannot be %s %s without rounding to scale %d%s", expr.String(), use, typeDisplayName(target), scale.Value, failure("PrecisionLoss"))
+		return true
+	}
+	width := scale.Width
+	if width == 0 {
+		width = 64
+	}
+	limitMax, limitMin := decimalCoefficientLimits(width)
+	if coefficient := scaled.Num(); coefficient.Cmp(limitMax) > 0 || coefficient.Cmp(new(big.Int).Neg(limitMin)) < 0 {
+		a.addErrorAtTokenWithMetadata(token, diagnostics.ValueViolatesContract, "use a smaller value or decimal128",
+			"%s does not fit a %d-bit coefficient of %s at scale %d%s", expr.String(), width, typeDisplayName(target), scale.Value, failure("OutOfRange"))
+		return true
+	}
+	return false
+}
+
+// checkDecimalConstantContracts rejects a compile-time decimal value that a
+// named decimal type cannot hold where the value initializes, is assigned to
+// or is returned as that type.
+// Rules: rules/types/contracts.md — §§ 12(1), 16; rules/types/types.md — § 45A.
+func (a *Analyzer) checkDecimalConstantContracts(typ Type, expr ast.Expression) bool {
+	if typ.Kind != DecimalType || !typ.Named || !hasContracts(typ) || expr == nil || !isUntypedNumericExpression(expr) {
+		return false
+	}
+	exact, known := a.constantRationalValue(expr)
+	if !known {
+		return false
+	}
+	if a.checkFixedScalePlacement(typ, expr, exact, "used as", false) {
+		return true
+	}
+	violated, ok := firstViolatedContract(typ, DefaultConstant{Kind: DecimalType, Exact: exact, Lexeme: expr.String()})
+	if ok {
+		a.addContractError(expressionToken(expr), violated, diagnostics.ValueViolatesContract, "use a value satisfying every contract of the named type",
+			"%s violates %s of %s", expr.String(), describeContract(violated), typeDisplayName(typ))
+	}
+	return ok
+}
+
 // checkDecimalConstantConversion validates a compile-time decimal argument
 // converted into a named decimal type with contracts, in the order of
 // MD-049 § 15(3): placement on the fixed-scale grid (PrecisionLoss), the
@@ -426,23 +485,8 @@ func (a *Analyzer) checkDecimalConstantConversion(call *ast.CallExpression, targ
 	}
 	token := expressionToken(argument)
 	value := DefaultConstant{Kind: DecimalType, Exact: exact, Lexeme: argument.String()}
-	if scale, fixed := fixedDecimalScaleContract(target); fixed && scale.Value <= maxFixedScaleMagnitude && scale.Value >= -maxFixedScaleMagnitude {
-		scaled := scaledRat(exact, scale.Value)
-		if !scaled.IsInt() {
-			a.addErrorAtTokenWithMetadata(token, diagnostics.ValueViolatesContract, fmt.Sprintf("use a value with at most %d fractional digits, or round it explicitly", scale.Value),
-				"%s cannot be converted to %s without rounding to scale %d (ConversionError.PrecisionLoss)", argument.String(), typeDisplayName(target), scale.Value)
-			return true
-		}
-		width := scale.Width
-		if width == 0 {
-			width = 64
-		}
-		limitMax, limitMin := decimalCoefficientLimits(width)
-		if coefficient := scaled.Num(); coefficient.Cmp(limitMax) > 0 || coefficient.Cmp(new(big.Int).Neg(limitMin)) < 0 {
-			a.addErrorAtTokenWithMetadata(token, diagnostics.ValueViolatesContract, "use a smaller value or decimal128",
-				"%s does not fit a %d-bit coefficient of %s at scale %d (ConversionError.OutOfRange)", argument.String(), width, typeDisplayName(target), scale.Value)
-			return true
-		}
+	if a.checkFixedScalePlacement(target, argument, exact, "converted to", true) {
+		return true
 	}
 	if violated, ok := firstViolatedContract(target, value); ok {
 		a.addContractError(token, violated, diagnostics.ValueViolatesContract, "use a value satisfying every contract of the named type",

@@ -99,8 +99,10 @@ var llvmDialectModuleName = regexp.MustCompile(`(?m)^module @(?:([A-Za-z_][A-Za-
 // LLVM build as mlir-translate. Textual LLVM IR is version-specific, so it
 // never crosses into a differently versioned tool; the system C driver only
 // links the object (position-independent, for default PIE links).
-// Rules: rules/mlir/packages/sec-mlir-dialect_package27.md §§17–18,34,36,40.
-func (t Toolchain) CompileObject(llvmPath string, objectPath string, triple string) error {
+// processor holds the plan's options for its CPU (layout.CPUModel.Codegen).
+// Rules: rules/mlir/packages/sec-mlir-dialect_package27.md §§17–18,34,36,40;
+// rules/platform/platform_model.md § 6.
+func (t Toolchain) CompileObject(llvmPath string, objectPath string, triple string, processor ...string) error {
 	llc, err := t.matchingLLVMCodegen()
 	if err != nil {
 		return err
@@ -122,9 +124,13 @@ func (t Toolchain) CompileObject(llvmPath string, objectPath string, triple stri
 	if err := file.Close(); err != nil {
 		return err
 	}
-	args := []string{"-filetype=obj", "-relocation-model=pic", "-mtriple=" + triple, llvmPath, "-o", file.Name()}
+	args := append([]string{"-filetype=obj", "-relocation-model=pic", "-mtriple=" + triple}, processor...)
+	args = append(args, llvmPath, "-o", file.Name())
 	if err := t.run(llc, args...); err != nil {
-		return err
+		if lacksTarget(err) {
+			return diagnostics.PlatformErrorf(diagnostics.MissingToolchainSupport, "%s cannot generate code for %s; use an LLVM built with that target", llc, triple)
+		}
+		return t.locateAssembly(err, llc, llvmPath, processor...)
 	}
 	if err := verifyTargetObject(file.Name(), triple); err != nil {
 		return err
@@ -349,9 +355,16 @@ func (t Toolchain) toolPath(name string) (string, error) {
 	}
 	path, err := exec.LookPath(name)
 	if err != nil {
-		return "", fmt.Errorf("%s not found; set SEC_MLIR_BIN or pass --mlir-bin", name)
+		return "", diagnostics.PlatformErrorf(diagnostics.MissingToolchainSupport, "%s not found; set SEC_MLIR_BIN or pass --mlir-bin", name)
 	}
 	return path, nil
+}
+
+// lacksTarget reports whether llc failed because it was built without the
+// target's code generator.
+// Rules: rules/platform/platform_model.md — §§ 15, 24.
+func lacksTarget(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "unable to get target for")
 }
 
 func expandHome(path string) string {

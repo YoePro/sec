@@ -107,6 +107,12 @@ func (a *Analyzer) reportUnresolvedForeignType(name string, token lexer.Token) b
 			"%s is not a compiler-known fundamental C ABI type", name)
 		return true
 	}
+	if a.cBindingSurface.Unresolved != "" {
+		a.addErrorAtTokenWithMetadata(token, diagnostics.ForeignUnresolvedCBindingType,
+			"Name the environment in the Variant: c_runtime, c_runtime_version where the environment asks for one, and c_bindings when several fit. `sec platform c-bindings resolve --variant NAME` shows the result.",
+			"%s cannot be resolved, because no C binding environment is selected: %s", name, a.cBindingSurface.Unresolved)
+		return true
+	}
 	a.addErrorAtTokenWithMetadata(token, diagnostics.ForeignUnresolvedCBindingType,
 		"c:: binding names come from the Variant's selected C binding environment (.sec/platform/c-bindings.toml and @cAlias in its modules); check the selection with `sec platform c-bindings resolve --variant NAME`.",
 		"%s cannot be resolved: no C binding environment defines it for the active target", name)

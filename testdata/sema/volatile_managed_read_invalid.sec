@@ -1,0 +1,12 @@
+// Values that own or borrow storage are not made from physical bits.
+// Rules: rules/platform/volatile.md § 36.
+module main
+
+interface Measured { fn Area() int }
+
+fn Callable(p: RawPtr[fn(int) int]) void { discard unsafe p.VolatileRead() }
+fn Abstract(p: RawPtr[Measured]) void { discard unsafe p.VolatileRead() }
+fn Failure(p: RawPtr[error]) void { discard unsafe p.VolatileRead() }
+fn Foreign(p: RawPtr[c::fn(int32) int32]) void { discard unsafe p.VolatileRead() }
+
+fn Address(p: RawPtr[RawPtr[byte]]) RawPtr[byte] { return unsafe p.VolatileRead() }

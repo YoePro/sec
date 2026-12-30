@@ -17,7 +17,7 @@ func TestVariantsResolveTheirOwnCBindings(t *testing.T) {
 	testsupport.RequireSecMLIROptPath(t)
 	variant := func(target, os, arch, abi, runtime string) string {
 		return "[variant." + target + "]\nos = \"" + os + "\"\narch = \"" + arch + "\"\nabi = \"" + abi + "\"\nc_runtime = \"" + runtime +
-			"\"\nc_bindings = { id = \"sec.hosted-c\", version = \"=1.0.0\" }\n\n"
+			"\"\nc_bindings = { id = \"demo.hosted-c\", version = \"=1.0.0\" }\n\n"
 	}
 	root := writeCBindingProject(t, "[version]\nmajor = 0\nminor = 1\nrevision = 0\nbuild = 0\nformat = \"[major].[minor].[revision]\"\n\n"+
 		variant("linux-amd64", "linux", "amd64", "gnu", "glibc")+variant("linux-arm64", "linux", "arm64", "gnu", "musl")+

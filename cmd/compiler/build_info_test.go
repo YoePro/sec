@@ -51,7 +51,7 @@ func writeBuildInfoProject(t *testing.T, manifest string) string {
 func TestCLIBuildInfoSnapshot(t *testing.T) {
 	arm, _ := parseCompilerTarget("linux-arm64")
 	source := writeBuildInfoProject(t, buildInfoManifest)
-	snapshot := cliBuildInfo([]string{source}, arm)
+	snapshot := cliPlanRequest([]string{source}, arm).BuildInfo()
 	if snapshot == nil {
 		t.Fatal("no snapshot")
 	}
@@ -62,11 +62,11 @@ func TestCLIBuildInfoSnapshot(t *testing.T) {
 		t.Fatalf("snapshot = %+v", snapshot)
 	}
 	amd, _ := parseCompilerTarget("linux-amd64")
-	if snapshot := cliBuildInfo([]string{source}, amd); snapshot != nil {
+	if snapshot := cliPlanRequest([]string{source}, amd).BuildInfo(); snapshot != nil {
 		t.Fatalf("variant-less platform produced %+v", snapshot)
 	}
 	noProfile := writeBuildInfoProject(t, strings.Replace(buildInfoManifest, "[build]\nprofile='debug'\n", "", 1))
-	if snapshot := cliBuildInfo([]string{noProfile}, arm); snapshot != nil {
+	if snapshot := cliPlanRequest([]string{noProfile}, arm).BuildInfo(); snapshot != nil {
 		t.Fatalf("profile-less manifest produced %+v", snapshot)
 	}
 }

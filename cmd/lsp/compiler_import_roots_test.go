@@ -32,7 +32,7 @@ func TestCompilerImportRootSelection(t *testing.T) {
 		{"platform/missing", ""}, {"platform", ""}, {"std/missing", ""},
 		{"ordinary/module", "ordinary/module.sec"}, {"../outside", ""},
 	} {
-		paths := sourceIncludePaths(tc.path, source)
+		paths := importSources(tc.path, source)
 		ok := len(paths) != 0
 		if tc.want == "" {
 			if ok || len(paths) != 0 {

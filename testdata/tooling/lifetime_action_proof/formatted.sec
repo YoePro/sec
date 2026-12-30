@@ -1,0 +1,7 @@
+module main
+
+fn A() void {
+    let value := 1
+    let h := ref value
+    discard h
+}

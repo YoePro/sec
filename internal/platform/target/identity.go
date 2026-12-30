@@ -2,8 +2,11 @@ package target
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
+
+	"sec/internal/diagnostics"
 )
 
 // IdentityResolutionFailure separates a missing definition from a conflicting
@@ -33,6 +36,20 @@ func (e *IdentityResolutionError) Error() string {
 		return fmt.Sprintf("ambiguous target identity %q (canonical %q): %s", e.Requested.String(), e.Canonical.String(), strings.Join(e.Candidates, ", "))
 	}
 	return fmt.Sprintf("unknown target identity %q (canonical OS %q, architecture %q)", e.Requested.String(), e.Canonical.OS, e.Canonical.Arch)
+}
+
+// PlatformCause tells a name that no target has from two known names that no
+// target combines, and both from a registry with two definitions of one target.
+// Rules: rules/platform/platform_model.md — §§ 16, 24.
+func (e *IdentityResolutionError) PlatformCause() diagnostics.PlatformCause {
+	if e.Kind == AmbiguousTargetIdentity {
+		return diagnostics.RegistryDefinitionError
+	}
+	if slices.ContainsFunc(definitions, func(definition Definition) bool { return definition.OS == e.Canonical.OS }) &&
+		slices.ContainsFunc(definitions, func(definition Definition) bool { return definition.Arch == e.Canonical.Arch }) {
+		return diagnostics.UnsupportedCombination
+	}
+	return diagnostics.UnknownDefinition
 }
 
 // ResolveIdentity normalizes the defined input aliases at the registry boundary

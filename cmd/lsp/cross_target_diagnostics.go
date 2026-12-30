@@ -12,6 +12,7 @@ import (
 
 	lspserver "sec/internal/lsp/server"
 	platformtarget "sec/internal/platform/target"
+	"sec/internal/project"
 )
 
 // crossTargetResult holds, for one document text, the diagnostics of every
@@ -99,7 +100,7 @@ func computeCrossTargetDiagnosticsContext(ctx context.Context, uri string, text 
 			if variantOverlay.Targets == nil {
 				variantOverlay.Targets = map[string]lspTargetSelection{}
 			}
-			variantOverlay.Targets[normalizedSourcePath(findProjectRoot(path))] = option.lspTargetSelection
+			variantOverlay.Targets[normalizedSourcePath(project.RootOf(path))] = option.lspTargetSelection
 			result.perTarget[name] = semanticDiagnosticsForTargetContext(ctx, uri, text, variantOverlay, target)
 			if option.Active {
 				result.active = name

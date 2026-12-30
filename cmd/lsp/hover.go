@@ -27,6 +27,7 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 	// The manifest's lsp_depth selects how much call-graph and effect detail
 	// hover presents (rules/tooling/lsp.md § 33(4a)).
 	hoverDepth := hoverPresentationDepth(path, firstSourceOverlay(overlays))
+	checks := analysisChecksForSource(path, firstSourceOverlay(overlays))
 	program, analyzer := analysis.program, analysis.analyzer
 	defer release()
 	defer func() {
@@ -55,6 +56,13 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 			if suffix := inactiveArmHover(program, analyzer, token); suffix != "" {
 				if !found {
 					result = hoverResult{Contents: markupContent{Kind: "markdown", Value: "Match arm"}, Range: tokenRange(text, token)}
+					found = true
+				}
+				result.Contents.Value += suffix
+			}
+			if suffix := asmHover(program, analyzer, token); suffix != "" {
+				if !found {
+					result = hoverResult{Contents: markupContent{Kind: "markdown", Value: "Inline assembly"}, Range: tokenRange(text, token)}
 					found = true
 				}
 				result.Contents.Value += suffix
@@ -240,10 +248,10 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 		if hover, ok := enumConversionHover(text, program, analyzer, token); ok {
 			return hover, true
 		}
-		if hover, ok := quantityDurationHover(text, program, analyzer, token); ok {
+		if hover, ok := quantityDurationHover(text, program, analyzer, token, checks); ok {
 			return hover, true
 		}
-		if hover, ok := unitConversionHover(text, program, analyzer, token); ok {
+		if hover, ok := unitConversionHover(text, program, analyzer, token, checks); ok {
 			return hover, true
 		}
 		if hover, ok := compareExchangeResultHoverAt(text, program, analyzer, token); ok {
@@ -272,7 +280,7 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 		if member, ok := selectKeywordMember(program, analyzer, token); ok {
 			return compilerKnownMemberHover(tokenRange(text, token), member), true
 		}
-		if hover, ok := tryExpressionHover(text, program, analyzer, token); ok {
+		if hover, ok := tryExpressionHover(text, program, analyzer, token, checks); ok {
 			return hover, true
 		}
 		if hover, ok := tryAssignmentHover(text, program, analyzer, token); ok {
@@ -324,7 +332,7 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 		}
 		if isSelfMemberSelector(text, nameStart) {
 			if contents, ok := selfMemberHoverContents(target, name, analyzer.Functions(), program, path); ok {
-				contents += callGraphHoverSuffix(analyzer, uri, text, pos, hoverDepth)
+				contents += callGraphHoverSuffix(analyzer, uri, text, pos, hoverDepth, checks)
 				return hoverResult{Contents: markupContent{Kind: "markdown", Value: contents}, Range: nameRange}, true
 			}
 		}
@@ -369,7 +377,7 @@ func hoverForSourceWithParameterInsight(uri string, text string, pos position, i
 	}
 	if functions := analyzer.Functions()[name]; len(functions) > 0 && !internalCompilerOverloads(functions) {
 		contents := functionHoverContents(declaredOverloads(analyzer, uri, text, pos, functions), program, path)
-		contents += callGraphHoverSuffix(analyzer, uri, text, pos, hoverDepth)
+		contents += callGraphHoverSuffix(analyzer, uri, text, pos, hoverDepth, checks)
 		return hoverResult{Contents: markupContent{Kind: "markdown", Value: contents}, Range: nameRange}, true
 	}
 	if symbol, ok := analyzer.Symbols()[name]; ok {

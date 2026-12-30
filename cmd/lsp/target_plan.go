@@ -2,12 +2,14 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sec/internal/ast"
+	"sec/internal/compiler/planning"
 	lspserver "sec/internal/lsp/server"
 	"sort"
 	"strconv"
@@ -51,7 +53,7 @@ func lspScalarPlanForOverlay(sourcePath string, overlay sourceOverlay) (layout.R
 	if sourcePath == "" {
 		return layout.ResolvedScalarPlan{}, fmt.Errorf("source path is empty")
 	}
-	root := findProjectRoot(sourcePath)
+	root := project.RootOf(sourcePath)
 	manifest := filepath.Join(root, ".sec", "sec.toml")
 	variants, targets, err := readLSPProjectTargets(manifest)
 	if err != nil {
@@ -304,7 +306,7 @@ func lspActiveTarget(program *ast.Program, sourcePath string, overlays ...source
 		return platformtarget.Target{OS: plan.TargetOS, Arch: plan.TargetArch}
 	}
 	if sourcePath != "" {
-		root := findProjectRoot(sourcePath)
+		root := project.RootOf(sourcePath)
 		variants, targets, err := readLSPProjectTargets(filepath.Join(root, ".sec", "sec.toml"))
 		if err == nil {
 			if selected, err := selectLSPManifestTarget(root, sourcePath, targets); err == nil {
@@ -335,18 +337,10 @@ func lspActiveTarget(program *ast.Program, sourcePath string, overlays ...source
 // lspProfileScalarPlan projects the same frozen manifest policy as the compiler.
 // Rules: rules/platform/target_profiles.md §41B; rules/tooling/lsp.md — Target-aware analysis.
 func lspProfileScalarPlan(definition platformtarget.Definition, manifest, target, variant string) (layout.ResolvedScalarPlan, error) {
-	plan, err := definition.ScalarPlan()
-	if err != nil {
-		return plan, err
-	}
-	selection, problems := project.ResolvePlanSelection(manifest, target, variant)
+	request := planning.Request{Platform: platformtarget.Target{OS: definition.OS, Arch: definition.Arch}, Manifest: manifest, ManifestPath: ".sec/sec.toml", Target: target, Variant: variant}
+	plan, problems := request.ScalarPlan(definition)
 	if len(problems) != 0 {
-		return layout.ResolvedScalarPlan{}, problems[0]
+		return layout.ResolvedScalarPlan{}, errors.New(problems[0].Message)
 	}
-	profile, err := selection.ResolveTargetProfile(definition)
-	if err != nil {
-		return layout.ResolvedScalarPlan{}, err
-	}
-	plan.BoundedMemory = profile.BoundedMemory
 	return plan, nil
 }

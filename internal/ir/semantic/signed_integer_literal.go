@@ -14,7 +14,7 @@ import (
 // canonical checked operation plans. A decimal destination (also a quantity
 // or named type over a decimal) takes the exact value at scale 0. A signed
 // quantity literal in its own quantity type is the signed numeric literal.
-// Rules: rules/types/types.md — "Context shaping", "int and uint";
+// Rules: rules/types/types.md — "Context shaping", § 17.4(5), "int and uint";
 // rules/compiler/semantic_ir.md — §11 "Constants";
 // rules/memory/layout.md — §18(1–3); rules/types/units.md — § 16(3), (5).
 func (fb *functionBuilder) buildSignedIntegerLiteral(expr ast.Expression, typeID TypeID) (builtValue, bool) {
@@ -86,11 +86,16 @@ func (fb *functionBuilder) buildSignedIntegerLiteral(expr ast.Expression, typeID
 		decimal.Lexeme = expr.String()
 		return fb.result(Operation{Kind: OpConstDecimal, Decimal: &decimal, Location: locationFromExpression(expr)}, typeID), true
 	}
-	literal, ok := operand.(*ast.IntegerLiteral)
-	if !ok {
-		return builtValue{}, false
+	var value *big.Int
+	switch literal := operand.(type) {
+	case *ast.IntegerLiteral:
+		value, ok = ast.ParseIntegerLiteralLexeme(literal.Token.Lexeme)
+	case *ast.FloatLiteral:
+		// `int(-3.0)`: Sema gave the literal the integer type.
+		value, ok = fb.owner.analyzer.IntegerValueOfLiteral(literal)
+	default:
+		ok = false
 	}
-	value, ok := ast.ParseIntegerLiteralLexeme(literal.Token.Lexeme)
 	if !ok {
 		return builtValue{}, false
 	}

@@ -14,13 +14,13 @@ import (
 // by a project package that borrows it.
 // Rules: MD-021 correction §§ 8.2(1)-(3), 8.5(2), 8.8(1).
 func TestDistributedBindingPackages(t *testing.T) {
-	const metadata = "schema_version = 1\n\n[bindings]\nid = \"sec.hosted-c\"\nversion = \"1.0.0\"\nsource_root = \"modules\"\n\n" +
+	const metadata = "schema_version = 1\n\n[bindings]\nid = \"demo.hosted-c\"\nversion = \"1.0.0\"\nsource_root = \"modules\"\n\n" +
 		"[environments.linux-amd64-glibc]\nos = \"linux\"\narch = \"amd64\"\nabi = \"gnu\"\nc_runtime = \"glibc\"\nmodules = [\"c/linux\"]\n"
 	const source = "module linux\n\n@cAlias(name: \"c::stddef::size_t\", target: c::ulong)\n"
-	const shipped = DistributedDirectory + "/sec.hosted-c/1.0.0/"
+	const shipped = DistributedDirectory + "/demo.hosted-c/1.0.0/"
 	const own = ".sec/platform/c-bindings.toml"
 	manifest := func(selector string) string {
-		return strings.Replace(bindingManifest, "c_bindings = { id = \"sec.hosted-c\" }\n", selector, 1)
+		return strings.Replace(bindingManifest, "c_bindings = { id = \"demo.hosted-c\" }\n", selector, 1)
 	}
 	for _, test := range []struct {
 		name, selector string
@@ -28,28 +28,28 @@ func TestDistributedBindingPackages(t *testing.T) {
 		project        map[string]string
 		origin, want   string // the origin of the selected package, or the problem
 	}{
-		{"selected by id", "c_bindings = { id = \"sec.hosted-c\" }\n",
+		{"selected by id", "c_bindings = { id = \"demo.hosted-c\" }\n",
 			map[string]string{shipped + PackageFile: metadata, shipped + "modules/c/linux/linux.sec": source}, nil, "compiler", ""},
 		{"the only fit without a selector", "",
 			map[string]string{shipped + PackageFile: metadata, shipped + "modules/c/linux/linux.sec": source}, nil, "compiler", ""},
-		{"no package at all", "c_bindings = { id = \"sec.hosted-c\" }\n", nil, nil, "", "c-bindings.unknown-package"},
-		{"the project copy is the same", "c_bindings = { id = \"sec.hosted-c\" }\n",
+		{"no package at all", "c_bindings = { id = \"demo.hosted-c\" }\n", nil, nil, "", "c-bindings.unknown-package"},
+		{"the project copy is the same", "c_bindings = { id = \"demo.hosted-c\" }\n",
 			map[string]string{shipped + PackageFile: metadata, shipped + "modules/c/linux/linux.sec": source},
 			map[string]string{own: metadata, "modules/c/linux/linux.sec": "// copied\n" + source}, "compiler", ""},
-		{"the project copy declares something else", "c_bindings = { id = \"sec.hosted-c\" }\n",
+		{"the project copy declares something else", "c_bindings = { id = \"demo.hosted-c\" }\n",
 			map[string]string{shipped + PackageFile: metadata, shipped + "modules/c/linux/linux.sec": source},
 			map[string]string{own: metadata, "modules/c/linux/linux.sec": strings.Replace(source, "ulong", "uint", 1)}, "", "c-bindings.identity-conflict"},
 		{"another version in the project", "",
 			map[string]string{shipped + PackageFile: metadata, shipped + "modules/c/linux/linux.sec": source},
 			map[string]string{own: strings.Replace(metadata, "1.0.0", "1.1.0", 1), "modules/c/linux/linux.sec": source}, "", ""},
-		{"another version, pinned", "c_bindings = { id = \"sec.hosted-c\", version = \"=1.0.0\" }\n",
+		{"another version, pinned", "c_bindings = { id = \"demo.hosted-c\", version = \"=1.0.0\" }\n",
 			map[string]string{shipped + PackageFile: metadata, shipped + "modules/c/linux/linux.sec": source},
 			map[string]string{own: strings.Replace(metadata, "1.0.0", "1.1.0", 1), "modules/c/linux/linux.sec": source}, "compiler", ""},
-		{"a directory that names another version", "c_bindings = { id = \"sec.hosted-c\" }\n",
-			map[string]string{shipped + PackageFile: strings.Replace(metadata, "1.0.0", "2.0.0", 1)}, nil, "", "it states the identity sec.hosted-c@2.0.0"},
+		{"a directory that names another version", "c_bindings = { id = \"demo.hosted-c\" }\n",
+			map[string]string{shipped + PackageFile: strings.Replace(metadata, "1.0.0", "2.0.0", 1)}, nil, "", "it states the identity demo.hosted-c@2.0.0"},
 		{"a broken package nobody asked for", "",
 			map[string]string{shipped + PackageFile: "nonsense"}, nil, "", ""},
-		{"a project directory posing as the compiler's", "c_bindings = { id = \"sec.hosted-c\" }\n", nil,
+		{"a project directory posing as the compiler's", "c_bindings = { id = \"demo.hosted-c\" }\n", nil,
 			map[string]string{shipped + PackageFile: metadata, shipped + "modules/c/linux/linux.sec": source}, "", "c-bindings.unknown-package"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

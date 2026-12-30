@@ -1,0 +1,72 @@
+// A numeric literal written in a conversion is a literal of the target type:
+// float64(-0.1) equals the declared float64 -0.1, and int(3.0) is 3.
+module main
+type Percent int8 range 0..100
+type Ratio   float32
+type Money   decimal128
+type Four    int  default int(4.0)
+enum Level int {
+    Low  = 1,
+    High = 2,
+}
+let Limit: int     := int(1e3)
+let Tenth: float64 := float64(-0.1)
+
+fn Default() Four {
+    let mut four: Four
+    return four
+}
+
+let mut Step:   int := 0
+let mut Failed: int := 0
+fn Note(same: bool) void {
+    Step += 1
+    if !same && Failed == 0 {
+        Failed = Step
+    }
+}
+fn F64(got: float64, want: float64) void {
+    Note(got == want)
+}
+fn F32(got: float32, want: float32) void {
+    Note(got == want)
+}
+fn I(got: int, want: int) void {
+    Note(got == want)
+}
+fn D(got: decimal128, want: decimal128) void {
+    Note(got == want)
+}
+
+fn main() int {
+    let a: float64 := 0.1
+    F64(float64(0.1), a)
+    F64(float64(-0.1), -a)
+    F64(float64(+0.1), a)
+    F64(Tenth, -a)
+    F64(float64(9007199254740993), 9007199254740992.0)
+    let b: float32 := -0.1
+    F32(float32(-0.1), b)
+    F32(float32(16777217), 16777216.0)
+    let r: Ratio := -0.1
+    F32(float32(Ratio(-0.1)), float32(r))
+
+    I(int(3.0), 3)
+    I(int(-3.0), -3)
+    I(int(1e15), 1000000000000000)
+    I(int(int8(-128)), -128)
+    I(int(uint8(255.0)), 255)
+    I(int(Percent(5e1)), 50)
+    I(Limit, 1000)
+    I(int(Default()), 4)
+    I(int(0e500), 0)
+    I(int(Level(2)), 2)
+
+    I(int(3.0m), 3)
+    I(int(int8(-5m)), -5)
+    I(int(5g), 5)
+    F64(float64(0.5m), 0.5)
+    D(decimal128(0.12345678901234567890123), 0.12345678901234567890123)
+    D(decimal128(-0.1), -0.1)
+    return Failed
+}

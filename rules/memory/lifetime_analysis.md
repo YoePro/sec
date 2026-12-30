@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-29
-- **Last updated:** 2026-12-29 (§§ 13.3, 16.4, 23.2 foreign lifetime baseline); 2026-10-27 (MD-117 pack-carried references, § 14.1(4))
+- **Last updated:** 2026-12-30 (§ 12.3 slice validity dependency); 2026-12-29 (§§ 13.3, 16.4, 23.2 foreign lifetime baseline); 2026-10-27 (MD-117 pack-carried references, § 14.1(4))
 - **Document revision:** 2.1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/memory/lifetime_analysis.md`
@@ -367,6 +367,8 @@ Consume(<-value)
 **§ 12.3(2)** A slice or view descriptor may be copied or moved without extending the lifetime of the referenced elements.
 
 **§ 12.3(3)** Proven disjoint ranges may carry independent borrow constraints while sharing one allocation/storage lifetime.
+
+**§ 12.3(4)** A slice carries its own validity dependency through subranges, copies and joins; the selected dependency is preserved on every permitted escape (`rules/memory/reference_model.md` § 91).
 
 ### § 12.4 Unions and active variants
 

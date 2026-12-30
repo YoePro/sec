@@ -6,6 +6,7 @@ import (
 
 	"sec/internal/ast"
 	"sec/internal/ast/walk"
+	platformtarget "sec/internal/platform/target"
 )
 
 // Detached cached parses and module assembly retain recovery identity on
@@ -25,7 +26,7 @@ func TestRecoveryAdmissionSourceAssembly(t *testing.T) {
 		if !ok {
 			t.Fatal("active source missing")
 		}
-		AssembleModule(active, activePath, overlay)
+		AssembleModuleForTarget(active, activePath, overlay, platformtarget.Target{OS: "linux", Arch: "amd64"})
 		if len(active.RecoveredSyntax) == 0 {
 			t.Fatal("sibling recovery provenance lost")
 		}

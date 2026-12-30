@@ -18,7 +18,7 @@ import (
 // quote an identity are mapped back through cliDiagnostics.
 // Rules: rules/projects/projects.md — §§ 34, 50(1); rules/compiler/semantic_ir.md — § 5(1).
 func canonicalizeIRSources(module *semantic.Module, inputFile string) error {
-	resolver := project.NewSourceModuleResolver(findCompilerSourceRoot([]string{inputFile}), filepath.Dir(inputFile))
+	resolver := project.NewSourceModuleResolver(project.CompilerSourceRootFor(inputFile), filepath.Dir(inputFile))
 	original, err := semantic.CanonicalizeSourceFiles(module, resolver.SourceIdentity)
 	if err != nil {
 		return err

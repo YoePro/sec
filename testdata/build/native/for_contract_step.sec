@@ -1,0 +1,17 @@
+// The value after 1 is 2, which is not odd: the progression is the ordinary
+// addition of the named type, so its contract is checked. The first iteration
+// runs before that.
+module main
+
+type Odd int odd
+
+fn main() int {
+    let first: Odd := 1
+    let last: Odd := 7
+    for value in first..last {
+        if value > 101 {
+            return 1
+        }
+    }
+    return 0
+}

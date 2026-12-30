@@ -109,3 +109,58 @@ status.mode += 1             // fel
 **Så länge:** samma regler som för registerfält.
 **Mitt förslag:** behåll det så. Alternativet är en kontroll vid körning, som ger
 panik när värdet inte ryms.
+
+### 30. Räknas ett argument som ett levande lån under anropet?
+
+Ett anrop får inte skriva en `static let mut` som anroparen fortfarande lånar
+(MD-158). I dag räknas bara lån som används *efter* anropet. Ett lån som skapas
+som argument räknas inte:
+
+```sec
+fn Set(box: ref mut Box) void {
+    box.value = 1
+    Counter.value = 2        // samma lagring som box
+}
+
+Set(ref mut Counter)         // godtas i dag
+callback(ref Counter)        // godtas i dag
+```
+
+**Så länge:** båda godtas.
+**Mitt förslag:** den första blir ett fel, eftersom `Set` bevisligen skriver
+`Counter`. Den andra förblir tillåten. Annars kan man aldrig skicka en referens
+till en föränderlig static till ett okänt eller främmande anrop.
+
+### 31. Vad händer när steget i en `for`-loop visar sig vara noll under körning?
+
+Regeln säger att steget inte får vara noll (`flowcontrol_for.md` § 26), och en
+konstant nolla är redan ett kompileringsfel. Den säger inte vad som händer när
+värdet är känt först under körning:
+
+```sec
+for value in 0..10 step delta {     // delta råkar vara 0
+    Process(value)
+}
+```
+
+**Så länge:** programmet får panik (`BoundsFailure`) före det första varvet. Kan
+kompilatorn bevisa att steget inte är noll, till exempel inuti `if delta > 0`,
+finns ingen kontroll, och då godtas loopen även i en `@noPanic`-funktion.
+**Mitt förslag:** behåll det så. Alternativet är att loopen gör noll varv, men då
+döljs ett fel. `shaped-types.md` har redan samma tanke: där är ett nollsteg
+under körning ett `RangeError`.
+
+### 32. Hur stänger man av en CPU-funktion, och vad heter nyckeln för CPU-anpassning?
+
+`cpu = "x86-64-v3"` och `features = ["aes"]` fungerar nu i `[variant.*]` och
+`[target.*]` (`projects.md` § 19(7a)). Regelboken beskriver två saker till, men
+säger inte hur de skrivs i manifestet (`platform_model.md` §§ 6.3–6.4):
+
+1. Att stänga av en funktion som processorn har.
+2. `TuneCPU`: att anpassa koden för en processor utan att kräva dess
+   instruktioner.
+
+**Så länge:** kompilatorn kan räkna ut båda, men inget i manifestet når dem.
+**Mitt förslag:** `disabled_features = ["avx2"]` och `tune_cpu = "raptorlake"`,
+samt `--tune-cpu` på kommandoraden. Alternativet för det första är ett
+minustecken i samma lista: `features = ["aes", "-avx2"]`.

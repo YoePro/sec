@@ -21,9 +21,9 @@ import (
 // Rules: rules/tooling/diagnostics.md §§12(7),13(6),17.
 func TestExtendedExplanationFamilyCoverage(t *testing.T) {
 	groups := map[string][]string{
-		"control-flow-errors": {"control-flow", "flow-control", "for", "errors", "error-handling", "panic", "suspicious", "performance"},
+		"control-flow-errors": {"data-flow", "control-flow", "flow-control", "for", "errors", "error-handling", "panic", "suspicious", "performance"},
 		"types-values":        {"types", "units", "literal", "operators", "bounds", "compile-time", "temporal", "collections"},
-		"platform-toolchain":  {"ffi", "unsafe", "asm", "linking", "backend", "pipeline", "compiler-capability", "compiler-resource", "testing"},
+		"platform-toolchain":  {"ffi", "unsafe", "asm", "linking", "backend", "pipeline", "embedded-mlir", "compiler-capability", "compiler-resource", "testing"},
 		"ownership-memory":    {"ownership", "borrowing", "escape", "destruction", "cleanup", "variables", "initialization", "stack", "arena", "allocation"},
 		"declarations-names":  {"names", "modules", "projects", "declarations", "struct", "union", "interfaces", "members", "properties", "functions", "calls", "generics", "static", "attribute", "lambdas"},
 		"lexer-parser":        {"lexer", "parser"},

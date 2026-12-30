@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"fmt"
+	"sec/internal/layout"
 	"strconv"
 	"strings"
 )
@@ -14,6 +15,9 @@ func Format(module *Module) string {
 	fmt.Fprintf(&out, "semantic-ir %d\n\nmodule %q {\n", module.Version, module.Identity)
 	if facts := module.BoundedMemory; facts.Policy != "" {
 		fmt.Fprintf(&out, "  bounded_memory %q provenance=%q\n", facts.Policy, facts.Provenance)
+	}
+	if facts := module.Ownership; facts.Policy == layout.OwnershipBookkeepingForbidden {
+		fmt.Fprintf(&out, "  ownership_bookkeeping %q provenance=%q\n", facts.Policy, facts.Provenance)
 	}
 	out.WriteString("  sources {\n")
 	for _, source := range module.SourceFiles {
@@ -463,6 +467,12 @@ func formatOperation(out *strings.Builder, op Operation) {
 			fmt.Fprintf(out, " %s(%%%d)", op.InlineAsm.Inputs[i], operand)
 		}
 		fmt.Fprintf(out, " outputs=%v clobbers=%v", op.InlineAsm.Outputs, op.InlineAsm.Clobbers)
+		if op.InlineAsm.Dialect != "" {
+			fmt.Fprintf(out, " dialect=%q", op.InlineAsm.Dialect)
+		}
+		if op.InlineAsm.Calls || op.InlineAsm.RawEncoding {
+			fmt.Fprintf(out, " opaque")
+		}
 	case OpStringDataPointer, OpRawPointerToUint:
 		fmt.Fprintf(out, " %%%d", op.Operands[0])
 	case OpRawPointerRead, OpRawPointerWrite, OpRawPointerOffset, OpRawPointerAddBytes, OpRawPointerDifference, OpRawPointerFromUint, OpRawPointerNull:
@@ -856,6 +866,9 @@ func formatOperation(out *strings.Builder, op Operation) {
 		}
 	}
 	formatFloatSemantics(out, op.FloatSemantics)
+	if op.Infallible {
+		out.WriteString("infallible ")
+	}
 	out.WriteString(formatLocation(op.Location))
 }
 func formatTarget(out *strings.Builder, t BranchTarget) {

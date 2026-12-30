@@ -29,13 +29,13 @@ func TestLSPBuildInfoUsesOverlayManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	analyzer := sema.NewAnalyzerWithScalarPlanAndDepth(plan, sema.AnalysisInteractive)
-	applyLSPBuildInfo(analyzer, source, overlay)
+	configureLSPAnalyzer(analyzer, nil, source, overlay)
 	snapshot, ok := analyzer.BuildInfo()
 	if !ok || snapshot.TargetName != "worker" || snapshot.VariantName != "linux" || snapshot.VersionRendered != "2.0.1+7" || snapshot.BuildProfile != "release" {
 		t.Fatalf("snapshot = %+v (%v)", snapshot, ok)
 	}
 	other := sema.NewAnalyzerWithScalarPlanAndDepth(plan, sema.AnalysisInteractive)
-	applyLSPBuildInfo(other, filepath.Join(root, "tools", "x.sec"), overlay)
+	configureLSPAnalyzer(other, nil, filepath.Join(root, "tools", "x.sec"), overlay)
 	if _, ok := other.BuildInfo(); ok {
 		t.Fatal("source outside every Target received a snapshot")
 	}

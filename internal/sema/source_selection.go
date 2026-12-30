@@ -21,6 +21,9 @@ type SourceSelection struct {
 	Target     map[string]string
 	Parameters map[string]CompileTimeParameter
 	Normalize  func(selector, value string) string
+	// Impossible, when set, uses the compiler's target knowledge to find a
+	// selector that no plan can match. It returns the selector and why.
+	Impossible func(selectors []ast.TargetSelector) (selector ast.TargetSelector, reason error)
 }
 
 // CompileTimeParameter is one typed project parameter (projects.md § 24):
@@ -80,6 +83,7 @@ func (a *Analyzer) selectActiveSource(program *ast.Program) (*ast.Program, []Err
 		if _, decided := fileActive[file]; !decided {
 			fileActive[file] = selection.targetMatches(directive.Selectors)
 			a.fileTargets[file] = directive.Selectors
+			errors = append(errors, selection.impossibleTarget(directive.Selectors)...)
 		}
 	}
 	active := make([]ast.Statement, 0, len(program.Statements))
@@ -105,6 +109,7 @@ func (a *Analyzer) selectActiveSource(program *ast.Program) (*ast.Program, []Err
 				hasSelection = true
 				target = attributeSelectors(attribute)
 				selected = selected && selection.targetMatches(target)
+				errors = append(errors, selection.impossibleTarget(target)...)
 			case "when":
 				hasSelection = true
 				if len(attribute.Arguments) != 1 || attribute.Arguments[0] == nil {
@@ -164,6 +169,24 @@ func (selection SourceSelection) targetMatches(selectors []ast.TargetSelector) b
 		}
 	}
 	return true
+}
+
+// impossibleTarget reports a selection that no plan can match: a value the
+// compiler's target knowledge does not have, or values that exclude each other.
+// Rules: rules/foundations/attributes.md — § 20(4).
+func (selection SourceSelection) impossibleTarget(selectors []ast.TargetSelector) []Error {
+	if selection.Impossible == nil {
+		return nil
+	}
+	selector, reason := selection.Impossible(selectors)
+	if reason == nil {
+		return nil
+	}
+	issue := selectionError(selector.Token, diagnostics.ImpossibleTargetSelection,
+		"Correct the selector, or remove a declaration that no target can select. `sec platform target list` shows the targets.",
+		"@target can never match: %s", reason)
+	issue.Arguments = diagnostics.WithPlatformCause(nil, diagnostics.PlatformCauseOf(reason))
+	return []Error{issue}
 }
 
 func attributeSelectors(attribute *ast.Attribute) []ast.TargetSelector {

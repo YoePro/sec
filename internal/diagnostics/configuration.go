@@ -37,7 +37,7 @@ var configurationDefinitions = []Definition{
 // that is already registered, active or retired, is never reused (§ 5(9)).
 // Rules: rules/tooling/diagnostics.md — §§ 5(8)-5(10).
 func init() {
-	for _, definition := range configurationDefinitions {
+	for _, definition := range append(configurationDefinitions, buildOptionDefinitions...) {
 		if _, exists := registry[definition.ID]; exists {
 			panic(fmt.Sprintf("diagnostic %s is already registered", definition.ID))
 		}

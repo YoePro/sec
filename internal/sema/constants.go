@@ -93,6 +93,8 @@ func (a *Analyzer) integerConstantValueUsing(expr ast.Expression, bindings map[s
 		}
 
 		return constant.IntegerBinary(expr.Operator, left, right)
+	case *ast.FloatLiteral:
+		return a.IntegerValueOfLiteral(expr)
 	default:
 		return constantIntegerValue(expr)
 	}

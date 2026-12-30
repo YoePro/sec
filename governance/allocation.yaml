@@ -418,7 +418,7 @@ integrations:
         description: stack and static placement runs natively for Arena backing in local and static buffers of any size, with exclusive borrowing for the Arena lifetime and no hidden promotion; fixed_storage.sec, large_arrays.sec, TestFixedStorageRunsWithoutHeap (2026-12-27)
     remaining:
       - id: ALLOC-000084
-        description: 'Split 2026-12-19 (lower allocation operations, 2/5), narrowed 2026-12-22 (every Arena.New is implemented): LLVM lowering of sec.arena.alloc over the Arena value of layout.md § 21(8), whose `ref mut T[]` waits for MD-167 (dynamic-epoch slice). Arena.FromBuffer is done, see memory lowering.arena'
+        description: "Split 2026-12-19 (lower allocation operations, 2/5), narrowed 2026-12-22 (every Arena.New is implemented): LLVM lowering of sec.arena.alloc over the Arena value of layout.md § 21(8), whose `ref mut T[]` is the dynamic-epoch slice descriptor of layout.md § 21(6a), implemented by memory MEM-000311. Arena.FromBuffer is done, see memory lowering.arena"
     specification:
       required_tests:
         - description: allocating operation lowers with correct domain

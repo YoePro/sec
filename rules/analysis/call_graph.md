@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-08
-- **Last updated:** 2026-12-08 (§§ 47(5), 49(4), 80(6)–(9) callable stack and reentry guarantees); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-30 (§ 43(6) static writes through calls, MD-158); 2026-12-08 (§§ 47(5), 49(4), 80(6)–(9) callable stack and reentry guarantees); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 2
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/analysis/call_graph.md`
@@ -1224,6 +1224,8 @@ Reject.
 ```
 
 **§ 43(5)** The target set must be a safe over-approximation.
+
+**§ 43(6)** `rules/memory/borrowing.md` § 28(7)–(11) uses the target set to decide which mutable static storage a call may write (MD-158).
 
 ---
 

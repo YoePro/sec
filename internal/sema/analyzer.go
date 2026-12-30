@@ -101,9 +101,14 @@ type Analyzer struct {
 	ownedCleanupHandlerBindings map[*ast.TryHandler]ResolvedOwnedCleanupRegistration
 	// ownedCleanupLoopBindings holds the per-iteration obligation of an owned
 	// value an Iterator[T] loop yields, in the scope loopBindingScopes names.
-	ownedCleanupLoopBindings  map[*ast.ForStatement]ResolvedOwnedCleanupRegistration
-	loopBindingScopes         map[*ast.ForStatement]*ast.BlockStatement
-	ownedCleanupParameters    map[BindingID]ownedCleanupParameter
+	ownedCleanupLoopBindings map[*ast.ForStatement]ResolvedOwnedCleanupRegistration
+	loopBindingScopes        map[*ast.ForStatement]*ast.BlockStatement
+	ownedCleanupParameters   map[BindingID]ownedCleanupParameter
+	// ownedPackScopes holds the scope that ends an owned type pack parameter;
+	// each specialization registers its elements separately.
+	ownedPackScopes map[BindingID]CleanupScopeID
+	// changedOwners holds the parameters that a body writes or borrows mutably.
+	changedOwners             map[BindingID]bool
 	currentInitializer        *initializerState
 	integerLiteralContexts    map[ast.Expression]Type
 	returnedLambda            *ast.LambdaExpression
@@ -429,6 +434,7 @@ type Analyzer struct {
 	resolvedForRangeProgressions map[*ast.ForStatement]ResolvedForRangeProgression
 	resolvedAssertions           map[*ast.AssertStatement]ResolvedAssertion
 	resolvedExplicitPanics       map[*ast.PanicStatement]ResolvedExplicitPanic
+	resolvedInlineAsm            map[*ast.AsmStatement]ResolvedInlineAsm
 	resolvedConditionFacts       map[ast.Expression]ResolvedConditionFact
 	resolvedTries                map[*ast.TryExpression]ResolvedTry
 	resolvedTryPlans             map[*ast.TryExpression]ResolvedTryPlan
@@ -524,12 +530,14 @@ type Analyzer struct {
 	collectionTransactions        map[*ast.CallExpression]ResolvedCollectionTransaction
 	staticConsumptionReported     map[sourceTokenKey]bool
 	pendingCollectionTransactions map[*ast.CallExpression]Place
-	matchTransactionSource        *Place
-	matchSpawnSubject             *ast.SpawnExpression
-	arenaHeadroomPlans            map[*ast.MemberExpression]ResolvedArenaHeadroomObservation
-	arenaHeadroomBarrier          uint64
-	conditionBindingVersions      map[string]uint64
-	conditionProofBarrier         uint64
+	// booleanTransactions marks the insertions whose Ok(false) also refuses.
+	booleanTransactions      map[*ast.CallExpression]bool
+	matchTransactionSource   *Place
+	matchSpawnSubject        *ast.SpawnExpression
+	arenaHeadroomPlans       map[*ast.MemberExpression]ResolvedArenaHeadroomObservation
+	arenaHeadroomBarrier     uint64
+	conditionBindingVersions map[string]uint64
+	conditionProofBarrier    uint64
 	// conditionCallBarrier counts the part of conditionProofBarrier that calls
 	// caused, so a fact calls cannot reach survives them.
 	conditionCallBarrier     uint64
@@ -917,6 +925,8 @@ type Analyzer struct {
 	planTargetName, planVariant string
 	// planFingerprints are the selected plan's semantic fingerprints.
 	planFingerprints layout.PlanFingerprints
+	// contractTrust identifies the plan's authorized external contracts.
+	contractTrust string
 	// Unsafe operation sites, active unsafe blocks and call-form prefixes
 	// (unsafe_operations.go).
 	unsafeSites        []UnsafeOperationSite
@@ -1215,6 +1225,8 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.runtimeFieldReplacements = nil
 	a.runtimeOwnershipExits = nil
 	a.ownedCleanupParameters = nil
+	a.ownedPackScopes = nil
+	a.changedOwners = nil
 	a.currentInitializer = nil
 	a.initializerFields = nil
 	a.initializerDefaults = nil
@@ -1390,6 +1402,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.resolvedForRangeProgressions = nil
 	a.resolvedAssertions = map[*ast.AssertStatement]ResolvedAssertion{}
 	a.resolvedExplicitPanics = map[*ast.PanicStatement]ResolvedExplicitPanic{}
+	a.resolvedInlineAsm = map[*ast.AsmStatement]ResolvedInlineAsm{}
 	a.resolvedConditionFacts = map[ast.Expression]ResolvedConditionFact{}
 	a.placeRootIDs = map[sourceTokenKey]PlaceRootID{}
 	a.synchronizationResources = map[ast.Expression]SynchronizationResourceFact{}
@@ -1458,6 +1471,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.collectionTransactions = nil
 	a.staticConsumptionReported = nil
 	a.pendingCollectionTransactions = map[*ast.CallExpression]Place{}
+	a.booleanTransactions = map[*ast.CallExpression]bool{}
 	a.matchTransactionSource = nil
 	a.arenaHeadroomBarrier = 0
 	a.arrayIndexMutationEpoch = 0
@@ -3564,6 +3578,9 @@ type branchAnalysis struct {
 	referenceOrigins map[string]Type
 	continues        bool
 	fallsThrough     bool
+	// emptied names the matched bindings whose variant in this arm has nothing
+	// to destroy (emptied_variants.go).
+	emptied map[string]bool
 }
 
 // loopIterationAnalysisState is the loop-header snapshot: the same
@@ -3813,10 +3830,6 @@ func (a *Analyzer) analyzeUnsafeStatement(stmt *ast.UnsafeStatement) {
 
 	a.analyzeBlockStatements(stmt.Body)
 	a.leaveUnsafeContext()
-	if unsafeAsmReturns(stmt) && a.currentFunctionReturn.Kind != InvalidType && a.currentFunctionReturn.Kind != VoidType && a.currentFunctionReturn.Name != "int64" {
-		a.addErrorAtToken(stmt.Token, "asm output rax cannot return %s", typeDisplayName(a.currentFunctionReturn))
-	}
-
 	updatedAssigned := a.assigned
 	a.symbols = previousSymbols
 	a.restoreConstInts(previousConstInts)
@@ -10766,6 +10779,7 @@ func (a *Analyzer) analyzeMatch(expr *ast.MatchExpression, valueContext bool) Ty
 	a.matchTransactionSource = nil
 	if place, transactional := a.collectionTransactionSource(expr.Subject); transactional {
 		a.matchTransactionSource = &place
+		a.acceptCollectionTransaction(expr.Subject)
 	}
 	defer func() { a.matchTransactionSource = previousTransaction }()
 	previousSpawnSubject := a.matchSpawnSubject
@@ -11057,6 +11071,9 @@ func (a *Analyzer) analyzeMatch(expr *ast.MatchExpression, valueContext bool) Ty
 			a.noteUnboundPayload(expr.Subject, subjectType, info, arm.Token)
 		}
 		armType, branch := a.analyzeMatchArmBody(arm, info)
+		if subject, named := expr.Subject.(*ast.Identifier); named && !borrowedSubject && a.matchArmHoldsNothing(subject.Value, subjectType, info, seenKinds, seenVariants) {
+			branch.emptied = map[string]bool{subject.Value: true}
+		}
 		a.activeConditionFacts = a.activeConditionFacts[:armRefinementCount]
 		addArmJoin(arm, branch)
 		branches = append(branches, branch)
@@ -12242,6 +12259,15 @@ func (a *Analyzer) addErrorAtTokenWithMetadata(token lexer.Token, id string, hel
 		EndColumn: endColumn,
 	}
 	a.appendError(err)
+}
+
+// addPlatformErrorAtToken reports a platform problem whose cause differs from
+// the usual one of its diagnostic.
+// Rules: rules/platform/platform_model.md — §§ 14, 24.
+func (a *Analyzer) addPlatformErrorAtToken(token lexer.Token, id string, cause diagnostics.PlatformCause, help, format string, args ...any) {
+	issue := selectionError(token, id, help, format, args...)
+	issue.Arguments = diagnostics.WithPlatformCause(nil, cause)
+	a.appendError(issue)
 }
 
 func (a *Analyzer) addErrorAtTokenWithPrevious(token lexer.Token, previous lexer.Token, format string, args ...any) {

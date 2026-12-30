@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"sec/internal/ast"
+	"sec/internal/compiler/planning"
 	"sec/internal/lexer"
 	lspserver "sec/internal/lsp/server"
 	"sec/internal/parser"
@@ -40,7 +41,7 @@ func TestSourceParseCacheQualificationIsolation(t *testing.T) {
 		if reflect.DeepEqual(program, fresh.Program) {
 			t.Fatal("test did not exercise import rewriting")
 		}
-		markLSPTrustedCoreSources(program, filepath.Dir(path))
+		planning.LoadCore(program, filepath.Dir(path), nil)
 		if program.SourceProvenance[path] != ast.SourceCore {
 			t.Fatal("test did not exercise provenance mutation")
 		}

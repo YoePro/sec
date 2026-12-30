@@ -13,6 +13,7 @@ import (
 	"sec/internal/layout"
 	lspserver "sec/internal/lsp/server"
 	platformtarget "sec/internal/platform/target"
+	"sec/internal/project"
 	"sec/internal/sema"
 )
 
@@ -37,7 +38,7 @@ func selectedLSPPlan(path string, overlay sourceOverlay) (layout.ResolvedScalarP
 	if path == "" {
 		return layout.ResolvedScalarPlan{}, false
 	}
-	root := normalizedSourcePath(findProjectRoot(path))
+	root := normalizedSourcePath(project.RootOf(path))
 	selection, ok := overlay.Targets[root]
 	if !ok {
 		return layout.ResolvedScalarPlan{}, false
@@ -74,7 +75,7 @@ func selectedLSPPlan(path string, overlay sourceOverlay) (layout.ResolvedScalarP
 // Rules: rules/tooling/lsp.md — Target-aware analysis, Target status;
 // rules/projects/projects.md — Targets and Variants.
 func lspTargetOptions(path string, overlay sourceOverlay) ([]lspTargetOption, error) {
-	root := normalizedSourcePath(findProjectRoot(path))
+	root := normalizedSourcePath(project.RootOf(path))
 	variants, targets, err := readLSPProjectTargets(filepath.Join(root, ".sec", "sec.toml"))
 	if err != nil {
 		return nil, err
@@ -146,7 +147,7 @@ func (s *server) handleTargetRequest(message rpcMessage) error {
 	if !found {
 		return s.respondError(message.ID, -32602, "selection is not a declared target variant")
 	}
-	root := normalizedSourcePath(findProjectRoot(path))
+	root := normalizedSourcePath(project.RootOf(path))
 	s.timerMu.Lock()
 	if s.targetSelections == nil {
 		s.targetSelections = map[string]lspTargetSelection{}
@@ -217,7 +218,7 @@ func (s *server) sourceOverlayContext(ctx context.Context) sourceOverlay {
 // Rules: rules/tooling/lsp.md — Multi-target diagnostics;
 // rules/projects/projects.md — §§17(10),19(10),20(5–6).
 func lspDiagnosticTargetOptions(path string, overlay sourceOverlay) []lspTargetOption {
-	root := normalizedSourcePath(findProjectRoot(path))
+	root := normalizedSourcePath(project.RootOf(path))
 	selection, selected := overlay.Targets[root]
 	if !selected {
 		_, targets, err := readLSPProjectTargets(filepath.Join(root, ".sec", "sec.toml"))

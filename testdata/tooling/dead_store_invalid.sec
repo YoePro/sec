@@ -1,0 +1,47 @@
+module main
+
+fn Overwrite(seed: int) int {
+    let mut value := seed
+    value = 1
+    value = 2
+    return value
+}
+
+fn Chain(seed: int) int {
+    let mut value := seed
+    value = 1
+    value = 2
+    value = 3
+    return value
+}
+
+fn Independent(seed: int) int {
+    let mut left := seed
+    let mut right := seed
+    left = 1
+    right = 2
+    left = 3
+    right = 4
+    return left + right
+}
+
+fn ScalarRead(seed: int) int {
+    let copied := seed
+    let mut value := seed
+    value = copied
+    value = 2
+    return value
+}
+
+fn Nested(seed: int) int {
+    let mut value := seed
+    value = 1
+    if seed > 0 {
+        let mut inner := seed
+        inner = 3
+        inner = 4
+        discard inner
+    }
+    value = 5
+    return value
+}

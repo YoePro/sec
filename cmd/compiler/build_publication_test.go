@@ -46,9 +46,8 @@ func TestBuildPublicationBoundaries(t *testing.T) {
 						}
 					}
 				}
-				t.Setenv("SEC_TEST_LINK_MARKER", marker)
 				driver := filepath.Join(dir, "clang")
-				script := "#!/bin/sh\necho called > \"$SEC_TEST_LINK_MARKER\"\n"
+				script := "#!/bin/sh\nfor argument do\n  case \"$argument\" in --version|-print-*) exec clang \"$@\" ;; esac\ndone\necho called > '" + marker + "'\n"
 				if mode == "partial link" {
 					script += "for argument do output=\"$argument\"; done\necho partial > \"$output\"\necho 'test link refused' >&2\nexit 7\n"
 				}

@@ -1,6 +1,9 @@
 package project
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -41,6 +44,26 @@ type TrustAuthorization struct {
 func (authorization TrustAuthorization) Authorizes(id string) bool {
 	index := sort.SearchStrings(authorization.ExternalContracts, id)
 	return index < len(authorization.ExternalContracts) && authorization.ExternalContracts[index] == id
+}
+
+// Fingerprint identifies what the plan trusts: the authorized package IDs and,
+// for each one, the selected version, content and origin. The scope that wrote
+// the list is no part of it. It is empty when nothing is authorized.
+// Rules: rules/projects/projects.md — § 54; rules/platform/platform_model.md — § 23;
+// rules/platform/ffi.md — § 57.6.
+func (authorization TrustAuthorization) Fingerprint() string {
+	if len(authorization.ExternalContracts) == 0 {
+		return ""
+	}
+	facts := []TrustPackage{}
+	for _, id := range authorization.ExternalContracts {
+		selected := authorization.Packages[id]
+		selected.ID = id
+		facts = append(facts, selected)
+	}
+	encoded, _ := json.Marshal([]any{"sec.contract-trust/1", facts})
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:])
 }
 
 // trustList is one validated trust table: present reports whether it wrote
@@ -167,7 +190,8 @@ func ValidateTrustTables(text string) []ConfigurationDiagnostic {
 }
 
 // ResolveTrust computes the effective external-contracts authorization of
-// one selected build profile, Target and Variant. Scopes apply from least to
+// one selected build profile, Target and Variant. An empty profile selects
+// [build].profile. Scopes apply from least to
 // most specific ([analysis.trust], [profile.P.trust], [variant.V.trust],
 // [target.T.trust], [target.T.variant.V.trust]); a present list replaces the
 // inherited one completely, an empty list revokes it, an omitted field
@@ -184,6 +208,9 @@ func ResolveTrust(text, profile, target, variant string, eligible []TrustPackage
 	}
 	if problems := ValidateTrustTables(text); len(problems) != 0 {
 		return authorization, problems
+	}
+	if build, _ := doc.Values["build"].(map[string]any); profile == "" {
+		profile, _ = build["profile"].(string)
 	}
 	for _, path := range selectedAnalysisScopes(profile, target, variant) {
 		parent, err := doc.Table(path...)

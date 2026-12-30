@@ -67,7 +67,7 @@ func TestEmitIRJSONCLI(t *testing.T) {
 // rules/compiler/semantic_ir.md — §97.
 func TestEmitIRJSONDoesNotPublishFailure(t *testing.T) {
 	for _, fixture := range []string{
-		"../../testdata/ir/unsupported_for_step.sec",
+		"../../testdata/ir/unsupported_set_literal.sec",
 		"../../testdata/tooling/borrow_authority_invalid.sec",
 	} {
 		output := filepath.Join(t.TempDir(), "existing.json")

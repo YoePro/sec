@@ -22,9 +22,36 @@ type PlanFingerprints struct {
 	ABI          string
 	Link         string
 	Plan         string
+	// Optimization covers what changes generated code without changing what
+	// the program or its environment means. It is not part of Plan.
+	Optimization string
 	// Bindings is the fingerprint of the selected C binding environment, and
 	// empty for a plan without one.
 	Bindings string `json:",omitempty"`
+	// Contracts is the fingerprint of the authorized external analysis
+	// contracts, and empty for a plan that authorizes none.
+	Contracts string `json:",omitempty"`
+}
+
+// WithContracts returns the fingerprints of the same plan with its authorized
+// external contracts. A contract states stack use and reentry, so what depends
+// on the execution domain and on the plan is not reused when the trust
+// changes; layout, ABI and the other domains are. An empty fingerprint changes
+// nothing.
+// Rules: rules/platform/platform_model.md — § 23; rules/platform/ffi.md — § 57.6;
+// rules/projects/projects.md — § 54.
+func (f PlanFingerprints) WithContracts(contracts string) PlanFingerprints {
+	if contracts == "" {
+		return f
+	}
+	digest := func(domain, fingerprint string) string {
+		encoded, _ := json.Marshal([]string{"sec.plan-fingerprint/2", domain, "analysis-contracts", contracts, fingerprint})
+		sum := sha256.Sum256(encoded)
+		return hex.EncodeToString(sum[:])
+	}
+	f.Execution, f.Plan = digest("execution", f.Execution), digest("plan", f.Plan)
+	f.Contracts = contracts
+	return f
 }
 
 // WithBindings returns the fingerprints of the same plan with a selected C
@@ -65,13 +92,14 @@ func (p ResolvedScalarPlan) Fingerprints() PlanFingerprints {
 	references := p.References.semanticFacts()
 	floats := p.Float.semanticFacts()
 	fingerprints := PlanFingerprints{
-		Architecture: digest("architecture", p.TargetArch, p.PointerWidthBits, p.Endianness, p.Atomics.semanticFacts(), floats),
+		Architecture: digest("architecture", p.TargetArch, p.PointerWidthBits, p.Endianness, p.Atomics.semanticFacts(), floats, p.CPU.Name, p.CPU.Features),
 		Layout:       digest("layout", p.PointerWidthBits, p.Endianness, cabi, references, p.Alignments.canonical(), p.AtomicAlignments.canonical()),
-		Memory:       digest("memory", p.Profile, p.BoundedMemory.WithDefault(), canonicalAddressDomains(p.AddressDomains), references, p.PointerWidthBits, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), p.Channels.semanticFacts(), p.Scheduling.semanticFacts()),
+		Memory:       digest("memory", p.Profile, p.BoundedMemory.WithDefault(), p.Ownership.WithDefault(), canonicalAddressDomains(p.AddressDomains), references, p.PointerWidthBits, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), p.Channels.semanticFacts(), p.Scheduling.semanticFacts()),
 		Runtime:      digest("runtime", p.TargetOS, p.Profile, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), p.Channels.semanticFacts(), p.Scheduling.semanticFacts(), floats),
 		Execution:    digest("execution", p.TargetOS, p.TargetArch, p.Profile, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), p.Channels.semanticFacts(), p.Scheduling.semanticFacts()),
 		ABI:          digest("abi", p.TargetOS, p.TargetArch, p.ABI, cabi),
 		Link:         digest("link", p.TargetOS, p.TargetArch, p.LLVMTriple, p.ABI),
+		Optimization: digest("optimization", p.CPU.Tune),
 	}
 	fingerprints.Plan = digest("plan", fingerprints.Architecture, fingerprints.Layout, fingerprints.Memory,
 		fingerprints.Runtime, fingerprints.Execution, fingerprints.ABI, fingerprints.Link)

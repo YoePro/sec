@@ -48,6 +48,8 @@ func blockingEffectHoverCause(effect sema.BlockEffectSite) string {
 		cause = "unverified foreign call (blocking behavior unknown)"
 	case sema.BlockEffectUnknownCallee:
 		cause = "unresolved call target (blocking behavior unknown)"
+	case sema.BlockEffectAssembly:
+		cause = "asm (blocking behavior unknown)"
 	default:
 		if cause == "" {
 			cause = "potentially blocking operation"

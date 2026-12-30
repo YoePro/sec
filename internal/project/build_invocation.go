@@ -97,12 +97,13 @@ func (invocation *BuildInvocation) Manifest() *Manifest { return invocation.mani
 // accompanies retained LLVM artifacts; it does not invent a source-language
 // build metadata API or a cache reuse policy.
 // Rules: rules/projects/projects.md — §§26(4),30(2),33,34(2–5),49(1–3).
-func (invocation *BuildInvocation) ArtifactIdentity(variant, profile, platform string) string {
+func (invocation *BuildInvocation) ArtifactIdentity(variant, profile, platform string, options BuildOptions) string {
 	data, _ := json.Marshal(struct {
 		UUID                               string
 		Target, Variant, Profile, Platform string
 		Version                            Version
-	}{invocation.manifest.Facts().ProjectUUID.String(), invocation.target, variant, profile, platform, invocation.version})
+		Options                            []string
+	}{invocation.manifest.Facts().ProjectUUID.String(), invocation.target, variant, profile, platform, invocation.version, options.canonical()})
 	return fmt.Sprintf("%x", sha256.Sum256(data))
 }
 

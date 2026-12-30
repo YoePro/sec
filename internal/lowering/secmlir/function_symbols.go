@@ -56,3 +56,19 @@ func resolvedFunctionSymbols(module *semantic.Module, export bool) (map[semantic
 func BinarySymbol(id semantic.FunctionID) string {
 	return fmt.Sprintf("sec_sym_%x", sha256.Sum256([]byte(id)))
 }
+
+// ObjectSymbols lists the names the module's functions and static storage get
+// in its object. Export is the mode the module was emitted with.
+// Rules: rules/compiler/linking.md — §§ 8–10, 15, 18.
+func ObjectSymbols(module *semantic.Module, export bool) (map[semantic.FunctionID]string, map[semantic.StaticID]string, error) {
+	functions, err := resolvedFunctionSymbols(module, export)
+	if err != nil {
+		return nil, nil, err
+	}
+	statics := map[semantic.StaticID]string{}
+	emitter := &emitter{module: module}
+	for _, static := range module.Statics {
+		statics[static.ID] = emitter.staticSymbol(static.ID)
+	}
+	return functions, statics, nil
+}

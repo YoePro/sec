@@ -720,22 +720,22 @@ init (or identify the permitted implicit path). Completion offers `init` and
 
 **§ 4.2(1)** The LSP uses the compiler's lexer, parser, AST, Sema, and diagnostics packages.
 
-**§ 4.2(2)** However, it still directly orchestrates compilation independently inside
-`cmd/lsp`.
+**§ 4.2(2)** The compilation plan (Target, Variant, CPU, profile, manifest parameters, C
+bindings and BuildInfo), the core sources and the import module graph are decided by the
+package `internal/compiler/planning`, which the command-line compiler and the LSP share.
 
-**§ 4.2(3)** The LSP currently constructs:
+**§ 4.2(3)** Each supplies only what differs between them:
 
 ```text
-lexer
-parser
-core source inclusion
-import inclusion
-Sema analyzer
+source text, which in the LSP includes unsaved documents
+cached parses
+whether the first problem ends the work
 ```
 
-**§ 4.2(4)** for multiple features.
+**§ 4.2(4)** The LSP selects one plan for the document and its features, and analyzes the
+other configured targets with the same plan resolution.
 
-**§ 4.2(5)** This must move into a shared compiler workspace and snapshot API.
+**§ 4.2(5)** A feature must not assemble sources or resolve a plan in another way.
 
 ### Diagnostics
 

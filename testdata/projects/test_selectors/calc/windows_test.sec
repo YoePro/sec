@@ -1,0 +1,3 @@
+#target(os: "windows", arch: "amd64")
+module calc
+test "windows only" { assert true }

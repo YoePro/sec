@@ -6,13 +6,13 @@
 //   - rules/memory/layout.md — § 20(6)
 //   - rules/platform/inline_assembly.md — §§ 9, 18, 22-27, 29, 37-40, 73
 
+#include "sec/Dialect/Sec/AsmRegisters.h"
 #include "sec/Dialect/Sec/SecAttributes.h"
 #include "sec/Dialect/Sec/SecOps.h"
 #include "sec/Dialect/Sec/SecTypes.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "llvm/ADT/StringSet.h"
-#include "llvm/ADT/StringSwitch.h"
 
 using namespace mlir;
 using namespace sec;
@@ -43,28 +43,6 @@ bool isTargetUInt(Operation *op, Type type) {
   return !width.isScalable() && integer.getWidth() == width.getFixedValue();
 }
 
-// The general-purpose register width of a linux/amd64 register spelling, or
-// 0 when the target does not know it. The stack pointer is never an ordinary
-// asm operand or clobber (§ 73).
-unsigned amd64RegisterWidth(StringRef name) {
-  return llvm::StringSwitch<unsigned>(name)
-      .Cases({"rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp"}, 64)
-      .Cases({"r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15"}, 64)
-      .Cases({"eax", "ebx", "ecx", "edx", "esi", "edi", "ebp"}, 32)
-      .Cases({"r8d", "r9d", "r10d", "r11d", "r12d", "r13d", "r14d", "r15d"}, 32)
-      .Default(0);
-}
-
-// Baseline amd64 scalar SSE locations (§§18-20,22,24,28): f32/f64 occupy
-// only their scalar representation in the 128-bit container. xmm16+ need
-// separately resolved ISA features; no Sec vector operand is introduced.
-bool amd64ScalarFloatRegister(StringRef name) {
-  return llvm::StringSwitch<bool>(name)
-      .Cases({"xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7"}, true)
-      .Cases({"xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15"}, true)
-      .Default(false);
-}
-
 // The logical width of a direct register operand: a fixed-width integer or
 // a raw pointer at the plan's pointer width. Target-sized int/uint are not
 // fixed-width operands (§ 25); 0 marks any other type (§§ 22, 26).
@@ -81,31 +59,31 @@ unsigned operandWidth(Operation *op, Type type) {
   return 0;
 }
 
-LogicalResult verifyRegisters(AsmOp op, ArrayAttr registers, TypeRange types, StringRef role) {
-  llvm::StringSet<> seen;
+LogicalResult verifyRegisters(AsmOp op, StringRef target, StringRef arch, ArrayAttr registers, TypeRange types, StringRef role) {
+  SmallVector<AsmRegister> seen;
   for (auto [attribute, type] : llvm::zip_equal(registers, types)) {
     StringRef name = cast<StringAttr>(attribute).getValue();
-    if (!seen.insert(name).second)
+    AsmRegister found = resolveAsmRegister(arch, name);
+    if (found.kind != AsmRegister::General && found.kind != AsmRegister::ScalarFloat)
+      return op.emitOpError() << role << " register '" << name << "' is not an operand register of " << target;
+    if (llvm::any_of(seen, [&](const AsmRegister &other) { return asmRegistersOverlap(found, other); }))
       return op.emitOpError() << role << " register '" << name << "' is listed twice";
-    if (amd64ScalarFloatRegister(name)) {
+    seen.push_back(found);
+    if (isa<IntType, UIntType, sec::FloatType>(type))
+      return op.emitOpError() << role << " " << name << " uses target-sized " << type
+                              << "; asm operands have a fixed width (inline_assembly.md § 25)";
+    if (found.kind == AsmRegister::ScalarFloat) {
       if (!type.isF32() && !type.isF64())
         return op.emitOpError() << role << " " << name << " requires float32 or float64, not " << type;
+      if (found.bits != 128 && type.getIntOrFloatBitWidth() != found.bits)
+        return op.emitOpError() << role << " " << name << " is " << found.bits << " bits but its operand is " << type;
       continue;
     }
-    if (isa<mlir::FloatType>(type))
-      return op.emitOpError() << role << " " << name << " cannot carry " << type
-                              << "; amd64 floating-point operands require a scalar XMM register";
-    unsigned width = amd64RegisterWidth(name);
-    if (width == 0)
-      return op.emitOpError() << role << " register '" << name << "' is not a general-purpose register of linux/amd64";
-    if (isa<IntType, UIntType>(type))
-      return op.emitOpError() << role << " " << name << " uses target-sized " << type
-                              << "; asm operands are fixed-width integers or RawPtr (inline_assembly.md § 25)";
     unsigned logical = operandWidth(op, type);
     if (logical == 0)
       return op.emitOpError() << role << " " << name << " cannot carry " << type << " as a direct register operand";
-    if (logical != width)
-      return op.emitOpError() << role << " " << name << " is " << width << " bits but its operand " << type
+    if (logical != found.bits)
+      return op.emitOpError() << role << " " << name << " is " << found.bits << " bits but its operand " << type
                               << " is " << logical << " bits; asm performs no implicit width conversion";
   }
   return success();
@@ -234,8 +212,8 @@ LogicalResult verifyVolatile(Operation *op, Type pointer, Type value, uint32_t b
 } // namespace
 
 // The contract is resolved against the module's target: integers and pointers
-// have exactly their general-register width, scalar f32/f64 use the baseline
-// XMM class, and each clobber is a known register, "memory" or "flags".
+// have exactly their register's width, scalar f32/f64 use the target's scalar
+// floating-point registers, and a clobber is any register or "memory".
 LogicalResult AsmOp::verify() {
   if (failed(requireRawPointerSchema(*this, "inline asm operations")))
     return failure();
@@ -244,18 +222,22 @@ LogicalResult AsmOp::verify() {
   if (getInputs().size() != getOperands().size() || getOutputs().size() != getResults().size())
     return emitOpError("requires one input register per operand and one output register per result");
   auto module = (*this)->getParentOfType<ModuleOp>();
-  auto arch = module ? module->getAttrOfType<StringAttr>("sec.target_arch") : StringAttr();
-  if (!arch || arch.getValue() != "amd64")
-    return emitOpError() << "inline asm registers of target architecture '"
-                         << (arch ? arch.getValue() : StringRef("<none>")) << "' are not resolved yet";
-  if (failed(verifyRegisters(*this, getInputs(), getOperands().getTypes(), "input")) ||
-      failed(verifyRegisters(*this, getOutputs(), getResults().getTypes(), "output")))
+  auto attribute = [&](StringRef name) {
+    auto value = module ? module->getAttrOfType<StringAttr>(name) : StringAttr();
+    return value ? value.getValue() : StringRef("<none>");
+  };
+  StringRef arch = attribute("sec.target_arch");
+  std::string target = (attribute("sec.target_os") + "/" + arch).str();
+  if (!hasAsmRegisters(arch))
+    return emitOpError() << "target " << target << " has no inline assembly";
+  if (failed(verifyRegisters(*this, target, arch, getInputs(), getOperands().getTypes(), "input")) ||
+      failed(verifyRegisters(*this, target, arch, getOutputs(), getResults().getTypes(), "output")))
     return failure();
   llvm::StringSet<> seen;
-  for (Attribute attribute : getClobbers()) {
-    StringRef name = cast<StringAttr>(attribute).getValue();
-    if (name != "memory" && name != "flags" && amd64RegisterWidth(name) == 0 && !amd64ScalarFloatRegister(name))
-      return emitOpError() << "clobber '" << name << "' is not a register of linux/amd64, memory or flags";
+  for (Attribute clobber : getClobbers()) {
+    StringRef name = cast<StringAttr>(clobber).getValue();
+    if (resolveAsmRegister(arch, name).kind == AsmRegister::Unknown)
+      return emitOpError() << "clobber '" << name << "' is not a register of " << target << ", memory or flags";
     if (!seen.insert(name).second)
       return emitOpError() << "clobber '" << name << "' is listed twice";
   }

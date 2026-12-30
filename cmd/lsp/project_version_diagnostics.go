@@ -2,7 +2,9 @@ package main
 
 import (
 	"path/filepath"
+	"strings"
 
+	"sec/internal/project"
 	"sec/internal/sema"
 )
 
@@ -14,7 +16,7 @@ func isProjectManifest(path string) bool {
 
 // projectVersionDiagnostics renders shared version and test-only Target source
 // occurrences on the actual manifest snapshot with protocol position conversion.
-// Rules: rules/projects/projects.md — §48(1–3); rules/tooling/testing.md — §8.1;
+// Rules: rules/projects/projects.md — §§22(6)–(12),23(5),26(7)–(10),48(1–3); rules/tooling/testing.md — §8.1;
 // rules/tooling/lsp.md — shared diagnostics.
 func projectVersionDiagnostics(uri, text string) []diagnostic {
 	result := []diagnostic{}
@@ -23,6 +25,13 @@ func projectVersionDiagnostics(uri, text string) []diagnostic {
 	}
 	for _, issue := range sema.ValidateProjectTargetSources(pathFromURI(uri), text) {
 		result = append(result, semaDiagnosticWithSources(issue, 1, uri, text, sourceOverlay{}))
+	}
+	// MD-164: every compiler option and output path, selected or not.
+	lines := strings.Split(text, "\n")
+	for _, issue := range append(project.ValidateBuildOptions(text), project.ValidateOutputPaths(text, "")...) {
+		line := min(max(issue.Line-1, 0), len(lines)-1)
+		result = append(result, diagnostic{Range: lspRange{Start: position{Line: line}, End: position{Line: line, Character: utf16TextLength(lines[line])}},
+			Severity: 1, Code: issue.ID, Source: "sec", Message: issue.Message})
 	}
 	// MD-139: the profile/allocation selections the CLI validates before analysis.
 	return append(result, planSelectionDiagnostics(filepath.Dir(filepath.Dir(pathFromURI(uri))), text)...)

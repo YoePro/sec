@@ -9,6 +9,7 @@ import (
 	"sec/internal/lexer"
 	lspserver "sec/internal/lsp/server"
 	"sec/internal/parser"
+	"sec/internal/project"
 	"sec/internal/sema"
 	"sort"
 )
@@ -113,7 +114,7 @@ func discoverTestsInScope(uri, text, pattern, scope string, overlay sourceOverla
 	targetOS, targetArch := a.PlanTarget()
 	planSelection := lspTargetSelection{}
 	if plan, ok := selectedLSPPlan(path, overlay); ok && !sourceDirected && plan.TargetOS == targetOS && plan.TargetArch == targetArch {
-		planSelection = overlay.Targets[normalizedSourcePath(findProjectRoot(path))]
+		planSelection = overlay.Targets[normalizedSourcePath(project.RootOf(path))]
 	}
 	files := map[string]bool{}
 	for _, metadata := range selected {

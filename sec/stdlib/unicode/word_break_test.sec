@@ -1,0 +1,115 @@
+module unicode
+
+/*
+ * Sec Standard Library - unicode - Default word boundary regression tests
+ *
+ * File:        stdlib/unicode/word_break_test.sec
+ * Revision:    1
+ * Updated:     2026-12-30
+ * Standards:   Unicode 18.0.0, UAX #29 rev. 49, section 4.1
+ */
+
+test "NextWordBoundary preserves CRLF" {
+    let value := "\r\nA"
+    let runes := try value.ToRuneArray()
+    let result := NextWordBoundary(runes, 0)
+    testing.ExpectEqual(uint(2), result)
+}
+
+test "NextWordBoundary groups spaces" {
+    let value := "  A"
+    let runes := try value.ToRuneArray()
+    let result := NextWordBoundary(runes, 0)
+    testing.ExpectEqual(uint(2), result)
+}
+
+test "NextWordBoundary uses adjacency for WSegSpace" {
+    let value := " \u{0301} A"
+    let runes := try value.ToRuneArray()
+    let result := NextWordBoundary(runes, 0)
+    testing.ExpectEqual(uint(2), result)
+}
+
+test "NextWordBoundary starts fresh after newline" {
+    let value := "\n\u{0301}a"
+    let runes := try value.ToRuneArray()
+    let result := NextWordBoundary(runes, 1)
+    testing.ExpectEqual(uint(2), result)
+}
+
+test "NextWordBoundary joins emoji through ZWJ" {
+    let value := "👩\u{200D}💻!"
+    let runes := try value.ToRuneArray()
+    let result := NextWordBoundary(runes, 0)
+    testing.ExpectEqual(uint(3), result)
+}
+
+test "NextWordBoundary pairs regional indicators" {
+    let value := "🇸🇪🇩🇰"
+    let runes := try value.ToRuneArray()
+    let result := NextWordBoundary(runes, 0)
+    testing.ExpectEqual(uint(2), result)
+}
+
+test "NextWordBoundary restarts after a flag" {
+    let value := "🇸🇪🇩🇰"
+    let runes := try value.ToRuneArray()
+    let result := NextWordBoundary(runes, 2)
+    testing.ExpectEqual(uint(4), result)
+}
+
+test "NextWordBoundary allows marks between regional indicators" {
+    let value := "🇸\u{0301}🇪🇩"
+    let runes := try value.ToRuneArray()
+    let result := NextWordBoundary(runes, 0)
+    testing.ExpectEqual(uint(3), result)
+}
+
+test "NextWordBoundary keeps Hebrew quotes" {
+    let value := "א\"ב!"
+    let runes := try value.ToRuneArray()
+    let result := NextWordBoundary(runes, 0)
+    testing.ExpectEqual(uint(3), result)
+}
+
+test "NextWordBoundary joins Katakana and connectors" {
+    let value := "カタ_A!"
+    let runes := try value.ToRuneArray()
+    let result := NextWordBoundary(runes, 0)
+    testing.ExpectEqual(uint(4), result)
+}
+
+test "NextWordBoundary looks across ignored marks" {
+    let value := "1.\u{0301}2!"
+    let runes := try value.ToRuneArray()
+    let result := NextWordBoundary(runes, 0)
+    testing.ExpectEqual(uint(4), result)
+}
+
+test "NextWordBoundary breaks at a trailing period" {
+    let value := "e.g.!"
+    let runes := try value.ToRuneArray()
+    let result := NextWordBoundary(runes, 0)
+    testing.ExpectEqual(uint(3), result)
+}
+
+test "NextWordBoundary keeps Hebrew trailing apostrophe" {
+    let value := "א'!"
+    let runes := try value.ToRuneArray()
+    let result := NextWordBoundary(runes, 0)
+    testing.ExpectEqual(uint(2), result)
+}
+
+test "NextWordBoundary returns end for empty input" {
+    let value := ""
+    let runes := try value.ToRuneArray()
+    let result := NextWordBoundary(runes, 0)
+    testing.ExpectEqual(uint(0), result)
+}
+
+test "NextWordBoundary returns end for a past-end index" {
+    let value := "x"
+    let runes := try value.ToRuneArray()
+    let result := NextWordBoundary(runes, 2)
+    testing.ExpectEqual(uint(1), result)
+}

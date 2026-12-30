@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-12
-- **Last updated:** 2026-12-29 (§§ 17.4, 22.1, 25 literal conversion arguments and named execution handles); 2026-12-13 (P20 binary formats, literals and conversion synchronization); 2026-12-04 (§§ 3(2), 7(2), 7(6), 46(2) Owner/PreparedOwner recognition per owner.md § 12(2)); 2026-12-01 (§ 17.5 contextual set literals, MD-137); 2026-11-30 (§§ 10.3(6), 11(4), 41(5) MD-156 operator widening cross-references); 2026-11-28 (Amendment MD-150 inherited numeric members and T.Unit); 2026-11-27 (MD-109 explicit string materializers, § 9.5(11)); 2026-11-19 (§ 25(11) `ConversionError.InvalidDomain`, MD-048); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-28 ("Contextual and self-inferred `Some(value)`", MD-102); 2026-10-28 ("Decimal scale", MD-066/MD-067/MD-068)
+- **Last updated:** 2026-12-30 (§§ 22.5, 23, 33 callable copy classification); 2026-12-29 (§§ 17.4, 22.1, 25 literal conversion arguments and named execution handles); 2026-12-13 (P20 binary formats, literals and conversion synchronization); 2026-12-04 (§§ 3(2), 7(2), 7(6), 46(2) Owner/PreparedOwner recognition per owner.md § 12(2)); 2026-12-01 (§ 17.5 contextual set literals, MD-137); 2026-11-30 (§§ 10.3(6), 11(4), 41(5) MD-156 operator widening cross-references); 2026-11-28 (Amendment MD-150 inherited numeric members and T.Unit); 2026-11-27 (MD-109 explicit string materializers, § 9.5(11)); 2026-11-19 (§ 25(11) `ConversionError.InvalidDomain`, MD-048); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-28 ("Contextual and self-inferred `Some(value)`", MD-102); 2026-10-28 ("Decimal scale", MD-066/MD-067/MD-068)
 - **Document revision:** 2.6
 - **Sec language version:** 0.1 and 0.1.1
 - **Canonical path:** `rules/types/types.md`
@@ -1587,6 +1587,8 @@ fn(...int) int
 
 **§ 22.5(3)** are distinct.
 
+**§ 22.5(4)** A plain reusable function type is a copyable contract: its values must have copyable environments. The classification of an inferred closure and of a `@noCopy` named function type is part of the resolved identity where needed to prevent erasure, without becoming a source spelling of the captured environment (`rules/declarations/lambda-functions.md` § 48).
+
 ---
 
 ## § 23 Assignability
@@ -1611,6 +1613,8 @@ b = a
 **§ 23(6)** `a` is already a valid `Percent`.
 
 **§ 23(7)** The assignment remains subject to normal copy/move rules.
+
+**§ 23(8)** A callable value is assignable to a plain `fn` or `mut fn` type only with a proven copyable environment, and no assignment or conversion weakens a copy restriction.
 
 ---
 
@@ -2126,6 +2130,8 @@ mut fn() int require(task)
 ```
 
 The canonical function type includes the normalized requirement set; `task` implies `cancellable`, and entry order and written-versus-inferred origin are not part of identity. A type without a clause requires nothing from this family. Syntax: `rules/foundations/grammar.md` § 101A; semantics and compatibility (`D implies S`): `rules/concurrency/cancellation.md` § 24A.
+
+**§ 33(8)** The function type of a `@noCopy` named declaration is move-only; a conversion between it and a plain function type is not available in the direction that would make it copyable.
 
 ---
 

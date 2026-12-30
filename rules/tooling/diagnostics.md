@@ -622,6 +622,10 @@ sec check shop --diagnostic-format json
 - help;
 - structured fixes.
 
+§ 14(3a) Implementation contract (2026-12-30, `rules/platform/platform_model.md` § 4): an occurrence from the build of a named Target also has `plan` with `target`, `variant` and `platform`. Human output names them in one line before the first diagnostic of each Variant. The field is absent when the command builds no named Target. Diagnostics of two plans are never merged.
+
+§ 14(3b) Implementation contract (2026-12-30, `rules/platform/platform_model.md` § 24): a diagnostic about the platform has the argument `platform_cause` with one of `unknown-definition`, `invalid-configuration`, `unsupported-combination`, `disabled-capability`, `missing-required-capability`, `missing-platform-implementation`, `missing-compiler-support`, `missing-toolchain-support` and `registry-definition-error`. The producer of the error names the cause; it is never read from message text. The language server has it in the diagnostic's `data.arguments`, and `sec platform project` in `cause`.
+
 § 14(4) Localized display text may additionally be included, but machine consumers must use stable IDs and structured fields as the compatibility interface.
 
 § 14(5) Catalog JSON from `sec diagnostics --json` and emitted-occurrence JSON are different surfaces:

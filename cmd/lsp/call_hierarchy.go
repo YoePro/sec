@@ -27,8 +27,9 @@ func callHierarchyItemsForSource(uri string, text string, pos position, overlays
 		return []callHierarchyItem{}
 	}
 	overlay := firstSourceOverlay(overlays)
+	checks := analysisChecksForSource(pathFromURI(uri), overlay)
 	for _, node := range analyzer.CallGraph().NodesForDeclaration(definitions[0]) {
-		items = append(items, withTryAssignmentDetail(withPanicDetail(callHierarchyItemForNode(uri, text, overlay, node), analyzer.CallGraph(), node.ID), analyzer, node.ID))
+		items = append(items, withTryAssignmentDetail(withPanicDetail(callHierarchyItemForNode(uri, text, overlay, node), analyzer.CallGraph(), node.ID, checks), analyzer, node.ID))
 	}
 	return items
 }
@@ -47,6 +48,7 @@ func callHierarchyIncomingCallsForSource(uri string, text string, nodeID sema.Ca
 	}
 	graph := analyzer.CallGraph()
 	overlay := firstSourceOverlay(overlays)
+	checks := analysisChecksForSource(pathFromURI(uri), overlay)
 	grouped := map[string]int{}
 	for _, site := range graph.Incoming(nodeID) {
 		caller, ok := graph.Node(site.Caller)
@@ -61,7 +63,7 @@ func callHierarchyIncomingCallsForSource(uri string, text string, nodeID sema.Ca
 		}
 		grouped[key] = len(calls)
 		calls = append(calls, callHierarchyIncomingCall{
-			From:       withTryAssignmentDetail(withPanicDetail(callHierarchyItemForRelationship(uri, text, overlay, caller, site.Dispatch, site.Execution), graph, caller.ID), analyzer, caller.ID),
+			From:       withTryAssignmentDetail(withPanicDetail(callHierarchyItemForRelationship(uri, text, overlay, caller, site.Dispatch, site.Execution), graph, caller.ID, checks), analyzer, caller.ID),
 			FromRanges: []lspRange{rng},
 		})
 	}
@@ -82,6 +84,7 @@ func callHierarchyOutgoingCallsForSource(uri string, text string, nodeID sema.Ca
 	}
 	graph := analyzer.CallGraph()
 	overlay := firstSourceOverlay(overlays)
+	checks := analysisChecksForSource(pathFromURI(uri), overlay)
 	grouped := map[string]int{}
 	for _, site := range graph.Outgoing(nodeID) {
 		for _, targetID := range site.Targets {
@@ -97,7 +100,7 @@ func callHierarchyOutgoingCallsForSource(uri string, text string, nodeID sema.Ca
 			}
 			grouped[key] = len(calls)
 			calls = append(calls, callHierarchyOutgoingCall{
-				To:         withTryAssignmentDetail(withPanicDetail(callHierarchyItemForRelationship(uri, text, overlay, target, site.Dispatch, site.Execution), graph, target.ID), analyzer, target.ID),
+				To:         withTryAssignmentDetail(withPanicDetail(callHierarchyItemForRelationship(uri, text, overlay, target, site.Dispatch, site.Execution), graph, target.ID, checks), analyzer, target.ID),
 				FromRanges: []lspRange{rng},
 			})
 		}
@@ -110,9 +113,9 @@ func callHierarchyOutgoingCallsForSource(uri string, text string, nodeID sema.Ca
 //
 // Rules:
 //   - rules/errors/panic.md — § 28 "Diagnostics and tooling"
-//   - rules/tooling/lsp.md — call hierarchy effect facts
-func withPanicDetail(item callHierarchyItem, graph *sema.CallGraph, id sema.CallableID) callHierarchyItem {
-	if graph != nil && graph.EffectSummary(id).MayPanic {
+//   - rules/tooling/lsp.md — call hierarchy effect facts; § 33(4b)
+func withPanicDetail(item callHierarchyItem, graph *sema.CallGraph, id sema.CallableID, checks lspAnalysisChecks) callHierarchyItem {
+	if graph != nil && checks.effectSummary(graph, id).MayPanic {
 		if item.Detail != "" {
 			item.Detail += " · "
 		}

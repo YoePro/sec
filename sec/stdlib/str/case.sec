@@ -1,12 +1,14 @@
 module str
 
+import "unicode"
+
 /*
  * Sec Standard Library - str - Allocating Unicode case conversion
  *
  * File:        stdlib/str/case.sec
  * Module:      str
- * Revision:    1
- * Updated:     2026-10-05
+ * Revision:    2
+ * Updated:     2026-12-30
  * Author:      Jonas Engström
  *
  * Purpose:
@@ -22,6 +24,7 @@ module str
  *
  * Standards:
  * - The Unicode Standard - Default Case Conversion
+ * - Unicode 18.0.0, UAX #29 rev. 49, section 4.1 (default word boundaries)
  * - Unicode CaseFolding.txt
  * - Unicode SpecialCasing.txt
  *
@@ -66,14 +69,7 @@ fn ToLower(value: string) Result[string, CollectionError] {
     let mut index: uint := 0
 
     while index < runes.Len {
-        let character := runes[index]
-        // Greek capital sigma at the end of a word becomes final sigma
-        // (Unicode Final_Sigma context; SpecialCasing.txt).
-        if character == 0x03A3r && _IsFinalSigma(ref runes, index) {
-            try builder.Append(0x03C2r)
-        } else {
-            try _AppendCaseMapping(ref mut builder, character.FullLowercase())
-        }
+        try _AppendLowercase(builder, runes, index)
         index += 1
     }
 
@@ -107,8 +103,60 @@ fn ToUpper(value: string) Result[string, CollectionError] {
     return builder.Finish()
 }
 
+/**
+ * Converts the first cased rune of each Unicode word to full titlecase.
+ *
+ * Description:
+ *   Preserves the prefix before that rune and lowercases the rest of the
+ *   word using the original input for context. Words without a cased rune
+ *   pass through unchanged. Applies no locale tailoring or normalization.
+ *
+ * Parameters:
+ *   - value: UTF-8 text, including empty input.
+ *
+ * Returns:
+ *   The materialized UTF-8 result. Empty input produces an empty string.
+ *
+ * Errors:
+ *   - CollectionError.AllocationFailed: Storage allocation failed.
+ *   - CollectionError.SizeOverflow: A required size is unrepresentable.
+ *   - CollectionError.CapacityExceeded: A collection exceeds its capacity limit.
+ *
+ * Ownership:
+ *   Retains no reference to the input. The caller owns the result.
+ *
+ * Allocation:
+ *   Uses a temporary rune array and a growable output buffer.
+ *
+ * Standards:
+ *   - Unicode 18.0.0, section 3.13, R3 and the Final_Sigma context.
+ *   - UAX #29, revision 49, section 4.1.
+ */
 fn ToTitle(value: string) Result[string, CollectionError] {
-    return Err(CollectionError.AllocationFailed)
+    let runes := try value.ToRuneArray()
+    let mut builder := try new Builder(value.SizeOf)
+    let mut index: uint := 0
+
+    while index < runes.Len {
+        let limit := unicode.NextWordBoundary(runes, index)
+        let mut foundCased := false
+        while index < limit {
+            if foundCased {
+                try _AppendLowercase(builder, runes, index)
+            } else {
+                let character := runes[index]
+                if character.IsCased {
+                    try _AppendCaseMapping(builder, character.FullTitlecase())
+                    foundCased = true
+                } else {
+                    try builder.Append(character)
+                }
+            }
+            index += 1
+        }
+    }
+
+    return builder.Finish()
 }
 
 /**
@@ -133,6 +181,18 @@ fn CaseFold(value: string) Result[string, CollectionError] {
     }
 
     return builder.Finish()
+}
+
+// Both ToLower and ToTitle use the same context from the original text.
+// Mapping expansions must never affect the position tested for Final_Sigma.
+fn _AppendLowercase(builder: ref mut Builder, runes: ref rune[], index: uint) Result[void, CollectionError] {
+    let character := runes[index]
+    if character == 0x03A3r && _IsFinalSigma(runes, index) {
+        try builder.Append(0x03C2r)
+    } else {
+        try _AppendCaseMapping(builder, character.FullLowercase())
+    }
+    return Ok()
 }
 
 // Appends the one to three runes of a full case mapping.

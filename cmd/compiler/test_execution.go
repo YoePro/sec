@@ -7,7 +7,6 @@ import (
 	"maps"
 	"math/big"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -85,9 +84,16 @@ func executeTestPlan(units []testPlanUnit, command testCommand) []testexec.Execu
 	if err != nil {
 		return all(unavailable("%v", err))
 	}
-	plan, err := definition.scalarPlan()
-	if err != nil {
-		return all(unavailable("%v", err))
+	var files []string
+	for _, unit := range units {
+		if len(unit.selected) > 0 {
+			files = unit.files
+			break
+		}
+	}
+	plan, problems := cliScalarPlan(cliPlanRequest(files, command.target), definition)
+	if len(problems) != 0 {
+		return all(unavailable("%v", problems[0].Message))
 	}
 	// § 34.2: the artifact runs only where a provider can execute exactly
 	// this target; it is never rebuilt for the host.
@@ -133,7 +139,7 @@ func executeTestPlan(units []testPlanUnit, command testCommand) []testexec.Execu
 // functions under module-independent symbols, so the modules of one plan
 // link together and resolve each other's imports (linking.md §§ 9, 15, 19).
 func compileTestObject(toolchain mlirtoolchain.Toolchain, module *semantic.Module, plan layout.ResolvedScalarPlan, triple, base string, role *mlirtoolchain.TestHarnessRole) (string, error) {
-	plan.BoundedMemory = module.BoundedMemory
+	plan.BoundedMemory, plan.Ownership = module.BoundedMemory, module.Ownership
 	options := secmlirlowering.EmitOptions{ExportSymbols: true}
 	options.DialectVersion = secmlirlowering.RequiredSchema(module, dialectSchemaVersion)
 	text, err := secmlirlowering.EmitWithOptions(module, plan, options)
@@ -155,7 +161,7 @@ func compileTestObject(toolchain mlirtoolchain.Toolchain, module *semantic.Modul
 	if err := toolchain.TranslateToLLVMIR(dialect, llvmPath); err != nil {
 		return "", err
 	}
-	if err := toolchain.CompileObject(llvmPath, object, triple); err != nil {
+	if err := toolchain.CompileObject(llvmPath, object, triple, plan.CPU.Codegen...); err != nil {
 		return "", err
 	}
 	return object, nil
@@ -300,24 +306,28 @@ func buildTestPlanArtifact(units []testPlanUnit, definition TargetDefinition, pl
 	}
 	// Only the objects the included units require are linked.
 	linked := map[string]bool{}
-	arguments := []string{"-target", definition.LLVMTriple, mainObject}
+	linkUnits := []linkUnit{{module: harness, object: mainObject, export: true, runners: runnerOrder}}
 	for _, index := range included {
 		for _, module := range testModulesInUse(tests[index], modules) {
 			if !linked[module.Identity] {
 				linked[module.Identity] = true
-				arguments = append(arguments, objects[module.Identity])
+				linkUnits = append(linkUnits, linkUnit{module: module, object: objects[module.Identity], export: true, runner: runners[module.Identity]})
 			}
 		}
 	}
-	clang, err := exec.LookPath("clang")
-	if err != nil {
-		return testexec.Artifact{}, included, failures, fmt.Errorf("clang not found: %v", err)
+	buildOptions, problems := resolveCLIBuildOptions(units[0].files, CompilerTarget{OS: definition.OS, Arch: definition.Arch})
+	if len(problems) != 0 {
+		return testexec.Artifact{}, included, failures, problems[0]
 	}
 	executable := filepath.Join(directory, "tests")
 	var linkOutput bytes.Buffer
-	if err := linking.RunDriver(context.Background(), linking.DriverRequest{Tool: clang, Target: definition.LLVMTriple, Output: executable,
-		Arguments: arguments, Stdout: &linkOutput, Stderr: &linkOutput}); err != nil {
-		return testexec.Artifact{}, included, failures, fmt.Errorf("linking the test artifact failed: %v %s", err, linkOutput.String())
+	link, err := planLink(context.Background(), linkJob{units: linkUnits, driver: linking.ToolchainRequest{Driver: "clang", Origin: "sec test"}, target: definition,
+		planID: plan.Fingerprints().Plan, output: executable, strip: buildOptions.Strip})
+	if err == nil {
+		err = link.Link(context.Background(), &linkOutput, &linkOutput)
+	}
+	if err != nil {
+		return testexec.Artifact{}, included, failures, fmt.Errorf("linking the test artifact failed: %w %s", err, linkOutput.String())
 	}
 	return testexec.Artifact{Path: executable, PlanID: plan.Fingerprints().Plan, Plan: plan, Tests: artifactTests}, included, failures, nil
 }

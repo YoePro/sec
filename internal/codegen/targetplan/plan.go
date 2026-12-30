@@ -8,20 +8,13 @@ import (
 )
 
 // Plan resolves a triple by exact registry identity, without interpreting its
-// architecture spelling. Empty triple selects the canonical host definition.
+// architecture spelling. No triple is an error; the host is never assumed.
 // Rules: rules/projects/projects.md — "Compilation plans and target lowering";
 // rules/types/types.md — "int and uint"; correction5.md — target scalar facts.
 func Plan(triple string) (layout.ResolvedScalarPlan, error) {
-	if triple == "" {
-		definition, ok := platformtarget.Find(platformtarget.Host())
-		if ok {
+	for _, definition := range platformtarget.Definitions() {
+		if triple != "" && definition.LLVMTriple == triple {
 			return definition.ScalarPlan()
-		}
-	} else {
-		for _, definition := range platformtarget.Definitions() {
-			if definition.LLVMTriple == triple {
-				return definition.ScalarPlan()
-			}
 		}
 	}
 	return layout.ResolvedScalarPlan{}, fmt.Errorf("legacy lowering requires a canonical scalar plan for target %q", triple)

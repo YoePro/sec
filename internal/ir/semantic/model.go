@@ -339,6 +339,9 @@ type Module struct {
 	PointerWidthBits uint16
 	// BoundedMemory carries the frozen plan proof policy (target_profiles.md §41B).
 	BoundedMemory layout.BoundedMemoryFacts `json:",omitzero"`
+	// Ownership carries the frozen ownership bookkeeping policy
+	// (target_profiles.md §41C).
+	Ownership layout.OwnershipBookkeepingFacts `json:",omitzero"`
 	// StringLiterals are the module's distinct static string literal
 	// payloads (P23 StringLiteralPlan; string_facts.go).
 	StringLiterals []StringLiteralPlan `json:",omitempty"`
@@ -1317,6 +1320,10 @@ type Operation struct {
 	PanicReason       string
 	PanicMessage      string
 	PanicHasMessage   bool
+	// Infallible marks a check of the compiler's own loop progression that no
+	// execution fails: the loop performs it only for a position or a next value
+	// it has already found to exist (flowcontrol_for.md § 29).
+	Infallible bool
 	// AssertCheck marks the conditional branch of an unproven assertion.
 	AssertCheck bool
 	// Place and Reference carry the P15 Place/direct-reference facts;

@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-02
-- Last updated: 2026-12-29 (§ 23A function value layout); 2026-12-28 (§ 21(7a) dynamic `list[T]` descriptor); 2026-12-26 (§ 20(10) `UnitDimension` value); 2026-12-15 (§§ 20(9), 21(6)–(7), 22(6), 23(5), 25(7) descriptor representations, owner decisions); 2026-12-01 (§ 25(6) `Owner[T]` indirection boundary, Sec 0.1.1); 2026-11-24 (§§ 8(8), 28(7), 47.6 atomic storage layout, MD-095); 2026-11-20
+- Last updated: 2026-12-30 (§§ 21(6)–(6a), 22(7)–(8), 23A dynamic, selected and stored references); 2026-12-29 (§ 23A function value layout); 2026-12-28 (§ 21(7a) dynamic `list[T]` descriptor); 2026-12-26 (§ 20(10) `UnitDimension` value); 2026-12-15 (§§ 20(9), 21(6)–(7), 22(6), 23(5), 25(7) descriptor representations, owner decisions); 2026-12-01 (§ 25(6) `Owner[T]` indirection boundary, Sec 0.1.1); 2026-11-24 (§§ 8(8), 28(7), 47.6 atomic storage layout, MD-095); 2026-11-20
 - Document revision: 2.1
 - Sec language version: 0.1
 - Canonical path: `rules/memory/layout.md`
@@ -427,7 +427,9 @@ decimal128:
 
 § 21(5) Safe slice/view descriptors are non-owning and must preserve reference-model validity requirements.
 
-§ 21(6) **Slice descriptor (owner decision 2026-12-15).** On the `hosted`, `freestanding` and `rtos` plans a safe slice `ref T[]`/`ref mut T[]` is exactly two fields in this order: `data`, the address of the first element, then `len`, the element count as an unsigned integer of the plan's index (pointer) width. There is no capacity, owner or byte-length field; a zero-length slice has `len` 0 and its `data` is never dereferenced. The element layout does not change the descriptor's size or alignment.
+§ 21(6) **Slice descriptor (owner decision 2026-12-15).** On the `hosted`, `freestanding` and `rtos` plans a safe slice `ref T[]`/`ref mut T[]` with proven validity is exactly two fields in this order: `data`, the address of the first element, then `len`, the element count as an unsigned integer of the plan's index (pointer) width. The dynamically checked, mixed-policy and stored forms are those of § 21(6a). There is no capacity, owner or byte-length field; a zero-length slice has `len` 0 and its `data` is never dereferenced. The element layout does not change the descriptor's size or alignment.
+
+§ 21(6a) **Dynamic slice descriptor (owner decision 2026-12-30).** A slice that requires dynamic epoch validation is `data`, `len`, `domain`, `epoch`, in this order: `domain` is the address of the invalidation-domain record (§ 21(8)) and `epoch` the expected epoch at the plan's logical epoch width. No owner, capacity, byte length or element metadata is stored; shared and mutable authority do not change the shape, and a zero-length slice keeps its no-dereference meaning without discarding facts an operation requires. The domain and epoch belong to the slice and follow its subranges, copies, transfers, reborrows, projections and escapes; a new expected epoch is never fabricated from the current generation. Creating or converting a descriptor allocates nothing.
 
 § 21(7) **Owning dynamic-array descriptor (owner decision 2026-12-15).** On the same plans an owning dynamic array `T[]` (P18, move-only) is exactly four fields in this order: `data` (address of the first element of the separate backing, § 21(3)), `len` and `capacity` (unsigned integers of the plan's index width; `.Len` and `.Capacity` are distinct observations, MD-058), then `allocator`, the address of the allocation context that owns the backing. An empty array with no backing has `capacity` 0 and its `data` is never dereferenced.
 
@@ -452,6 +454,29 @@ decimal128:
 § 22(5) Safe-reference layout is distinct from `RawPtr[T]` layout even where both happen to be one machine word on a target.
 
 § 22(6) **Reference representations (owner decision 2026-12-15).** A proven reference (§ 22(2)) is the machine data address alone. A reference whose validity is checked dynamically under the epoch model is exactly three fields in this order: `address` (the referent's data address), `domain` (the address of its invalidation-domain record) and `epoch` (the expected epoch as an unsigned integer of the plan's logical epoch width, 64 bits by default on 32- and 64-bit targets alike; `reference_model.md` §§ 33–34). The policy is selected per reference by the plan and proof facts, never by the source type; an unselected policy keeps the layout unsupported. The epoch is never narrowed to the pointer width.
+
+**§ 22(7)** **Selected validity (owner decision 2026-12-30).** Where one physical value must
+represent a proven or a dynamically checked reference or slice of the same type,
+it uses the wide shape (`address`, `domain`, `epoch`, or `data`, `len`, `domain`,
+`epoch`), with a null `domain` reserved for the proven alternative and `epoch`
+then unused (it may be normalized to zero). A non-null `domain` is the actual
+record of the selected alternative. A null domain says nothing about a null or
+expired referent, `none`, an uninitialized holder or absent backing, and no
+additional origin or policy tag exists. A moved or uninitialized holder is never
+published as proven through the null domain.
+
+**§ 22(8)** **Stored references (owner decision 2026-12-30).** A reference or safe slice
+stored in a struct field, array or collection element, union payload (including
+`Option` and `Result` payloads), nested aggregate or concrete specialization uses
+the common wide shape, whatever the proof of a particular value. One concrete
+nominal type has one layout per compatible CompilationPlan; size, alignment,
+stride, offsets and ABI never depend on the values held. The layout grants no
+right to store, copy, retain or escape a reference, and the aggregate stays
+non-owning. A reference to the aggregate itself is a distinct reference that may
+be compact when proven. Unused metadata may be optimized away only when layout,
+ABI and behavior are unchanged; storing only proven values needs no runtime
+generation support. The domain of a stored reference is its referent's domain,
+never the holder's, and provenance is not reconstructed from addresses.
 
 ---
 
@@ -482,6 +507,8 @@ decimal128:
 § 23A(5) A closure without that proof has no layout under this section, and neither has one that must run cleanup for a capture it owns. The compiler refuses it by name until another form is defined; it never allocates to make one.
 
 § 23A(6) The environment word is no pointer to the reader of a value. Debug information, comparison and foreign code must not dereference it.
+
+**§ 23A(7)** Two callable values with the same physical representation may differ in copy classification. The representation never authorizes an implicit copy; independent mutable capture state and exactly-once cleanup follow the classification (`rules/declarations/lambda-functions.md` § 48).
 
 ---
 

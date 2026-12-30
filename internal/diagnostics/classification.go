@@ -45,11 +45,11 @@ func Classify(id string) DiagnosticClass {
 		return ClassToolchain
 	case LinkResolution, LinkArtifactVerification:
 		return ClassLink
-	case MutexTargetCapability, PhysicalThreadCapability, FloatTargetCapability,
+	case MLIRTarget, AsmUnavailableInstruction, WallClockCapability, MutexTargetCapability, PhysicalThreadCapability, FloatTargetCapability,
 		AtomicTargetCapability, AtomicCapabilityUnverified, AtomicLayoutIncomplete,
 		ProgramRuntimeUnsupported, ProgramStaticDestructionUnsupported, ProgramTerminationUnsupported:
 		return ClassTarget
-	case UnknownConfigParameter, OverlappingTargetVariants, NoActiveVariant:
+	case UnknownConfigParameter, OverlappingTargetVariants, NoActiveVariant, ImpossibleTargetSelection:
 		return ClassConfiguration
 	}
 	return ClassSource

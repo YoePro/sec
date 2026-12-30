@@ -147,6 +147,7 @@ var emittedOccurrenceFields = []diagnosticCatalogField{
 	{Name: "Fixes", Type: "[]DiagnosticFix", Required: true, Description: "Ordered structured titles, Automatic/ExplicitSafe/Suggestion applicability and concrete TextEdit payloads; a Suggestion may omit edits."},
 	{Name: "Message", Type: "Message", Required: true, Description: "Primary message key, arguments, and rendered display text."},
 	{Name: "Source", Type: "string", Required: true, Description: "Producing stage: lexer, parser, sema, or the tool error kind."},
+	{Name: "Plan", Type: "*Plan", Required: false, Description: "Project Target, Variant and platform being built; absent when the command builds no named Target."},
 }
 
 var diagnosticTokenFields = []diagnosticCatalogField{

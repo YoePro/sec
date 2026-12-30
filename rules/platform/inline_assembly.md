@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-09-03
-- **Last updated:** 2026-12-29 (MLIR bodies and LLVM IR in asm); 2026-09-03
+- **Last updated:** 2026-12-30 (§ 157 implementation contract); 2026-12-29 (MLIR bodies and LLVM IR in asm); 2026-09-03
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Repository baseline reviewed:** `998d8d1`
@@ -2866,3 +2866,43 @@ it. Direct LLVM IR is allowed nowhere except, by owner direction, inside
 `asm { ... }`. That form (selection, delimiters, operands, clobbers, result,
 ownership and effect contracts, verification and lowering) is not yet specified,
 so no raw LLVM IR grammar exists today. Target assembly is unchanged.
+
+---
+
+## 157. Implementation contract (2026-12-30)
+
+1. `internal/platform/assembly` holds the registers, the dialect and the known
+   instructions of each target: amd64, arm64, ARM and RISC-V. Other targets have
+   no inline assembly (`S1337`). The Sec MLIR verifier has its own register
+   table and checks the result again.
+2. A name must be a register of the target (`S1332`). Two inputs, or two outputs,
+   cannot share storage, as `rax` and `eax` do. An input register may also be an
+   output, or a clobber when the asm changes it. `flags` names the status flags on
+   every target that has them. The stack pointer, the program counter, zero
+   registers, the frame pointer of ARM and RISC-V targets, and platform registers
+   such as `x18` on macOS and Windows are reserved.
+3. Labels are numeric or start with `.L`. A `.L` label is local to each copy of
+   its asm, also after inlining. A reference such as `1f` must find its label in
+   the same template.
+4. Allowed directives are data (`.byte`, `.word`, `.long`, `.quad`, `.inst`,
+   `.insn`, strings and fills), `.align`, `.balign`, `.p2align`, `.rept`, and
+   `.set` for `.L` names. Every other directive is `S1333`.
+5. A return, an interrupt return, an indirect jump and a jump out of the template
+   are `S1334`. Every write to the stack pointer is `S1335`, also a push with its
+   pop: the compiler may keep values below the stack pointer. A name of a symbol
+   is `S1336`; the scanner sees every AT&T operand, and on the other targets the
+   operands that take addresses. MD-177 decides the source forms for symbols and
+   stack use.
+6. `S1337` covers instructions whose CPU feature is known and absent, and
+   privileged instructions in a hosted program. An instruction the tables do not
+   know is left to the assembler. The tables only reject; an instruction that
+   they accept proves nothing.
+7. An asm may always block. It may panic or allocate in Sec code only when it
+   calls an address or holds instructions as data. `memory`, or such opaque code,
+   ends what was proven about memory; borrow rules stay in force.
+8. Asm always continues with the next Sec statement. An output is a value and
+   never a return by itself.
+9. An error of the target's assembler is `S1338` at its place in the template. The
+   compiler finds the place by a second run, so a correct build pays nothing.
+10. LSP reports the same errors for the project's target. Hover says that the
+    instructions are checked in a build.

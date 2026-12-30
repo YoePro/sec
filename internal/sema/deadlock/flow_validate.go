@@ -17,9 +17,9 @@ type preparedResourceFlow struct {
 // events before publishing facts, including malformed unreachable blocks.
 // Scope/NodeID are the existing producer snapshot/resource identities; no alias,
 // capacity, reentrancy, source reachability or thread policy is inferred here.
-// Rules: rules/analysis/deadlock_analysis.md §§5,12–20,27–29,47,82.
+// Rules: rules/analysis/deadlock_analysis.md §§5,12–20,23,27–29,41–43,47,82.
 func prepareResourceFlow(flow ResourceFlow) (preparedResourceFlow, error) {
-	p := preparedResourceFlow{index: map[FlowBlockID]int{}, initial: resourceFlowState{reachable: true, held: map[NodeID]HeldCertainty{}, waits: map[NodeID]bool{}}}
+	p := preparedResourceFlow{index: map[FlowBlockID]int{}, initial: resourceFlowState{reachable: !flow.EntryUnreachable, held: map[NodeID]HeldCertainty{}, waits: map[NodeID]bool{}}}
 	if flow.Scope == "" || flow.Entry == "" {
 		return p, fmt.Errorf("resource flow requires a canonical scope and entry")
 	}
@@ -30,11 +30,20 @@ func prepareResourceFlow(flow ResourceFlow) (preparedResourceFlow, error) {
 		}
 		resources[id] = true
 	}
+	if flow.EntryUnreachable && (len(flow.InitialHeld) != 0 || len(flow.InitialWaits) != 0) {
+		return p, fmt.Errorf("unreachable entry cannot carry held or waiting facts")
+	}
 	for _, held := range flow.InitialHeld {
 		if !resources[held.Resource] || (held.Certainty != DefinitelyHeld && held.Certainty != PossiblyHeld) || p.initial.held[held.Resource] != NotHeld {
 			return p, fmt.Errorf("invalid or duplicate initial hold %q", held.Resource)
 		}
 		p.initial.held[held.Resource] = held.Certainty
+	}
+	for _, id := range flow.InitialWaits {
+		if !resources[id] || p.initial.waits[id] {
+			return p, fmt.Errorf("invalid or duplicate initial wait %q", id)
+		}
+		p.initial.waits[id] = true
 	}
 	p.blocks = append([]ResourceBlock(nil), flow.Blocks...)
 	sort.Slice(p.blocks, func(i, j int) bool { return p.blocks[i].ID < p.blocks[j].ID })

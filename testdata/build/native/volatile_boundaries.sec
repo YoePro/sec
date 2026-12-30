@@ -1,0 +1,31 @@
+// A volatile access stays on the path that performs it, orders no ordinary
+// memory, synchronizes nothing and needs no runtime.
+// Rules: rules/platform/volatile.md §§ 18, 22, 25-28, 43.
+module main
+
+fn Conditional(status: RawPtr[uint32], enabled: bool) uint32 {
+    if enabled {
+        return unsafe status.VolatileRead()
+    }
+    return 7
+}
+
+fn Plain(status: RawPtr[uint32], data: RawPtr[uint32]) void {
+    unsafe {
+        data.Write(uint32(1))
+        status.VolatileWrite(uint32(2))
+        data.Write(uint32(3))
+    }
+}
+
+fn main() int {
+    let mut status := uint32(4)
+    let mut data := uint32(0)
+    unsafe {
+        if Conditional(status.Ptr, false) != uint32(7) { return 1 }
+        if Conditional(status.Ptr, true) != uint32(4) { return 2 }
+        Plain(status.Ptr, data.Ptr)
+    }
+    if status != uint32(2) || data != uint32(3) { return 3 }
+    return 0
+}

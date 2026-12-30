@@ -27,8 +27,8 @@ func (a *Analyzer) inferTransactionalAppend(expr *ast.CallExpression, elementTyp
 
 // inferTransactionalInsertion checks the element argument at index of a
 // compiler-known transactional insertion under MD-135. A `<-place` source is
-// reserved: after Append's success edge it is Unavailable; after the success
-// edge of a boolean insertion (list.Insert, set.Add) it is only
+// reserved: until the result is tested it is ConditionallyAvailable; after
+// Append's success edge it is Unavailable; after the success edge of a boolean insertion (list.Insert, set.Add) it is only
 // ConditionallyAvailable, because Ok(false) (an invalid position or a
 // duplicate) does not accept the value and keeps it owned. The operation's own
 // Err edge always sees it available (analyzeTransactionalTryHandler).
@@ -68,14 +68,15 @@ func (a *Analyzer) inferTransactionalInsertion(expr *ast.CallExpression, index i
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 	}
 	a.recordTransferPlan(source, place, TransferSiteArgument, TransferMove)
-	if ident, direct := source.(*ast.Identifier); direct {
-		if boolean {
-			// Ok(false) keeps the value owned, so the success edge only
-			// conditionally consumed it (§ 6.7A(5)–(6)).
-			a.availabilityStates[ident.Value] = unavailablePlaceState{Source: a.availabilityStates[ident.Value].Source, Availability: availabilityConditional, Reasons: "moved into " + member.Name + " only when it returns Ok(true)"}
-		} else {
-			a.renameAvailabilityEnd(ident.Value, "moved into "+member.Name)
-		}
+	// Until something tests the result, the source is gone only if the
+	// collection accepted it. For a boolean insertion that holds on the
+	// success edge too, since Ok(false) keeps the value owned (§ 6.7A(5)–(6)).
+	accepted := "Ok"
+	if boolean {
+		accepted = "Ok(true)"
+	}
+	if state, ended := a.availabilityStates[place.String()]; ended {
+		a.availabilityStates[place.String()] = unavailablePlaceState{Source: state.Source, Availability: availabilityConditional, Reasons: "moved into " + member.Name + " only when it returns " + accepted}
 	}
 	if !a.summaryPass {
 		if a.collectionTransactions == nil {
@@ -87,6 +88,12 @@ func (a *Analyzer) inferTransactionalInsertion(expr *ast.CallExpression, index i
 		a.pendingCollectionTransactions = map[*ast.CallExpression]Place{}
 	}
 	a.pendingCollectionTransactions[expr] = clonePlace(place)
+	if boolean {
+		if a.booleanTransactions == nil {
+			a.booleanTransactions = map[*ast.CallExpression]bool{}
+		}
+		a.booleanTransactions[expr] = true
+	}
 	return a.refinedCompilerKnownType(member.Result), expressionValue{Display: expr.String()}, true
 }
 
@@ -100,6 +107,18 @@ func (a *Analyzer) collectionTransactionSource(expr ast.Expression) (Place, bool
 	}
 	place, ok := a.pendingCollectionTransactions[call]
 	return place, ok
+}
+
+// acceptCollectionTransaction moves an Append's source on the success edge of
+// the try or match that tests its result directly. The failure edge restores
+// it (analyzeTransactionalTryHandler, matchTransactionSource).
+// Rules: rules/collections/collections.md — § 6.7A(5).
+func (a *Analyzer) acceptCollectionTransaction(expr ast.Expression) {
+	place, transactional := a.collectionTransactionSource(expr)
+	if !transactional || a.booleanTransactions[expr.(*ast.CallExpression)] {
+		return
+	}
+	a.renameAvailabilityEnd(place.String(), "moved into Append")
 }
 
 // ResolvedCollectionTransactionOf publishes the reserved source of a

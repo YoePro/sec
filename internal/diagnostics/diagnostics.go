@@ -34,8 +34,8 @@ const SetLiteralElementTypeMismatch = "S1277"
 const ParserSetLiteralSeparator = "P2045"
 
 // ParserMLIRBodyPlacement rejects an MLIR body on a callable that cannot have
-// one: a function without `unsafe`, a foreign function, an interface
-// requirement or a lambda.
+// one: a foreign function, an interface requirement or a lambda. A native
+// function missing unsafe is distinguished by ParserMLIRRequiresUnsafe.
 // Rules: rules/foundations/grammar.md — §§ 32(6), 36(3); rules/memory/unsafe.md — § 56.2.
 const ParserMLIRBodyPlacement = "P2046"
 
@@ -327,6 +327,10 @@ const (
 	// (rules/platform/ffi.md § 22).
 	InvalidFlexibleArray = "S1323"
 	FlexibleArrayAccess  = "S1324"
+	// ForbiddenOwnershipBookkeeping rejects an operation that needs ownership
+	// state at run time where the plan forbids it (rules/memory/destruction.md
+	// § 11.2, MD-154).
+	ForbiddenOwnershipBookkeeping = "S1325"
 	// InvalidDereferenceOperand rejects prefix `*` on a value that is not a
 	// safe direct reference (rules/memory/references.md, MD-063).
 	InvalidDereferenceOperand = "S1310"
@@ -536,6 +540,9 @@ const (
 	// NoActiveVariant reports a use of a symbol whose every variant source
 	// selection excluded for this plan (attributes.md § 24).
 	NoActiveVariant = "S1238"
+	// ImpossibleTargetSelection reports an @target that no plan can match
+	// (attributes.md § 20(4)).
+	ImpossibleTargetSelection = "S1331"
 	// CompilerCapabilityUnavailable reports valid source that the current
 	// compiler implementation does not support yet, distinct from source
 	// and target errors (compiler_pipeline.md § 32).
@@ -707,6 +714,15 @@ const (
 	// without a UTC wall clock (platform_model.md § 14.1).
 	WallClockCapability           = "S1318"
 	AsmInvalidRegisterOperandType = "S1207"
+	// The ordinary asm contract (inline_assembly.md §§ 10, 18–20, 37–41 and
+	// 62–93): the names in an asm block, and what its template may not do.
+	AsmInvalidRegister            = "S1332"
+	AsmForbiddenDirective         = "S1333"
+	AsmControlFlow                = "S1334"
+	AsmStackEffect                = "S1335"
+	AsmUndeclaredSymbol           = "S1336"
+	AsmUnavailableInstruction     = "S1337"
+	AsmRejectedByAssembler        = "S1338"
 	ThreadLocalAutomaticKey       = "S1208"
 	ThreadLocalInitialNotCopyable = "S1209"
 	// StaticTypeQualifiedAccess rejects a static member reached through a
@@ -741,6 +757,10 @@ const (
 	// can select it (mandatory, diagnostics.md §§21(6),24(1); select.md §34).
 	// A valid arm excluded only by a proven subject state is A2008 instead.
 	UnreachableArm = "S3003"
+	// DeadStore rejects a store proven removable without changing evaluation,
+	// property, ownership, borrow, destruction, volatile or target effects.
+	// Rules: rules/tooling/diagnostics.md §§21(2a),21(7)-(9).
+	DeadStore = "S3004"
 	// UnusedLocalVariable and UnusedLocalConstant are a `let mut` and an
 	// immutable `let` local whose value is never used (owner decisions
 	// 2026-12-09: mandatory, diagnostics.md § 22(5a)).
@@ -894,6 +914,7 @@ var registry = map[string]Definition{
 	OverlappingTargetVariants:            {ID: OverlappingTargetVariants, Name: "attribute.overlapping-target-variants", Family: "attribute", DefaultSeverity: SeverityError, Mandatory: true},
 	IncompatibleVariantShape:             {ID: IncompatibleVariantShape, Name: "attribute.incompatible-variant-shape", Family: "attribute", DefaultSeverity: SeverityError, Mandatory: true},
 	UnknownConfigParameter:               {ID: UnknownConfigParameter, Name: "attribute.unknown-config-parameter", Family: "attribute", DefaultSeverity: SeverityError, Mandatory: true},
+	ImpossibleTargetSelection:            {ID: ImpossibleTargetSelection, Name: "attribute.impossible-target-selection", Family: "attribute", DefaultSeverity: SeverityError, Mandatory: true},
 	NoActiveVariant:                      {ID: NoActiveVariant, Name: "attribute.no-active-variant", Family: "attribute", DefaultSeverity: SeverityError, Mandatory: true},
 	CompilerCapabilityUnavailable:        {ID: CompilerCapabilityUnavailable, Name: "compiler.capability-unavailable", Family: "compiler-capability", DefaultSeverity: SeverityError, Mandatory: true},
 	MutexTargetCapability:                {ID: MutexTargetCapability, Name: "mutex.target-capability", Family: "concurrency", DefaultSeverity: SeverityError, Mandatory: true},
@@ -990,6 +1011,13 @@ var registry = map[string]Definition{
 	ThreadLocalInitialNotCopyable:         {ID: ThreadLocalInitialNotCopyable, Name: "thread-local.initial-not-copyable", Family: "thread-local", DefaultSeverity: SeverityError, Mandatory: true},
 	StaticTypeQualifiedAccess:             {ID: StaticTypeQualifiedAccess, Name: "static.type-qualified-access-required", Family: "static", DefaultSeverity: SeverityError, Mandatory: true},
 	AsmInvalidRegisterOperandType:         {ID: AsmInvalidRegisterOperandType, Name: "asm.invalid-register-operand-type", Family: "asm", DefaultSeverity: SeverityError, Mandatory: true},
+	AsmInvalidRegister:                    {ID: AsmInvalidRegister, Name: "asm.invalid-register", Family: "asm", DefaultSeverity: SeverityError, Mandatory: true},
+	AsmForbiddenDirective:                 {ID: AsmForbiddenDirective, Name: "asm.forbidden-directive", Family: "asm", DefaultSeverity: SeverityError, Mandatory: true},
+	AsmControlFlow:                        {ID: AsmControlFlow, Name: "asm.control-flow", Family: "asm", DefaultSeverity: SeverityError, Mandatory: true},
+	AsmStackEffect:                        {ID: AsmStackEffect, Name: "asm.stack-effect", Family: "asm", DefaultSeverity: SeverityError, Mandatory: true},
+	AsmUndeclaredSymbol:                   {ID: AsmUndeclaredSymbol, Name: "asm.undeclared-symbol", Family: "asm", DefaultSeverity: SeverityError, Mandatory: true},
+	AsmUnavailableInstruction:             {ID: AsmUnavailableInstruction, Name: "asm.unavailable-instruction", Family: "asm", DefaultSeverity: SeverityError, Mandatory: true},
+	AsmRejectedByAssembler:                {ID: AsmRejectedByAssembler, Name: "asm.rejected-by-assembler", Family: "asm", DefaultSeverity: SeverityError, Mandatory: true},
 	StaticStoreOfShortLivedReference:      {ID: StaticStoreOfShortLivedReference, Name: "escape.static-store-of-short-lived-reference", Family: "escape", DefaultSeverity: SeverityError, Mandatory: true},
 	ThreadLocalStoreOfShortLivedReference: {ID: ThreadLocalStoreOfShortLivedReference, Name: "escape.thread-local-store-of-short-lived-reference", Family: "escape", DefaultSeverity: SeverityError, Mandatory: true},
 	ProductionDependsOnTest:               {ID: ProductionDependsOnTest, Name: "testing.production-dependency-on-test", Family: "testing", DefaultSeverity: SeverityError, Mandatory: true},
@@ -1062,6 +1090,7 @@ var registry = map[string]Definition{
 	ForeignBitfieldAccess:                         {ID: ForeignBitfieldAccess, Name: "ffi.c-bitfield-access", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	InvalidFlexibleArray:                          {ID: InvalidFlexibleArray, Name: "ffi.invalid-flexible-array", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	FlexibleArrayAccess:                           {ID: FlexibleArrayAccess, Name: "ffi.flexible-array-access", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
+	ForbiddenOwnershipBookkeeping:                 {ID: ForbiddenOwnershipBookkeeping, Name: "ownership.forbidden-bookkeeping", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
 	ForeignUnionConstruction:                      {ID: ForeignUnionConstruction, Name: "ffi.foreign-union-construction", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	IllegalForeignType:                            {ID: IllegalForeignType, Name: "ffi.illegal-foreign-type", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
 	NullOutsideUnsafe:                             {ID: NullOutsideUnsafe, Name: "ffi.null-outside-unsafe", Family: "ffi", DefaultSeverity: SeverityError, Mandatory: true},
@@ -1127,6 +1156,7 @@ var registry = map[string]Definition{
 	UseAfterDiscard:                               {ID: UseAfterDiscard, Name: "ownership.use-after-discard", Family: "ownership", DefaultSeverity: SeverityError, Mandatory: true},
 	UnreachableStatement:                          {ID: UnreachableStatement, Name: "control-flow.unreachable-statement", Family: "control-flow", DefaultSeverity: SeverityError, Mandatory: true},
 	UnreachableBranch:                             {ID: UnreachableBranch, Name: "control-flow.unreachable-branch", Family: "control-flow", DefaultSeverity: SeverityError, Mandatory: true},
+	DeadStore:                                     {ID: DeadStore, Name: "data-flow.dead-store", Family: "data-flow", DefaultSeverity: SeverityError, Mandatory: true, Arguments: []ArgumentDefinition{{Name: "binding", Kind: ArgumentIdentifier, Required: true, Description: "Resolved local binding whose stored value is overwritten before any read."}}},
 	UnreachableArm:                                {ID: UnreachableArm, Name: "control-flow.unreachable-arm", Family: "control-flow", DefaultSeverity: SeverityError, Mandatory: true},
 	UnusedLocalVariable:                           {ID: UnusedLocalVariable, Name: "declarations.unused-local-variable", Family: "declarations", DefaultSeverity: SeverityError, Mandatory: true},
 	UnusedLocalConstant:                           {ID: UnusedLocalConstant, Name: "declarations.unused-local-constant", Family: "declarations", DefaultSeverity: SeverityError, Mandatory: true},

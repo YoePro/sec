@@ -36,7 +36,6 @@ build = 0
 format = "[major].[minor].[revision].[build]"
 
 [build]
-backend = "mlir"
 profile = "server"
 diagnostics = "default"
 

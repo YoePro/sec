@@ -3,6 +3,7 @@ package target
 import (
 	"fmt"
 
+	"sec/internal/diagnostics"
 	"sec/internal/layout"
 )
 
@@ -10,11 +11,11 @@ import (
 // Rules: rules/platform/target_profiles.md §41B(1)-(3).
 func resolveBoundedMemory(definition Definition, selection layout.BoundedMemoryFacts) (layout.BoundedMemoryFacts, error) {
 	if selection.Policy != "" && selection.Policy != layout.BoundedMemoryPermissive && selection.Policy != layout.BoundedMemoryStrict {
-		return layout.BoundedMemoryFacts{}, fmt.Errorf("unknown bounded_memory policy %q", selection.Policy)
+		return layout.BoundedMemoryFacts{}, diagnostics.PlatformErrorf(diagnostics.UnknownDefinition, "unknown bounded_memory policy %q", selection.Policy)
 	}
 	if source := definition.MandatoryBoundedMemoryStrict; source != "" {
 		if selection.Policy == layout.BoundedMemoryPermissive {
-			return layout.BoundedMemoryFacts{}, fmt.Errorf("[%s].bounded_memory cannot weaken mandatory strict policy from %s", selection.Provenance, source)
+			return layout.BoundedMemoryFacts{}, diagnostics.PlatformErrorf(diagnostics.UnsupportedCombination, "[%s].bounded_memory cannot weaken mandatory strict policy from %s", selection.Provenance, source)
 		}
 		return layout.BoundedMemoryFacts{Policy: layout.BoundedMemoryStrict, Provenance: source}, nil
 	}

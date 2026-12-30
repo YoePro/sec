@@ -305,11 +305,7 @@ fn Dedent(value: string) Result[string, CollectionError] {
  * May allocate when padding is required.
  */
 fn PadLeft(value: string, targetLength: uint, padding: rune) Result[string, CollectionError] {
-    let mut runeCount: uint := 0
-
-    for character in value {
-        runeCount += 1
-    }
+    let runeCount := value.Len
 
     if runeCount >= targetLength {
         return Ok(value)

@@ -38,7 +38,7 @@ func writeImportProject(t *testing.T, source string) (string, string) {
 	module := "module order\n\ntype Item struct {\n    Count: int,\n}\n\nfn Count() int {\n    return 1\n}\n"
 	files := map[string]string{
 		".sec/sec.toml": "[project]\nname = \"renames\"\nuuid = \"e3856637-43bf-4166-bf83-07edd6e03c5e\"\n\n[version]\nmajor = 0\nminor = 1\nrevision = 0\nbuild = 0\nformat = \"[major].[minor]\"\n" +
-			"\n[build]\nbackend = \"mlir\"\nprofile = \"server\"\n\n[profile.server]\noptimization = \"none\"\n\n[variant.linux-amd64]\nos = \"linux\"\narch = \"amd64\"\n" +
+			"\n[build]\nprofile = \"server\"\n\n[profile.server]\noptimization = \"none\"\n\n[variant.linux-amd64]\nos = \"linux\"\narch = \"amd64\"\n" +
 			"\n[target.app]\nkind = \"command\"\nsource = \"cmd/app\"\nvariants = [\"linux-amd64\"]\n",
 		"sales/order/order.sec":    module,
 		"customer/order/order.sec": module,

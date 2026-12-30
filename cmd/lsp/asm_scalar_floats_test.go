@@ -41,7 +41,7 @@ func TestAsmScalarFloatsLSP(t *testing.T) {
 				continue
 			}
 			count++
-			if diagnostic.Code != "S1207" || !strings.Contains(diagnostic.Message, "float") {
+			if xmm16 := diagnostic.Code == "S1332" && strings.Contains(diagnostic.Message, "xmm16"); !xmm16 && (diagnostic.Code != "S1207" || !strings.Contains(diagnostic.Message, "float")) {
 				t.Fatal(diagnostic)
 			}
 		}

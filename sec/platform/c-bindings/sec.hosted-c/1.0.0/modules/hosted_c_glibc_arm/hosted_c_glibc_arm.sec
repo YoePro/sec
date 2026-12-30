@@ -1,0 +1,24 @@
+module hosted_c_glibc_arm
+
+// Types of glibc on 32-bit Arm, as without _TIME_BITS and _FILE_OFFSET_BITS:
+// the functions with ordinary names, such as time and lseek, use these. The
+// 64-bit variants have names and types of their own.
+
+@cAlias(name: "c::stddef::size_t", target: c::uint)
+@cAlias(name: "c::stddef::ptrdiff_t", target: c::int)
+
+@cAlias(name: "c::stdint::int64_t", target: c::long_long)
+@cAlias(name: "c::stdint::uint64_t", target: c::ulong_long)
+@cAlias(name: "c::stdint::intmax_t", target: c::long_long)
+@cAlias(name: "c::stdint::uintmax_t", target: c::ulong_long)
+@cAlias(name: "c::stdint::intptr_t", target: c::int)
+@cAlias(name: "c::stdint::uintptr_t", target: c::uint)
+
+@cAlias(name: "c::time::time_t", target: c::long)
+@cAlias(name: "c::time::suseconds_t", target: c::long)
+
+@cAlias(name: "c::posix::ssize_t", target: c::int)
+@cAlias(name: "c::posix::off_t", target: c::long)
+@cAlias(name: "c::posix::dev_t", target: c::ulong_long)
+@cAlias(name: "c::posix::ino_t", target: c::ulong)
+@cAlias(name: "c::posix::blkcnt_t", target: c::long)

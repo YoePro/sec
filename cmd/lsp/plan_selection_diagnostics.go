@@ -1,11 +1,14 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"regexp"
 	"runtime"
 	"sort"
 	"strings"
 
+	"sec/internal/diagnostics"
 	"sec/internal/platform/cbindingplan"
 	platformtarget "sec/internal/platform/target"
 	"sec/internal/project"
@@ -58,7 +61,8 @@ func planSelectionDiagnostics(root, text string) []diagnostic {
 	})
 	seen := map[string]bool{}
 	var result []diagnostic
-	report := func(header, message string) {
+	report := func(header string, err error) {
+		message := err.Error()
 		if seen[message] {
 			return
 		}
@@ -71,7 +75,8 @@ func planSelectionDiagnostics(root, text string) []diagnostic {
 		}
 		line := manifestHeaderLine(text, header, allocation)
 		result = append(result, diagnostic{Range: lspRange{Start: position{Line: line}, End: position{Line: line, Character: len(strings.Split(text, "\n")[line])}},
-			Severity: 1, Code: "manifest.plan-selection", Source: "sec", Message: message})
+			Severity: 1, Code: "manifest.plan-selection", Source: "sec", Message: message,
+			Data: &diagnosticData{Class: diagnostics.ClassConfiguration, Arguments: diagnostics.WithPlatformCause(nil, diagnostics.PlatformCauseOf(err))}})
 	}
 	for _, p := range pairs {
 		header := "variant." + p.variant
@@ -83,9 +88,13 @@ func planSelectionDiagnostics(root, text string) []diagnostic {
 		}
 		selection, errs := project.ResolvePlanSelection(text, p.target, p.variant)
 		for _, err := range errs {
-			report(header, err.Error())
+			// projectVersionDiagnostics reports the compiler options.
+			if issue := (project.ConfigurationDiagnostic{}); errors.As(err, &issue) {
+				continue
+			}
+			report(header, err)
 		}
-		if len(errs) != 0 || selection.Profile == "" && selection.AllocationMode == "" && selection.Provider == "" && selection.BoundedMemory.Policy == "" {
+		if len(errs) != 0 || selection.Profile == "" && selection.AllocationMode == "" && selection.Provider == "" && selection.BoundedMemory.Policy == "" && selection.CPU.CPU == "" && len(selection.CPU.Enable) == 0 && selection.ABI == "" && !selection.SelectsOwnershipBookkeeping() {
 			continue
 		}
 		table, _ := variants[p.variant].(map[string]any)
@@ -100,7 +109,10 @@ func planSelectionDiagnostics(root, text string) []diagnostic {
 			continue
 		}
 		if _, err := selection.ResolveTargetProfile(definition); err != nil {
-			report(header, "Variant "+p.variant+": "+err.Error())
+			report(header, fmt.Errorf("Variant %s: %w", p.variant, err))
+		}
+		if _, err := selection.ResolvePlatform(definition); err != nil {
+			report(header, fmt.Errorf("Variant %s: %w", p.variant, err))
 		}
 	}
 	// MD-045 (projects.md § 54(3)): each selectable plan activates its
@@ -114,7 +126,7 @@ func planSelectionDiagnostics(root, text string) []diagnostic {
 	// A plan without a Variant is a source analyzed for the host, as in the CLI.
 	host, _ := platformtarget.Parse(runtime.GOOS + "-" + runtime.GOARCH)
 	for _, p := range trustPlans {
-		_, problems := cbindingplan.ResolveContractTrust(root, text, p.target, p.variant, host)
+		_, problems := cbindingplan.ResolveContractTrust(root, text, "", p.target, p.variant, host)
 		for _, problem := range problems {
 			if seen[problem.Error()] {
 				continue

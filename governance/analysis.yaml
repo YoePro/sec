@@ -3439,7 +3439,7 @@ integrations:
       date: "2026-10-07"
     lifecycle:
       revised: "2026-12-29"
-    summary: "Provides canonical synchronization-resource observations and snapshot-qualified identity queries, deterministic dependency SCC/condensation and representative-cycle queries, compact cause paths and explicitly scoped no-cycle proofs requiring producer-established complete coverage. Resource-flow analysis consumes explicit normalized CFG/resource events and solves definite/possible ownership independently of waits through joins and loops. ProjectLockOrder connects successful nested acquisition facts to the graph engine with stable per-site/predecessor causes; PossiblyHeld and widened paths cap producer proof without upgrading Unknown. Dependency evidence retains canonical origin/context, source position, call path, symbolic path conditions and uncertainty through detached cycle explanations. The cycle-classification gate now consumes verified internal witness facts bound to exact selected dependencies: ProvenDeadlock requires a strong precise cyclic wait graph and complete per-edge plus joint proofs; supported reachable incomplete cycles are PotentialDeadlock, insufficient support/reachability is Unknown, and canonical refutations exclude only their candidate. This gate does not produce the missing source/context/path/capacity/progress proofs. Canonical source-event producers for guards, defer/cleanup, interprocedural and resource-specific semantics, generalized wait-for graph construction, whole-program coverage, witness derivation, default analysis selection and LSP diagnostics remain unimplemented; no source or runtime thread model is inferred."
+    summary: "Provides canonical resource identities, deterministic dependency SCC/condensation and representative cycles, compact causes and explicitly scoped no-cycle proofs requiring complete producer coverage. The resource-flow solver and ProjectLockOrder retain held/wait state and cap producer proof without upgrading Unknown. The exact-snapshot witness gate distinguishes proven, potential, unknown and refuted candidates without manufacturing reachability or joint-execution proofs. Immutable symbolic function summaries preserve resource origins, transfers, entry/return state, execution and uncertainty. AnalyzeSynchronousCall checks actual caller state, handles canonical releases/transfers and projects caller-to-callee orders in the same execution context without inventing return waits. ProjectWaitFor now consumes canonical typed execution/resource/task/thread/foreign/event/platform/availability progress nodes and wait/owner/provider relationships, retaining mixed cycles, parallel causes and provenance through the same SCC/witness engine. Unknown foreign waits remain localized observations without speculative graph nodes or edges; projection-level positive proof queries preserve their unresolved obligations and those of unknown progress nodes. Source-event/guard/lifetime and execution/progress producers, call-graph fixed points, whole-program coverage, witness derivation and CLI/LSP integration remain separately tracked. No resource spelling or thread-runtime semantics are inferred."
     rules:
       - rules/analysis/deadlock_analysis.md
       - rules/concurrency/concurrency_memory_model.md
@@ -3482,6 +3482,17 @@ integrations:
       - internal/sema/deadlock/classification_candidate.go
       - internal/sema/deadlock/classification_witness.go
       - internal/sema/deadlock/CLASSIFICATION.md
+      - internal/sema/deadlock/summary.go
+      - internal/sema/deadlock/summary_origins.go
+      - internal/sema/deadlock/summary_bindings.go
+      - internal/sema/deadlock/summary_instantiate.go
+      - internal/sema/deadlock/SUMMARIES.md
+      - internal/sema/deadlock/summary_entry.go
+      - internal/sema/deadlock/synchronous_call.go
+      - internal/sema/deadlock/wait_for.go
+      - internal/sema/deadlock/wait_for_project.go
+      - internal/sema/deadlock/wait_for_snapshot.go
+      - internal/sema/deadlock/WAIT_FOR_GRAPH.md
     tests:
       - internal/sema/deadlock/graph_test.go
       - internal/sema/deadlock/witness_test.go
@@ -3496,6 +3507,14 @@ integrations:
       - internal/sema/deadlock/projection_oracle_test.go
       - internal/sema/deadlock/classification_test.go
       - internal/sema/deadlock/classification_snapshot_test.go
+      - internal/sema/deadlock/summary_test.go
+      - internal/sema/deadlock/summary_origins_test.go
+      - internal/sema/deadlock/summary_instantiate_test.go
+      - internal/sema/deadlock/synchronous_call_test.go
+      - internal/sema/deadlock/synchronous_call_validation_test.go
+      - internal/sema/deadlock/wait_for_test.go
+      - internal/sema/deadlock/wait_for_unknown_test.go
+      - internal/sema/deadlock/wait_for_validation_test.go
     implemented:
       - id: ANALYSIS-000702
         description: canonical Place resolution publishes immutable compiler-known Mutex resource observations through Analyzer.SynchronizationResourceOf, preserving referent provenance, resource contract identity, exact capacity one, and non-reentrancy without inferring synchronization from binding names
@@ -3533,25 +3552,69 @@ integrations:
         description: classify meaningful supported cycles with incomplete path, identity, scheduling, capacity, or compatibility proof as PotentialDeadlock rather than ProvenDeadlock
       - id: ANALYSIS-000719
         description: require a sound reachable simultaneously realizable cyclic wait witness before classifying a result as ProvenDeadlock
+      - id: ANALYSIS-000721
+        description: add symbolic interprocedural deadlock summaries for acquisitions, releases, waits, held-on-return state, required held-on-entry state, execution effects, and localized uncertainty
+        verifications:
+          - command: go test ./internal/sema/deadlock; go test -race ./internal/sema/deadlock; go vet ./internal/sema/deadlock; go test ./internal/traceability -run ^TestRulebookTraceability$
+            result: 'PASS: SummarizeFunction validates and freezes normalized finite resource-event transfers without retaining an AST/analyzer. Details exposes successful/failed acquisition, release, wait and acquisition-order facts via the existing solver, represented InitialHeld entry requirements, and joined designated reachable normal-return state. Panic/non-returning and unreachable exits do not weaken normal returns. Execution-effect identities/resource dependencies, explicit completeness and localized uncertainty survive detached snapshots. Malformed flows, return blocks and execution facts fail without publishing a summary; concurrent readers and input/result isolation are tested. Normal tests PASS 0.257s; race PASS 2.059s; vet PASS; rulebook traceability PASS 0.342s. Go checks used systemd MemoryMax=2G,MemorySwapMax=0,GOMAXPROCS=2,GOMEMLIMIT=384MiB. Canonical source-event producers, automatic whole-program propagation, serialization and successful CLI/LSP deadlock verification are separate requirements and remain open. No Sec/manual/runtime sources changed.'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: ANALYSIS-000722
+        description: preserve symbolic parameter, receiver, captured, static, allocation-site, and bounded collection resource origins across summaries
+        verifications:
+          - command: go test ./internal/sema/deadlock; go test -race ./internal/sema/deadlock; go vet ./internal/sema/deadlock; go test ./internal/traceability -run ^TestRulebookTraceability$
+            result: 'PASS: SymbolicResource preserves parameter ordinals, receiver, canonical captured/static/allocation/foreign and identified unknown origins, plus ordered field/exact-element/AnyIndex projections. Widening retains surrounding collection/member coordinates without runtime element expansion or merging all unknown roots. Every resource needs one unique structural origin; unsupported roots/projections, duplicate structural identities and extra/missing origins are rejected. Tests preserve every root/projection through both reusable summary snapshots and caller binding, with deterministic registration order and independent mutable result copies. Normal tests PASS 0.257s; race PASS 2.059s; vet PASS; rulebook traceability PASS 0.342s. Go checks used systemd MemoryMax=2G,MemorySwapMax=0,GOMAXPROCS=2,GOMEMLIMIT=384MiB. Canonical source-event producers, automatic whole-program propagation, serialization and successful CLI/LSP deadlock verification are separate requirements and remain open. No Sec/manual/runtime sources changed.'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: ANALYSIS-000723
+        description: instantiate callee resource identities at call sites and detect self-aliasing when distinct symbolic parameters resolve to the same non-reentrant runtime resource
+        verifications:
+          - command: go test ./internal/sema/deadlock; go test -race ./internal/sema/deadlock; go vet ./internal/sema/deadlock; go test ./internal/traceability -run ^TestRulebookTraceability$
+            result: 'PASS: InstantiateFunctionSummary requires complete canonical actual-resource bindings and matching snapshot scope, namespaces call-local causes and re-solves bound transfers. Exact equal aliases share one hold; alias release removes it, MayAlias/Unknown releases weaken affected holds, and Disjoint relations preserve precision. Explicit canonical exclusive non-reentrant semantics expose held acquisition/wait self-alias candidates, retaining definite versus possible certainty and never inventing a deadlock classification. Tests cover two distinct parameters mapped to one resource, disjoint/unknown semantics, release-before-wait, conditional release, loops/unreachable paths, entry requirements, normal returns, execution-fact substitution, contradictory bindings and Unicode framing. Bound flows are exercised through the existing ProjectLockOrder and Analyze/SCC kernel; absent proof remains Unknown. Normal tests PASS 0.257s; race PASS 2.059s; vet PASS; rulebook traceability PASS 0.342s. Go checks used systemd MemoryMax=2G,MemorySwapMax=0,GOMAXPROCS=2,GOMEMLIMIT=384MiB. Canonical source-event producers, automatic whole-program propagation, serialization and successful CLI/LSP deadlock verification are separate requirements and remain open. No Sec/manual/runtime sources changed.'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: ANALYSIS-000724
+        description: propagate caller-held resources across callees that acquire additional resources while allowing canonical release or ownership-transfer semantics to remove inherited held state
+        verifications:
+          - command: go test ./internal/sema/deadlock; go test -race ./internal/sema/deadlock; go vet ./internal/sema/deadlock; go test ./internal/traceability -run ^TestRulebookTraceability$
+            result: 'PASS: AnalyzeSynchronousCall supplies actual caller-held and pending-wait state to the existing shared callee binding/transfer solver, including caller-only resources absent from the callee signature. Required entry holds/waits are checked rather than invented. Canonical full release/authority-transfer events remove inherited ownership before later acquisitions; conditional and uncertain-alias releases retain possible holds. Designated normal-return state feeds later calls, while unreachable and non-returning paths cannot manufacture continuation. Tests cover definite/possible state, canonical release and authority transfer, conditional and unknown/disjoint alias cases, unmet entry preconditions, pending waits, chained continuations, malformed caller facts and detached concurrent readers. Normal tests PASS 0.459s; race PASS 2.099s; vet PASS; rulebook traceability PASS 0.436s. All Go checks used systemd MemoryMax=2G,MemorySwapMax=0,GOMAXPROCS=2,GOMEMLIMIT=384MiB. Whole-program source/guard producers, call-graph fixed points, generalized wait-for construction, witness derivation and CLI/LSP integration remain separately open; no thread runtime, Sec/manual or other compiler changes.'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: ANALYSIS-000725
+        description: add caller-to-callee acquisition-order propagation so a caller-held external resource can order before a callee internal or static acquisition
+        verifications:
+          - command: go test ./internal/sema/deadlock; go test -race ./internal/sema/deadlock; go vet ./internal/sema/deadlock; go test ./internal/traceability -run ^TestRulebookTraceability$
+            result: 'PASS: External caller-held resources participate in the same callee transfer analysis and ProjectLockOrder projection as internal/static acquisitions, retaining predecessor certainty, original callee event identity and canonical synchronous caller/callee cause. Released predecessors are excluded before the later acquisition; conditional releases retain only possible order evidence. Tests exercise caller-only resources beyond signatures, canonical static origins, resources acquired/released before normal return, stable normalized registration order, transitive continuation into another callee and consumption by the existing Analyze/SCC kernel. Context/source provenance does not upgrade Unknown proof. Normal tests PASS 0.459s; race PASS 2.099s; vet PASS; rulebook traceability PASS 0.436s. All Go checks used systemd MemoryMax=2G,MemorySwapMax=0,GOMAXPROCS=2,GOMEMLIMIT=384MiB. Whole-program source/guard producers, call-graph fixed points, generalized wait-for construction, witness derivation and CLI/LSP integration remain separately open; no thread runtime, Sec/manual or other compiler changes.'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: ANALYSIS-000733
+        description: keep ordinary synchronous calls in the caller execution context while propagating callee resource behavior interprocedurally
+        verifications:
+          - command: go test ./internal/sema/deadlock; go test -race ./internal/sema/deadlock; go vet ./internal/sema/deadlock; go test ./internal/traceability -run ^TestRulebookTraceability$
+            result: 'PASS: AnalyzeSynchronousCall requires the canonical caller and existing execution-context identity. All projected ordinary-callee acquisition edges retain that caller context and a synchronous call cause; callee resource waits remain resource dependencies. No independent execution identity, wait-for graph or call-return completion wait is created. Foreign/other execution effects retain their canonical targets rather than being rewritten to the caller. Tests cover empty and acquiring callees, canonical wait/held propagation, recursion without a second actor, continuation into another function under the same context, unknown graph proof, unreachable calls and immutable concurrent snapshots. Normal tests PASS 0.459s; race PASS 2.099s; vet PASS; rulebook traceability PASS 0.436s. All Go checks used systemd MemoryMax=2G,MemorySwapMax=0,GOMAXPROCS=2,GOMEMLIMIT=384MiB. Whole-program source/guard producers, call-graph fixed points, generalized wait-for construction, witness derivation and CLI/LSP integration remain separately open; no thread runtime, Sec/manual or other compiler changes.'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: ANALYSIS-000728
+        description: add generalized WaitForGraph construction for execution-to-resource, resource-to-owner/progress-provider, task/thread completion, foreign completion, condition/event, and mixed dependency relationships
+        verifications:
+          - command: go test ./internal/sema/deadlock; go test -race ./internal/sema/deadlock; go vet ./internal/sema/deadlock; go test ./internal/traceability -run ^TestRulebookTraceability$
+            result: 'PASS: ProjectWaitFor builds a typed canonical WaitForGraph for execution-to-resource/progress, resource-to-owner, and resource/progress-to-provider relationships, including task/thread completion, foreign completion, condition/event progress, platform progress and availability chains. Length-framed kind-qualified identities preserve separate execution/resource/progress namespaces, isolated nodes and parallel canonical causes. Existing graph validation/SCC/candidate/witness gates consume the result; cyclicity never upgrades evidence. Tests cover a mixed join/resource/owner cycle and removed-edge non-cycle, all progress kinds and progress-to-progress relationships, source/context/path/cause preservation, duplicate/dangling/category-invalid input, deterministic registration order, immutable snapshots and a 3000-node finite chain. Synthetic complete witnesses test proof consumption rather than claim source/runtime producers. Normal tests PASS 0.255s; race PASS 2.143s; vet PASS; rulebook traceability PASS 0.294s. Go checks used systemd MemoryMax=2G,MemorySwapMax=0,GOMAXPROCS=2,GOMEMLIMIT=384MiB. Canonical source/runtime/FFI/event/ownership producers, joint witness derivation, whole-program coverage and CLI/LSP integration remain separate open requirements. No Sec/manual, thread-runtime, compiler/LSP, MLIR or language-rulebook edits.'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: ANALYSIS-000737
+        description: keep unknown foreign waits localized rather than connecting them speculatively to unrelated program resources
+        verifications:
+          - command: go test ./internal/sema/deadlock; go test -race ./internal/sema/deadlock; go vet ./internal/sema/deadlock; go test ./internal/traceability -run ^TestRulebookTraceability$
+            result: 'PASS: UnknownForeignWait retains canonical waiting context, foreign contract/call origin, reason, source/path/call cause and localized uncertainty without creating a synthetic resource, provider, actor or dependency edge. Unrelated resource growth leaves unknown waits and their empty edge contribution unchanged. Strong/precise unidentified-target evidence, contradictory context, missing origin/reason, duplicate IDs and invalid metadata fail before publication. Immutable projection.ProveNoCycle forwards unresolved foreign waits and explicit unknown progress into existing scoped proof obligations, so an acyclic known-edge subgraph and complete-coverage claim cannot certify missing dependencies safe. Independent supported cycles retain their own evidence and witness classification. Tests cover scoped proof refusal, independent cycle witnesses, retained unknown-only call prefixes, malformed input, detachment and concurrent readers. Normal tests PASS 0.255s; race PASS 2.143s; vet PASS; rulebook traceability PASS 0.294s. Go checks used systemd MemoryMax=2G,MemorySwapMax=0,GOMAXPROCS=2,GOMEMLIMIT=384MiB. Canonical source/runtime/FFI/event/ownership producers, joint witness derivation, whole-program coverage and CLI/LSP integration remain separate open requirements. No Sec/manual, thread-runtime, compiler/LSP, MLIR or language-rulebook edits.'
+            date: "2026-12-30"
+        completed: "2026-12-30"
     remaining:
       - id: ANALYSIS-000720
         description: integrate canonical acquire, successful acquisition, release, nonblocking/fallible acquisition, guard lifetime, guard move, destruction, defer, cleanup, and error-path semantics
-      - id: ANALYSIS-000721
-        description: add symbolic interprocedural deadlock summaries for acquisitions, releases, waits, held-on-return state, required held-on-entry state, execution effects, and localized uncertainty
-      - id: ANALYSIS-000722
-        description: preserve symbolic parameter, receiver, captured, static, allocation-site, and bounded collection resource origins across summaries
-      - id: ANALYSIS-000723
-        description: instantiate callee resource identities at call sites and detect self-aliasing when distinct symbolic parameters resolve to the same non-reentrant runtime resource
-      - id: ANALYSIS-000724
-        description: propagate caller-held resources across callees that acquire additional resources while allowing canonical release or ownership-transfer semantics to remove inherited held state
-      - id: ANALYSIS-000725
-        description: add caller-to-callee acquisition-order propagation so a caller-held external resource can order before a callee internal or static acquisition
       - id: ANALYSIS-000726
         description: consume canonical guard/token ownership and lifetime facts so synchronization ownership follows move, destruction, release, and scoped lifetime semantics
       - id: ANALYSIS-000727
         description: add deterministic interprocedural fixed points over canonical call-graph SCCs without conflating call-graph recursion SCCs with deadlock dependency SCCs
-      - id: ANALYSIS-000728
-        description: add generalized WaitForGraph construction for execution-to-resource, resource-to-owner/progress-provider, task/thread completion, foreign completion, condition/event, and mixed dependency relationships
       - id: ANALYSIS-000729
         description: consume canonical task/thread join and completion semantics so direct, mutual, and mixed completion cycles can participate in deadlock analysis
       - id: ANALYSIS-000730
@@ -3560,16 +3623,12 @@ integrations:
         description: preserve finite execution-context abstractions for threads, tasks, repeated creation sites, callbacks, ISR execution, platform execution, and unknown contexts
       - id: ANALYSIS-000732
         description: represent whether one semantic creation-site context class may have multiple overlapping runtime instances so same-body instances can participate in one cycle
-      - id: ANALYSIS-000733
-        description: keep ordinary synchronous calls in the caller execution context while propagating callee resource behavior interprocedurally
       - id: ANALYSIS-000734
         description: consume closed callable target sets and open callable contracts for MayBlock, MayAcquire, completion waits, callback execution, and reentry behavior
       - id: ANALYSIS-000735
         description: add callback-while-holding-resource propagation so callable targets can contribute lock-order or wait-for edges across indirect calls
       - id: ANALYSIS-000736
         description: consume canonical FFI contracts for blocking, foreign resource acquisition, completion waits, callback execution context, synchronous/asynchronous reentry, and foreign synchronization without inferring behavior from names
-      - id: ANALYSIS-000737
-        description: keep unknown foreign waits localized rather than connecting them speculatively to unrelated program resources
       - id: ANALYSIS-000738
         description: integrate ISR/preemption relationships so an ISR waiting for a resource held by the preempted context can form a self/cross-context deadlock witness
       - id: ANALYSIS-000739
@@ -3665,6 +3724,15 @@ integrations:
         result: passed on 2026-10-07
       - command: go test -race ./internal/sema -run TestSynchronizationResource -count=1
         result: passed on 2026-10-07; immutable resource facts and identity queries
+      - command: go test ./internal/sema/deadlock; go test -race ./internal/sema/deadlock; go vet ./internal/sema/deadlock; go test ./internal/traceability -run ^TestRulebookTraceability$
+        result: 'PASS: closed intact ANALYSIS-000721/722/723; summary/origin/instantiation implementation and boundaries documented in internal/sema/deadlock/SUMMARIES.md. Tests cover normal/panic/unreachable return state, every symbolic root and widened collection projection, exact/uncertain/disjoint alias transfers, self-alias graph integration, invalid inputs, deterministic order and detached concurrent readers. Normal tests PASS 0.257s; race PASS 2.059s; vet PASS; rulebook traceability PASS 0.342s. Go checks used systemd MemoryMax=2G,MemorySwapMax=0,GOMAXPROCS=2,GOMEMLIMIT=384MiB. Canonical source-event producers, automatic whole-program propagation, serialization and successful CLI/LSP deadlock verification are separate requirements and remain open. No Sec/manual/runtime sources changed. The full internal/traceability suite has an unrelated unchanged TestTestingRegressionMatrix failure because it still looks for legacy LT-J2/LT-K in migrated testing.yaml; the semantic rulebook traceability check itself passes. Claude notified via shared handoff.'
+        date: "2026-12-30"
+      - command: go test ./internal/sema/deadlock; go test -race ./internal/sema/deadlock; go vet ./internal/sema/deadlock; go test ./internal/traceability -run ^TestRulebookTraceability$
+        result: 'PASS: closed intact ANALYSIS-000724/725/733. New synchronous call consumer reuses canonical summary binding, flow, alias-release, held/wait and projection machinery. ResourceFlow.InitialWaits/EntryUnreachable preserve explicit incoming state and reachability; summary construction detaches both. Caller-held resources cross the call, canonical releases/transfers end inherited ownership, and external-to-static acquisition orders carry the existing caller execution context without adding completion waits or stronger proof. Focused positive/negative, conditional/alias, return/precondition, chaining, graph, determinism and concurrent-reader tests pass. SUMMARIES.md, RESOURCE_FLOW.md and shared handoff record boundaries and verification. Normal tests PASS 0.459s; race PASS 2.099s; vet PASS; rulebook traceability PASS 0.436s. All Go checks used systemd MemoryMax=2G,MemorySwapMax=0,GOMAXPROCS=2,GOMEMLIMIT=384MiB. Whole-program source/guard producers, call-graph fixed points, generalized wait-for construction, witness derivation and CLI/LSP integration remain separately open; no thread runtime, Sec/manual or other compiler changes.'
+        date: "2026-12-30"
+      - command: go test ./internal/sema/deadlock; go test -race ./internal/sema/deadlock; go vet ./internal/sema/deadlock; go test ./internal/traceability -run ^TestRulebookTraceability$
+        result: 'PASS: closed intact ANALYSIS-000728/737. New immutable canonical mixed wait-for projection reuses Graph/Analyze and the existing witness/no-cycle consumers. Typed nodes preserve exact namespaces and finite progress relationships; unresolvable foreign waits remain local and block positive safety proof without contaminating independent supported cycle witnesses. Positive/negative, mixed/single-context, cause/path/proof, large finite graph, deterministic order and concurrent snapshot tests pass. WAIT_FOR_GRAPH.md and related flow/summary documentation record producer boundaries; shared handoff updated. Normal tests PASS 0.255s; race PASS 2.143s; vet PASS; rulebook traceability PASS 0.294s. Go checks used systemd MemoryMax=2G,MemorySwapMax=0,GOMAXPROCS=2,GOMEMLIMIT=384MiB. Canonical source/runtime/FFI/event/ownership producers, joint witness derivation, whole-program coverage and CLI/LSP integration remain separate open requirements. No Sec/manual, thread-runtime, compiler/LSP, MLIR or language-rulebook edits.'
+        date: "2026-12-30"
     reconciliations:
       - kind: governance
         description: concurrency.md owns common blocking and progress semantics; deadlock_analysis.md owns graph construction, proof strength, classification, and diagnostics.

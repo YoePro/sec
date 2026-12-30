@@ -57,8 +57,10 @@ func volatileReadHazard(element Type) string {
 	switch element.Kind {
 	case BoolType, RuneType, EnumType:
 		return "not every bit pattern is a valid value"
-	case StringType, ReferenceType:
+	case StringType, StringViewType, SliceType, ReferenceType, FunctionType, InterfaceType, ErrorRootType:
 		return "physical bits do not create managed storage or a borrow"
+	case ForeignFunctionType:
+		return "physical bits do not prove a callable function"
 	}
 	return ""
 }

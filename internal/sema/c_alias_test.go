@@ -302,3 +302,15 @@ func TestCAliasConversions(t *testing.T) {
 		}
 	}
 }
+
+// Without an environment S1078 says why none was selected.
+// Rules: MD-021 correction § 8.5(2); rules/platform/ffi.md — § 56(6).
+func TestUnresolvedCBindingNamesTheReason(t *testing.T) {
+	p := parser.New(lexer.NewWithFile("module main\n\nfn F(n: c::stddef::size_t) void { discard n }\n", "main.sec"))
+	analyzer := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{PointerWidthBits: 64, CABI: layout.CModelSysVX8664})
+	analyzer.SetCBindingSurface(CBindingSurface{Unresolved: "variant demo matches several C binding environments"})
+	errs := analyzer.Analyze(p.Parse().Program)
+	if len(errs) != 1 || errs[0].ID != diagnostics.ForeignUnresolvedCBindingType || !strings.Contains(errs[0].Message, "variant demo matches several") {
+		t.Fatalf("errors = %v", errs)
+	}
+}

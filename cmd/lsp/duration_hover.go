@@ -15,7 +15,7 @@ import (
 // Rules: rules/types/temporal.md — §§5.2–5.7;
 // rules/types/units.md — "Quantity literals", "LSP requirements";
 // rules/tooling/lsp.md — "Hover".
-func quantityDurationHover(text string, program *ast.Program, analyzer *sema.Analyzer, hovered lexer.Token) (hoverResult, bool) {
+func quantityDurationHover(text string, program *ast.Program, analyzer *sema.Analyzer, hovered lexer.Token, checks lspAnalysisChecks) (hoverResult, bool) {
 	hoveredRange := tokenRange(text, hovered)
 	for _, expression := range astExpressionsInProgram(program) {
 		plan, converted := analyzer.DurationConversionPlanOf(expression)
@@ -60,7 +60,7 @@ func quantityDurationHover(text string, program *ast.Program, analyzer *sema.Ana
 		if converted {
 			contents += "\n\n" + durationPlanHoverContents(plan)
 			if literal == nil {
-				if protected, ok := tryExpressionHover(text, program, analyzer, hovered); ok {
+				if protected, ok := tryExpressionHover(text, program, analyzer, hovered, checks); ok {
 					contents += "\n\n" + protected.Contents.Value
 				}
 			}

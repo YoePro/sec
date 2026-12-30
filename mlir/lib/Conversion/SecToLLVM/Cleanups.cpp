@@ -38,6 +38,7 @@
 #include "sec/Dialect/Sec/SecTypes.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
 
@@ -102,10 +103,13 @@ struct Part {
   Value flag;
 };
 
+// Marks a store that clears a flag because the active variant owns nothing.
+constexpr llvm::StringLiteral emptyVariant = "sec.empty_variant";
+
 // Store a constant i1 into a registration flag before the builder's point.
-void storeFlag(OpBuilder &builder, Location loc, Value flag, bool value) {
+LLVM::StoreOp storeFlag(OpBuilder &builder, Location loc, Value flag, bool value) {
   Value bit = builder.create<arith::ConstantIntOp>(loc, value ? 1 : 0, 1);
-  builder.create<LLVM::StoreOp>(loc, bit, flag);
+  return builder.create<LLVM::StoreOp>(loc, bit, flag);
 }
 
 Value loadFlag(OpBuilder &builder, Location loc, Value flag) {
@@ -913,14 +917,20 @@ void lowerTransition(Operation *op, ArrayRef<Entry> entries, ArrayRef<Part> part
 // Resolve every flag that control flow already decides: a load that sees one
 // value on all paths becomes that constant and its branch a direct one, and a
 // flag nobody reads any more is no runtime state at all. Only an ownership
-// state that differs between the paths reaching a use keeps its flag.
+// state that differs between the paths reaching a use keeps its flag; those
+// flags are the result. The stores of clearEmptyVariants count only when
+// byVariant is set, which ends their marking.
 // Rules: rules/memory/destruction.md -- §§ 11.1-11.2.
-void settleFlags(func::FuncOp function, ArrayRef<Value> flags) {
+llvm::DenseSet<Value> settleFlags(func::FuncOp function, ArrayRef<Value> flags, bool byVariant = false) {
   enum : uint8_t { cleared = 1, set = 2 };
   unsigned count = flags.size();
   llvm::DenseMap<Value, unsigned> indexOf;
-  for (auto [index, flag] : llvm::enumerate(flags))
+  for (auto [index, flag] : llvm::enumerate(flags)) {
     indexOf[flag] = index;
+    if (byVariant)
+      for (Operation *user : flag.getUsers())
+        user->removeAttr(emptyVariant);
+  }
   auto constant = [](Value value) -> std::optional<bool> {
     IntegerAttr known;
     if (auto fixed = value.getDefiningOp<arith::ConstantOp>())
@@ -933,6 +943,8 @@ void settleFlags(func::FuncOp function, ArrayRef<Value> flags) {
     SmallVector<uint8_t> state = in[block];
     for (Operation &op : llvm::make_early_inc_range(*block)) {
       if (auto store = dyn_cast<LLVM::StoreOp>(op)) {
+        if (store->hasAttr(emptyVariant))
+          continue;
         if (auto found = indexOf.find(store.getAddr()); found != indexOf.end()) {
           auto known = constant(store.getValue());
           state[found->second] = !known ? cleared | set : *known ? set : cleared;
@@ -1011,20 +1023,97 @@ void settleFlags(func::FuncOp function, ArrayRef<Value> flags) {
     }
     (void)eraseUnreachableBlocks(rewriter, function->getRegions());
   }
+  llvm::DenseSet<Value> kept;
   for (Value flag : flags) {
-    if (!llvm::all_of(flag.getUsers(), [&](Operation *user) { return isa<LLVM::StoreOp>(user); }))
+    if (!llvm::all_of(flag.getUsers(), [&](Operation *user) { return isa<LLVM::StoreOp>(user); })) {
+      kept.insert(flag);
       continue;
+    }
     for (Operation *user : llvm::make_early_inc_range(flag.getUsers()))
       rewriter.eraseOp(user);
     rewriter.eraseOp(flag.getDefiningOp());
+  }
+  return kept;
+}
+
+// Clear the flag of an owned union or Result value where only variants with
+// nothing to destroy can be active. The value never changes, so its own tag
+// decides there, and the paths of a match that moves every other payload agree.
+// The stores are marked, for settleFlags to use only on flags that stay without
+// them: clearing a flag that is set everywhere would make its paths disagree.
+// Rules: rules/memory/destruction.md -- §§ 10.1, 11.1(3), 11.2(4).
+void clearEmptyVariants(func::FuncOp function, ArrayRef<Entry> entries) {
+  DominanceInfo dominance(function);
+  auto table = function->getParentOfType<ModuleOp>()->getAttrOfType<ArrayAttr>("sec.destruction_plans");
+  for (const Entry &entry : entries) {
+    if (entry.defer || entry.listed || !table)
+      continue;
+    Value value = entry.tracked;
+    Type shape = value.getType();
+    while (auto named = dyn_cast<sec::NamedType>(shape))
+      shape = named.getBase();
+    auto sum = dyn_cast<sec::UnionType>(shape);
+    unsigned count = sum ? sum.getVariants().size() : isa<sec::ResultType>(shape) ? 2 : 0;
+    if (count == 0 || count > 64)
+      continue;
+    uint64_t every = count == 64 ? ~uint64_t(0) : (uint64_t(1) << count) - 1, destroyed = 0;
+    for (Attribute attribute : table) {
+      auto plan = cast<DictionaryAttr>(attribute);
+      if (plan.getAs<StringAttr>("id").getValue() != entry.plan)
+        continue;
+      auto custom = plan.getAs<BoolAttr>("custom_free");
+      auto variants = plan.getAs<ArrayAttr>("variants");
+      if ((custom && custom.getValue()) || !variants)
+        destroyed = every;
+      else
+        for (Attribute variant : variants)
+          destroyed |= uint64_t(1) << cast<DictionaryAttr>(variant).getAs<IntegerAttr>("variant").getInt();
+    }
+    if (destroyed == 0 || destroyed == every)
+      continue;
+    // The variants that may be active where a block starts.
+    llvm::DenseMap<Block *, uint64_t> in;
+    Block *start = entry.op->getBlock();
+    in[start] = every;
+    SmallVector<Block *> work{start};
+    while (!work.empty()) {
+      Block *block = work.pop_back_val();
+      uint64_t possible = block == start ? every : in[block];
+      auto branch = dyn_cast<cf::CondBranchOp>(block->getTerminator());
+      uint64_t taken = every;
+      if (branch)
+        if (auto test = branch.getCondition().getDefiningOp<sec::UnionIsVariantOp>(); test && test.getValue() == value)
+          taken = uint64_t(1) << test.getVariant();
+        else if (auto test = branch.getCondition().getDefiningOp<sec::ResultIsErrOp>(); test && test.getValue() == value)
+          taken = uint64_t(1) << 1;
+      for (auto [index, successor] : llvm::enumerate(block->getSuccessors())) {
+        uint64_t next = taken == every ? possible : possible & (index == 0 ? taken : ~taken);
+        auto [known, fresh] = in.try_emplace(successor, next);
+        if (!fresh && (known->second | next) == known->second)
+          continue;
+        known->second |= next;
+        work.push_back(successor);
+      }
+    }
+    // One store where the tag has just decided covers every block after it.
+    for (auto [block, possible] : in)
+      if (block != start && (possible & destroyed) == 0 && dominance.dominates(start, block) &&
+          llvm::any_of(block->getPredecessors(), [&](Block *before) {
+            return before == start || !in.contains(before) || (in.lookup(before) & destroyed) != 0;
+          })) {
+        OpBuilder at(block, block->begin());
+        storeFlag(at, entry.op->getLoc(), entry.flag, false)->setAttr(emptyVariant, at.getUnitAttr());
+      }
   }
 }
 
 // Lower the cleanup plan of one function; false leaves it untouched. A defer
 // body stands in as a function of its own (lowerDeferBodies); it may end
 // owners of the function around it, which stay for that function's own plan.
+// Under a forbidding policy, ownership state that stays is an error, reported
+// through forbidden.
 // Rules: rules/mlir/packages/sec-mlir-dialect_package17.md -- §§ 38-44, 99-102.
-bool lowerFunction(func::FuncOp function, bool deferBody = false) {
+bool lowerFunction(func::FuncOp function, bool *forbidden, bool deferBody = false) {
   SmallVector<Entry, 0> entries;
   llvm::DenseMap<int32_t, unsigned> byAction;
   bool supported = true;
@@ -1230,11 +1319,17 @@ bool lowerFunction(func::FuncOp function, bool deferBody = false) {
         entry.mark = builder.create<LLVM::AllocaOp>(loc, pointer, pointer, one);
       }
   }
+  // Under the policy an owner whose state the paths disagree on is an error;
+  // the flag of a defer says only that its statement ran, and a record only
+  // which registrations a loop made (destruction.md § 11.2(3)-(5)).
+  SmallVector<std::pair<Value, Location>> owned;
   for (Entry &entry : entries) {
     if (entry.listed)
       continue;
     entry.flag = builder.create<LLVM::AllocaOp>(loc, pointer, builder.getI1Type(), one);
     storeFlag(builder, loc, entry.flag, false);
+    if (!entry.defer)
+      owned.emplace_back(entry.flag, entry.op->getLoc());
   }
   // The parts of a listed owner get flags with each instance of its storage.
   for (Entry &entry : entries)
@@ -1252,7 +1347,9 @@ bool lowerFunction(func::FuncOp function, bool deferBody = false) {
     part.flag = builder.create<LLVM::AllocaOp>(loc, pointer, builder.getI1Type(), one);
     storeFlag(builder, loc, part.flag, false);
     partFlags.push_back(part.flag);
+    owned.emplace_back(part.flag, part.storage.getLoc());
   }
+  clearEmptyVariants(function, entries);
   for (Operation *op : transitions)
     lowerTransition(op, entries, parts);
   for (auto [index, entry] : llvm::enumerate(entries))
@@ -1331,14 +1428,24 @@ bool lowerFunction(func::FuncOp function, bool deferBody = false) {
     if (entry.flag)
       flags.push_back(entry.flag);
   flags.append(partFlags);
-  settleFlags(function, flags);
+  llvm::DenseSet<Value> kept = settleFlags(function, flags);
+  if (!kept.empty()) {
+    llvm::erase_if(flags, [&](Value flag) { return !kept.contains(flag); });
+    kept = settleFlags(function, flags, true);
+  }
+  if (forbidden)
+    for (const auto &[flag, where] : owned)
+      if (kept.contains(flag)) {
+        emitError(where) << "whether this value is still owned is decided only at run time, which the ownership bookkeeping policy forbids";
+        *forbidden = true;
+      }
   return true;
 }
 
 // Lower the registrations inside each defer body first: its owned locals live
 // and end with one run of the body.
 // Rules: rules/control-flow/defer.md -- §§ 5-7; rules/memory/destruction.md -- §§ 6, 11.2.
-void lowerDeferBodies(func::FuncOp function) {
+void lowerDeferBodies(func::FuncOp function, bool *forbidden) {
   SmallVector<sec::CleanupDeferRegisterOp> defers;
   function.walk([&](sec::CleanupDeferRegisterOp defer) {
     bool registers = false;
@@ -1351,7 +1458,7 @@ void lowerDeferBodies(func::FuncOp function) {
     auto type = builder.getFunctionType(defer.getBody().front().getArgumentTypes(), {});
     auto body = builder.create<func::FuncOp>(defer.getLoc(), "sec_defer_body", type);
     body.getBody().takeBody(defer.getBody());
-    (void)lowerFunction(body, true);
+    (void)lowerFunction(body, forbidden, true);
     defer.getBody().takeBody(body.getBody());
     body.erase();
   }
@@ -1360,13 +1467,18 @@ void lowerDeferBodies(func::FuncOp function) {
 struct LowerCleanupsPass : sec::impl::SecLowerCleanupsBase<LowerCleanupsPass> {
   void runOnOperation() override {
     getOperation().walk([](sec::OwnIsAvailableOp test) { answerAvailability(test); });
-    getOperation().walk([](func::FuncOp function) {
+    bool violated = false;
+    auto policy = getOperation()->getAttrOfType<StringAttr>("sec.ownership_bookkeeping");
+    bool *forbidden = policy && policy.getValue() == "forbidden" ? &violated : nullptr;
+    getOperation().walk([&](func::FuncOp function) {
       if (function.isExternal())
         return;
       dropIdleCleanup(function);
-      lowerDeferBodies(function);
-      (void)lowerFunction(function);
+      lowerDeferBodies(function, forbidden);
+      (void)lowerFunction(function, forbidden);
     });
+    if (violated)
+      signalPassFailure();
   }
 };
 } // namespace

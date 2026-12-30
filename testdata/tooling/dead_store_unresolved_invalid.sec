@@ -1,0 +1,7 @@
+module main
+fn Unresolved(seed: int) int {
+    let mut value := seed
+    value = 1
+    value = 2
+    return missing
+}

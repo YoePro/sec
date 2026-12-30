@@ -72,3 +72,23 @@ func TestVolatileReadValidity(t *testing.T) {
 		}
 	}
 }
+
+// Function values, interface values and errors own or borrow storage, so their
+// bits cannot be read from physical storage either; the raw address can.
+// Rules: rules/platform/volatile.md — §36.
+func TestVolatileManagedReadIsRejected(t *testing.T) {
+	source, err := os.ReadFile("../../testdata/sema/volatile_managed_read_invalid.sec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	errors := analyzeSourceRaw(t, string(source))
+	want := []string{"fn", "Measured", "error", "c::fn"}
+	if len(errors) != len(want) {
+		t.Fatalf("diagnostics: %+v", errors)
+	}
+	for index, text := range want {
+		if errors[index].ID != diagnostics.RawPointerInvalidOperation || !strings.Contains(errors[index].Message, "cannot produce a "+text) || errors[index].Line != index+7 {
+			t.Errorf("diagnostic %d = %+v, want %q", index, errors[index], text)
+		}
+	}
+}

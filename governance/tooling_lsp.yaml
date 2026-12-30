@@ -66,10 +66,12 @@ integrations:
       - internal/diagnostics/diagnostics.go
       - internal/parser/parser.go
       - internal/lsp/server/module_sources.go
+      - internal/compiler/planning/imports.go
     tests:
       - cmd/lsp/main_test.go
       - cmd/lsp/diagnostics_batch_test.go
       - internal/diagnostics/diagnostics_test.go
+      - internal/compiler/planning/imports_test.go
     implemented:
       - id: LSP-000008
         description: canonical logical paths are validated before editor-side filesystem discovery
@@ -87,9 +89,14 @@ integrations:
         description: individual and coalesced module diagnostics publish the same S1051 occurrence to the owning document; malformed non-canonical paths retain their parser diagnostic without a duplicate S1051
       - id: LSP-000015
         description: '2026-12-25: the editor applies the module graph the compiler builds. Module identity, duplicate and self imports, cycles (shown at the import in the open file), internal access, uses of a module the file does not import and files for another target come from the shared Linker and project rules, and a changed dependency is seen by the next analysis. A parameter elsewhere, or a name in core, no longer hides an unimported module in the compiler or the editor (Linker.BindProgram). modules.md §§ 3, 5, 9-14; TestEditorAppliesTheModuleGraph, TestAnalyzeReportsDuplicateAndSelfImports, TestCLIReportsModuleHiddenByUnrelatedName'
-    remaining:
       - id: LSP-000016
         description: move import resolution into the shared compiler workspace and consume one CompilationPlan-aware canonical module graph
+        verifications:
+          - command: go test ./internal/compiler/planning ./cmd/lsp -run '^(TestImportsLoadOneModuleGraph|TestEditorSharesTheCommandsPlan)$'
+            result: PASS (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+    remaining: []
     verifications:
       - command: go test ./cmd/lsp -run 'TestAnalyzeLoadsNestedStandardLibraryImport|TestAnalyzeLoadsFmtPackageAndTransitiveImports|TestAnalyzeLoadsUnicodePackage|TestAnalyzeGroupedPackageImportsAndShortNames|TestLSPSourceIncludePathsLoadsIOPackageFiles|TestLSPSourceIncludePathsLoadsProjectImportsFromSecProjectRoot' -count=1
         result: passed on 2026-09-27; nested stdlib, existing stdlib, platform, grouped, transitive, and project-root imports remain resolved without false diagnostics

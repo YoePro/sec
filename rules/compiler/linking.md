@@ -2,8 +2,8 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-23
-- **Last updated:** 2026-08-23
-- **Document revision:** 1
+- **Last updated:** 2026-12-30 (§§ 4, 51, 54, 56, 65: missing environments, stripped images, explicit files and the kept plan)
+- **Document revision:** 1.1
 - **Sec language version:** 0.1
 - **Repository baseline reviewed:** `c515862`
 - **Canonical path:** `rules/compiler/linking.md`
@@ -118,6 +118,9 @@ Downstream linking stages must not independently infer those facts from the
 compiler host, host operating system or architecture, default linker behavior,
 the first linker found in `PATH`, or target triples alone when the resolved plan
 contains a more precise model.
+
+A target for which the compiler defines no `LinkEnvironment` cannot be linked.
+That is an error; the compiler never substitutes the environment of its host.
 
 ---
 
@@ -843,6 +846,14 @@ The verifier need not reimplement the entire system linker or fully disassemble
 the binary. It must establish that the output conforms to the compiler's own
 resolved link contract.
 
+Verification happens before the output is published, so a rejected image never
+replaces an earlier one.
+
+A stripped image carries no names for private code. For such an image the
+verifier checks everything that remains observable, and the plan establishes the
+retention of private code itself: the link inputs hold it, and the invocation
+asks for no removal of unreachable code.
+
 ---
 
 ## 52. Link toolchain selection
@@ -897,6 +908,10 @@ platform toolchain, and explicit user override.
 Unspecified working-directory search or accidental host-global paths do not
 silently become canonical dependency-resolution semantics.
 
+The compiler searches the listed directories itself, checks that a file is built
+for the target, and names the file it found in the invocation. A file for
+another machine is skipped, also when it comes first.
+
 ---
 
 ## 55. Ambiguous dependency resolution
@@ -920,6 +935,8 @@ Such defaults remain visible as canonical `LinkPlan` requirements even when the
 selected linker driver materializes them implicitly.
 
 The semantic model must not depend on undocumented external-tool defaults.
+Where the driver can be told not to add its own startup objects and libraries, it
+is told so.
 
 ---
 
@@ -1089,6 +1106,9 @@ inputs, effective explicit linker options, and LTO mode.
 
 Concrete command-line spelling remains implementation-specific and is not Sec
 language semantics.
+
+`sec build --keep-link-plan` writes this information as JSON to
+`<program>.link.json`.
 
 ---
 

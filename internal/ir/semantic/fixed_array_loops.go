@@ -16,9 +16,11 @@ const LoopForArray LoopKind = "for-array"
 // element into the binding each iteration. A non-identifier iterable is
 // evaluated exactly once before iteration; an identifier is read at each
 // element, so the copied element is the source's current element, and so is
-// the referent of a reference. Each read
-// keeps the fixed-array bounds guard, which the loop condition makes
-// unreachable. Reference bindings and non-trivial elements stay unsupported.
+// the referent of a reference. A named array is read as the array it names. Each
+// read keeps the fixed-array bounds guard, which the loop condition makes
+// unreachable. Reference bindings take buildSequenceReferenceFor; an element
+// with something to destroy is not implicitly copyable, so Sema rejects a
+// plain binding of it.
 //
 // Rules:
 //   - rules/control-flow/flowcontrol_for.md — §§ 4, 5, 12, 15, 19
@@ -48,7 +50,7 @@ func (fb *functionBuilder) buildFixedArrayFor(stmt *ast.ForStatement, source sem
 	if err != nil {
 		return true, err
 	}
-	if !trivialDestruction(fb.owner.module, elementType) {
+	if !package14TrivialValue(fb.owner.module, elementType) {
 		return true, fb.unsupported("fixed-array for over non-trivial elements", stmt.Token)
 	}
 	boolType, err := fb.boolType()
@@ -74,6 +76,7 @@ func (fb *functionBuilder) buildFixedArrayFor(stmt *ast.ForStatement, source sem
 		if once.typ != arrayType {
 			return true, fb.unsupported("fixed-array for iterable of a different representation", stmt.Token)
 		}
+		once = fb.readArrayCarrier(once, stmt.Token)
 	}
 	zero := fb.result(Operation{Kind: OpConstInt, Integer: big.NewInt(0), Location: loc}, uintType)
 	count := fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int).Set(length), Location: loc}, uintType)
@@ -121,7 +124,8 @@ func (fb *functionBuilder) buildFixedArrayFor(stmt *ast.ForStatement, source sem
 			return true, fb.unsupported("fixed-array for iterable of a different representation", stmt.Token)
 		}
 	}
-	guard := fb.result(Operation{Kind: OpArrayIndexInBounds, Operands: []ValueID{array.id, position.id}, Location: loc}, boolType)
+	array = fb.readArrayCarrier(array, stmt.Token)
+	guard := fb.result(Operation{Kind: OpArrayIndexInBounds, Infallible: true, Operands: []ValueID{array.id, position.id}, Location: loc}, boolType)
 	read, failure := fb.newBlock(), fb.newBlock()
 	fb.emit(Operation{Kind: OpCondBranch, Operands: []ValueID{guard.id}, Successors: []BranchTarget{{Block: read.ID}, {Block: failure.ID}}, Location: loc})
 	fb.current = failure

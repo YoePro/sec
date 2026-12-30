@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"sec/internal/diagnostics"
+	"sec/internal/project"
 	"sec/internal/sema"
 )
 
@@ -101,7 +102,7 @@ func pitfallLevel(uri string, settings pitfallDiagnosticSettings) int {
 		level = value
 	}
 	path := pathFromURI(uri)
-	file, err := os.Open(filepath.Join(findProjectRoot(path), ".sec", "sec.toml"))
+	file, err := os.Open(filepath.Join(project.RootOf(path), ".sec", "sec.toml"))
 	if err == nil {
 		defer file.Close()
 		rules := map[string]string{}

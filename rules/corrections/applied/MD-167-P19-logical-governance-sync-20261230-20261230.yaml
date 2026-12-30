@@ -1,0 +1,35 @@
+# Schema-v2 merge supplement for governance/lowering.yaml.
+# Edit the existing point description by exact ID; preserve its state,
+# historical metadata, evidence and all other entries. No new point ID.
+# Baseline 079c010b0cefc6ca352a1110265e77e2c2749a44; target 0.1.1.
+schema_version: 2
+area: lowering
+purpose: MD-167 selected-validity logical integration.
+integrations:
+  - id: lowering.sec-mlir-package19
+    area: semantic-ir-sec-mlir-and-lowering
+    remaining:
+      - id: LOWER-000838
+        description: >-
+          P19 source recovery validity join (BUG-000079; P15 § 102,
+          P19 §§ 35, 151). Sema's implemented Result-success/recovery
+          finite-origin joins, backing loans, local-mutation/escape
+          rejection, and same-domain/same-epoch Arena policy remain
+          authoritative. MD-167 decisions D1–D5 (2026-12-30) now resolve
+          the missing selected-validity representation contract:
+          retain the selected proven or dynamic policy, all canonical
+          origin/authority/lifetime and epoch dependencies, and validate
+          only the actual selected dynamic domain. Complete Semantic IR
+          and Sec MLIR transport, holder/payload/subrange/CFG joins, guards
+          and independent verification; reject forged proven states,
+          missing metadata and invalid guards. The physical common shape
+          uses the existing domain field with null reserved for a proved
+          alternative, not a separate origin tag, and retains the actual
+          expected epoch when dynamic. Cover positive mixed recovery
+          (package19_discard_mixed_origin.sec), different-domain and
+          same-domain cases, preserved Sema negatives, transport and
+          malformed-IR regressions on maintained 32/64-bit plans.
+          Logical P19 acceptance is independent of P26 physical
+          execution; coordinate MEM-000306 and MEM-000311 without
+          duplicating ownership. Retain the named unsupported boundary
+          until the corresponding logical vertical slice is verified.

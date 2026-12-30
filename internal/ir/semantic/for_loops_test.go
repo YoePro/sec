@@ -49,22 +49,27 @@ func TestForLoopsLowerToLoopCFG(t *testing.T) {
 	}
 }
 
-// An explicit step is not lowered yet and is named as an unsupported
-// construct instead of being approximated.
-func TestForRangeExplicitStepIsUnsupported(t *testing.T) {
-	data, err := os.ReadFile("../../../testdata/ir/unsupported_for_step.sec")
-	if err != nil {
-		t.Fatal(err)
+// A step known only at run time is tested for zero once, before the loop, and
+// the progression's own arithmetic is marked as unable to fail.
+// Rules: rules/control-flow/flowcontrol_for.md — §§ 26, 29.
+func TestForRangeRuntimeStep(t *testing.T) {
+	module := buildForFixture(t, "../../../testdata/ir/runtime_for_step.sec")
+	zero, checked := 0, 0
+	for _, block := range module.Functions[0].Blocks {
+		for _, op := range block.Operations {
+			if op.Kind == OpBoundsFailure && op.ArrayOperation == "range-step" {
+				zero++
+			}
+			if op.Kind == OpIntBinaryChecked {
+				checked++
+				if !op.Infallible {
+					t.Fatalf("the progression can fail: %s", op.Operator)
+				}
+			}
+		}
 	}
-	analyzer := sema.NewAnalyzer()
-	p := parser.New(lexer.NewWithFile(string(data), "step.sec"))
-	program := p.ParseProgram()
-	if errs := analyzer.Analyze(program); len(errs) != 0 {
-		t.Fatal(errs)
-	}
-	_, err = Build(program, analyzer, BuildOptions{RequestedModule: "main"})
-	if err == nil || !strings.Contains(err.Error(), "for range with a step that is not a compile-time constant") {
-		t.Fatalf("explicit step: %v", err)
+	if zero != 1 || checked == 0 {
+		t.Fatalf("zero-step failures = %d, checked operations = %d", zero, checked)
 	}
 }
 
@@ -88,4 +93,30 @@ func buildForFixture(t *testing.T, path string) *Module {
 		t.Fatal(err)
 	}
 	return module
+}
+
+// An array of references has no selected representation yet, so a loop over one
+// stops at a named boundary and never fails verification.
+// Rules: rules/control-flow/flowcontrol_for.md — §§ 4, 9; rules/memory/layout.md — § 22(6).
+func TestForOverArrayOfReferencesIsNamedBoundary(t *testing.T) {
+	const source = `module main
+
+fn main() int {
+    let mut total := 0
+    let a := 1
+    let b := 2
+    let held: (ref int)[2] := [ref a, ref b]
+    for x in held { total += *x }
+    return total
+}
+`
+	analyzer := sema.NewAnalyzer()
+	program := parser.New(lexer.NewWithFile(source, "main.sec")).ParseProgram()
+	if errs := analyzer.Analyze(program); len(errs) != 0 {
+		t.Fatal(errs)
+	}
+	_, err := Build(program, analyzer, BuildOptions{RequestedModule: "main", SourceFiles: []string{"main.sec"}, MaxPackage: 19})
+	if err == nil || !strings.Contains(err.Error(), "fixed-array for over non-trivial elements") {
+		t.Fatalf("error = %v", err)
+	}
 }

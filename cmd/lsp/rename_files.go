@@ -64,7 +64,7 @@ func moduleDirectoryRenameEdit(roots []string, renames []fileRename, overlay sou
 				}
 			}
 			for _, imported := range sourceImports(program, path, overlay) {
-				target, moved := movedImportPath(imported.Path, sourceIncludePaths(imported.Path, path), oldDirectory, newDirectory)
+				target, moved := movedImportPath(imported.Path, importSources(imported.Path, path), oldDirectory, newDirectory)
 				if !moved {
 					continue
 				}

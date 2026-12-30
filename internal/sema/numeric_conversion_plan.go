@@ -122,7 +122,7 @@ func (a *Analyzer) recordNumericConversionPlan(call *ast.CallExpression, target,
 	target, source = a.numericPlanCarrier(target), a.numericPlanCarrier(source)
 	if call == nil || len(call.Arguments) != 1 || !numericConversionPlanType(target) || !numericConversionPlanType(source) ||
 		(source.Kind == BoolType) != (target.Kind == BoolType && source.Kind != FloatType) ||
-		(source.Kind != FloatType && target.Kind != FloatType && source.Kind != BoolType) || isNumericLiteral(call.Arguments[0]) {
+		(source.Kind != FloatType && target.Kind != FloatType && source.Kind != BoolType) || isNumericLiteral(call.Arguments[0]) && !(isIntegerType(target) && explicitFloatLiteral(call.Arguments[0])) {
 		return
 	}
 	plan := ResolvedNumericConversionPlan{

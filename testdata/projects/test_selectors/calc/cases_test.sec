@@ -1,0 +1,3 @@
+module calc
+test "chosen" { assert Helper(2) == 3 }
+test "filtered" { assert Helper(3) == 4 }

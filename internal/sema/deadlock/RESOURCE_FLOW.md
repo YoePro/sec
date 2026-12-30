@@ -21,7 +21,11 @@ order facts. An empty reachable state differs explicitly from an unreachable
 one. Every supplied record, including unreachable records, is validated for
 consistent identities and supported event kinds.
 
-`InitialHeld` describes represented entry facts. Missing facts are not proof
+`InitialHeld` and `InitialWaits` describe represented entry facts.
+`EntryUnreachable` explicitly marks an unreachable entry, with no stale held or
+waiting data; the zero value keeps the existing reachable-entry behavior.
+Initial waits are sorted, validated and preserved independently of ownership.
+Missing facts are not proof
 that the real program has no other dependencies. No complete source-coverage
 certificate or positive deadlock-freedom proof is issued by this consumer.
 
@@ -81,8 +85,9 @@ edge per static acquisition/predecessor cause, including parallel and self
 relationships. Length-framed opaque edge identities remain stable across block,
 resource and metadata registration order. A looping CFG does not unroll runtime
 paths or instances: edges are bounded by static events times abstract resources.
-This is the compact lock-order projection; generalized `WaitForGraph` construction
-remains separate work.
+This is the compact lock-order projection; the separate
+[canonical wait-for projection](WAIT_FOR_GRAPH.md) consumes explicit typed
+execution/resource/progress facts for mixed dependencies.
 
 Optional event evidence supplies an upper bound on the producer-established
 dependency strength for **all** that event's normalized predecessor relationships.
@@ -129,6 +134,12 @@ The separate [candidate classification gate](CLASSIFICATION.md) consumes
 verified, exact-snapshot witness facts to distinguish proven, potential and
 unknown cycles. It does not derive the missing simultaneous-realizability
 proofs or change this flow/source-producer boundary.
+
+[Symbolic function summaries](SUMMARIES.md) now preserve these transfers and
+resource origins without the callee AST. Call-site instantiation re-solves the
+bound CFG, retains alias uncertainty and exposes self-alias candidates before
+the same flow/projection/classification consumers. Automatic source producers
+and whole-program propagation remain separate obligations.
 
 Tests cover successful/failed acquisition and waiting, release-before-acquire,
 conditional and uncertain releases, independent unaffected holds, joins,

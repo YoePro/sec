@@ -1,0 +1,140 @@
+# The C types of the common hosted C libraries, below c::stddef, c::stdint,
+# c::signal, c::wchar, c::time and c::posix (rules/platform/ffi.md § 56).
+#
+# c_runtime is glibc, musl, libsystem (macOS), freebsd-libc or ucrt (Windows).
+# An environment with c_runtime_versions holds only for those versions, so the
+# Variant must state c_runtime_version. For freebsd-libc that is the FreeBSD
+# release: inode, device and link counts got 64 bits in FreeBSD 12.
+schema_version = 1
+
+[bindings]
+id = "sec.hosted-c"
+version = "1.0.0"
+source_root = "modules"
+
+[modules]
+common = ["hosted_c_common"]
+
+[environments.linux-amd64-glibc]
+os = "linux"
+arch = "amd64"
+abi = "gnu"
+c_runtime = "glibc"
+modules = ["hosted_c_unix", "hosted_c_linux", "hosted_c_linux_lp64", "hosted_c_linux_amd64"]
+
+[environments.linux-amd64-musl]
+os = "linux"
+arch = "amd64"
+abi = "gnu"
+c_runtime = "musl"
+modules = ["hosted_c_unix", "hosted_c_linux", "hosted_c_linux_lp64", "hosted_c_linux_amd64"]
+
+[environments.linux-arm64-glibc]
+os = "linux"
+arch = "arm64"
+abi = "gnu"
+c_runtime = "glibc"
+modules = ["hosted_c_unix", "hosted_c_linux", "hosted_c_linux_lp64", "hosted_c_linux_arm64"]
+
+[environments.linux-arm64-musl]
+os = "linux"
+arch = "arm64"
+abi = "gnu"
+c_runtime = "musl"
+modules = ["hosted_c_unix", "hosted_c_linux", "hosted_c_linux_lp64", "hosted_c_linux_arm64"]
+
+[environments.linux-riscv64-glibc]
+os = "linux"
+arch = "riscv64"
+abi = "lp64d"
+c_runtime = "glibc"
+modules = ["hosted_c_unix", "hosted_c_linux", "hosted_c_linux_lp64", "hosted_c_linux_riscv64"]
+
+[environments.linux-riscv64-musl]
+os = "linux"
+arch = "riscv64"
+abi = "lp64d"
+c_runtime = "musl"
+modules = ["hosted_c_unix", "hosted_c_linux", "hosted_c_linux_lp64", "hosted_c_linux_riscv64"]
+
+[environments.linux-armv6-glibc]
+os = "linux"
+arch = "armv6"
+abi = "gnueabihf"
+c_runtime = "glibc"
+modules = ["hosted_c_unix", "hosted_c_linux", "hosted_c_linux_arm", "hosted_c_glibc_arm"]
+
+[environments.linux-armv6-musl]
+os = "linux"
+arch = "armv6"
+abi = "gnueabihf"
+c_runtime = "musl"
+c_runtime_versions = ">=1.2"
+modules = ["hosted_c_unix", "hosted_c_linux", "hosted_c_linux_arm", "hosted_c_musl_arm"]
+
+[environments.linux-armv7-glibc]
+os = "linux"
+arch = "armv7"
+abi = "gnueabihf"
+c_runtime = "glibc"
+modules = ["hosted_c_unix", "hosted_c_linux", "hosted_c_linux_arm", "hosted_c_glibc_arm"]
+
+[environments.linux-armv7-musl]
+os = "linux"
+arch = "armv7"
+abi = "gnueabihf"
+c_runtime = "musl"
+c_runtime_versions = ">=1.2"
+modules = ["hosted_c_unix", "hosted_c_linux", "hosted_c_linux_arm", "hosted_c_musl_arm"]
+
+[environments.macos-amd64]
+os = "macos"
+arch = "amd64"
+abi = "darwin"
+c_runtime = "libsystem"
+modules = ["hosted_c_unix", "hosted_c_macos"]
+
+[environments.macos-arm64]
+os = "macos"
+arch = "arm64"
+abi = "darwin"
+c_runtime = "libsystem"
+modules = ["hosted_c_unix", "hosted_c_macos"]
+
+[environments.windows-amd64-ucrt]
+os = "windows"
+arch = "amd64"
+abi = "msvc"
+c_runtime = "ucrt"
+modules = ["hosted_c_windows"]
+
+[environments.windows-arm64-ucrt]
+os = "windows"
+arch = "arm64"
+abi = "msvc"
+c_runtime = "ucrt"
+modules = ["hosted_c_windows"]
+
+[environments.freebsd-amd64]
+os = "freebsd"
+arch = "amd64"
+abi = "system-v"
+c_runtime = "freebsd-libc"
+c_runtime_versions = ">=12.0"
+modules = ["hosted_c_unix", "hosted_c_freebsd", "hosted_c_freebsd_lp64", "hosted_c_freebsd_amd64"]
+
+[environments.freebsd-arm64]
+os = "freebsd"
+arch = "arm64"
+abi = "system-v"
+c_runtime = "freebsd-libc"
+c_runtime_versions = ">=12.0"
+modules = ["hosted_c_unix", "hosted_c_freebsd", "hosted_c_freebsd_lp64", "hosted_c_freebsd_arm64"]
+
+[environments.freebsd-armv7]
+os = "freebsd"
+arch = "armv7"
+abi = "gnueabihf"
+c_runtime = "freebsd-libc"
+c_runtime_versions = ">=12.0"
+modules = ["hosted_c_unix", "hosted_c_freebsd", "hosted_c_freebsd_armv7"]

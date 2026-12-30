@@ -380,7 +380,7 @@ integrations:
       - id: ERR-000106
         description: 'open-error-discardability-separate-compilation: the open-error rule uses the declared error types of the analyzed program; separately compiled modules need exported error-obligation summaries before the same proof holds across module boundaries.'
       - id: ERR-000107
-        description: 'result-projection-semantic-ir-lowering: Add explicit consuming and borrowed Result projection facts/operations to Semantic IR and maintained lowering, including retained-payload transfer, exactly-once destruction of an active forgotten payload, and borrowed projection provenance. State 2026-12-23: consuming Ok()/Err() lower natively; OkRef/ErrRef store a reference in Option, whose layout waits for MD-167.'
+        description: "result-projection-semantic-ir-lowering: Add explicit consuming and borrowed Result projection facts/operations to Semantic IR and maintained lowering, including retained-payload transfer, exactly-once destruction of an active forgotten payload, and borrowed projection provenance. State 2026-12-23: consuming Ok()/Err() lower natively; OkRef/ErrRef store a reference in Option, which takes the wide stored shape of layout.md § 22(8) (realized with memory MEM-000306)."
       - id: ERR-000108
         description: 'try-language-defined-short-circuit: nested Sec-only checked conversions join a try failure set once their try requirement is enforced (MD-056 decided 2026-10-12; enforcement awaits the platform migration tracked by frontend.types-core)'
       - id: ERR-000109

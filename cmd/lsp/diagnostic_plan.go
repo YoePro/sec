@@ -8,6 +8,7 @@ import (
 
 	"sec/internal/ast"
 	lspserver "sec/internal/lsp/server"
+	platformtarget "sec/internal/platform/target"
 	"sec/internal/project"
 )
 
@@ -28,7 +29,8 @@ func diagnosticPlanKey(uri string, program *ast.Program, overlay sourceOverlay) 
 	if manifestPath != "" {
 		owner, _ = project.TargetForSource(project.ParseManifestTargets(manifest), filepath.Dir(filepath.Dir(manifestPath)), path)
 	}
-	selection := lspSourceSelection(analyzer, path, overlay)
+	targetOS, targetArch := analyzer.PlanTarget()
+	selection, _ := lspPlanRequest(path, overlay, platformtarget.Target{OS: targetOS, Arch: targetArch}).SourceSelection()
 	return targetAnalysisIdentity(analyzer, []any{
 		normalizedSourcePath(filepath.Dir(path)), programModulePath(program), lspActiveTarget(program, path, overlay),
 		analyzer.PlanFingerprints(), analyzer.AllocationCapabilities(), analyzer.CompilationMode(), analyzer.AnalysisDepth(),

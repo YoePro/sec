@@ -30,8 +30,6 @@ func TestAsmExplicitUnsafeBoundary(t *testing.T) {
 		{"unmarked", "%s", []bool{false}},
 		{"explicit", "unsafe {\n%s\n}", []bool{true}},
 		{"before", "%s\nunsafe {\n%s\n}", []bool{false, true}},
-		// Keep the first block distinct from the existing single-output asm
-		// return shorthand; this case tests lexical scope restoration.
 		{"after", "unsafe {\n%s\ndiscard 0\n}\n%s", []bool{true, false}},
 		{"nested", "unsafe {\nunsafe {\n%s\n}\n}", []bool{true}},
 		{"deferred", "unsafe {\ndefer {\n%s\n}\n}", []bool{true}},
@@ -54,6 +52,9 @@ func TestAsmExplicitUnsafeBoundary(t *testing.T) {
 				for _, placement := range placements {
 					t.Run(name+"/"+declaration+"/"+form.name+"/"+placement.name, func(t *testing.T) {
 						body := strings.ReplaceAll(placement.body, "%s", form.source)
+						if definition.Arch != "amd64" {
+							body = strings.ReplaceAll(body, "rax", "r0")
+						}
 						source := fmt.Sprintf("module main\n\n%s Inspect() void {\n%s\n}\n", declaration, body)
 						const file = "asm-unsafe-boundary.sec"
 						p := parser.New(lexer.NewWithFile(source, file))

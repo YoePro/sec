@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"sec/internal/compiler/planning"
 	"sec/internal/diagnostics"
 )
 
@@ -29,8 +30,8 @@ func TestCLIPlanActivatesSelectedTrust(t *testing.T) {
 		old := cliPlanTarget
 		cliPlanTarget = target
 		defer func() { cliPlanTarget = old }()
-		_, problems := resolveCLIPlanProfile([]string{filepath.Join(root, "main.sec")}, linux, definition.Definition)
-		return problems
+		_, problems := cliScalarPlan(cliPlanRequest([]string{filepath.Join(root, "main.sec")}, linux), definition)
+		return problemTexts(problems)
 	}
 	base := "[project]\nname = \"demo\"\n\n[target.app]\nkind = \"executable\"\nsource = \".\"\n"
 	authorized := base + "\n[analysis.trust]\nexternal_contracts = [\"vendor.crypto-bindings\"]\n"
@@ -56,6 +57,8 @@ func TestCLIPlanActivatesSelectedTrust(t *testing.T) {
 func TestCLIPlanFindsSelectedContractPackage(t *testing.T) {
 	linux, _ := parseCompilerTarget("linux-amd64")
 	const manifest = "[project]\nname = \"demo\"\n\n[variant.linux]\nos = \"linux\"\narch = \"amd64\"\nabi = \"gnu\"\nc_runtime = \"glibc\"\n"
+	// The compiler's own C package fits this Variant too, so the project says which it means.
+	const own = manifest + "c_bindings = { id = \"vendor.c\" }\n"
 	const trust = "\n[analysis.trust]\nexternal_contracts = [\"vendor.crypto-bindings\"]\n"
 	const bindings = "schema_version = 1\n\n[bindings]\nid = \"vendor.c\"\nversion = \"1.0.0\"\nsource_root = \"bindings\"\n\n[modules]\ncommon = []\n\n[environments.linux-glibc]\nos = \"linux\"\narch = \"amd64\"\nabi = \"gnu\"\nc_runtime = \"glibc\"\nmodules = []\n"
 	const contracts = "schema_version = 1\n\n[package]\nid = \"vendor.crypto-bindings\"\nversion = \"1.2.0\"\n"
@@ -63,11 +66,12 @@ func TestCLIPlanFindsSelectedContractPackage(t *testing.T) {
 		name, manifest, bindings, contracts string
 		want                                []string
 	}{
-		{"eligible", manifest + trust, bindings, contracts, nil},
-		{"another package", manifest + trust, bindings, strings.Replace(contracts, "crypto", "other", 1), []string{"C1008"}},
-		{"invalid file", manifest + trust, bindings, contracts + "trust = \"Verified\"\n", []string{"C1005", "C1008"}},
-		{"invalid file, nothing authorized", manifest, bindings, contracts + "trust = \"Verified\"\n", nil},
-		{"no selected binding", manifest + trust, "", contracts, []string{"C1008"}},
+		{"eligible", own + trust, bindings, contracts, nil},
+		{"another package", own + trust, bindings, strings.Replace(contracts, "crypto", "other", 1), []string{"C1008"}},
+		{"invalid file", own + trust, bindings, contracts + "trust = \"Verified\"\n", []string{"C1005", "C1008"}},
+		{"invalid file, nothing authorized", own, bindings, contracts + "trust = \"Verified\"\n", nil},
+		{"the compiler's package is selected", manifest + trust, "", contracts, []string{"C1008"}},
+		{"the compiler's package is named", manifest + "c_bindings = { id = \"sec.hosted-c\" }\n" + trust, bindings, contracts, []string{"C1008"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			root := t.TempDir()
@@ -83,7 +87,9 @@ func TestCLIPlanFindsSelectedContractPackage(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			problems := resolveCLIPlanTrust(root, test.manifest, "", "linux", linux)
+			definition, _ := findTargetDefinition(linux)
+			_, rejected := cliScalarPlan(planning.Request{Manifest: test.manifest, ManifestPath: filepath.Join(root, ".sec", "sec.toml"), Variant: "linux", Platform: linux}, definition)
+			problems := problemTexts(rejected)
 			matches := len(problems) == len(test.want)
 			for index := range test.want {
 				matches = matches && strings.Contains(problems[index], test.want[index])

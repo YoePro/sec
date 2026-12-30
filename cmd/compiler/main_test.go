@@ -12,6 +12,7 @@ import (
 	"sec/internal/diagnostics"
 	"sec/internal/lexer"
 	"sec/internal/parser"
+	"sec/internal/project"
 	"sec/internal/sema"
 )
 
@@ -89,59 +90,10 @@ func TestRunFmtCommandUsesSharedTrailingCommentAlignment(t *testing.T) {
 	}
 }
 
-func TestStdlibModuleName(t *testing.T) {
-	tests := []struct {
-		path string
-		want string
-	}{
-		{path: "fmt", want: "fmt"},
-		{path: "std/fmt", want: "fmt"},
-		{path: "io", want: "io"},
-		{path: "std/io", want: "io"},
-	}
-
-	for _, tt := range tests {
-		if got := stdlibModuleName(tt.path); got != tt.want {
-			t.Fatalf("stdlibModuleName(%q) = %q, want %q", tt.path, got, tt.want)
-		}
-	}
-}
-
-func TestStdlibModulePath(t *testing.T) {
-	got := stdlibModulePath("fmt", CompilerTarget{})
-	want := "sec/stdlib/fmt/fmt.sec"
-	if got != want {
-		t.Fatalf("stdlibModulePath(%q) = %q, want %q", "fmt", got, want)
-	}
-
-	got = stdlibModulePath("io", CompilerTarget{OS: "linux", Arch: "amd64"})
-	want = "sec/stdlib/io/write.linux.amd64.sec"
-	if got != want {
-		t.Fatalf("stdlibModulePath(%q) = %q, want %q", "io", got, want)
-	}
-
-	got = stdlibModulePath("unicode", CompilerTarget{})
-	want = "sec/stdlib/unicode/unicode.sec"
-	if got != want {
-		t.Fatalf("stdlibModulePath(%q) = %q, want %q", "unicode", got, want)
-	}
-}
-
-func TestSourceIncludePath(t *testing.T) {
-	got, ok := sourceIncludePath("platform/linux/amd64/raw_syscall", CompilerTarget{OS: "linux", Arch: "amd64"})
-	if !ok {
-		t.Fatal("sourceIncludePath did not accept platform import")
-	}
-	want := "sec/platform/linux/amd64/raw_syscall.sec"
-	if got != want {
-		t.Fatalf("sourceIncludePath platform = %q, want %q", got, want)
-	}
-}
-
 func TestSourceIncludePathsLoadsPlatformPackageDirectory(t *testing.T) {
-	paths, ok := sourceIncludePaths("platform/linux/amd64", CompilerTarget{OS: "linux", Arch: "amd64"})
-	if !ok {
-		t.Fatal("sourceIncludePaths did not accept platform package")
+	paths, owned := project.ImportSources("platform/linux/amd64")
+	if !owned {
+		t.Fatal("the compiler does not own the platform package")
 	}
 	wants := map[string]bool{
 		"raw_syscall.sec":     false,
@@ -160,9 +112,9 @@ func TestSourceIncludePathsLoadsPlatformPackageDirectory(t *testing.T) {
 }
 
 func TestSourceIncludePathsLoadsIOPackageFiles(t *testing.T) {
-	paths, ok := sourceIncludePaths("io", CompilerTarget{OS: "linux", Arch: "amd64"})
-	if !ok {
-		t.Fatal("sourceIncludePaths did not accept io package")
+	paths, owned := project.ImportSources("io")
+	if !owned {
+		t.Fatal("the compiler does not own the io package")
 	}
 	wants := map[string]bool{
 		"write.linux.amd64.sec": false,
@@ -223,9 +175,9 @@ func TestSourceIncludePathsLoadsProjectImportsFromSecProjectRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	paths, ok := sourceIncludePathsWithSources("lexer/token", CompilerTarget{}, []string{sourceFile})
-	if !ok {
-		t.Fatal("sourceIncludePathsWithSources did not accept project import")
+	paths, owned := project.ImportSources("lexer/token", sourceFile)
+	if owned {
+		t.Fatal("a project import belongs to the compiler")
 	}
 	if len(paths) != 1 || paths[0] != imported {
 		t.Fatalf("project import paths = %#v, want %#v", paths, []string{imported})
@@ -236,8 +188,9 @@ func TestCompilerAllowsCoreStringImpl(t *testing.T) {
 	// rules/library/core-library.md: exercise the compiler-selected canonical
 	// core root. A temporary user-owned sec/core path must not acquire this
 	// authority merely from its spelling.
-	program := parseCoreLibrary(nil)
-	if program == nil {
+	program := &ast.Program{}
+	resolveCoreLibrary(program)
+	if len(program.Statements) == 0 {
 		t.Fatal("compiler core library was not found")
 	}
 	analyzer := sema.NewAnalyzer()
@@ -371,23 +324,23 @@ func TestCollectSourceFiles(t *testing.T) {
 	}
 }
 
-func TestSourcePathMatchesTarget(t *testing.T) {
+func TestPlatformSourceMatches(t *testing.T) {
 	target := CompilerTarget{OS: "linux", Arch: "amd64"}
 	tests := []struct {
 		path string
 		want bool
 	}{
-		{path: "sec/platform/linux/file.sec", want: true},
-		{path: "sec/platform/linux/amd64/raw_syscall.sec", want: true},
-		{path: "sec/platform/linux/arm64/raw_syscall.sec", want: false},
-		{path: "sec/stdlib/fmt/fmt.sec", want: true},
-		{path: "sec/platform/windows/file.sec", want: false},
-		{path: "sec/platform/scopedep/implementation.sec", want: true},
+		{path: "../../sec/platform/linux/file.sec", want: true},
+		{path: "../../sec/platform/linux/amd64/raw_syscall.sec", want: true},
+		{path: "../../sec/platform/linux/arm64/raw_syscall.sec", want: false},
+		{path: "../../sec/stdlib/fmt/fmt.sec", want: true},
+		{path: "../../sec/platform/windows/file.sec", want: false},
+		{path: "../../sec/platform/scopedep/implementation.sec", want: true},
 	}
 
 	for _, tt := range tests {
-		if got := sourcePathMatchesTarget(tt.path, target); got != tt.want {
-			t.Fatalf("sourcePathMatchesTarget(%q) = %v, want %v", tt.path, got, tt.want)
+		if got := platformSourceMatches(tt.path, target); got != tt.want {
+			t.Fatalf("platformSourceMatches(%q) = %v, want %v", tt.path, got, tt.want)
 		}
 	}
 }
@@ -603,11 +556,10 @@ func TestInitProjectCreatesScaffold(t *testing.T) {
 		`imports = []`,
 		"[version]\nmajor = 0\nminor = 1\nrevision = 0\nbuild = 0\nformat = \"[major].[minor].[revision].[build]\"\n",
 		`[build]`,
-		`backend = "mlir"`,
 		`profile = "server"`,
 		`diagnostics = "default"`,
 		`[analysis]`,
-		`lsp_depth = "interactive"`,
+		"lsp_depth = \"interactive\"\nbounds_checks = true\noverflow_checks = true\n",
 		`[profile.server]`,
 		`[variant.linux-amd64]`,
 		`os = "linux"`,
@@ -618,10 +570,16 @@ func TestInitProjectCreatesScaffold(t *testing.T) {
 		`source = "cmd/my-project"`,
 		`artifact = "my-project"`,
 		`variants = ["linux-amd64"]`,
-		`output = "bin/my-project/linux-amd64/server/my-project"`,
+		"[profile.server]\noptimization = \"none\"\ndebug = \"none\"\nstrip = false\n",
 	} {
 		if !strings.Contains(configText, want) {
 			t.Fatalf("sec.toml missing %q:\n%s", want, configText)
+		}
+	}
+	// projects.md §§ 22(12), 26(1): no backend key, and the derived output path.
+	for _, absent := range []string{"backend", "output ="} {
+		if strings.Contains(configText, absent) {
+			t.Fatalf("sec.toml contains %q:\n%s", absent, configText)
 		}
 	}
 }

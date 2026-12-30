@@ -1532,7 +1532,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 			return fmt.Errorf("invalid bool.not")
 		}
 	case OpBoundsFailure:
-		if len(op.Operands) != 0 || len(op.Results) != 0 || len(op.Successors) != 0 || (op.ArrayOperation != "fixed-array-index" && op.ArrayOperation != "slice-index" && op.ArrayOperation != "slice-range" && op.ArrayOperation != "dynamic-array-index" && op.ArrayOperation != "string-view-index") {
+		if len(op.Operands) != 0 || len(op.Results) != 0 || len(op.Successors) != 0 || (op.ArrayOperation != "fixed-array-index" && op.ArrayOperation != "slice-index" && op.ArrayOperation != "slice-range" && op.ArrayOperation != "dynamic-array-index" && op.ArrayOperation != "string-view-index" && op.ArrayOperation != "range-step") {
 			return fmt.Errorf("invalid fail.bounds")
 		}
 	case OpVolatileRead, OpVolatileWrite:

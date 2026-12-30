@@ -3855,6 +3855,7 @@ integrations:
       - internal/lowering/secmlir/decimal_fixed_scale_emit.go
       - internal/mlir/toolchain.go
       - internal/lowering/secmlir/emitter_options.go
+      - internal/sema/numeric_literal_context.go
     tests:
       - internal/ir/semantic/decimal_operator_forms_test.go
       - mlir/test/Dialect/Sec/decimal-integer-operand.mlir
@@ -3916,6 +3917,8 @@ integrations:
       - internal/ir/semantic/decimal_negative_test.go
       - mlir/test/Analysis/invalid-decimal-guards.mlir
       - mlir/test/Analysis/invalid-decimal-provenance.mlir
+      - internal/sema/literal_conversion_test.go
+      - testdata/build/native/literal_conversions.sec
     implemented:
       - id: LOWER-000642
         description: 'DEC-01..DEC-22 matrix executed on a 32-bit plan (closed 2026-12-17; correction § 14 DEC-22, package21 §§ 13, 21-22): cmd/compiler/decimal_thirty_two_bit_native_test.go lowers each program for the 32-bit linux-armv7 plan, replaces only the triple of the data-layout-free LLVM module with i686-pc-linux-gnu, links it freestanding (own _start, i386 compiler-rt builtins, ld.lld) and runs it on the host. All 21 native decimal fixtures exit 42 as on the 64-bit host, the six decimal failures without try reach the panic endpoint, and the P21 § 38 integer conversion matrix matches the big.Rat oracle with int/uint at 32 bits (the case generator is now plan-aware). The module is compiled by the llc of the MLIR build (its textual IR is version-specific) and only linked by the system clang. The matrix found BUG-000084: the Semantic IR verifier read target-sized int/uint as 64 bits and rejected the exact 32-bit uint -> decimal conversion; it now reads Module.PointerWidthBits (TestDecimalConvertOfTargetSizedIntegerUsesPlanWidth). This executes the 32-bit plan''s wide coefficient arithmetic in 32-bit registers; the armv7 memory layout ({i64,i32} at 8-byte i64 alignment, DEC-01) stays covered by the plan and emission tests. Predecessor/schema rejection is unchanged (lit decimal-scale-schema.mlir, TestSchema17DecimalVerifiers)'
@@ -3981,15 +3984,30 @@ integrations:
         description: 'P21-12 decimal literal plans (2026-12-16; package21 §§ 7-8, 25-27, Semantic IR decimal §§ 2-3): Sema publishes immutable ResolvedDecimalLiteralPlan (lexeme, radix, exponent, sign, exact spelled value, selected int32 scale and coefficient for the target width, target, source token) and DecimalRepresentationPlan (64/128-bit coefficient, 32-bit scale, layout requirement and plan-resolved carrier layout); Semantic IR builds every literal const.decimal from the plan instead of reparsing the token. TestDecimalLiteralPlans, TestDecimalLiteralPlanRejectsUnrepresentableTarget.'
       - id: LOWER-000673
         description: 'P21 stage 1 remainder closed 2026-12-16 (P21-04; sec_p20_p21_conversion_compatibility_package22.md § 2, types.md § 25.3(5), MD-014 § 6): Sema''s checked decimal conversion plans (numericConversionFailures) report only canonical ConversionError variants (float to decimal NonFinite/PrecisionLoss, decimal to float or integer OutOfRange/PrecisionLoss, decimal128 to decimal PrecisionLoss), and plain float resolves to the selected plan''s binary32/binary64 width. TestCheckedDecimalPlatformFloatConversions (32/64-bit plans). P21-16 update (2026-12-16): explicit m-literal constants now undergo exact integer/float-domain checks even under try; ordinary unsuffixed literal shaping stays unchanged. All active integer carriers and extreme int32 scales are covered without materializing giant powers. Rounded decimal conversion applies exact affine unit transformation then one selected rounding; tiny values use rational-boundary proofs and huge magnitudes use rigorous target-domain bounds. Compact quantity coordinates stay separate from ordinary decimal operator folding. Invalid rounded conversions publish no stale runtime plan. Existing canonical failure priority and dynamic runtime guards remain. ResolvedDecimalConversionPlan publication stays P21-15; no schema or physical decimal lowering claim. P21-15 (2026-12-16): recorded ResolvedDecimalConversionPlanOf snapshots cover 78 primitive pairs on planless/32/64 and three analysis depths, exact compact constants, selected formats/layout identities, resolved rounding and affine unit coordinates, final rounded/fixed-scale constants, ordered ConversionError guards, detached nominal/unit/contracts and invalidation. Queries perform no inference or parsing; existing missing coordinate guards/runtime decimal contract predicates stay explicit Unavailable boundaries, never exact proofs. Publication closes P21-15 TODO; physical/schema acceptance remains under the existing Remaining entries. P21-19 (2026-12-16): the mirrored 24-member decimal128 API/registry/synthetic inventory is verified, and Sema publishes typed parameter/optional-arity facts for LSP signature help across all 18 decimal/decimal128 methods. Completion, hover, synthetic navigation, real-core ToString overload navigation and incomplete/wrong arguments are covered; properties remain noncallable and fixed-scale nominal operands/results are retained. The public API/tooling TODO closes; member evaluation, formatting and physical lowering remain under the existing Remaining entries. P21-20 (2026-12-17): recorded detached ResolvedDecimalOperatorPlanOf/ResolvedDecimalMemberPlanOf expose compact exact operands/results, approved D1 policy, scale/failure/error facts, ordered source operands, copy/effect facts, layout references, fixed-scale checks and transactional Scale writes including the canonical int32 compound update. Queries perform no inference or scope lookup; reanalysis/failed inference invalidate old records. The existing public-plan TODO closes, with IR consumption retaining its P21-23 owner.'
+      - id: LOWER-000675
+        description: 'MD169-000001: Supply the explicit numeric target as the ordinary expected context for an unsuffixed numeric literal argument before default typing; reuse canonical literal shaping, selected target width, exact source value and named-type contract rules. (types.md § 17.4; rules/corrections/applied/MD-166-MD-169-named-handles-and-literal-conversion-correction-20261229-20261229.md)'
+        verifications:
+          - command: go test ./internal/sema; go test ./cmd/compiler -run '^TestNativeTrackBuildsAndRuns$/^literal_conversions$'
+            result: 'PASS 2026-12-30: an unsuffixed literal argument takes the explicit numeric target as its context (numeric_literal_context.go; types.md § 17.4)'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: LOWER-000676
+        description: 'MD169-000002: Diagnose invalid contextual literals at compile time, including non-integral integer targets, overflow and contract violations; keep typed-value checked conversions, explicit decimal m and binary g suffix semantics, and existing P21-16 conversion diagnostics unchanged. (types.md § 17.4; rules/corrections/applied/MD-166-MD-169-named-handles-and-literal-conversion-correction-20261229-20261229.md)'
+        verifications:
+          - command: go test ./internal/sema; go test ./cmd/compiler -run '^TestNativeTrackBuildsAndRuns$/^(literal_conversions|integer_conversions)$'
+            result: 'PASS 2026-12-30: non-integral integer targets, overflow and contract violations of a literal are compile-time errors; typed values keep their checked conversions'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: LOWER-000677
+        description: 'MD169-000003: Verify canonical target literal facts, Semantic IR and supported native lowering match contextual declarations with no unintended intermediate decimal/binary conversion or runtime shaping check; add conformance and regression coverage. (types.md § 17.4; rules/corrections/applied/MD-166-MD-169-named-handles-and-literal-conversion-correction-20261229-20261229.md)'
+        verifications:
+          - command: go test ./internal/sema ./internal/ir/semantic ./internal/lowering/...; go test ./cmd/compiler -run '^TestNativeTrackBuildsAndRuns$/^literal_conversions$'
+            result: 'PASS 2026-12-30: literal facts in Semantic IR and native results match contextual declarations'
+            date: "2026-12-30"
+        completed: "2026-12-30"
     remaining:
       - id: LOWER-000674
         description: 'stage 9 (DEC-19): the § 10.7 R/G/F/N/E ToString formatting algorithm behind the core-declared overloads, whose bodies in sec/core/decimal.sec and decimal128.sec are still TODO stubs; the 32-bit DEC matrix execution closed 2026-12-17'
-      - id: LOWER-000675
-        description: 'MD169-000001: Supply the explicit numeric target as the ordinary expected context for an unsuffixed numeric literal argument before default typing; reuse canonical literal shaping, selected target width, exact source value and named-type contract rules. (types.md § 17.4; rules/corrections/applied/MD-166-MD-169-named-handles-and-literal-conversion-correction-20261229-20261229.md)'
-      - id: LOWER-000676
-        description: 'MD169-000002: Diagnose invalid contextual literals at compile time, including non-integral integer targets, overflow and contract violations; keep typed-value checked conversions, explicit decimal m and binary g suffix semantics, and existing P21-16 conversion diagnostics unchanged. (types.md § 17.4; rules/corrections/applied/MD-166-MD-169-named-handles-and-literal-conversion-correction-20261229-20261229.md)'
-      - id: LOWER-000677
-        description: 'MD169-000003: Verify canonical target literal facts, Semantic IR and supported native lowering match contextual declarations with no unintended intermediate decimal/binary conversion or runtime shaping check; add conformance and regression coverage. (types.md § 17.4; rules/corrections/applied/MD-166-MD-169-named-handles-and-literal-conversion-correction-20261229-20261229.md)'
     specification:
       required_tests:
         - description: "MD169-000001: float64(0.1) and float32 fractional/exponent literal parity with typed declarations, integer forms and exact values, signed literals, platform-selected widths, exact decimal carriers and named numeric types."
@@ -4198,6 +4216,7 @@ integrations:
       - internal/lowering/secmlir/callback_bridge.go
       - mlir/lib/Analysis/CallABI.cpp
       - mlir/lib/Conversion/SecToLLVM/CallABI.cpp
+      - internal/abi/flatten.go
     tests:
       - internal/abi/native_identity_test.go
       - internal/abi/convention_identity_test.go
@@ -4207,6 +4226,7 @@ integrations:
       - internal/ir/semantic/call_abi_test.go
       - cmd/compiler/c_function_pointers_native_test.go
       - cmd/compiler/c_variadics_native_test.go
+      - cmd/compiler/riscv_struct_transport_test.go
     implemented:
       - id: LOWER-000696
         description: introduce a native Sec ABI schema and version identity without promising binary compatibility across arbitrary Sec 0.1 compiler revisions
@@ -4292,9 +4312,14 @@ integrations:
         description: 'P19-36 foreign export row (P19 §§ 64, 154; 2026-12-29): no source form of an export exists in Sec 0.1 (ffi.md § 1); the Semantic IR verifier refuses a hidden context on any foreign ABI, which is the whole row until an export form is decided'
       - id: LOWER-000737
         description: 'C bitfields and flexible-array members in the one C ABI identity (2026-12-29, abi.md §§ 15 and 20): classification reads bit positions from the resolved layout on every registered C model, storage units are merged as each ABI requires, and a struct with a flexible member never crosses by value (internal/abi/bitfields_test.go, TestForeignStructSignaturesPerTarget)'
-    remaining:
       - id: LOWER-000738
         description: 'RISC-V hard-float: classify a small C struct that holds both a floating field and a bitfield by value; internal/abi refuses it today (abi.md § 15)'
+        verifications:
+          - command: go test ./internal/abi; go test ./cmd/compiler -run '^TestRISCVBitfieldStructTransport$'
+            result: 'PASS 2026-12-30: each bitfield, also an unnamed one, is a member of its own; zero-width bitfields and packed structs follow clang (TestCTransportMatchesClang compares every registered C target; TestRISCVBitfieldStructTransport to LLVM IR; abi.md § 15)'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+    remaining:
       - id: LOWER-000739
         description: avoid downstream ABI invalidation solely for implementation-body edits that preserve the complete canonical ABI contract where dependency tracking can prove equivalence
     verifications:
@@ -4483,6 +4508,8 @@ integrations:
       - rules/tooling/diagnostics.md
       - rules/mlir/dialect-versions/sec_mlir_dialect_v15.md
       - internal/ir/semantic/SCHEMA.md
+      - rules/corrections/applied/MD-167-mixed-reference-validity-and-layout-correction-20261230-20261230.md
+      - rules/memory/layout.md
     code:
       - internal/sema/arena_impossible_allocation.go
       - internal/ir/semantic/bounded_memory.go
@@ -4870,7 +4897,7 @@ integrations:
       - id: LOWER-000837
         description: 'P19-37 remainder (§ 155 rows "strict profile bounded success" and the strict half of "fixed capacity impossible"): a strict plan (MD-152, decided 2026-12-13: policy from the frozen plan, not the family) that accepts proven sufficient fixed backing and growth within proven guaranteed backing and rejects unknown, unbounded, unproven or provably over-capacity demand (§ 82); also the MD-152 rows added to § 155 (policy resolution per family, overrides, shared-pool capacity, OS-backed provider with a verified guarantee, system-heap never guaranteed, ambient context backing, epoch metadata in demand, permissive matrix, Sema/IR/lowering/LSP agreement)'
       - id: LOWER-000838
-        description: 'P19 source recovery validity join (BUG-000079; P15 §102, P19 §§35,151), started 2026-12-15: Sema now joins Result success and every value-producing expression/block recovery origin, retains recovery backing borrows, rejects local mutation/escape and preserves Arena reborrow domain/epoch instead of holder storage. Detached try queries retain the finite set; same-domain/same-epoch Arena alternatives keep their represented dynamic policy. Mixed proven-local/dynamic-Arena origins remain explicitly uncheckable and fail at a source-located UnsupportedFeatureError before malformed IR can be serialized. Remaining: complete sound selected-policy Semantic IR/dialect representation, guards and verification for every incoming origin, with source/transport/native positive and forged-provenance negatives on both widths. MD-167 records the separate canonical slice/reference representation question raised by layout.md §§21(6),22(6), including epoch metadata association; it is not a later-package execution prerequisite or a substitute for this logical implementation work. Do not weaken the existing holder verifier, invent a uniform Arena domain for local storage or relabel dynamic values proven. This point remains open; no implementation slice is counted as another completed point.'
+        description: "P19 source recovery validity join (BUG-000079; P15 § 102, P19 §§ 35, 151). Sema's implemented Result-success/recovery finite-origin joins, backing loans, local-mutation/escape rejection, and same-domain/same-epoch Arena policy remain authoritative. MD-167 decisions D1–D5 (2026-12-30) now resolve the missing selected-validity representation contract: retain the selected proven or dynamic policy, all canonical origin/authority/lifetime and epoch dependencies, and validate only the actual selected dynamic domain. Complete Semantic IR and Sec MLIR transport, holder/payload/subrange/CFG joins, guards and independent verification; reject forged proven states, missing metadata and invalid guards. The physical common shape uses the existing domain field with null reserved for a proved alternative, not a separate origin tag, and retains the actual expected epoch when dynamic. Cover positive mixed recovery (package19_discard_mixed_origin.sec), different-domain and same-domain cases, preserved Sema negatives, transport and malformed-IR regressions on maintained 32/64-bit plans. Logical P19 acceptance is independent of P26 physical execution; coordinate MEM-000306 and MEM-000311 without duplicating ownership. Retain the named unsupported boundary until the corresponding logical vertical slice is verified."
     verifications:
       - command: go test -p 4 ./internal/ir/semantic -run 'Test(ArenaDemand|ArenaCreationIdentityAcrossRegions)' -count=1
         result: "Passed 2026-12-22: full Semantic IR 20.932s and emitter 52.586s, focused transport tests, traceability and vet. P19 domain freshness now spans the whole function region tree, including defer. A valid nested creation fixture round-trips, while reuse of the outer domain by the deferred creation is rejected with or without demand metadata and cannot be serialized. Existing same-block chain checks stay in place. No checklist state changed."

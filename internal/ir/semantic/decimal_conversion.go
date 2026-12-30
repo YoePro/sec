@@ -257,6 +257,14 @@ func (fb *functionBuilder) buildDecimalConversion(call *ast.CallExpression, plan
 		return value, true, err
 	}
 	if targetInteger {
+		if len(plan.Failures) == 0 && plan.Constant != nil && plan.Constant.IsInt() {
+			// `int(3.0m)`: Sema evaluated the conversion of a constant, whose
+			// operand has no effect (types.md § 25(7)).
+			if protected {
+				fb.failures.routed[call] = true
+			}
+			return fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int).Set(plan.Constant.Num()), Location: location(token)}, targetType), true, nil
+		}
 		if !sameFailures(plan.Failures, exactDecimalToIntegerFailures) {
 			return builtValue{}, true, fb.unsupported("decimal conversion "+name+" without its OutOfRange/PrecisionLoss plan", token)
 		}

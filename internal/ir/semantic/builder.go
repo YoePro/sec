@@ -164,7 +164,7 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 		// destruction plan yet, so it must not silently drop the destructor.
 		return nil, &UnsupportedFeatureError{Feature: "custom free lifecycle destruction", Package: options.MaxPackage, Location: location(free.Token)}
 	}
-	module := &Module{Version: Version, Identity: identity, Types: NewTypeTable(), SourceFiles: uniqueSorted(options.SourceFiles), PointerWidthBits: analyzer.ScalarPlanWidthBits(), BoundedMemory: analyzer.BoundedMemoryFacts()}
+	module := &Module{Version: Version, Identity: identity, Types: NewTypeTable(), SourceFiles: uniqueSorted(options.SourceFiles), PointerWidthBits: analyzer.ScalarPlanWidthBits(), BoundedMemory: analyzer.BoundedMemoryFacts(), Ownership: analyzer.OwnershipBookkeepingFacts()}
 	b := &builder{specializations: specializationState{limit: limit}, module: module, analyzer: analyzer, maxPackage: options.MaxPackage, definedEnums: map[TypeID]bool{}, definedUnions: map[TypeID]bool{}, definedStructs: map[TypeID]bool{}, demanded: options.Demanded, nativeStrings: options.NativeStringMaterialization && analyzer.AllocationCapabilities().HasActiveArenaContext(), nativeDefer: options.NativeDefer, exported: options.Exported, nativeOwnedArena: options.NativeOwnedArena && programMentionsArena(program), nativeDynamicArrays: nativeDynamicArrays}
 	if b.nativeOwnedArena {
 		b.nativeArenaReferents = nativeArenaNewReferents(program, analyzer)
@@ -2874,6 +2874,10 @@ func (fb *functionBuilder) buildExpressionValue(expr ast.Expression, expected Ty
 		// takes the canonical bits of its float carrier (MD-150).
 		if t, _ := floatScalarType(fb.owner.module.Types, typeID); t.Kind == TypeFloat {
 			return fb.buildFloatConstant(e.Token.Lexeme, typeID, loc)
+		}
+		// `int(3.0)` shapes its literal to the integer (types.md § 17.4(5)).
+		if value, integer := fb.owner.analyzer.IntegerValueOfLiteral(e); integer {
+			return fb.result(Operation{Kind: OpConstInt, Integer: value, Location: loc}, typeID), nil
 		}
 		decimal, err := fb.decimalFromLiteralPlan(e, typeID)
 		if err != nil {

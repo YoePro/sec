@@ -14,7 +14,8 @@ const (
 // ResolvedScalarPlan is the authoritative scalar subset of a CompilationPlan.
 // Consumers must not derive these facts again from architecture spellings.
 type ResolvedScalarPlan struct {
-	BoundedMemory    BoundedMemoryFacts // target_profiles.md §41B
+	BoundedMemory    BoundedMemoryFacts        // target_profiles.md §41B
+	Ownership        OwnershipBookkeepingFacts // target_profiles.md §41C
 	TargetOS         string
 	TargetArch       string
 	LLVMTriple       string
@@ -22,6 +23,9 @@ type ResolvedScalarPlan struct {
 	Profile          string
 	PointerWidthBits uint16
 	Endianness       Endianness
+	// CPU is the processor whose instructions generated code may require.
+	// Rules: rules/platform/platform_model.md §§ 6, 9.
+	CPU CPUModel
 	// CABI is the target's resolved C ABI data model. It is empty for targets
 	// that supply no C ABI, in which case c:: types cannot be resolved.
 	CABI CABIModel

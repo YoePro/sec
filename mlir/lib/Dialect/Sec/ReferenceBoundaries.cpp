@@ -30,8 +30,9 @@ LogicalResult FailBoundsOp::verify() {
                      operation.getValue() != "slice-index" &&
                      operation.getValue() != "slice-range" &&
                      operation.getValue() != "string-view-index" &&
+                     operation.getValue() != "range-step" &&
                      operation.getValue() != "dynamic-array-index"))
-    return emitOpError("operation must be fixed-array-index, slice-index, slice-range or dynamic-array-index");
+    return emitOpError("operation must be fixed-array-index, slice-index, slice-range, string-view-index, dynamic-array-index or range-step");
   if (operation.getValue() == "dynamic-array-index") {
     // P18 sections 40-41, 75: an owning dynamic-array index failure is the
     // same panic.bounds endpoint, admitted with schema-14 dynamic arrays.

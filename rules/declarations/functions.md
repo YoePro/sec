@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-14
-- **Last updated:** 2026-12-08 (§§ 24–25 callable stack and reentry guarantees); 2026-11-30 (§ 3 MD-133 amendment qualified for block expressions); 2026-11-30 (§ 38A(8) Amendment MD-123, pack element return); 2026-10-30 (§ 38A(8)(6) pack-carried reference access, MD-119); 2026-10-28 (§ 20 `Some(value)` payload in overload elimination, MD-102); 2026-10-27 (MD-117 heterogeneous variadic type packs, § 38A; § 33 example)
+- **Last updated:** 2026-12-30 (§ 25 callable copy classification); 2026-12-08 (§§ 24–25 callable stack and reentry guarantees); 2026-11-30 (§ 3 MD-133 amendment qualified for block expressions); 2026-11-30 (§ 38A(8) Amendment MD-123, pack element return); 2026-10-30 (§ 38A(8)(6) pack-carried reference access, MD-119); 2026-10-28 (§ 20 `Some(value)` payload in overload elimination, MD-102); 2026-10-27 (MD-117 heterogeneous variadic type packs, § 38A; § 33 example)
 - **Document revision:** 2.1
 - **Language version:** Sec 0.1.1
 - **Replaces:** `rules/declarations/functions.txt`
@@ -840,6 +840,8 @@ a particular target is known; local analysis may still use a sound
 closed-target summary (`rules/analysis/closure_analysis.md` § 20). Nominal
 named-type compatibility is unchanged: this adds a behavioral check, not a
 conversion rule.
+
+Introducing a function value into a function type also requires compatible copy classification: a plain `fn` or `mut fn` type admits only copyable environments, and `@noCopy` named function types are move-only (`rules/declarations/lambda-functions.md` § 48).
 
 ## 26. Result and `try` boundary
 

@@ -89,6 +89,7 @@ func (a *Analyzer) inferTestingRun(expr *ast.CallExpression, member *ast.MemberE
 		return invalid()
 	}
 	if identity, ok := a.resolvedCallableIdentities[lambda]; ok {
+		a.noteStaticWriteCall("testing.Run", member.Property.Token)
 		a.callGraph.addTargetSetCall(a.currentCallable, exactCallableTargetSet(identity.Body), member.Property.Token, CallDispatchClosure, CallExecutionSynchronous)
 	}
 	a.resolvedTestingOperations[expr] = ResolvedTestingOperation{Kind: TestingOperationRun, Test: a.currentTest, Name: name, Body: lambda}

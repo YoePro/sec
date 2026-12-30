@@ -8,7 +8,6 @@
 package target
 
 import (
-	"fmt"
 	"runtime"
 	"strings"
 
@@ -27,13 +26,16 @@ type Definition struct {
 	// MandatoryBoundedMemoryStrict names the authoritative target or platform
 	// constraint, if any (rules/platform/target_profiles.md §41B(2)).
 	MandatoryBoundedMemoryStrict string
-	OS                           string
-	Arch                         string
-	LLVMTriple                   string
-	ABI                          string
-	Profile                      string
-	PointerWidthBits             uint16
-	Endianness                   layout.Endianness
+	// MandatoryOwnershipBookkeepingForbidden names the target or platform
+	// constraint that forbids dynamic ownership state, if any (§41C(2)).
+	MandatoryOwnershipBookkeepingForbidden string
+	OS                                     string
+	Arch                                   string
+	LLVMTriple                             string
+	ABI                                    string
+	Profile                                string
+	PointerWidthBits                       uint16
+	Endianness                             layout.Endianness
 	// CABI is the target's C ABI data model (rules/platform/abi.md § 19).
 	CABI layout.CABIModel
 	// References carries the compile-time reference policy, including Arena's
@@ -569,8 +571,13 @@ func (definition Definition) ScalarPlan() (layout.ResolvedScalarPlan, error) {
 	if err != nil {
 		return layout.ResolvedScalarPlan{}, err
 	}
+	ownership, err := resolveOwnershipBookkeeping(definition, layout.OwnershipBookkeepingFacts{})
+	if err != nil {
+		return layout.ResolvedScalarPlan{}, err
+	}
 	plan := layout.ResolvedScalarPlan{
 		BoundedMemory:    boundedMemory,
+		Ownership:        ownership,
 		TargetOS:         definition.OS,
 		TargetArch:       definition.Arch,
 		LLVMTriple:       definition.LLVMTriple,
@@ -601,11 +608,14 @@ func (definition Definition) ScalarPlan() (layout.ResolvedScalarPlan, error) {
 		return layout.ResolvedScalarPlan{}, err
 	}
 	plan.Alignments = alignments
+	if plan.CPU, err = definition.ResolveCPU(CPUSelection{}); err != nil {
+		return layout.ResolvedScalarPlan{}, err
+	}
 	if dataLayout, ok := definition.DataLayout(); ok {
 		plan.DataLayout = dataLayout
 	}
-	if err := plan.Validate(); err != nil {
-		return layout.ResolvedScalarPlan{}, fmt.Errorf("target %s-%s has no resolved scalar plan: %w", definition.OS, definition.Arch, err)
+	if err := definition.VerifyPlan(plan); err != nil {
+		return layout.ResolvedScalarPlan{}, err
 	}
 	return plan, nil
 }

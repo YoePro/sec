@@ -281,6 +281,8 @@ publish immutable CallABIPlan
 
 Do not perform source semantic checks during the ABI part-assignment stage.
 
+Whether a reference or slice is passed narrow or wide follows the resolved contract, origin and escape facts and the plan, never a per-invocation choice (`rules/memory/reference_model.md` § 91(5)).
+
 ## § 36. Canonical ABISignature and fingerprint
 
 Serialize canonical physical ABI meaning in deterministic order; include ABI model/schema, return/parameter part classifications, hidden roles+order, variadic state, stack requirements, relevant P24 representation identity and ABI calling convention. Exclude source locations and display names. Fingerprint equality may accelerate compatibility checks but must not substitute for structural equality where hash collision/metadata errors are possible.

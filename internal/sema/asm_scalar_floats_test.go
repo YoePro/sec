@@ -31,13 +31,13 @@ func TestAsmScalarFloats(t *testing.T) {
 			}{
 				{"asm_scalar_floats.sec", nil},
 				{"asm_scalar_floats_invalid.sec", []string{
-					"asm input rax cannot carry float32",
+					"asm input rax requires a fixed-width integer or RawPtr, not float32",
 					"asm input xmm0 requires float32 or float64, not uint64",
 					"asm input xmm0 requires float32 or float64, not RawPtr[byte]",
-					"asm output rax cannot carry float64",
+					"asm output rax requires a fixed-width integer or RawPtr, not float64",
 					"asm output xmm1 requires float32 or float64, not int32",
-					"asm input xmm16 cannot carry float64",
-					"asm input xmm0 cannot carry float",
+					"asm input xmm16 cannot carry a value",
+					"asm input xmm0 cannot use target-sized float",
 				}},
 			} {
 				file := "../../testdata/platform/" + tc.file
@@ -55,7 +55,11 @@ func TestAsmScalarFloats(t *testing.T) {
 					t.Fatalf("%s: %v", tc.file, errors)
 				}
 				for i, diagnostic := range errors {
-					if diagnostic.ID != diagnostics.AsmInvalidRegisterOperandType ||
+					id := diagnostics.AsmInvalidRegisterOperandType
+					if strings.Contains(diagnostic.Message, "xmm16") {
+						id = diagnostics.AsmInvalidRegister
+					}
+					if diagnostic.ID != id ||
 						!strings.Contains(diagnostic.Message, tc.want[i]) || diagnostic.Help == "" {
 						t.Fatalf("%s diagnostic %d: %+v", tc.file, i, diagnostic)
 					}

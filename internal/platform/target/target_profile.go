@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 
+	"sec/internal/diagnostics"
 	"sec/internal/layout"
 )
 
@@ -39,7 +40,7 @@ func (definition Definition) ProfileFamily() (ProfileFamily, error) {
 	case "freestanding":
 		return FamilyBareMetal, nil
 	}
-	return "", fmt.Errorf("target %s/%s has registry profile %q without a target-profile family mapping", definition.OS, definition.Arch, definition.Profile)
+	return "", diagnostics.PlatformErrorf(diagnostics.RegistryDefinitionError, "target %s/%s has registry profile %q without a target-profile family mapping", definition.OS, definition.Arch, definition.Profile)
 }
 
 // AllocationProviders returns the target's verified provider catalog.
@@ -68,6 +69,7 @@ type ResolvedTargetProfile struct {
 	ProviderIdentity       string
 	ProviderProvenance     string
 	BoundedMemory          layout.BoundedMemoryFacts
+	OwnershipBookkeeping   layout.OwnershipBookkeepingFacts
 	ResourceLimits         ProfileResourceLimits
 	ResourcePolicies       ProfileResourcePolicies
 }
@@ -88,18 +90,22 @@ type ResolvedTargetProfile struct {
 // The complete modeled result passes ValidateTargetProfile before publication
 // (rules/platform/target_profiles.md §§23,28).
 func ResolveTargetProfile(definition Definition, profile, mode, provider string) (ResolvedTargetProfile, error) {
-	return ResolveTargetProfileWithBoundedMemory(definition, profile, mode, provider, layout.BoundedMemoryFacts{})
+	return ResolveTargetProfileWithPolicies(definition, profile, mode, provider, layout.BoundedMemoryFacts{}, layout.OwnershipBookkeepingFacts{})
 }
 
-// ResolveTargetProfileWithBoundedMemory freezes the selected allocation and
-// independent bounded-memory policy before publication.
-// Rules: rules/platform/target_profiles.md §§41,41B.
-func ResolveTargetProfileWithBoundedMemory(definition Definition, profile, mode, provider string, selection layout.BoundedMemoryFacts) (ResolvedTargetProfile, error) {
+// ResolveTargetProfileWithPolicies freezes the selected allocation and the
+// independent bounded-memory and ownership-bookkeeping policies.
+// Rules: rules/platform/target_profiles.md §§41,41B,41C.
+func ResolveTargetProfileWithPolicies(definition Definition, profile, mode, provider string, selection layout.BoundedMemoryFacts, ownership layout.OwnershipBookkeepingFacts) (ResolvedTargetProfile, error) {
 	resolved, err := resolveTargetProfile(definition, profile, mode, provider)
 	if err != nil {
 		return ResolvedTargetProfile{}, err
 	}
 	resolved.BoundedMemory, err = resolveBoundedMemory(definition, selection)
+	if err != nil {
+		return ResolvedTargetProfile{}, err
+	}
+	resolved.OwnershipBookkeeping, err = resolveOwnershipBookkeeping(definition, ownership)
 	if err != nil {
 		return ResolvedTargetProfile{}, err
 	}
@@ -124,7 +130,7 @@ func resolveTargetProfile(definition Definition, profile, mode, provider string)
 			return ResolvedTargetProfile{}, err
 		}
 		if selected != family {
-			return ResolvedTargetProfile{}, fmt.Errorf("target %s/%s is a %s target; profile %q would reclassify it", definition.OS, definition.Arch, family, profile)
+			return ResolvedTargetProfile{}, diagnostics.PlatformErrorf(diagnostics.UnsupportedCombination, "target %s/%s is a %s target; profile %q would reclassify it", definition.OS, definition.Arch, family, profile)
 		}
 	}
 	resolved := ResolvedTargetProfile{
@@ -156,7 +162,7 @@ func resolveTargetProfile(definition Definition, profile, mode, provider string)
 	switch mode {
 	case "noalloc":
 		if provider != "" {
-			return ResolvedTargetProfile{}, fmt.Errorf("provider %q contradicts allocation mode noalloc", provider)
+			return ResolvedTargetProfile{}, diagnostics.PlatformErrorf(diagnostics.InvalidConfiguration, "provider %q contradicts allocation mode noalloc", provider)
 		}
 		return resolved.withAllocationDisposition(DispositionDisabled)
 	case "hosted", "embedded-arena":
@@ -171,7 +177,7 @@ func resolveTargetProfile(definition Definition, profile, mode, provider string)
 		resolved.bindAllocationProvider(selected, context)
 		return resolved.withAllocationDisposition(DispositionRequired)
 	}
-	return ResolvedTargetProfile{}, fmt.Errorf("allocation mode %q is not hosted, embedded-arena or noalloc", mode)
+	return ResolvedTargetProfile{}, diagnostics.PlatformErrorf(diagnostics.UnknownDefinition, "allocation mode %q is not hosted, embedded-arena or noalloc", mode)
 }
 
 // bindAllocationProvider records qualified availability and context independently
@@ -193,12 +199,12 @@ func lookupProvider(definition Definition, name, mode string) (AllocationProvide
 		for _, provider := range catalog {
 			if provider.ID == name {
 				if mode != "" && !providerServes(provider, mode) {
-					return AllocationProvider{}, fmt.Errorf("provider %q does not serve allocation mode %s", name, mode)
+					return AllocationProvider{}, diagnostics.PlatformErrorf(diagnostics.UnsupportedCombination, "provider %q does not serve allocation mode %s", name, mode)
 				}
 				return provider, nil
 			}
 		}
-		return AllocationProvider{}, fmt.Errorf("provider %q is not in the verified provider catalog of %s (%d providers)", name, definition.LLVMTriple, len(catalog))
+		return AllocationProvider{}, diagnostics.PlatformErrorf(diagnostics.UnknownDefinition, "provider %q is not in the verified provider catalog of %s (%d providers)", name, definition.LLVMTriple, len(catalog))
 	}
 	var defaults []string
 	var selected AllocationProvider
@@ -213,9 +219,9 @@ func lookupProvider(definition Definition, name, mode string) (AllocationProvide
 	case 1:
 		return selected, nil
 	case 0:
-		return AllocationProvider{}, fmt.Errorf("no provider is named and the target declares no verified default provider")
+		return AllocationProvider{}, diagnostics.PlatformErrorf(diagnostics.MissingRequiredCapability, "no provider is named and the target declares no verified default provider")
 	}
-	return AllocationProvider{}, fmt.Errorf("several default providers %v serve the mode; name one", defaults)
+	return AllocationProvider{}, diagnostics.PlatformErrorf(diagnostics.InvalidConfiguration, "several default providers %v serve the mode; name one", defaults)
 }
 
 // providerServes reports whether provider lists mode.

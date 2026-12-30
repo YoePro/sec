@@ -11,7 +11,6 @@ build = 0
 format = "[major].[minor].[revision].[build]"
 
 [build]
-backend = "mlir"
 profile = "server"
 diagnostics = "default"
 
@@ -20,7 +19,7 @@ lsp_depth = "interactive"
 
 [profile.server]
 optimization = "none"
-debug = "line"
+debug = "none"
 strip = false
 
 [variant.linux-amd64]

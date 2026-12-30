@@ -1,0 +1,53 @@
+module main
+
+type Totals struct {
+    count: int,
+}
+
+interface Listener {
+    fn Changed() void
+}
+
+static let mut Shared: Totals := Totals { count: 0 }
+
+fn Nothing() void {}
+
+fn Clear() void {
+    Shared.count = 0
+}
+
+fn Notify(callback: fn() void) void {
+    callback()
+}
+
+fn OpenCallback(callback: fn() void) int {
+    let loan := ref Shared
+    callback() // error: the call may write any mutable static
+    return loan.count
+}
+
+fn ClosedUnion(which: bool) int {
+    let mut run := Nothing
+    if which {
+        run = Clear
+    }
+    let loan := ref Shared
+    run() // error: which may write Shared
+    return loan.count
+}
+
+fn Interface(listener: ref Listener) int {
+    let loan := ref Shared
+    listener.Changed() // error: the call may write any mutable static
+    return loan.count
+}
+
+fn NestedCallback() int {
+    let loan := ref Shared
+    Notify(Nothing) // error: the call may write any mutable static
+    return loan.count
+}
+
+fn main() int {
+    return 0
+}

@@ -1,17 +1,17 @@
 #!/bin/sh
+# A clang that can refuse a Variant and edit the manifest during the link.
 set -eu
 output=
-while [ "$#" -gt 0 ]; do
-    if [ "$1" = "-o" ]; then
-        shift
-        output=$1
-    fi
-    shift
+previous=
+for argument do
+    case "$argument" in --version | -print-*) exec clang "$@" ;; esac
+    [ "$previous" = "-o" ] && output=$argument
+    previous=$argument
 done
 case "$output" in
     */reject/*) exit 1 ;;
 esac
-if [ -n "${SEC_TEST_EDIT_MANIFEST:-}" ]; then
-    printf '\n# external editor\n' >> "$SEC_TEST_EDIT_MANIFEST"
+if [ -f "$0.edit" ]; then
+    printf '\n# external editor\n' >> "$(cat "$0.edit")"
 fi
-printf 'linked fixture\n' > "$output"
+exec clang "$@"

@@ -479,6 +479,14 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
       name == "sec.target_profile" || name == "sec.target_endianness" ||
       name == "sec.target_data_layout")
     return requireString();
+  // Rules: rules/platform/target_profiles.md -- § 41C.
+  if (name == "sec.ownership_bookkeeping") {
+    auto policy = dyn_cast<StringAttr>(value);
+    if (!isa<ModuleOp>(operation) || !policy || policy.getValue() != "forbidden")
+      return operation->emitError(
+          "sec.ownership_bookkeeping must be the module attribute \"forbidden\"");
+    return success();
+  }
   if (name == "sec.state_test") {
     if (!isa<sec::ResultIsErrOp>(operation) || !isa<UnitAttr>(value))
       return operation->emitError(

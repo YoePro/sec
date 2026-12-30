@@ -185,3 +185,21 @@ The textual form of an MLIR module writes a float in decimal and reads it back t
 A target without instructions for a wide float calls the routines of its compiler runtime, as its C compiler does. That holds for all arithmetic on `f128` and for conversions between a wide float and a 128-bit integer. The remainder and the rounding operations are expanded in place.
 
 Conversions between a wide float and a decimal, the text form of a wide float and contracts of a named wide float are not lowered yet, and each is reported as an unsupported feature.
+
+## § 18. Forbidden ownership bookkeeping
+
+A module of a plan with `ownership_bookkeeping = "forbidden"` (`rules/platform/target_profiles.md` § 41C) carries this module attribute:
+
+```mlir
+module attributes {sec.ownership_bookkeeping = "forbidden"} {}
+```
+
+No other value exists, and without the attribute the policy is `allowed`. The attribute is legal only on the module.
+
+The cleanup lowering first resolves every ownership flag that control flow decides (`rules/memory/destruction.md` § 11.1(3)). The tag of an unchanged union, `Option` or `Result` value is program data and no ownership state: where a test of it leaves only variants with nothing to destroy, the owner is empty, as on a path that moved its payload. With the attribute it then reports an error for a flag that remains, at the owner's position. Registration state is not ownership state and may remain: the flag that says whether a `defer` statement ran, and the list of registrations that a loop makes.
+
+This check is the last line of defence. The source error is `S1325`, and Semantic IR is checked before emission. An error here in a program that Sema accepted is a compiler fault.
+
+## § 19. A range step of zero
+
+A `for` range whose step the compiler does not prove nonzero tests it once, after the bounds and the step are evaluated and before the first iteration (`rules/control-flow/flowcontrol_for.md` § 26). A zero step fails through `sec.fail.bounds` with the operation `range-step`.

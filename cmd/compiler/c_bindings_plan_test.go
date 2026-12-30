@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"sec/internal/compiler/planning"
 	"sec/internal/platform/cbindingplan"
 	"sec/internal/sema"
 	"sec/internal/testsupport"
@@ -22,7 +23,7 @@ func writeCBindingProject(t *testing.T, variants string) string {
 		".sec/platform/c-bindings.toml": `schema_version = 1
 
 [bindings]
-id = "sec.hosted-c"
+id = "demo.hosted-c"
 version = "1.0.0"
 source_root = "sec/platform"
 
@@ -60,43 +61,43 @@ const glibcVariant = "[variant.linux-amd64]\nos = \"linux\"\narch = \"amd64\"\na
 // but incompatible selector fails closed and an unselected one stays empty.
 func TestResolveCLICBindingPlan(t *testing.T) {
 	linux, _ := parseCompilerTarget("linux-amd64")
-	root := writeCBindingProject(t, glibcVariant+"c_bindings = { id = \"sec.hosted-c\", version = \"=1.0.0\" }\n")
+	root := writeCBindingProject(t, glibcVariant+"c_bindings = { id = \"demo.hosted-c\", version = \"=1.0.0\" }\n")
 	app := filepath.Join(root, "app", "app.sec")
-	plan, problems := resolveCLICBindingPlan([]string{app}, linux)
-	if len(problems) != 0 || plan == nil || plan.plan.Resolution.Environment != "linux-amd64-glibc" || len(plan.programs) != 2 {
+	plan, problems := cliPlanRequest([]string{app}, linux).Bindings()
+	if len(problems) != 0 || plan == nil || plan.Plan.Resolution.Environment != "linux-amd64-glibc" || len(plan.Programs) != 2 {
 		t.Fatalf("plan = %+v, problems %v", plan, problems)
 	}
 	layers := map[string]sema.CBindingLayer{}
-	for file, layer := range plan.surface.Files {
+	for file, layer := range plan.Surface.Files {
 		layers[filepath.Base(file)] = layer
 	}
 	if len(layers) != 2 || layers["common.sec"] != sema.CBindingCommon || layers["amd64.sec"] != sema.CBindingEnvironment {
 		t.Fatalf("layers = %v", layers)
 	}
-	if plan.surface.Identity != "sec.hosted-c@1.0.0/linux-amd64-glibc" {
-		t.Fatalf("identity = %q", plan.surface.Identity)
+	if plan.Surface.Identity != "demo.hosted-c@1.0.0/linux-amd64-glibc" {
+		t.Fatalf("identity = %q", plan.Surface.Identity)
 	}
 
-	musl := writeCBindingProject(t, strings.Replace(glibcVariant, "glibc", "musl", 1)+"c_bindings = { id = \"sec.hosted-c\" }\n")
-	if plan, problems := resolveCLICBindingPlan([]string{filepath.Join(musl, "app", "app.sec")}, linux); plan != nil || len(problems) != 1 || !strings.Contains(problems[0], "c-bindings.no-candidate") {
+	musl := writeCBindingProject(t, strings.Replace(glibcVariant, "glibc", "musl", 1)+"c_bindings = { id = \"demo.hosted-c\" }\n")
+	if plan, problems := cliPlanRequest([]string{filepath.Join(musl, "app", "app.sec")}, linux).Bindings(); plan != nil || len(problems) != 1 || !strings.Contains(problems[0], "c-bindings.no-candidate") {
 		t.Fatalf("incompatible selected = %+v %v", plan, problems)
 	}
-	unselected := writeCBindingProject(t, strings.Replace(glibcVariant, "glibc", "musl", 1))
-	if plan, problems := resolveCLICBindingPlan([]string{filepath.Join(unselected, "app", "app.sec")}, linux); plan != nil || len(problems) != 0 {
+	unselected := writeCBindingProject(t, strings.Replace(glibcVariant, "glibc", "other-libc", 1))
+	if plan, problems := cliPlanRequest([]string{filepath.Join(unselected, "app", "app.sec")}, linux).Bindings(); plan == nil || plan.Plan != nil || !strings.Contains(plan.Surface.Unresolved, "no compatible") || len(problems) != 0 {
 		t.Fatalf("incompatible unselected = %+v %v", plan, problems)
 	}
 	implicit := writeCBindingProject(t, glibcVariant)
-	if plan, problems := resolveCLICBindingPlan([]string{filepath.Join(implicit, "app", "app.sec")}, linux); plan == nil || len(problems) != 0 {
-		t.Fatalf("compatible unselected = %+v %v", plan, problems)
+	if plan, problems := cliPlanRequest([]string{filepath.Join(implicit, "app", "app.sec")}, linux).Bindings(); plan == nil || plan.Plan != nil || !strings.Contains(plan.Surface.Unresolved, "demo.hosted-c@1.0.0/linux-amd64-glibc sec.hosted-c@1.0.0/linux-amd64-glibc") || len(problems) != 0 {
+		t.Fatalf("two packages fit and none is selected = %+v %v", plan, problems)
 	}
 	windows, _ := parseCompilerTarget("windows-amd64")
-	if plan, problems := resolveCLICBindingPlan([]string{app}, windows); plan != nil || len(problems) != 0 {
+	if plan, problems := cliPlanRequest([]string{app}, windows).Bindings(); plan != nil || len(problems) != 0 {
 		t.Fatalf("no Variant for the target = %+v %v", plan, problems)
 	}
 	if err := os.RemoveAll(filepath.Join(root, "sec", "platform", "c", "linux")); err != nil {
 		t.Fatal(err)
 	}
-	if plan, problems := resolveCLICBindingPlan([]string{app}, linux); plan != nil || len(problems) != 1 || !strings.Contains(problems[0], "c-bindings.missing-module") {
+	if plan, problems := cliPlanRequest([]string{app}, linux).Bindings(); plan != nil || len(problems) != 1 || !strings.Contains(problems[0], "c-bindings.missing-module") {
 		t.Fatalf("missing module = %+v %v", plan, problems)
 	}
 }
@@ -130,7 +131,8 @@ func TestValidateCLIPlanSelection(t *testing.T) {
 		{"\n[variant.linux-amd64.allocation]\nmode = \"sometimes\"\n", "sometimes"},
 	} {
 		root := writeCBindingProject(t, glibcVariant+test.extra)
-		_, problems := resolveCLIPlanProfile([]string{filepath.Join(root, "app", "app.sec")}, linux, definition.Definition)
+		_, rejected := cliScalarPlan(cliPlanRequest([]string{filepath.Join(root, "app", "app.sec")}, linux), definition)
+		problems := problemTexts(rejected)
 		if test.want == "" && len(problems) != 0 || test.want != "" && (len(problems) == 0 || !strings.Contains(strings.Join(problems, "\n"), test.want)) {
 			t.Fatalf("%q: problems %v, want %q", test.extra, problems, test.want)
 		}
@@ -170,4 +172,14 @@ format = "[major].[minor].[revision].[build]"
 	if err := runNativeProgram(t, source); !errors.As(err, &exit) || exit.ExitCode() != 42 {
 		t.Fatalf("strict binary exit = %v, want 42", err)
 	}
+}
+
+// problemTexts are the messages of plan problems.
+// Rules: rules/tooling/diagnostics.md — § 18.
+func problemTexts(problems []planning.Problem) []string {
+	var messages []string
+	for _, problem := range problems {
+		messages = append(messages, problem.Message)
+	}
+	return messages
 }

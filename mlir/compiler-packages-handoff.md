@@ -126,19 +126,74 @@ are in the rulebooks. What changes for other work:
   views is dialect schema 24 (`sec_mlir_dialect_v24.md`); every other module
   stays at 21. Lowering is v25. Codex: rebuild `sec-mlir-opt` before native tests.
 
-### Codex release — accepted governance-v2 cleanup (2026-12-30)
+### Codex release — MD-160 explicit test scope (2026-12-30 UTC)
 
-GOV-000116/118 close the final two governance.yaml points (Remaining 2 → 0).
-43 one-use converter/report/test/fixture files and conversion-only defaults
-are retired after owner acceptance. Historical source hashes/references and
-fresh exact backup are recorded in governance/yamlstatus-v2-cleanup.json.
-Permanent validation, transactions/recovery, native editing and v1 reads remain.
-`--update` is a strict read-only explicit-v2 check; deprecated write flags are
-no-ops on valid v2 input. `migration-report` explains retirement; `-repo-ref`
-is retired. New trimpath bin/yamlstatus installed. Normal/race/vet, real
-integrity/decision/version/scope/readiness/no-op and path/format checks pass.
-Use canonical point IDs and `point mark-done` for completion; do not edit state
-lists/status/counters manually. No Sec/manual or other compiler work changed.
+Files released, uncommitted. TEST-000056 stays Partial (testing: 6 Remaining,
+5 Partial). `planning.Request.ProjectSourceRegistry` produces the disk-backed
+canonical catalog; `sec test --module/--file` uses shared selectors and the
+existing native runner. Full module test helpers survive file selection; scope
+union/deduplication precedes `--run`. JSON adds optional `moduleIdentity`.
+Source-free planning requests now support manifest-backed bindings and omit
+BuildInfo instead of indexing an absent source. No sec/ or MLIR C++ changes.
+
+New CLI suite PASS 0.762s with three actual native runs, plus foreign-target
+no-fallback and scope rejection checks. Planning/selector race suites and vet
+PASS. Focused legacy test/help regression PASS 50.005s; broader compiler test
+selection hit its cumulative 90s timeout, so no whole-suite pass is claimed.
+
+Next: named Target/Variant/Profile execution, overlays, check/analyse, positional
+migration and editor parity. The existing native harness still rejects selecting
+two modules with equal short names together; listing gives distinct canonical
+identities and a standalone integration module runs natively.
+
+### Claude release — canonical LinkPlan (2026-12-30)
+
+Files released, uncommitted. `compiler.linking` keeps COMP-000148, 000160,
+000161, 000168, 000175 and 000177 (LTO, raw linker options, debug information).
+Shared changes to know about:
+- `sec build` and `sec test` link through `internal/linking.BuildLinkPlan`. The
+  driver gets every file by path, no default libraries and no host search paths.
+- `DriverRequest.Verify` runs on the candidate before it replaces the previous
+  program. A driver that writes something other than the planned image now fails
+  with S1264, so a fake driver must produce a real one.
+- Fake drivers must also answer `--version`, `-print-prog-name=ld` and
+  `-print-search-dirs`. `testdata/projects/build_tools/clang_stub.sh` and the
+  scripts in testdata/tooling/linking delegate to the real clang.
+- `sec build --keep-link-plan` writes `<program>.link.json`.
+- `semantic.Module.LinkReferences()` lists what each function's object code
+  refers to. A new operation that names a function or a static must be added
+  there, or the plan reports the definition as unreachable.
+- Fault injection and mutation tests for internal/linking are still yours.
+
+Same release, plan and source selection:
+- `sec test` configures Sema through `newPlanAnalyzer` (cmd/compiler/plan_analyzer.go),
+  like check and build. Before this it rejected every module with `@target` or
+  `@when`, and ignored the Variant, C bindings, BuildInfo and
+  `[diagnostics.rules]`. New Sema configuration for a command belongs there.
+- `project.ImportSources`, `project.RootOf` and `project.CompilerSourceRootFor`
+  replace the copies in cmd/compiler and cmd/lsp;
+  `sourceimports.ProgramMatchesTarget` replaces the one in internal/lsp/server.
+- `AssembleModule` without a target is gone. `TestHostIsQueriedOnlyAtSelection`
+  lists the only files that may ask for the host.
+
+### Claude release — one plan for CLI and LSP, and the CPU (2026-12-30)
+
+- `internal/compiler/planning` decides the plan (`Request`), the import module
+  graph (`Imports`) and the core sources (`LoadCore`). `cmd/compiler` and
+  `cmd/lsp` only supply text, parses and early exit. Removed:
+  `cmd/{compiler,lsp}/c_bindings_plan.go`, `cmd/compiler/source_selection.go`,
+  `parseCoreLibrary`, `markTrustedCoreSources` and their LSP copies.
+- Build and lower from `analyzer.ActiveProgram()`, never the parsed program.
+- `ResolvedScalarPlan.CPU` (`layout.CPUModel`) comes from the registry in
+  `internal/platform/target/cpu.go`. Pass `plan.CPU.Codegen` to
+  `Toolchain.CompileObject`. `PlanFingerprints.Optimization` holds tuning and is
+  not part of `Plan`.
+- Manifest keys `cpu` and `features`, CLI option `--cpu` (also `--cpu native`). A Variant's `abi` must
+  now be the platform's own.
+- `@target` that no target can match is `S1331`. Next free: `S1332`.
+- Occurrence JSON may have `plan` (`target`, `variant`, `platform`).
+- `projectconfig.Workspace.Apply` compares plan digests, so a saved plan applies
+  when the manifest sets `bounded_memory` or `ownership_bookkeeping`.
 
 ### Claude release — volatile, Arena, large values and static shutdown (2026-12-27)
 
@@ -1041,3 +1096,61 @@ Note for Codex: `yamlstatus md` and `check -decisions` reject the register's
   `sec-mlir-opt` must be rebuilt.
   In your `invalid-asm-scalar-floats.mlir` one module now declares schema 25,
   since `f128` needs it; its expected asm error is unchanged.
+
+### Claude release — MD-158, MD-154, MD-164, MD-169, loops and exit status (2026-12-30)
+
+Rebuild `sec-mlir-opt`. Diagnostic `S1325` is taken; the next free ID is `S1326`.
+
+- MD-158: a call through an unknown target writes every mutable static.
+- MD-154: `ownership_bookkeeping = "forbidden"` is enforced in Sema (`S1325`),
+  Semantic IR and `Cleanups.cpp`. The tag of an unchanged union is program data.
+- MD-164: typed build options (`C1010`–`C1015`). `optimization`, `debug` and `lto`
+  values the compiler cannot deliver stop the build.
+- MD-169: an unsuffixed literal in `T(literal)` is shaped directly to `T`.
+- `for`: run-time steps, named types, `int256` and named arrays lower natively. A
+  zero step fails through `sec.fail.bounds` with `range-step`. New Semantic IR
+  field `Operation.Infallible` marks the checks of a loop's own progression, so
+  a `for` loop is legal in a `@noPanic` function.
+- The entry adapter maps an exit status the system cannot report to 1.
+- A `for` loop over an array of references stops at a named boundary. It was an
+  internal compiler error.
+- A command entry for a system without a status mapping (freestanding, RTOS) is
+  an error in `sec-lower-command-entry`. Lower such modules without an entry.
+- RISC-V with floating registers passes small structs with bitfields, and packed
+  ones, by their members (`internal/abi/flatten.go`; abi.md § 15).
+  `ResolvedLayout.UnnamedBitfields` holds the places of `_` bitfields.
+- `sec contracts generate|validate` (cli.md § 11) reads and prints
+  `analysis-contracts.toml`; it never writes.
+
+### Claude release — MD-127 and MD-167 correction sync (2026-12-30)
+
+Rulebook text and governance only, no compiler code. Callable copyability:
+lambda-functions.md § 48 (plus copy_move, types, attributes § 52(5), grammar
+§ 14(13)). Selected reference validity: layout.md §§ 21(6a), 22(7)–(8),
+reference_model.md § 91; notes in P15/P16/P19/P24/P25/P26. MD-127 and MD-167
+closed with `yamlstatus md close`; corrections in applied/ (-20261230).
+Unblocked: DECL-000300, LOWER-000838, MEM-000306, MEM-000311, and the MD-167
+waits in ALLOC-000084, DECL-000564 and ERR-000107.
+
+### Claude release — platform plans and inline assembly (2026-12-30)
+
+Files released, uncommitted. Rebuild `sec-mlir-opt`. The next free diagnostic ID
+is `S1339`.
+
+- Platform errors carry a typed cause (`diagnostics.PlatformError`), shown as the
+  argument `platform_cause`. `Definition.VerifyPlan` checks each plan against the
+  registry. `target.Resolve` is gone; use `project.PlanSelection.Provenance`.
+- `cbindingplan.ResolveContractTrust` also takes the build profile, and
+  `PlanFingerprints.Contracts` identifies the trusted contract packages.
+- `sourceselection` `Impossible` returns an error.
+- Inline assembly (inline_assembly.md § 157): `internal/platform/assembly` knows the
+  registers and forms of amd64, arm64, ARM and RISC-V. New `S1332`–`S1338`. Asm
+  lowers natively for linux-arm64 and linux-armv7 too.
+- `@noBlock` refuses asm. `@noPanic` and `@noAlloc` refuse asm that calls an address
+  or holds instructions as data.
+- A single asm with outputs in an unsafe block no longer returns from the function;
+  write `return result`.
+- `sec test` still shows assembler errors as the tool's text
+  (`compileTestObject`); `withAsmSource` in cmd/compiler gives them their places.
+- MD-177 asks for the source forms of symbol, stack, no-return, effect and memory
+  contracts and of output types.

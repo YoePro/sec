@@ -1,64 +1,37 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
-
 	"sec/internal/ast"
 	"sec/internal/lexer"
-	"sec/internal/project"
 	"sec/internal/sema"
 )
 
 // validateBuildEntry checks the entry contract of the Target that sec build
 // links. The Target kind comes from the nearest project manifest when the
 // input file belongs to a declared Target; otherwise the linked executable is
-// a command. The entry module is the input file's module.
+// a command. The entry module is the input file's module. The returned plans are
+// what the link plan consumes (linking.md § 17).
 //
 // Rules:
 //   - rules/compiler/initialization.md — § 20 "Target entry contracts", § 21, § 25, § 26
 //   - rules/projects/projects.md — § 17 "Targets"
-func validateBuildEntry(analyzed analyzedProgram, inputFile string) []sema.Error {
+func validateBuildEntry(analyzed analyzedProgram, inputFile string) (*sema.ProgramInitializationPlan, *sema.ProgramShutdownPlan, []sema.Error) {
 	if analyzed.Analyzer == nil || analyzed.Program == nil {
-		return nil
+		return nil, nil, nil
 	}
 	module, anchor := entryModuleOf(analyzed.Program, inputFile)
 	// Every executable Target's build resolves its canonical initialization
 	// and shutdown plans; entry-contract failures reject it before lowering
 	// (initialization.md §§ 8, 9, 38–39).
-	_, _, errors := analyzed.Analyzer.ProgramPlans(buildTargetKind(inputFile), module, anchor)
-	return errors
+	return analyzed.Analyzer.ProgramPlans(buildTargetKind(inputFile), module, anchor)
 }
 
-// buildTargetKind consumes the resolved project snapshot for valid manifests
-// when selecting the Target owning a source file.
+// buildTargetKind is the declared kind of the Target owning a source file; a
+// source without one is a command.
 // Rules: rules/projects/projects.md — §§17,49(1–2).
 func buildTargetKind(sourceFile string) sema.ProgramTargetKind {
-	manifest, found := findNearestProjectManifest(filepath.Dir(sourceFile))
-	if !found {
-		return sema.ProgramTargetCommand
-	}
-	data, err := os.ReadFile(manifest)
-	if err != nil {
-		return sema.ProgramTargetCommand
-	}
-	absolute, err := filepath.Abs(sourceFile)
-	if err != nil {
-		absolute = sourceFile
-	}
-	root := filepath.Dir(filepath.Dir(manifest))
-	var targets []project.Target
-	if resolved, diagnostics := project.ParseManifest(manifest, string(data)); len(diagnostics) == 0 {
-		root = resolved.Facts().ProjectRoot
-		targets = resolved.Targets()
-	} else {
-		// Legacy entry-kind fallback remains until discovered-manifest validation
-		// is integrated (governance/tooling_projects.yaml, §48). It exposes no
-		// resolved identity/version facts for an invalid manifest.
-		targets = project.ParseManifestTargets(string(data))
-	}
-	if target, ok := project.TargetForSource(targets, root, absolute); ok && target.Kind != "" {
-		return sema.ProgramTargetKind(target.Kind)
+	if kind, owned := cliPlanRequest([]string{sourceFile}, CompilerTarget{}).TargetKind(); owned {
+		return kind
 	}
 	return sema.ProgramTargetCommand
 }

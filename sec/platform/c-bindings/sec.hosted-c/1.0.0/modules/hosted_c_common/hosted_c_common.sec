@@ -1,0 +1,10 @@
+module hosted_c_common
+
+// C types that are the same in every environment of this package.
+
+@cAlias(name: "c::stdint::int8_t", target: c::schar)
+@cAlias(name: "c::stdint::uint8_t", target: c::uchar)
+@cAlias(name: "c::stdint::int16_t", target: c::short)
+@cAlias(name: "c::stdint::uint16_t", target: c::ushort)
+@cAlias(name: "c::stdint::int32_t", target: c::int)
+@cAlias(name: "c::stdint::uint32_t", target: c::uint)

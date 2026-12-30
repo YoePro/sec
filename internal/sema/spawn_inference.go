@@ -133,6 +133,7 @@ func (a *Analyzer) inferSpawnValue(expr ast.Expression, execution CallExecutionR
 				if identity.HasEnvironment {
 					dispatch = CallDispatchClosure
 				}
+				a.noteStaticWriteCall(expr.String(), expressionToken(expr))
 				a.callGraph.addTargetSetCall(a.currentCallable, identity.Targets, expressionToken(expr), dispatch, execution)
 			}
 		}

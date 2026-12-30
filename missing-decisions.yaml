@@ -1,16 +1,12 @@
 schema_version: 1
-updated: "2026-12-29"
-last_id: MD-176
+updated: "2026-12-30"
+last_id: MD-177
 purpose: >-
-  Tracks normative decisions that are missing or insufficiently precise and
-  therefore constrain implementation. Remove an entry only after the owning
-  rulebook records the decision and affected governance has been synchronized.
-
+  Tracks normative decisions that are missing or insufficiently precise and therefore constrain implementation. Remove an entry only after the owning rulebook records the decision and affected governance has been synchronized.
 classification_scale:
   blocking: The named implementation cannot proceed without inventing language semantics.
   constraining: Related work can continue, but conformance or migration behavior cannot be completed consistently.
   localized: The gap blocks a narrow optional feature without destabilizing adjacent language behavior.
-
 decisions:
   - id: MD-010
     area: regular-expressions
@@ -19,25 +15,7 @@ decisions:
       - rules/types/contracts.md
       - "dedicated regex rulebook (not yet written)"
     description: >-
-      Transferred to a dedicated regex rulebook (rules/corrections/applied/missing-decisions-md010-md014-correction-20261003.md § 2). Regular
-      expressions are useful outside type contracts, so Sec needs one regex
-      language that the `regex` contract reuses; contracts.md must never define
-      a contract-private regex grammar. The dedicated rulebook must decide the
-      pattern syntax, escape interpretation over decoded Sec strings, Unicode
-      matching semantics and unit, anchoring, whole-value validation versus
-      search, character classes and Unicode properties, flags, captures,
-      unsupported constructs, complexity guarantees, compiled-pattern
-      semantics, invalid-pattern diagnostics, runtime regex APIs,
-      search/find/split/replacement behavior, and contract integration. The
-      recorded non-normative design directions (Sec-owned dialect,
-      decoded-string patterns, whole-value contract validation, Unicode
-      scalars, no implicit normalization, non-exponential complexity without
-      backreferences, compile-time pattern and default validation, string-only
-      application through a named-type chain) are referenced at
-      rules/design/regex-design-notes-20261003.md, which is not present in the
-      repository. Until the rulebook is accepted, Sema evaluates the pattern
-      in a SemanticCompileTimeRequiredContext (MD-011), retains it, and rejects
-      every regex contract with S1058.
+      Transferred to a dedicated regex rulebook (rules/corrections/applied/missing-decisions-md010-md014-correction-20261003.md § 2). Regular expressions are useful outside type contracts, so Sec needs one regex language that the `regex` contract reuses; contracts.md must never define a contract-private regex grammar. The dedicated rulebook must decide the pattern syntax, escape interpretation over decoded Sec strings, Unicode matching semantics and unit, anchoring, whole-value validation versus search, character classes and Unicode properties, flags, captures, unsupported constructs, complexity guarantees, compiled-pattern semantics, invalid-pattern diagnostics, runtime regex APIs, search/find/split/replacement behavior, and contract integration. The recorded non-normative design directions (Sec-owned dialect, decoded-string patterns, whole-value contract validation, Unicode scalars, no implicit normalization, non-exponential complexity without backreferences, compile-time pattern and default validation, string-only application through a named-type chain) are referenced at rules/design/regex-design-notes-20261003.md, which is not present in the repository. Until the rulebook is accepted, Sema evaluates the pattern in a SemanticCompileTimeRequiredContext (MD-011), retains it, and rejects every regex contract with S1058.
     classification: constraining
     status: open
   - id: MD-026
@@ -49,28 +27,7 @@ decisions:
       - rules/memory/copy_move.md
       - rules/foundations/language_philosophy.md
     description: >-
-      Implementing the root io package from std-io.md leaves five points open.
-      (1) The transfer helpers take `ref mut Reader` and `ref mut Writer`, and
-      copy_move.md § 21(5) acknowledges borrowed interface references, but no
-      rulebook defines converting `ref mut File` (a type that explicitly
-      implements Reader) to `ref mut Reader` at a call site, nor how such a
-      call dispatches; language_philosophy.md § 10 warns against unexpected
-      dynamic dispatch and generics.md forbids runtime generic dispatch. Sema
-      rejects the call today, so the helpers type-check but cannot be called
-      with concrete types. A generic form such as
-      `fn Copy[W: Writer, R: Reader](destination: ref mut W, source: ref mut R)`
-      would be statically dispatched instead. (2) WriteAll must detect
-      "repeated" zero progress (§§ 7.3, 8.6) but no count is given; the
-      implementation reports NoProgress after two consecutive Ok(0) results.
-      (3) ReadAll returns Result[byte[], IOError], but IOError has no
-      allocation-failure variant; Append failure is currently mapped to
-      NativeFailure. (4) Whether the helpers retry on IOError.Interrupted (the
-      legacy File API does) is unspecified; they propagate it. (5) How the
-      helpers treat a Reader or Writer that violates its contract by returning
-      a count larger than the buffer is unspecified. Decisions needed:
-      interface-reference conversion and dispatch (or generic signatures), the
-      zero-progress count, ReadAll's allocation error, Interrupted retry, and
-      contract-violation handling.
+      Implementing the root io package from std-io.md leaves five points open. (1) The transfer helpers take `ref mut Reader` and `ref mut Writer`, and copy_move.md § 21(5) acknowledges borrowed interface references, but no rulebook defines converting `ref mut File` (a type that explicitly implements Reader) to `ref mut Reader` at a call site, nor how such a call dispatches; language_philosophy.md § 10 warns against unexpected dynamic dispatch and generics.md forbids runtime generic dispatch. Sema rejects the call today, so the helpers type-check but cannot be called with concrete types. A generic form such as `fn Copy[W: Writer, R: Reader](destination: ref mut W, source: ref mut R)` would be statically dispatched instead. (2) WriteAll must detect "repeated" zero progress (§§ 7.3, 8.6) but no count is given; the implementation reports NoProgress after two consecutive Ok(0) results. (3) ReadAll returns Result[byte[], IOError], but IOError has no allocation-failure variant; Append failure is currently mapped to NativeFailure. (4) Whether the helpers retry on IOError.Interrupted (the legacy File API does) is unspecified; they propagate it. (5) How the helpers treat a Reader or Writer that violates its contract by returning a count larger than the buffer is unspecified. Decisions needed: interface-reference conversion and dispatch (or generic signatures), the zero-progress count, ReadAll's allocation error, Interrupted retry, and contract-violation handling.
     classification: constraining
     status: open
   - id: MD-075
@@ -82,21 +39,7 @@ decisions:
       - rules/platform/abi.md
       - rules/memory/allocation.md
     description: >-
-      Implementation choice awaiting confirmation (2026-10-16). On request
-      the target registry gained WebAssembly targets as `Planned` (parse and
-      check only, no emission, linking or running): `unknown-wasm32`
-      (LLVM wasm32-unknown-unknown) and `unknown-wasm64` (LLVM
-      wasm64-unknown-unknown), profile `freestanding`, little endian, with
-      the WebAssembly BasicCABI data models (wasm32 ILP32, wasm64 LP64,
-      signed char, IEEE binary128 long double). No rulebook names WebAssembly
-      targets. Decide: (1) the Sec target spelling (`unknown-wasm32`,
-      `wasm-wasm32`, `browser-wasm32`, ...); (2) which environments are
-      targets — embedder-only modules (unknown-unknown), WASI (for example
-      wasm32-wasip1/-wasip2, a hosted-like profile with an OS interface), or
-      both; (3) the profile and its allocation context (freestanding provides
-      none today, MD-034), threads (wasm threads/shared memory) and atomics;
-      (4) how imports/exports map to the FFI boundary; (5) whether wasm64
-      (memory64) is in scope for Sec 0.1.
+      Implementation choice awaiting confirmation (2026-10-16). On request the target registry gained WebAssembly targets as `Planned` (parse and check only, no emission, linking or running): `unknown-wasm32` (LLVM wasm32-unknown-unknown) and `unknown-wasm64` (LLVM wasm64-unknown-unknown), profile `freestanding`, little endian, with the WebAssembly BasicCABI data models (wasm32 ILP32, wasm64 LP64, signed char, IEEE binary128 long double). No rulebook names WebAssembly targets. Decide: (1) the Sec target spelling (`unknown-wasm32`, `wasm-wasm32`, `browser-wasm32`, ...); (2) which environments are targets — embedder-only modules (unknown-unknown), WASI (for example wasm32-wasip1/-wasip2, a hosted-like profile with an OS interface), or both; (3) the profile and its allocation context (freestanding provides none today, MD-034), threads (wasm threads/shared memory) and atomics; (4) how imports/exports map to the FFI boundary; (5) whether wasm64 (memory64) is in scope for Sec 0.1.
     classification: localized
     status: open
   - id: MD-106
@@ -107,18 +50,7 @@ decisions:
       - rules/declarations/interfaces.md
       - rules/control-flow/flowcontrol_for.md
     description: >-
-      Opened 2026-10-18 when syncing the MD-057 correction, which locks the
-      two legal iterator parameter forms (a named generic parameter
-      [I: Iterator[T]](values: I), statically dispatched, or a borrowed view
-      ref mut Iterator[T], runtime dispatched) but explicitly leaves to the
-      library whether an operation owns/consumes or borrows its iterator
-      (correction §§ 5.2, 6.5). stdlib_str.md §§ 10.2, 13.2 and 13.6 were
-      synced to the explicit generic form already implemented in
-      join.sec/collect.sec (Join, Concat, AppendJoin, FromRunes take the
-      iterator by value as I). Decide per operation whether that ownership
-      is intended, or whether Join/Concat/FromRunes/AppendJoin should borrow
-      through ref mut Iterator[T] (or offer both overloads).
-      Governance owner: the str items in governance/core.yaml.
+      Opened 2026-10-18 when syncing the MD-057 correction, which locks the two legal iterator parameter forms (a named generic parameter [I: Iterator[T]](values: I), statically dispatched, or a borrowed view ref mut Iterator[T], runtime dispatched) but explicitly leaves to the library whether an operation owns/consumes or borrows its iterator (correction §§ 5.2, 6.5). stdlib_str.md §§ 10.2, 13.2 and 13.6 were synced to the explicit generic form already implemented in join.sec/collect.sec (Join, Concat, AppendJoin, FromRunes take the iterator by value as I). Decide per operation whether that ownership is intended, or whether Join/Concat/FromRunes/AppendJoin should borrow through ref mut Iterator[T] (or offer both overloads). Governance owner: the str items in governance/core.yaml.
     classification: localized
     status: open
   - id: MD-118
@@ -128,21 +60,9 @@ decisions:
       - rules/library/stdlib.md
       - rules/library/core-library.md
     description: >-
-      Split from MD-117 on 2026-10-27 (MD-117 correction §§ 1(5), 14(7)). The
-      language now supplies heterogeneous native variadic type packs
-      (functions.md § 38A), so a statically typed `fmt.Printf("…", s, i, b)`
-      can be written as an ordinary generic function. Decide the public `fmt`
-      surface: function names and signatures (output versus text
-      materialization), the format grammar, literal-format validation and
-      runtime-invalid-format behavior, the result/error contract
-      (StringError, IO errors), output destinations, allocation and
-      materialization, and which builtin and user-defined types participate
-      through which existing operation (for example ToString) — without any
-      `fmt`-specific language rule, implicit `any`, boxing or structural
-      FormatArg interface. Governance owner: governance/stdlib.yaml.
+      Split from MD-117 on 2026-10-27 (MD-117 correction §§ 1(5), 14(7)). The language now supplies heterogeneous native variadic type packs (functions.md § 38A), so a statically typed `fmt.Printf("…", s, i, b)` can be written as an ordinary generic function. Decide the public `fmt` surface: function names and signatures (output versus text materialization), the format grammar, literal-format validation and runtime-invalid-format behavior, the result/error contract (StringError, IO errors), output destinations, allocation and materialization, and which builtin and user-defined types participate through which existing operation (for example ToString) — without any `fmt`-specific language rule, implicit `any`, boxing or structural FormatArg interface. Governance owner: governance/stdlib.yaml.
     classification: constraining
     status: open
-
   - id: MD-121
     area: ordinary-addressed-storage-bindings
     version: 0.5.0
@@ -152,61 +72,9 @@ decisions:
       - rules/memory/references.md
       - rules/mlir/packages/sec-mlir-dialect_package15.md
     description: >-
-      Deferred to Sec 0.5 with all hardware communication (owner decision
-      2026-10-31); it blocks no current package. Raised 2026-10-31 while
-      closing P15-42/42a. fixed-address-bindings.md
-      (MD-077 § 12(3)) and P15 name a second addressed binding category,
-      ordinary addressed storage (reference-compatible RAM/ROM at a fixed
-      address) that would become a P15 Place root. Sec 0.1 has no source
-      form for it: Sema accepts @address only on register types, and MD-111
-      § 4(3) makes RAM/ROM regions only candidates whose Place/ref
-      eligibility needs an independently proven lifetime, storage, authority,
-      reference-compatibility and mutability contract that no rule defines.
-      Decide: (A) recommended: no ordinary addressed storage in Sec 0.1;
-      @address stays register-only, the category is reserved for a later
-      version, and P15 discharges its addressed Place root and addressed
-      return paths as not applicable; (B) admit @address on a non-register
-      type bound to a RAM/ROM endpoint and define the contract facts (who
-      proves lifetime and exclusive authority, initialization, ROM
-      mutability, volatility, alignment, reference eligibility), which then
-      makes them P15 Place roots; (C) admit only linker-provided static
-      regions with Static origin and no source-chosen endpoint.
+      Deferred to Sec 0.5 with all hardware communication (owner decision 2026-10-31); it blocks no current package. Raised 2026-10-31 while closing P15-42/42a. fixed-address-bindings.md (MD-077 § 12(3)) and P15 name a second addressed binding category, ordinary addressed storage (reference-compatible RAM/ROM at a fixed address) that would become a P15 Place root. Sec 0.1 has no source form for it: Sema accepts @address only on register types, and MD-111 § 4(3) makes RAM/ROM regions only candidates whose Place/ref eligibility needs an independently proven lifetime, storage, authority, reference-compatibility and mutability contract that no rule defines. Decide: (A) recommended: no ordinary addressed storage in Sec 0.1; @address stays register-only, the category is reserved for a later version, and P15 discharges its addressed Place root and addressed return paths as not applicable; (B) admit @address on a non-register type bound to a RAM/ROM endpoint and define the contract facts (who proves lifetime and exclusive authority, initialization, ROM mutability, volatility, alignment, reference eligibility), which then makes them P15 Place roots; (C) admit only linker-provided static regions with Static origin and no source-chosen endpoint.
     classification: constraining
     status: open
-
-  - id: MD-127
-    area: copyability-of-function-values-with-unknown-environment
-    version: 0.1.1
-    rulebooks:
-      - rules/declarations/lambda-functions.md
-      - rules/memory/copy_move.md
-      - rules/types/types.md
-    description: >-
-      Raised 2026-11-07 by lambda captures v2. lambda-functions.md § 27 makes a
-      closure move-only when its environment holds a move-only owned capture or
-      a `ref mut` capture, but a function type such as `fn() int` carries no
-      environment, and § 11 leaves the environment out of type identity. A
-      parameter `op: fn() int`, a binding declared `let g: fn() int := f`, or a
-      field of function type can therefore hold a move-only closure while its
-      type looks copyable, so `let copy := op` would duplicate a move-only
-      environment. Sema now classifies `-> fn` as move-only and a closure value
-      whose environment it knows (a lambda expression and bindings initialized
-      directly from it); every other function-typed value is classified as
-      copyable. Decide: (A) every capturing closure converts only to a
-      move-only function type, and non-consuming function types are copyable
-      only when written for non-capturing values, which needs a spelling for
-      the copyable form; (B) all `fn`/`mut fn` values are move-only unless the
-      compiler proves a non-capturing or copyable environment, so copying a
-      function-typed parameter needs an explicit duplication operation;
-      (C) a closure whose environment is move-only cannot convert to a plain
-      function type and must keep its inferred value type (no erasure), so
-      parameters accept it only by `->` transfer or by reference. Recommended:
-      C, because it keeps copyable function parameters for named functions and
-      plain closures and needs no new syntax. Governance owner: declarations
-      frontend.lambda-functions-v2.
-    classification: constraining
-    status: open
-
   - id: MD-144
     area: numeric-strategy-syntax-and-execution-environment
     version: 0.1.1
@@ -214,26 +82,9 @@ decisions:
       - rules/types/units.md
       - rules/platform/target_profiles.md
     description: >-
-      Raised 2026-11-19 by the MD-048 correction (units.md § 22.5(8)-(10),
-      side note MD-048-side-note-numeric-environment-0.1x-2026-11-19.md at
-      the repository root). Units.md fixes only the semantics a unit conversion
-      consumes from a numeric strategy: Strict (default), BoundedApproximation
-      (Absolute+Relative and ULP bounds on the delivered result) and opt-in
-      FastMath, with block > function > project > Strict precedence, separate
-      FTZ and DAZ opt-ins, and Allow/Demand target preferences. Undecided:
-      (1) the source spelling for strategy selection, error-bound limits,
-      FTZ/DAZ and target preferences (no spelling such as @math(...) or
-      absolute: is ratified) and the common numeric-policy rulebook that owns
-      it; (2) the catalog and syntax of explicitly target-gated intrinsics;
-      (3) whether and how the language guarantees isolation of mutable
-      processor floating-point state (FTZ/DAZ) across function and block
-      boundaries, optimizer motion and inlining, exceptional exits, tasks,
-      threads and FFI. The user deferred this to Sec 0.1.1 or later; it must
-      not block MD-048 or frontend.units-v2 work. Governance owner:
-      frontend.units-v2 (consumer) until a numeric-execution owner exists.
+      Raised 2026-11-19 by the MD-048 correction (units.md § 22.5(8)-(10), side note MD-048-side-note-numeric-environment-0.1x-2026-11-19.md at the repository root). Units.md fixes only the semantics a unit conversion consumes from a numeric strategy: Strict (default), BoundedApproximation (Absolute+Relative and ULP bounds on the delivered result) and opt-in FastMath, with block > function > project > Strict precedence, separate FTZ and DAZ opt-ins, and Allow/Demand target preferences. Undecided: (1) the source spelling for strategy selection, error-bound limits, FTZ/DAZ and target preferences (no spelling such as @math(...) or absolute: is ratified) and the common numeric-policy rulebook that owns it; (2) the catalog and syntax of explicitly target-gated intrinsics; (3) whether and how the language guarantees isolation of mutable processor floating-point state (FTZ/DAZ) across function and block boundaries, optimizer motion and inlining, exceptional exits, tasks, threads and FFI. The user deferred this to Sec 0.1.1 or later; it must not block MD-048 or frontend.units-v2 work. Governance owner: frontend.units-v2 (consumer) until a numeric-execution owner exists.
     classification: localized
     status: open
-
   - id: MD-145
     area: tooling-documentation-symbol-links
     version: 0.1.1
@@ -241,19 +92,9 @@ decisions:
       - rules/tooling/lsp.md
       - rules/foundations/lexical_structure.md
     description: >-
-      LSP §15(2) requires rename to update documentation links where supported,
-      but lexical_structure.md §5.4 leaves supported documentation tags to
-      tooling, and no tooling rule defines a symbol-link syntax or resolution
-      contract. Decide which forms denote symbol references rather than prose,
-      Markdown URLs or code examples; the scope of attached documentation;
-      qualification, overload/member/parameter and imported-symbol resolution;
-      behavior for ambiguous/unresolved references; and whether rename updates
-      link destinations, labels, or both. Plain equal spellings must remain
-      untouched. This blocks only documentation-link rename, not ordinary
-      semantic source rename. Governance owner: tooling.lsp-rename.
+      LSP §15(2) requires rename to update documentation links where supported, but lexical_structure.md §5.4 leaves supported documentation tags to tooling, and no tooling rule defines a symbol-link syntax or resolution contract. Decide which forms denote symbol references rather than prose, Markdown URLs or code examples; the scope of attached documentation; qualification, overload/member/parameter and imported-symbol resolution; behavior for ambiguous/unresolved references; and whether rename updates link destinations, labels, or both. Plain equal spellings must remain untouched. This blocks only documentation-link rename, not ordinary semantic source rename. Governance owner: tooling.lsp-rename.
     classification: localized
     status: open
-
   - id: MD-147
     area: numeric-format-language
     version: 0.1.1
@@ -262,33 +103,9 @@ decisions:
       - rules/compiler/compiler_known_members.md
       - sec/stdlib/fmt/sec-fmt-v1.md
     description: >-
-      Owner request 2026-11-20: one format language shared by int, uint,
-      float and decimal ToString(format) and by future fmt fields
-      ({0:...}, sec-fmt-v1 § 8(5), FMT-V1-02). Today only decimal has codes
-      (core-library.md § 10.7: R, G, F<n>, N<n>, E<n> plus explicit decimal
-      and group separators); § 15 says "the exact format grammar is defined
-      in a separate formatting rule" that does not exist; core.FormatSpec
-      (fill, alignment, sign, alternate, zero pad, width, precision,
-      presentation) exists in sec/core/format.sec without a parser or
-      numeric semantics; the integer/float ToString(format) overloads have
-      no grammar. Decide: (1) the grammar and its mapping to FormatSpec,
-      shared by all numeric families, including which codes apply to which
-      family (D, X/x, B, O for integers; F, N, E, G, R for float/decimal);
-      (2) separator and regional options: decimal separator, group
-      separator, group sizes (for example 3 or 3;2), sign and minus
-      characters, digit set — explicit strings or a value type (for example
-      NumberFormat) passed in, never host locale in core (§ 55(4) leaves
-      locale data to a higher library); (3) display precision for float and
-      decimal as a digit count separate from the stored value/Scale, rounded
-      once with a RoundingMode (core-library.md § 10.3), default
-      NearestEven per § 10.7, never mutating the value; how float display
-      rounds from the exact binary value; (4) errors (existing FormatError
-      variants), compile-time validation of literal formats, and the
-      relation to MD-118 (fmt surface). Governance owner:
-      core.numeric-formatting (to be created with the decision).
+      Owner request 2026-11-20: one format language shared by int, uint, float and decimal ToString(format) and by future fmt fields ({0:...}, sec-fmt-v1 § 8(5), FMT-V1-02). Today only decimal has codes (core-library.md § 10.7: R, G, F<n>, N<n>, E<n> plus explicit decimal and group separators); § 15 says "the exact format grammar is defined in a separate formatting rule" that does not exist; core.FormatSpec (fill, alignment, sign, alternate, zero pad, width, precision, presentation) exists in sec/core/format.sec without a parser or numeric semantics; the integer/float ToString(format) overloads have no grammar. Decide: (1) the grammar and its mapping to FormatSpec, shared by all numeric families, including which codes apply to which family (D, X/x, B, O for integers; F, N, E, G, R for float/decimal); (2) separator and regional options: decimal separator, group separator, group sizes (for example 3 or 3;2), sign and minus characters, digit set — explicit strings or a value type (for example NumberFormat) passed in, never host locale in core (§ 55(4) leaves locale data to a higher library); (3) display precision for float and decimal as a digit count separate from the stored value/Scale, rounded once with a RoundingMode (core-library.md § 10.3), default NearestEven per § 10.7, never mutating the value; how float display rounds from the exact binary value; (4) errors (existing FormatError variants), compile-time validation of literal formats, and the relation to MD-118 (fmt surface). Governance owner: core.numeric-formatting (to be created with the decision).
     classification: constraining
     status: open
-
   - id: MD-149
     area: slice-borrow-ergonomics
     version: 0.1.1
@@ -297,33 +114,7 @@ decisions:
       - rules/memory/reference_model.md
       - rules/types/types.md
     description: >-
-      Owner request 2026-11-22 (ergonomics). A call such as
-      `IsBusinessDay(day, ref calendars, ...)` with `calendars:
-      BusinessCalendarData[2]` and a `ref BusinessCalendarData[]` parameter
-      is rejected ("must be ref BusinessCalendarData[], got ref
-      BusinessCalendarData[2]"); only `ref calendars[..]` is accepted,
-      because collections.md § 7.3 makes slice creation explicit and has no
-      implicit owner-to-slice conversion. `ref calendars` already is an
-      explicit borrow with a statically known length, so an implicit
-      reference-to-slice coercion would be memory-safe. Decide: (1) whether
-      `ref T[N]` coerces to `ref T[]` and `ref mut T[N]` to `ref mut T[]`
-      (and `ref mut T[N]` to `ref T[]`); (2) whether the same holds for a
-      borrowed `list[T]` and for `ref mut` of an owning T[], given that
-      their backing can relocate (collections.md § 7.2 relocation rules);
-      the shared `ref values` of a whole owning T[] is decided 2026-12-28 and
-      is a slice over every element (collections.md § 7.3);
-      (3) in which positions it applies: call arguments only, or also
-      assignment, return, struct fields and generic inference (and whether a
-      generic `ref T[]` parameter infers T through it); (4) whether a bare
-      owner `T[N]` argument stays an error (today's rule) so a borrow always
-      stays visible at the call site; (5) interaction with overload
-      resolution, MD-117 fixed-array spread into packs, and the slice
-      borrow facts (origin, live range, exclusivity) the implicit form must
-      produce identically to `ref values[..]`. Interim: the rule is
-      unchanged; since 2026-11-22 the mismatch diagnostic's help names the
-      explicit `ref values[..]` / `ref mut values[..]` borrow
-      (internal/sema/explicit_slice_help.go). Governance owner:
-      frontend.collections.
+      Owner request 2026-11-22 (ergonomics). A call such as `IsBusinessDay(day, ref calendars, ...)` with `calendars: BusinessCalendarData[2]` and a `ref BusinessCalendarData[]` parameter is rejected ("must be ref BusinessCalendarData[], got ref BusinessCalendarData[2]"); only `ref calendars[..]` is accepted, because collections.md § 7.3 makes slice creation explicit and has no implicit owner-to-slice conversion. `ref calendars` already is an explicit borrow with a statically known length, so an implicit reference-to-slice coercion would be memory-safe. Decide: (1) whether `ref T[N]` coerces to `ref T[]` and `ref mut T[N]` to `ref mut T[]` (and `ref mut T[N]` to `ref T[]`); (2) whether the same holds for a borrowed `list[T]` and for `ref mut` of an owning T[], given that their backing can relocate (collections.md § 7.2 relocation rules); the shared `ref values` of a whole owning T[] is decided 2026-12-28 and is a slice over every element (collections.md § 7.3); (3) in which positions it applies: call arguments only, or also assignment, return, struct fields and generic inference (and whether a generic `ref T[]` parameter infers T through it); (4) whether a bare owner `T[N]` argument stays an error (today's rule) so a borrow always stays visible at the call site; (5) interaction with overload resolution, MD-117 fixed-array spread into packs, and the slice borrow facts (origin, live range, exclusivity) the implicit form must produce identically to `ref values[..]`. Interim: the rule is unchanged; since 2026-11-22 the mismatch diagnostic's help names the explicit `ref values[..]` / `ref mut values[..]` borrow (internal/sema/explicit_slice_help.go). Governance owner: frontend.collections.
     classification: localized
     status: open
   - id: MD-159
@@ -336,125 +127,9 @@ decisions:
       - rules/compiler/semantic_ir.md
       - "dedicated block-expression rulebook (not yet written; name to be decided)"
     description: >-
-      Documentation request (2026-12-03, raised by Claude at the owner's
-      request). Block expressions are part of Sec 0.1.1 and are implemented
-      through parser, Sema, Semantic IR and Sec MLIR emission (governance
-      parser.yaml frontend.grammar-conformance "Block expressions, ..."
-      entries), but their normative text is spread over the MD-157
-      correction integration (grammar.md § 67A(1)-(6), § 43(2A), § 48(0);
-      errorhandling.md and semantic_ir.md "Amendment block expressions") and
-      several behaviors were fixed during implementation without rule text.
-      Decide (1) the NAME of the construct and its parts: "block expression"
-      (current code and rules), or an alternative such as "value block",
-      "result block" or "local block"; the name of a `return` that completes
-      it ("local return", "block return" or "block result"); the unsafe form
-      ("unsafe block expression"); and the name of the result continuation
-      used in Semantic IR. (2) PLACEMENT: keep grammar.md § 67A as the owner
-      with amendments, or write a dedicated rulebook (for example
-      rules/control-flow/block_expressions.md) that grammar.md, errorhandling.md,
-      defer.md and semantic_ir.md reference. (3) The rule text for behavior
-      implemented without explicit wording, each of which the owner should
-      confirm or change: (a) disambiguation: statement braces in a value
-      position are a block, `{}` and comma sequences are set literals
-      (MD-137), a nested lambda's return does not make the braces a block;
-      note that `{ input * 2 }` (one expression, no statement) is therefore
-      a one-element set literal, so the likely mistaken "final expression"
-      form reports "must return int, got set[int]"; decide whether that case
-      gets a mentor hint pointing at `{ return input * 2 }`;
-      (b) result typing: the first value return fixes the type with ordinary
-      contextual typing, an expected type shapes literals, `Ok(...)`/`Some`/
-      `None`/`Err` alone cannot type an untyped block; (c) try channel: an
-      unhandled bodyless try or fallible assignment propagates through the
-      block result, whose channel is the binding type, an earlier return, or
-      a LATER return (the check is deferred to the end of the body); a block
-      inside a test body is nearer than the test boundary; (d) loop
-      transfers: break/continue keep their loop target and supply no result,
-      a block whose every path breaks/continues/panics takes its context type
-      and is an error without one, a break in a block expression in a loop
-      body makes `while true` continuing, while a block expression in a loop
-      HEADER (condition or iterable) is not counted for that loop (open: which
-      loop such a break targets, or whether it is forbidden); (e) defer: a
-      block opened inside a defer body is a local try channel, a return
-      inside defer never targets a block outside it, and break/continue/
-      await/cancel/defer stay forbidden inside defer even within a block;
-      (f) lambdas and spawn bodies hide the enclosing block (their return and
-      try boundaries are their own); (g) `fallthrough` and `return <- value`
-      inside a block (fallthrough is never directly in a switch case there;
-      confirm it is simply invalid, and that `return <- v` is the terminal
-      transfer of the block result); (h) cleanup: the result edge runs the
-      cleanup of every scope it leaves before the enclosing expression
-      continues, expressed in Semantic IR as the existing fallthrough scope
-      exit with a BlockExpressionRecord and result edges marked by
-      BlockExpressionID; (i) diagnostics: the block-specific wording ("this
-      block expression returns T", "neither the block's binding nor its
-      returns establish one", "a final expression is not a result") and
-      whether the remaining Semantic IR limitations keep their named
-      unsupported-lowering form; (j) owned results: today `return x` of an
-      owned Place moves it implicitly into the block result like a function
-      return (recorded as a branch transfer), also when `x` is a binding
-      from OUTSIDE the block, which is then unavailable after the block
-      ("use of moved value"); decide whether an implicit move is right for
-      outer bindings or whether they need an explicit `return <-x` (block
-      locals clearly may move implicitly); (k) B59 (correction § 8(4),
-      unsafe/effect provenance verification): the only unsafe authorization
-      Semantic IR records today is that of volatile access (hardware, Sec
-      0.5) and direct `unsafe` call prefixes; an unsafe block expression
-      keeps its lexical unsafe scope and BlockExpressionRecord.Unsafe, but
-      there is nothing else to verify yet. Decide whether the B59 verifier
-      item moves to Sec 0.5 with the hardware work, or stays a 0.1.1 item;
-      (l) formatting: a one-line block expression such as `{ return a }` is
-      laid out multiline like every executable block (formatter.md § 8(4));
-      confirm, or allow a single-line form; (m) borrows through a block
-      result (implemented 2026-12-03 for rule text): a returned `ref`/`ref
-      mut` of surrounding storage, or a reference holder (also one local to
-      the block), makes the consuming binding hold that borrow; a result
-      nobody binds (an argument, a field read) is a temporary whose borrow
-      ends with its statement; a reference to a binding that ends with the
-      block is rejected; and Sec's existing no-shadowing rule means a block
-      local can never hide an outer name. Implementation continues meanwhile; renaming
-      after the decision is a mechanical follow-up. Governance owner:
-      frontend.grammar-conformance (block expression items).
+      Documentation request (2026-12-03, raised by Claude at the owner's request). Block expressions are part of Sec 0.1.1 and are implemented through parser, Sema, Semantic IR and Sec MLIR emission (governance parser.yaml frontend.grammar-conformance "Block expressions, ..." entries), but their normative text is spread over the MD-157 correction integration (grammar.md § 67A(1)-(6), § 43(2A), § 48(0); errorhandling.md and semantic_ir.md "Amendment block expressions") and several behaviors were fixed during implementation without rule text. Decide (1) the NAME of the construct and its parts: "block expression" (current code and rules), or an alternative such as "value block", "result block" or "local block"; the name of a `return` that completes it ("local return", "block return" or "block result"); the unsafe form ("unsafe block expression"); and the name of the result continuation used in Semantic IR. (2) PLACEMENT: keep grammar.md § 67A as the owner with amendments, or write a dedicated rulebook (for example rules/control-flow/block_expressions.md) that grammar.md, errorhandling.md, defer.md and semantic_ir.md reference. (3) The rule text for behavior implemented without explicit wording, each of which the owner should confirm or change: (a) disambiguation: statement braces in a value position are a block, `{}` and comma sequences are set literals (MD-137), a nested lambda's return does not make the braces a block; note that `{ input * 2 }` (one expression, no statement) is therefore a one-element set literal, so the likely mistaken "final expression" form reports "must return int, got set[int]"; decide whether that case gets a mentor hint pointing at `{ return input * 2 }`; (b) result typing: the first value return fixes the type with ordinary contextual typing, an expected type shapes literals, `Ok(...)`/`Some`/ `None`/`Err` alone cannot type an untyped block; (c) try channel: an unhandled bodyless try or fallible assignment propagates through the block result, whose channel is the binding type, an earlier return, or a LATER return (the check is deferred to the end of the body); a block inside a test body is nearer than the test boundary; (d) loop transfers: break/continue keep their loop target and supply no result, a block whose every path breaks/continues/panics takes its context type and is an error without one, a break in a block expression in a loop body makes `while true` continuing, while a block expression in a loop HEADER (condition or iterable) is not counted for that loop (open: which loop such a break targets, or whether it is forbidden); (e) defer: a block opened inside a defer body is a local try channel, a return inside defer never targets a block outside it, and break/continue/ await/cancel/defer stay forbidden inside defer even within a block; (f) lambdas and spawn bodies hide the enclosing block (their return and try boundaries are their own); (g) `fallthrough` and `return <- value` inside a block (fallthrough is never directly in a switch case there; confirm it is simply invalid, and that `return <- v` is the terminal transfer of the block result); (h) cleanup: the result edge runs the cleanup of every scope it leaves before the enclosing expression continues, expressed in Semantic IR as the existing fallthrough scope exit with a BlockExpressionRecord and result edges marked by BlockExpressionID; (i) diagnostics: the block-specific wording ("this block expression returns T", "neither the block's binding nor its returns establish one", "a final expression is not a result") and whether the remaining Semantic IR limitations keep their named unsupported-lowering form; (j) owned results: today `return x` of an owned Place moves it implicitly into the block result like a function return (recorded as a branch transfer), also when `x` is a binding from OUTSIDE the block, which is then unavailable after the block ("use of moved value"); decide whether an implicit move is right for outer bindings or whether they need an explicit `return <-x` (block locals clearly may move implicitly); (k) B59 (correction § 8(4), unsafe/effect provenance verification): the only unsafe authorization Semantic IR records today is that of volatile access (hardware, Sec 0.5) and direct `unsafe` call prefixes; an unsafe block expression keeps its lexical unsafe scope and BlockExpressionRecord.Unsafe, but there is nothing else to verify yet. Decide whether the B59 verifier item moves to Sec 0.5 with the hardware work, or stays a 0.1.1 item; (l) formatting: a one-line block expression such as `{ return a }` is laid out multiline like every executable block (formatter.md § 8(4)); confirm, or allow a single-line form; (m) borrows through a block result (implemented 2026-12-03 for rule text): a returned `ref`/`ref mut` of surrounding storage, or a reference holder (also one local to the block), makes the consuming binding hold that borrow; a result nobody binds (an argument, a field read) is a temporary whose borrow ends with its statement; a reference to a binding that ends with the block is rejected; and Sec's existing no-shadowing rule means a block local can never hide an outer name. Implementation continues meanwhile; renaming after the decision is a mechanical follow-up. Governance owner: frontend.grammar-conformance (block expression items).
     classification: localized
     status: open
-
-  - id: MD-160
-    area: cli-module-and-path-selectors
-    version: 0.1.1
-    rulebooks:
-      - rules/tooling/testing.md
-      - rules/tooling/cli.md
-      - rules/projects/projects.md
-      - rules/projects/modules.md
-    description: >-
-      Open decision (2026-12-07, raised by Claude while closing LT-F of
-      tooling.language-testing). testing.md § 28.3 requires sec test to
-      restrict a run to a selected test scope but leaves the "exact general
-      module/path selector syntax" to the canonical CLI/project model and
-      forbids a competing grammar; cli.md and projects.md define none. Today
-      sec test takes filesystem paths, directories (searched recursively over
-      source modules) and shell-style globs, plus --run <Go regexp> for names
-      (§ 28.6, tooling-versioned). Decide the canonical selector for sec test
-      and, if shared, other commands (check, analyse, build of a module):
-      (A) canonical import-path selectors resolved through the project model,
-      e.g. `sec test calc`, `sec test compiler/...` with a recursive `...`
-      suffix and `tests/calc` for an integration-test module, filesystem
-      paths kept for explicit files only; (B) declare filesystem
-      paths/directories/globs canonical (today's behavior) and document it in
-      cli.md; (C) Target-based selection (`sec test <Target>` runs the tests
-      of the modules in the Target's import graph) plus one of (A)/(B) for
-      single modules; (D) a flag form such as repeatable `--module <import
-      path>`. Also decide whether a selector distinguishes a white-box module
-      from its tests/ integration module of the same short name (§ 28.5) and
-      whether a selector naming a dependency outside the project (stdlib,
-      platform) may select that dependency's own tests (§ 28.4). The same
-      decision fixes how sec test receives a selected logical Target/Variant
-      (§ 26.4; projects.md § 20 has `sec build <target> --variant v`), which
-      editor Run needs when a Target is selected in the editor (added
-      2026-12-08 with LT-J). Governance owner: tooling.language-testing
-      (LT-F2, LT-J2).
-    classification: localized
-    status: open
-
   - id: MD-162
     area: unused-pure-result-scope
     version: 0.1.1
@@ -462,37 +137,9 @@ decisions:
       - rules/tooling/diagnostics.md
       - rules/control-flow/discard.md
     description: >-
-      Open decision (2026-12-10, raised by Claude while working
-      errors_diagnostics.yaml). diagnostics.md § 21(2a) records S3005
-      expressions.unused-pure-result (reserved in § 24(1)) as a mandatory
-      Error, but the owner states that decision rested on an insufficient
-      basis. Already settled by the owner on 2026-12-10 and NOT part of this
-      MD: an implicitly discarded call result (`Square(v)` as a standalone
-      statement, discard.md §§ 4, 10) never yields an information, warning or
-      error diagnostic; `discard` is voluntary (allowed, never required)
-      except for the future linear types; A3001
-      ownership.implicit-discarded-result is retired, including the MD-133
-      spawn-block use (spawn.md § 3A(8)); implementation and tests are
-      recorded in governance/control_flow.yaml frontend.discard-v2
-      (2026-12-10). Open: what,
-      if anything, S3005 covers. The remaining candidate is a statement that
-      is only a value and is not a call, e.g. a line consisting of `v`,
-      `a == b`, `count + 1` or `person.name` (field, not property). Today the
-      compiler accepts such a statement without any diagnostic, while
-      discard.md § 11(4)-(6) says these forms do not become valid through the
-      discard mechanism and leaves their legality to "the ordinary
-      expression-statement and unused-expression rules", which are not
-      written. Options: (A) such a value statement is invalid (S3005 or a
-      parser/grammar rule that only admits call-like expression statements);
-      (B) it is valid and undiagnosed, and S3005 is retired; (C) it is valid
-      but reported only when effect analysis proves it pure, with a decided
-      severity; also decide whether explicit `discard <pure expression>`
-      relates to S3005 at all (discard.md § 37.6 "useless explicit discard"
-      is a configurable advisory today) and whether § 21(2a) is revised.
-      Governance owner: errors_diagnostics.yaml diagnostics.unused-pure-result.
+      Open decision (2026-12-10, raised by Claude while working errors_diagnostics.yaml). diagnostics.md § 21(2a) records S3005 expressions.unused-pure-result (reserved in § 24(1)) as a mandatory Error, but the owner states that decision rested on an insufficient basis. Already settled by the owner on 2026-12-10 and NOT part of this MD: an implicitly discarded call result (`Square(v)` as a standalone statement, discard.md §§ 4, 10) never yields an information, warning or error diagnostic; `discard` is voluntary (allowed, never required) except for the future linear types; A3001 ownership.implicit-discarded-result is retired, including the MD-133 spawn-block use (spawn.md § 3A(8)); implementation and tests are recorded in governance/control_flow.yaml frontend.discard-v2 (2026-12-10). Open: what, if anything, S3005 covers. The remaining candidate is a statement that is only a value and is not a call, e.g. a line consisting of `v`, `a == b`, `count + 1` or `person.name` (field, not property). Today the compiler accepts such a statement without any diagnostic, while discard.md § 11(4)-(6) says these forms do not become valid through the discard mechanism and leaves their legality to "the ordinary expression-statement and unused-expression rules", which are not written. Options: (A) such a value statement is invalid (S3005 or a parser/grammar rule that only admits call-like expression statements); (B) it is valid and undiagnosed, and S3005 is retired; (C) it is valid but reported only when effect analysis proves it pure, with a decided severity; also decide whether explicit `discard <pure expression>` relates to S3005 at all (discard.md § 37.6 "useless explicit discard" is a configurable advisory today) and whether § 21(2a) is revised. Governance owner: errors_diagnostics.yaml diagnostics.unused-pure-result.
     classification: constraining
     status: open
-
   - id: MD-163
     area: file-level-target-form
     version: 0.1.1
@@ -501,35 +148,7 @@ decisions:
       - rules/tooling/formatter.md
       - rules/tooling/lsp.md
     description: >-
-      Open decision (2026-12-10, raised by Claude while working
-      attributes.yaml). Owner statement 2026-12-10: "#target gäller hela
-      filen, @target gäller nästkommande statement eller block". The
-      rulebook says otherwise: attributes.md § 15 makes a @target on the
-      first source-bearing line select the whole file, and § 25 treats
-      #target(os:, arch:) as a temporary compatibility form (os and arch
-      only, both required) to be migrated to @target through the normal
-      deprecation process. Implemented today (governance/compiler.yaml,
-      2026-11-12): file-level @target (ast.TargetDirective Canonical),
-      statement-level @target and @when through Sema source selection,
-      #target selected by a separate os/arch check in CLI/LSP assembly
-      (validateProgramTarget, compilerTargetImportSources, LSP plan choice),
-      and an opt-in Language Correction `sec fmt --fix` that rewrites #target
-      into file-level @target. Decide: (1) whether #target is THE canonical
-      file-level form (not compatibility syntax) and a first-line @target
-      then only applies to the next statement, or is rejected/diagnosed;
-      (2) which selectors #target accepts (today os and arch, both required;
-      § 17 has os, arch, cpu, device, board with omitted selectors imposing
-      no restriction) and whether `arch: "any"` stays; (3) what "block"
-      means for @target ("nästkommande statement eller block"): a braced
-      group of top-level declarations, an impl/interface body, a local
-      block statement inside a function, or something else, and its syntax;
-      (4) whether the `sec fmt --fix` #target -> @target migration is
-      removed or reversed; (5) whether #target and @target selection run
-      through one Sema selection engine (excluded files parsed and
-      tool-visible, attributes.md § 31) instead of today's pre-Sema #target
-      file skipping. Governance owner: attributes.yaml frontend.attributes-v2
-      ("migrate '#target' compatibility syntax ..." item, which this
-      decision may rewrite or cancel).
+      Open decision (2026-12-10, raised by Claude while working attributes.yaml). Owner statement 2026-12-10: "#target gäller hela filen, @target gäller nästkommande statement eller block". The rulebook says otherwise: attributes.md § 15 makes a @target on the first source-bearing line select the whole file, and § 25 treats #target(os:, arch:) as a temporary compatibility form (os and arch only, both required) to be migrated to @target through the normal deprecation process. Implemented today (governance/compiler.yaml, 2026-11-12): file-level @target (ast.TargetDirective Canonical), statement-level @target and @when through Sema source selection, #target selected by a separate os/arch check in CLI/LSP assembly (validateProgramTarget, compilerTargetImportSources, LSP plan choice), and an opt-in Language Correction `sec fmt --fix` that rewrites #target into file-level @target. Decide: (1) whether #target is THE canonical file-level form (not compatibility syntax) and a first-line @target then only applies to the next statement, or is rejected/diagnosed; (2) which selectors #target accepts (today os and arch, both required; § 17 has os, arch, cpu, device, board with omitted selectors imposing no restriction) and whether `arch: "any"` stays; (3) what "block" means for @target ("nästkommande statement eller block"): a braced group of top-level declarations, an impl/interface body, a local block statement inside a function, or something else, and its syntax; (4) whether the `sec fmt --fix` #target -> @target migration is removed or reversed; (5) whether #target and @target selection run through one Sema selection engine (excluded files parsed and tool-visible, attributes.md § 31) instead of today's pre-Sema #target file skipping. Governance owner: attributes.yaml frontend.attributes-v2 ("migrate '#target' compatibility syntax ..." item, which this decision may rewrite or cancel).
     classification: constraining
     status: open
   - id: MD-165
@@ -540,76 +159,9 @@ decisions:
       - rules/platform/target_profiles.md
       - rules/declarations/struct.md
     description: >-
-      Investigation note (2026-12-15, owner request). layout.md § 28(2) now
-      records the interim owner decision of 2026-12-15: on a target with a
-      verified data layout every power of two up to the code generator's
-      documented maximum of 2^32 bytes is a supported explicit alignment for
-      minAlign(N) and pack(N), bounded by the § 7(7) maximum byte extent
-      (internal/layout MaximumExplicitAlignmentLog2). To investigate: (1)
-      whether a limit other than 2^32 is needed (for example page size,
-      stack-realignment, static/TLS section or allocator/Arena alignment
-      limits, or freestanding/RTOS linker constraints); (2) whether the
-      maximum explicit alignment should instead be a verified per-target
-      platform fact in the CompilationPlan (target_profiles.md), alongside the
-      allocator alignment maximum of § 41A(5). Until decided, the 2^32 rule
-      stands and implementation is not blocked.
+      Investigation note (2026-12-15, owner request). layout.md § 28(2) now records the interim owner decision of 2026-12-15: on a target with a verified data layout every power of two up to the code generator's documented maximum of 2^32 bytes is a supported explicit alignment for minAlign(N) and pack(N), bounded by the § 7(7) maximum byte extent (internal/layout MaximumExplicitAlignmentLog2). To investigate: (1) whether a limit other than 2^32 is needed (for example page size, stack-realignment, static/TLS section or allocator/Arena alignment limits, or freestanding/RTOS linker constraints); (2) whether the maximum explicit alignment should instead be a verified per-target platform fact in the CompilationPlan (target_profiles.md), alongside the allocator alignment maximum of § 41A(5). Until decided, the 2^32 rule stands and implementation is not blocked.
     classification: localized
     status: open
-
-  - id: MD-167
-    area: reference-validity-mixed-origins-and-slice-representation
-    version: 0.1.1
-    rulebooks:
-      - rules/memory/reference_model.md
-      - rules/memory/layout.md
-      - rules/memory/lifetime_analysis.md
-      - rules/mlir/packages/sec-mlir-dialect_package15.md
-      - rules/mlir/packages/sec-mlir-dialect_package19.md
-    description: >-
-      Open representation question (2026-12-15, BUG-000079). P15 section 102
-      permits finite origin sets after a CFG join, uses the actual runtime
-      reference representation and forbids an origin tag merely for borrow
-      checking. layout.md sections 21(5)-(6) require safe-slice validity but
-      fix ref T[]/ref mut T[] to exactly {data,len}; section 22(6) now fixes
-      proven direct references to address-only and dynamic-epoch references
-      to {address,domain,epoch}, selected per reference, not source type.
-      Decide the canonical placement/association of domain and expected epoch
-      for an Arena-backed safe slice, and the representation/selection rule
-      when a recovery value may be either a proven local slice/reference or
-      an Arena-backed dynamic-epoch value of the same source type. In
-      particular, is a selected/no-epoch case representable in one value,
-      are compiler CFG specializations required until policy is uniform, or
-      is another validity representation selected by the CompilationPlan?
-      A local alternative must never be attached to the Arena domain, and
-      a dynamic alternative must never be relabelled proven; checking every
-      possible domain must not invalidate an actually selected local value.
-      No sentinel domain, universal side table, new runtime tag or wider
-      slice descriptor is assumed here. The source join semantics are
-      already defined: this is not a request to forbid valid source or relax
-      lifetime checking. Preserve logical epoch width and MD-140 policy.
-      P19 Sema now retains both origins and rejects unsafe local mutation or
-      escape; equal-domain/equal-epoch Arena joins retain their existing
-      dynamic policy. The remaining high-level mixed-policy IR/dialect
-      representation is still implementation work and must not be hidden
-      behind a later package: physical P24/P27 execution is not a P19
-      acceptance prerequisite. This decision must distinguish that logical
-      contract from physical descriptor realization. Repro:
-      testdata/lowering/package19_discard_mixed_origin.sec.
-      Decided 2026-12-22 and no longer part of this question: one
-      validation at a call covers that call (reference_model.md section
-      45(6)).
-      Related question (2026-12-22): a field, union payload or array element
-      of type ref T has no layout, because section 22(6) selects the
-      representation per reference and a type cannot say which one its field
-      holds. Decide whether such a stored reference always has the epoch
-      form, or whether the selection becomes part of the aggregate's
-      resolved layout. Until then the native build refuses every aggregate
-      with a reference field, also one that only holds ordinary references.
-      Tracked by
-      lowering.sec-mlir-package19; no duplicate open MD covers this case.
-    classification: localized
-    status: open
-
   - id: MD-171
     area: partial-writes-to-a-value-of-a-constrained-type
     version: 0.1.1
@@ -618,29 +170,9 @@ decisions:
       - rules/collections/collections.md
       - rules/memory/borrowing.md
     description: >-
-      Open decision (2026-12-27, Claude, closing the contract items of
-      governance/types.yaml). contracts.md § 12 checks a contract when a whole
-      value is initialized, converted or assigned. It does not say what a
-      write to a part of the value does when the type's contract covers that
-      part. With `type Ids int[3] unique`, `ids[0] = 7` and
-      `let r := ref mut ids[1]` can both make two elements equal; Sema accepts
-      them and native lowering stops with "element write to the constrained
-      array". The same question decides whether `in [...]` can apply to a
-      struct, a union with a payload or a fixed array (contracts.md § 5(1)
-      names every type with compile-time equality), since `home.X = 5` would
-      then leave the listed values, and what a construction such as
-      `Home { X: n, Y: 2 }` with run-time parts does. Length contracts of a
-      fixed array are unaffected. Option A: a part covered by a contract is
-      read-only; a change goes through a new whole value, `ids = Ids(next)`.
-      Option B: every partial write rechecks the whole contract, panics with
-      ContractFailure or takes `try`, and a mutable borrow of a part is
-      rejected. Option C: `in [...]` is limited to values without parts and
-      `unique` alone follows A or B. Recommendation: A, with run-time
-      construction checked like a conversion; it has no hidden cost and no
-      borrow can bypass it. Governance owner: frontend.type-contracts-v2.
+      Open decision (2026-12-27, Claude, closing the contract items of governance/types.yaml). contracts.md § 12 checks a contract when a whole value is initialized, converted or assigned. It does not say what a write to a part of the value does when the type's contract covers that part. With `type Ids int[3] unique`, `ids[0] = 7` and `let r := ref mut ids[1]` can both make two elements equal; Sema accepts them and native lowering stops with "element write to the constrained array". The same question decides whether `in [...]` can apply to a struct, a union with a payload or a fixed array (contracts.md § 5(1) names every type with compile-time equality), since `home.X = 5` would then leave the listed values, and what a construction such as `Home { X: n, Y: 2 }` with run-time parts does. Length contracts of a fixed array are unaffected. Option A: a part covered by a contract is read-only; a change goes through a new whole value, `ids = Ids(next)`. Option B: every partial write rechecks the whole contract, panics with ContractFailure or takes `try`, and a mutable borrow of a part is rejected. Option C: `in [...]` is limited to values without parts and `unique` alone follows A or B. Recommendation: A, with run-time construction checked like a conversion; it has no hidden cost and no borrow can bypass it. Governance owner: frontend.type-contracts-v2.
     classification: localized
     status: open
-
   - id: MD-172
     area: user-defined-operators
     version: 0.1.30
@@ -649,25 +181,7 @@ decisions:
       - rules/declarations/impl.md
       - rules/declarations/interfaces.md
     description: >-
-      Open decision (2026-12-28, Claude, after the owner decided that
-      user-defined operators come before Sec 0.2; operators.md § 6.1(6)).
-      The rulebook must decide which operators a type may define, how the
-      definition is written, whether the operands are borrowed or consumed,
-      whether both operand types may differ, and how it meets derived
-      equality (§ 51), units, named types, checked arithmetic with try, and
-      generic constraints. The release roadmap already places the feature in
-      0.1.30 (declaration and lookup) and 0.1.31 (mixed types, generic
-      requirements, compound assignment), with a proposed, not approved,
-      form: `@operator("+")` on an ordinary static overload
-      (0.2/Sec-0.2-Ideas-Final-2026-10-29.md § 30). Option A: that
-      annotation; overload resolution uses all operands and the function
-      stays callable by name. Option B: a declaration of its own, `operator
-      ==(other: ref Handle) bool`. Option C: reserved method names such as
-      `Equals`. Option D: compiler-known interfaces such as `Equatable`,
-      which the idea book does not prefer. Recommendation: A; it reuses
-      static overloads and lets the user type be either operand. Not to be
-      scheduled before 0.1.30. Until it is decided, a type offers a named
-      method. Governance owner: frontend.operators-v2.
+      Open decision (2026-12-28, Claude, after the owner decided that user-defined operators come before Sec 0.2; operators.md § 6.1(6)). The rulebook must decide which operators a type may define, how the definition is written, whether the operands are borrowed or consumed, whether both operand types may differ, and how it meets derived equality (§ 51), units, named types, checked arithmetic with try, and generic constraints. The release roadmap already places the feature in 0.1.30 (declaration and lookup) and 0.1.31 (mixed types, generic requirements, compound assignment), with a proposed, not approved, form: `@operator("+")` on an ordinary static overload (0.2/Sec-0.2-Ideas-Final-2026-10-29.md § 30). Option A: that annotation; overload resolution uses all operands and the function stays callable by name. Option B: a declaration of its own, `operator ==(other: ref Handle) bool`. Option C: reserved method names such as `Equals`. Option D: compiler-known interfaces such as `Equatable`, which the idea book does not prefer. Recommendation: A; it reuses static overloads and lets the user type be either operand. Not to be scheduled before 0.1.30. Until it is decided, a type offers a named method. Governance owner: frontend.operators-v2.
     classification: localized
     status: open
   - id: MD-173
@@ -680,21 +194,7 @@ decisions:
       - rules/memory/destruction.md
       - rules/memory/unsafe.md
     description: >-
-      Raised 2026-12-29 when the owner approved the Sec 0.1.1 FFI baseline
-      (ffi.md § 58) and deferred an additive extension. Design compiler-readable
-      FFI contracts: the declaration or attestation form and its authority;
-      retained and released pointers and owners; result ownership and
-      returned-borrow origins; lifetime and extent, nullability and exclusivity;
-      transfer timing and success or failure; static, thread-local, next-call and
-      explicit-release validity; callback registration, retention, invocation
-      cardinality and sequencing and thread affinity; validation of every unsafe
-      callable obligation before any direct callback adaptation; and target, ABI,
-      library, version and provenance matching and invalidation. Reuse the
-      external contract architecture of ffi.md § 57 where appropriate without
-      treating an attestation as proof of unrelated facts. Define conservative
-      behavior for missing or incompatible claims, analysis, tooling and IR
-      preservation, and conformance obligations. No syntax or metadata schema
-      extension is preapproved; the baseline interoperation and wrappers stay.
+      Raised 2026-12-29 when the owner approved the Sec 0.1.1 FFI baseline (ffi.md § 58) and deferred an additive extension. Design compiler-readable FFI contracts: the declaration or attestation form and its authority; retained and released pointers and owners; result ownership and returned-borrow origins; lifetime and extent, nullability and exclusivity; transfer timing and success or failure; static, thread-local, next-call and explicit-release validity; callback registration, retention, invocation cardinality and sequencing and thread affinity; validation of every unsafe callable obligation before any direct callback adaptation; and target, ABI, library, version and provenance matching and invalidation. Reuse the external contract architecture of ffi.md § 57 where appropriate without treating an attestation as proof of unrelated facts. Define conservative behavior for missing or incompatible claims, analysis, tooling and IR preservation, and conformance obligations. No syntax or metadata schema extension is preapproved; the baseline interoperation and wrappers stay.
     classification: constraining
     status: open
   - id: MD-174
@@ -705,13 +205,7 @@ decisions:
       - rules/projects/projects.md
       - rules/compiler/compiler_pipeline.md
     description: >-
-      Raised 2026-12-29 while integrating embedded MLIR function bodies.
-      modules.md § 28(4) makes `mlir import` provisional and leaves external
-      dialect artifact resolution, plugin discovery, loading and trust,
-      distribution format, version selection and compatibility metadata
-      unspecified, and notes that registration may later move to project
-      configuration. Decide them before external extension loading is
-      implemented; built-in dialects do not depend on this.
+      Raised 2026-12-29 while integrating embedded MLIR function bodies. modules.md § 28(4) makes `mlir import` provisional and leaves external dialect artifact resolution, plugin discovery, loading and trust, distribution format, version selection and compatibility metadata unspecified, and notes that registration may later move to project configuration. Decide them before external extension loading is implemented; built-in dialects do not depend on this.
     classification: constraining
     status: open
   - id: MD-175
@@ -722,11 +216,7 @@ decisions:
       - rules/memory/unsafe.md
       - rules/compiler/compiler_pipeline.md
     description: >-
-      Raised 2026-12-29. The owner direction is that direct LLVM IR is allowed
-      only inside `asm`, but no syntax or selection form, delimiters, operand,
-      result and clobber binding, ownership and effect contract, verification or
-      native-track insertion point is specified. Decide that contract before
-      any usable form is implemented; MLIR function bodies do not depend on it.
+      Raised 2026-12-29. The owner direction is that direct LLVM IR is allowed only inside `asm`, but no syntax or selection form, delimiters, operand, result and clobber binding, ownership and effect contract, verification or native-track insertion point is specified. Decide that contract before any usable form is implemented; MLIR function bodies do not depend on it.
     classification: localized
     status: open
   - id: MD-176
@@ -737,28 +227,16 @@ decisions:
       - rules/compiler/linking.md
       - rules/platform/ffi.md
     description: >-
-      Raised 2026-12-29 (Claude). ffi.md § 44, linking.md § 6 and projects.md
-      § 46 place native libraries, objects, import libraries, frameworks and
-      search paths in project, package or build metadata, but no rulebook
-      defines the manifest keys. A program can therefore declare a C function
-      and pass Sema, but only a function in the default C library can be
-      linked. Decide (1) where a dependency is written: the project manifest,
-      `c-bindings.toml` of a binding package, or both; (2) its fields: logical
-      name, kind (static, shared, object, framework), file or library name per
-      target, search directory, required version; (3) whether a Target or
-      Variant may add or replace a dependency; (4) whether paths outside the
-      project are allowed and how they enter reproducible-build facts; and (5)
-      how a provider's exact identity and load constraint are stated, which
-      the stack contracts of ffi.md § 57.4 need. Option A: one table per
-      logical name in both files, `[native.<name>]` with `kind`, `os`, `arch`,
-      `abi` and a project-relative `path` or a `system` library name; the
-      binding package states what it needs and the project may choose the
-      provider. Option B: only the project manifest, so that a binding package
-      merely names what the project must supply. Option C: a list of linker
-      inputs per Target; simplest, but it hides the logical identity that
-      linking.md § 6 requires. Recommendation: A, with a dependency that no
-      entry or several entries satisfy reported as a link-resolution error
-      (linking.md § 55), and no search in host directories unless `system` is
-      written. Governance owner: frontend.ffi-v2.
+      Raised 2026-12-29 (Claude). ffi.md § 44, linking.md § 6 and projects.md § 46 place native libraries, objects, import libraries, frameworks and search paths in project, package or build metadata, but no rulebook defines the manifest keys. A program can therefore declare a C function and pass Sema, but only a function in the default C library can be linked. Decide (1) where a dependency is written: the project manifest, `c-bindings.toml` of a binding package, or both; (2) its fields: logical name, kind (static, shared, object, framework), file or library name per target, search directory, required version; (3) whether a Target or Variant may add or replace a dependency; (4) whether paths outside the project are allowed and how they enter reproducible-build facts; and (5) how a provider's exact identity and load constraint are stated, which the stack contracts of ffi.md § 57.4 need. Option A: one table per logical name in both files, `[native.<name>]` with `kind`, `os`, `arch`, `abi` and a project-relative `path` or a `system` library name; the binding package states what it needs and the project may choose the provider. Option B: only the project manifest, so that a binding package merely names what the project must supply. Option C: a list of linker inputs per Target; simplest, but it hides the logical identity that linking.md § 6 requires. Recommendation: A, with a dependency that no entry or several entries satisfy reported as a link-resolution error (linking.md § 55), and no search in host directories unless `system` is written. Governance owner: frontend.ffi-v2.
     classification: constraining
+    status: open
+  - id: MD-177
+    area: inline-assembly-contract-syntax
+    version: 0.1.1
+    rulebooks:
+      - rules/platform/inline_assembly.md
+      - rules/analysis/effect_analysis.md
+      - rules/foundations/grammar.md
+    description: 'inline_assembly.md describes facts that an asm block may state, and leaves their source form open (§§ 19, 21, 31, 49, 68, 74, 79; effect_analysis.md § 67 and § 96(1)). The compiler checks registers, templates, control flow, the stack pointer, symbols, CPU features and privilege since 2026-12-30, and rejects everything that would need one of these forms. Decisions needed: (1) the type of an output. Today a named output takes the return type of the enclosing function, or int64 in a function without a value, so a function cannot read two outputs of different types. Proposal: `rax(result: int64)`, and an error when the type is left out. (2) A symbol operand for calls and addresses, so the compiler knows the dependency and the programmer never writes a linker name. Proposal: a section `symbols:` with `target(Function)`, used as `{target}` in the template. (3) A stack contract for temporary stack use. Proposal: `stack: 16`, the largest number of bytes used, restored before the end; the compiler then keeps the red zone free. (4) An asm that never continues. Proposal: `noreturn` as a section of its own, after which the Sec path ends. (5) Effects other than unknown, such as never blocking. Proposal: `effects: noBlock, noAlloc, noPanic` as trusted claims with inline-assembly provenance; without it asm keeps the conservative answers. (6) Memory narrower than the `memory` clobber. Proposal: `memory: read(ptr, len), write(ptr, len)`. (7) Register classes, immediates and memory operands. Proposal: `reg(value)`, `imm(constant)` and `mem(ptr)` with a name for the template, as in (2). Until decided: PLAT-000263, 264, 265, 269, 277, 280 and 282 stay open.'
+    classification: localized
     status: open

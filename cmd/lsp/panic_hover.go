@@ -14,14 +14,17 @@ import (
 //
 // Rules:
 //   - rules/errors/panic.md — §§6–9,21,28(7): domains, @noPanic, reasons and provenance
-//   - rules/tooling/lsp.md — "Hover": effect and panic paths
-func panicHoverLines(graph *sema.CallGraph, id sema.CallableID) []string {
-	summary := graph.EffectSummary(id)
+//   - rules/tooling/lsp.md — "Hover": effect and panic paths; § 33(4b)
+func panicHoverLines(graph *sema.CallGraph, id sema.CallableID, checks lspAnalysisChecks) []string {
+	summary := checks.effectSummary(graph, id)
 	children := graph.ChildPanicDescriptions(id)
 	if !summary.MayPanic {
-		return append([]string{"May panic: `no` (no reachable synchronous panic source in the current analysis)"}, children...)
+		return append([]string{checks.noPanicLine("May panic: `no` (no reachable synchronous panic source in the current analysis)")}, children...)
 	}
 	lines := []string{"May panic: `yes`"}
+	if off := checks.offLine(); off != "" {
+		lines = append(lines, off)
+	}
 	for _, effect := range summary.DirectEffects {
 		if !sema.IsPanicEffectKind(effect.Kind) {
 			continue

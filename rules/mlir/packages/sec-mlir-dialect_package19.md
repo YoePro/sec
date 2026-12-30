@@ -781,6 +781,8 @@ no partial segment published
 no partial typed object/slice published
 ```
 
+A recovery or CFG join of a proven and an Arena-backed reference of one type carries selected validity (`rules/memory/reference_model.md` § 91): the logical IR and dialect represent and verify it, guard only the selected domain and reject forged or missing origin, proof or validity metadata. This logical contract does not depend on the physical descriptor realization of package 26.
+
 ---
 
 # 36. Arena Reset

@@ -30,6 +30,7 @@ func (a *Analyzer) reportUnusedDeclarations(program *ast.Program) {
 	a.reportUnusedImports(program)
 	a.reportUnusedParameters(program)
 	a.reportUnusedPrivateSymbols(program)
+	a.reportDeadStores(program)
 }
 
 // reportUnusedLocalBindings rejects a local `let mut` (S3101) or immutable

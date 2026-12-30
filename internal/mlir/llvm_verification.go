@@ -63,7 +63,8 @@ func (t Toolchain) verifyTranslatedLLVM(dialectPath, llvmPath string) error {
 	// Use a fully resolved path so normal fallback lookup cannot select a
 	// system verifier with a different LLVM textual IR contract.
 	err = t.run(verifier, "-disable-verify=false", "-filetype=null", "-O0", llvmPath, "-o", os.DevNull)
-	if err != nil && strings.Contains(err.Error(), "unable to get target for") {
+	err = t.locateAssembly(err, verifier, llvmPath)
+	if lacksTarget(err) {
 		// This LLVM build has no backend for the selected target. Its IR is
 		// still verified, for a backend of the same pointer width that the
 		// build has. Code selection of a foreign backend proves nothing about

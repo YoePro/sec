@@ -26,9 +26,10 @@ import (
 //
 // With an explicit step the remaining distance to end is computed exactly in
 // a wider integer type (forWideDistance), so the method does not depend on
-// the element type's target-resolved limits. Other forms (runtime steps,
-// collections, strings, Iterator[T], reference bindings, named numeric
-// types) remain explicit unsupported constructs.
+// the element type's target-resolved limits. A step known only at run time, and
+// an element type without a wider one, take buildScalarRangeFor instead. A
+// named type is computed in its carrier, and each yielded value is constructed
+// from it (rangeValue).
 //
 // Rules:
 //   - rules/control-flow/flowcontrol_for.md — §§ 2, 9, 22–25, 29–31
@@ -72,32 +73,26 @@ func (fb *functionBuilder) buildFor(stmt *ast.ForStatement) error {
 		}
 		return fb.unsupported("for iteration over a collection, string or iterator", stmt.Token)
 	}
-	if element, ok := fb.owner.analyzer.ResolvedTypeOf(rangeExpr.Start); ok && stmt.Step != nil && rangeExpr.End != nil && fb.owner.maxPackage >= stringValuePackage &&
-		(element.Kind == sema.FloatType || element.Kind == sema.DecimalType) && len(stmt.Bindings) == 1 && stmt.Bindings[0].Mode == ast.ForBindingValue {
-		return fb.buildScalarRangeFor(stmt, rangeExpr, element)
-	}
-	step := big.NewInt(1)
-	if stmt.Step != nil {
-		value, ok := fb.owner.analyzer.ResolvedForRangeStepOf(stmt)
-		if !ok {
-			return fb.unsupported("for range with a step that is not a compile-time constant", stmt.StepToken)
-		}
-		step = value
-	}
 	if len(stmt.Bindings) != 1 || stmt.Bindings[0].Mode != ast.ForBindingValue {
 		return fb.unsupported("for range binding form", stmt.Token)
 	}
 	if rangeExpr.Start == nil || rangeExpr.End == nil {
 		return fb.unsupported("open-ended for range", rangeExpr.Token)
 	}
+	plan, ok := fb.owner.analyzer.ResolvedForRangeProgressionOf(stmt)
+	if !ok || plan.Carrier.Kind != sema.IntType && plan.Carrier.Kind != sema.UintType && fb.owner.maxPackage < stringValuePackage {
+		return fb.unsupported("for range without a resolved progression", rangeExpr.Token)
+	}
+	step := big.NewInt(1)
+	if stmt.Step != nil {
+		value, constant := fb.owner.analyzer.ResolvedForRangeStepOf(stmt)
+		if _, wide := forWideType(plan.Carrier); !constant || !wide {
+			return fb.buildScalarRangeFor(stmt, rangeExpr, plan)
+		}
+		step = value
+	}
 	loopBinding := stmt.Bindings[0]
-	elementType, err := fb.forRangeElementType(stmt, rangeExpr)
-	if err != nil {
-		return err
-	}
-	if elementType.Kind != sema.IntType && elementType.Kind != sema.UintType || elementType.Named {
-		return fb.unsupported("for range over "+elementType.Name, rangeExpr.Token)
-	}
+	elementType := plan.Carrier
 	typeID, err := fb.owner.internType(elementType)
 	if err != nil {
 		return err
@@ -109,16 +104,9 @@ func (fb *functionBuilder) buildFor(stmt *ast.ForStatement) error {
 	loc := location(stmt.Token)
 
 	// § 23: each bound is evaluated exactly once, start before end.
-	start, err := fb.buildExpr(rangeExpr.Start, typeID)
+	start, end, err := fb.rangeBounds(rangeExpr, plan, typeID, loc)
 	if err != nil {
 		return err
-	}
-	end, err := fb.buildExpr(rangeExpr.End, typeID)
-	if err != nil {
-		return err
-	}
-	if start.typ != typeID || end.typ != typeID {
-		return fb.unsupported("for range bounds of different representation", rangeExpr.Token)
 	}
 	ascending := step.Sign() > 0
 	firstTest := map[[2]bool]IntegerComparePredicate{
@@ -154,12 +142,16 @@ func (fb *functionBuilder) buildFor(stmt *ast.ForStatement) error {
 	// Yield the cursor, then advance the progression for the next attempt.
 	fb.current = body
 	value := fb.result(Operation{Kind: OpStorageLoad, Storage: cursor, Location: loc}, typeID)
+	yielded, err := fb.rangeValue(rangeExpr, plan, value)
+	if err != nil {
+		return err
+	}
 	if !loopBinding.Discard {
 		fact, ok := fb.owner.analyzer.ResolvedBindingDeclaredAt(loopBinding.Token.File, loopBinding.Token.Line, loopBinding.Token.Column)
 		if !ok {
 			return fb.unsupported("unresolved for binding "+loopBinding.Name, loopBinding.Token)
 		}
-		fb.bindings[fact.ID] = binding{value: value.id, typ: typeID}
+		fb.bindings[fact.ID] = binding{value: yielded.id, typ: yielded.typ}
 	}
 	one := fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int).Set(step), Location: loc}, typeID)
 	if wide != nil {
@@ -261,30 +253,15 @@ func (fb *functionBuilder) buildInfiniteFor(stmt *ast.ForStatement) error {
 	return nil
 }
 
-// forRangeElementType is Sema's binding type, or for a discard binding the
-// type Sema assigned to the start bound.
-func (fb *functionBuilder) forRangeElementType(stmt *ast.ForStatement, rangeExpr *ast.RangeExpression) (sema.Type, error) {
-	binding := stmt.Bindings[0]
-	if !binding.Discard {
-		fact, ok := fb.owner.analyzer.ResolvedBindingDeclaredAt(binding.Token.File, binding.Token.Line, binding.Token.Column)
-		if !ok {
-			return sema.Type{}, fb.unsupported("unresolved for binding "+binding.Name, binding.Token)
-		}
-		return fact.Type, nil
-	}
-	typ, ok := fb.owner.analyzer.ResolvedTypeOf(rangeExpr.Start)
-	if !ok {
-		return sema.Type{}, fb.unsupported("for range with an unresolved bound type", rangeExpr.Token)
-	}
-	return typ, nil
-}
-
 func (fb *functionBuilder) forCompare(predicate IntegerComparePredicate, left, right builtValue, boolType TypeID, loc Location) builtValue {
 	return fb.result(Operation{Kind: OpIntCompare, IntegerCompare: predicate, Operands: []ValueID{left.id, right.id}, Location: loc}, boolType)
 }
 
+// forAdd advances a compiler-owned position to one the loop has already found
+// to be in range, so its check never fails.
+// Rules: rules/control-flow/flowcontrol_for.md — § 29.
 func (fb *functionBuilder) forAdd(left, right builtValue, typeID TypeID, loc Location) (builtValue, error) {
-	op := Operation{Kind: OpIntBinaryChecked, IntegerBinary: IntegerCheckedAdd, Operator: "+", Operands: []ValueID{left.id, right.id}, Location: loc}
+	op := Operation{Kind: OpIntBinaryChecked, IntegerBinary: IntegerCheckedAdd, Infallible: true, Operator: "+", Operands: []ValueID{left.id, right.id}, Location: loc}
 	return fb.emitCheckedOperator(op, typeID, nil, nil, nil)
 }
 
@@ -343,7 +320,7 @@ func (fb *functionBuilder) forHasNextWide(wide *forWideDistance, value builtValu
 	if !ascending {
 		left, right = wideValue, wide.wideEnd
 	}
-	op := Operation{Kind: OpIntBinaryChecked, IntegerBinary: IntegerCheckedSubtract, Operator: "-", Operands: []ValueID{left.id, right.id}, Location: loc}
+	op := Operation{Kind: OpIntBinaryChecked, IntegerBinary: IntegerCheckedSubtract, Infallible: true, Operator: "-", Operands: []ValueID{left.id, right.id}, Location: loc}
 	distance, err := fb.emitCheckedOperator(op, wide.wideType, nil, nil, nil)
 	if err != nil {
 		return builtValue{}, err

@@ -1,0 +1,3 @@
+module calc
+fn Helper(value: int) int { return Add(value, 1) }
+test "other file" { assert Helper(1) == 2 }

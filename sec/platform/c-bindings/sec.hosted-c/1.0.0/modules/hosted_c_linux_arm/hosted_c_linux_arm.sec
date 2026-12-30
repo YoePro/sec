@@ -1,0 +1,8 @@
+module hosted_c_linux_arm
+
+// Types of Linux on 32-bit Arm; glibc and musl agree on them.
+
+@cAlias(name: "c::wchar::wchar_t", target: c::uint)
+
+@cAlias(name: "c::posix::nlink_t", target: c::uint)
+@cAlias(name: "c::posix::blksize_t", target: c::long)

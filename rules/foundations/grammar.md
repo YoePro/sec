@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-02
-- **Last updated:** 2026-12-29 (§§ 9, 32, 36 MLIR function bodies and `mlir import`); 2026-12-08 (§ 14(12), § 27(8), § 101(5) callable stack and reentry guarantees); 2026-12-01 (§§ 3(2), 67, 72A set literals and protected collection literals, MD-137); 2026-12-01 (§ 27 interface method effect guarantees, § 27(7), MD-053); 2026-11-30 (§ 67A block expressions, §§ 43(2A), 48(0), 64(4), 67(1); MD-157); 2026-11-23 (§§28,36 unsafe method production aligned with unsafe.md §6); 2026-11-19 (§ 26(5) typed `Reference:` expression, MD-048); 2026-11-09 (§ 61A join statement, § 63 SelectJoinBranch); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2026-12-30 (§ 14(13) `@noCopy` on named function types); 2026-12-29 (§§ 9, 32, 36 MLIR function bodies and `mlir import`); 2026-12-08 (§ 14(12), § 27(8), § 101(5) callable stack and reentry guarantees); 2026-12-01 (§§ 3(2), 67, 72A set literals and protected collection literals, MD-137); 2026-12-01 (§ 27 interface method effect guarantees, § 27(7), MD-053); 2026-11-30 (§ 67A block expressions, §§ 43(2A), 48(0), 64(4), 67(1); MD-157); 2026-11-23 (§§28,36 unsafe method production aligned with unsafe.md §6); 2026-11-19 (§ 26(5) typed `Reference:` expression, MD-048); 2026-11-09 (§ 61A join statement, § 63 SelectJoinBranch); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/foundations/grammar.md`
@@ -521,6 +521,19 @@ CallableTypeGuarantee
 The parser may parse the general attribute syntax and validate the permitted
 set and the function-type target in Sema, provided source acceptance and
 diagnostics are the same.
+
+**§ 14(13)** `@noCopy` is also a permitted member of the attribute set of § 14(12), so the
+production of a named function-type declaration is extended to
+
+```text
+CallableTypeGuarantee
+    ::= "@" "noAlloc"
+      | "@" "noPanic"
+      | "@" "noBlock"
+      | "@" "noReentry"
+      | "@" "noCopy"
+      | "@" "stackBound" AttributeArguments
+```
 
 ---
 

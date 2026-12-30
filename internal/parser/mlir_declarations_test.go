@@ -69,7 +69,11 @@ func TestMisplacedMLIRFunctionBodies(t *testing.T) {
 		p := New(lexer.New("module main\n" + source + "\nfn After() void {}\n"))
 		program := p.ParseProgram()
 		diagnostics := p.Diagnostics()
-		if len(diagnostics) != 1 || diagnostics[0].ID != compilerdiagnostics.ParserMLIRBodyPlacement || diagnostics[0].Primary.Lexeme != "mlir" {
+		wantID := compilerdiagnostics.ParserMLIRBodyPlacement
+		if name == "safe function" || name == "safe method" || name == "static method" {
+			wantID = compilerdiagnostics.ParserMLIRRequiresUnsafe
+		}
+		if len(diagnostics) != 1 || diagnostics[0].ID != wantID || diagnostics[0].Primary.Lexeme != "mlir" {
 			t.Errorf("%s: diagnostics %+v", name, diagnostics)
 		}
 		after, ok := program.Statements[len(program.Statements)-1].(*ast.FunctionDeclaration)

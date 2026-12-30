@@ -1,8 +1,6 @@
 package main
 
 import (
-	"fmt"
-
 	"sec/internal/layout"
 	platformtarget "sec/internal/platform/target"
 )
@@ -60,7 +58,7 @@ func (definition TargetDefinition) scalarPlan() (layout.ResolvedScalarPlan, erro
 func requireTargetCanEmitLLVM(target CompilerTarget) (TargetDefinition, error) {
 	definition, ok := findTargetDefinition(target)
 	if !ok {
-		return TargetDefinition{}, fmt.Errorf("unsupported target %s", target.String())
+		return TargetDefinition{}, unsupportedTarget(target)
 	}
 	// A missing compiler stage is an implementation-capability boundary,
 	// not an invalid target (platform_model.md § 15).

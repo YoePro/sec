@@ -38,7 +38,7 @@ func (definition Definition) ProfileFingerprints(profile ResolvedTargetProfile) 
 		return ProfileFingerprints{}, err
 	}
 	fingerprints := ProfileFingerprints{
-		Identity: profileFactDigest("identity", profile.TargetProfileIdentity, profile.BaseProfileFamily, profile.BoundedMemory),
+		Identity: profileFactDigest("identity", profile.TargetProfileIdentity, profile.BaseProfileFamily, profile.BoundedMemory, profile.OwnershipBookkeeping),
 		Safety:   profileFactDigest("safety", safety),
 		Allocation: profileFactDigest("allocation", profile.AllocationPolicy, profile.AllocationAvailability,
 			profile.AllocationActivation, profile.AllocationContextKind, profile.ProviderIdentity, profile.BoundedMemory),

@@ -1,20 +1,21 @@
 # Unicode classification generation
 
-Run from the repository root:
+Run these commands from the repository root.
 
 ```sh
 go run ./cmd/unicodegen
 go run ./cmd/unicodegen -check
 ```
 
-Generation is offline. The six checked-in Unicode 18.0.0 inputs are validated
+Generation is offline. The seven checked-in Unicode 18.0.0 inputs are validated
 against SHA-256 pins before any output is produced. Updating a Unicode version
 requires reviewing the inputs and updating both the version and the pins.
-`-input` chooses an input directory; `-output` chooses the unicode module file;
-`-core-output` chooses the directory for all three generated core files.
-`-check` reports every missing/stale artifact and never writes.
+`-input` selects the input directory. `-output` sets the Unicode module file
+and places `word_break_generated.sec` next to it. `-core-output` selects the
+directory for the generated core files. `-check` reports every missing or
+stale artifact without writing.
 
-Sources:
+## Sources
 
 - [UnicodeData.txt](https://www.unicode.org/Public/18.0.0/ucd/UnicodeData.txt)
 - [DerivedCoreProperties.txt](https://www.unicode.org/Public/18.0.0/ucd/DerivedCoreProperties.txt)
@@ -22,6 +23,11 @@ Sources:
 - [emoji-data.txt](https://www.unicode.org/Public/18.0.0/ucd/emoji/emoji-data.txt)
 - [SpecialCasing.txt](https://www.unicode.org/Public/18.0.0/ucd/SpecialCasing.txt)
 - [CaseFolding.txt](https://www.unicode.org/Public/18.0.0/ucd/CaseFolding.txt)
+- [WordBreakProperty.txt](https://www.unicode.org/Public/18.0.0/ucd/auxiliary/WordBreakProperty.txt)
+
+The enumerated Word_Break property lives in stdlib/unicode. The word
+segmenter uses core's Extended_Pictographic for WB3c. The conformance corpus
+is [WordBreakTest.txt](https://www.unicode.org/Public/18.0.0/ucd/auxiliary/WordBreakTest.txt).
 
 The generated catalog exposes 112 scalar predicates on `rune` and as functions
 in `unicode`: 30 General_Category classes, eight aggregate classes, 63 binary

@@ -7,9 +7,11 @@ import (
 	"os"
 	"sort"
 
+	"sec/internal/compiler/planning"
 	"sec/internal/diagnostics"
 	"sec/internal/lexer"
 	"sec/internal/parser"
+	platformtarget "sec/internal/platform/target"
 )
 
 // diagnosticOutputFormat selects how diagnostic-producing commands emit
@@ -77,6 +79,17 @@ type emittedOccurrence struct {
 	Fixes        []diagnostics.DiagnosticFix `json:"fixes"`
 	Message      occurrenceMessage           `json:"message"`
 	Source       string                      `json:"source"`
+	// Plan is the Target and Variant being built; absent when the command
+	// builds no named Target.
+	Plan *occurrencePlan `json:"plan,omitempty"`
+}
+
+// occurrencePlan names the compilation plan that a diagnostic belongs to.
+// Rules: rules/platform/platform_model.md — § 4; rules/tooling/diagnostics.md — § 14(3a).
+type occurrencePlan struct {
+	Target   string `json:"target"`
+	Variant  string `json:"variant"`
+	Platform string `json:"platform"`
 }
 
 type occurrenceDocument struct {
@@ -110,6 +123,9 @@ type diagnosticReporter struct {
 	// sourcePaths maps Semantic IR source identities back to the paths the
 	// user wrote, for failures quoted by later pipeline stages.
 	sourcePaths map[string]string
+	// plan is the Target and Variant that occurrences belong to, and
+	// announced the last one that human output has named.
+	plan, announced *occurrencePlan
 }
 
 var cliDiagnostics = &diagnosticReporter{format: diagnosticFormatHuman, output: os.Stderr}
@@ -233,9 +249,17 @@ func (r *diagnosticReporter) record(occurrence emittedOccurrence, human string) 
 			occurrence.Source = "sema"
 		}
 	}
+	if occurrence.ID != nil {
+		occurrence.Arguments = diagnostics.WithPlatformCause(occurrence.Arguments, diagnostics.DefaultPlatformCause(*occurrence.ID))
+	}
+	occurrence.Plan = r.plan
 	if r.format == diagnosticFormatJSON {
 		r.occurrences = append(r.occurrences, occurrence)
 		return
+	}
+	if r.plan != nil && r.plan != r.announced {
+		r.announced = r.plan
+		fmt.Fprintf(r.output, "Target %s, Variant %s (%s):\n", r.plan.Target, r.plan.Variant, r.plan.Platform)
 	}
 	if occurrence.Class != diagnostics.ClassSource && occurrence.Class != diagnostics.ClassUnclassified {
 		fmt.Fprintf(r.output, "[%s] ", occurrence.Class)
@@ -424,5 +448,27 @@ func exitCLI(code int) {
 func reportToolError(kind string, format string, args ...any) {
 	message := fmt.Sprintf(format, args...)
 	occurrence := newOccurrence("", diagnostics.SeverityError, kind, message)
+	for _, arg := range args {
+		if err, ok := arg.(error); ok {
+			occurrence.Arguments = diagnostics.WithPlatformCause(occurrence.Arguments, diagnostics.PlatformCauseOf(err))
+		}
+	}
 	cliDiagnostics.record(occurrence, fmt.Sprintf("%s error: %s\n", kind, message))
+}
+
+// reportPlanProblem records why a plan was rejected, with its platform cause.
+// Rules: rules/platform/platform_model.md — § 24; rules/tooling/diagnostics.md — § 14.
+func reportPlanProblem(problem planning.Problem) {
+	if problem.Cause == "" {
+		reportToolError(problem.Category, "%s", problem.Message)
+		return
+	}
+	reportToolError(problem.Category, "%v", diagnostics.PlatformErrorf(problem.Cause, "%s", problem.Message))
+}
+
+// unsupportedTarget is the error for a target that the registry does not have.
+// Rules: rules/platform/platform_model.md — §§ 16, 24.
+func unsupportedTarget(target CompilerTarget) error {
+	_, err := platformtarget.ResolveIdentity(target)
+	return diagnostics.PlatformErrorf(diagnostics.PlatformCauseOf(err), "unsupported target %s", target.String())
 }

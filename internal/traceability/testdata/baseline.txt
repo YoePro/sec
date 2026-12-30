@@ -127,10 +127,8 @@ internal/ir/semantic:(*functionBuilder).enterBuildScope
 internal/ir/semantic:(*functionBuilder).enterStatementList
 internal/ir/semantic:(*functionBuilder).errorVariantTest
 internal/ir/semantic:(*functionBuilder).failurePoint
-internal/ir/semantic:(*functionBuilder).forAdd
 internal/ir/semantic:(*functionBuilder).forCompare
 internal/ir/semantic:(*functionBuilder).forHasNextWide
-internal/ir/semantic:(*functionBuilder).forRangeElementType
 internal/ir/semantic:(*functionBuilder).forStorage
 internal/ir/semantic:(*functionBuilder).forWideDistanceSetup
 internal/ir/semantic:(*functionBuilder).hardwareBindingRoot
@@ -432,7 +430,6 @@ internal/ir/semantic:verifyFloatCoreOperation
 internal/ir/semantic:verifyFloatOperation
 internal/ir/semantic:verifyFunction
 internal/ir/semantic:verifyHolderParameterJoins
-internal/ir/semantic:verifyHolderReads
 internal/ir/semantic:verifyLoopEdge
 internal/ir/semantic:verifyOwnershipFlow
 internal/ir/semantic:verifyPackForwardFacts

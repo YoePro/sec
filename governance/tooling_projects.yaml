@@ -31,6 +31,11 @@ integrations:
       - internal/project/compiler_imports.go
       - internal/sourceimports/stdlib_sources.go
       - cmd/lsp/main.go
+      - internal/project/build_options.go
+      - internal/project/artifact_output.go
+      - internal/diagnostics/build_options.go
+      - cmd/compiler/build_option_support.go
+      - cmd/lsp/analysis_checks.go
     tests:
       - cmd/compiler/main_test.go
       - cmd/compiler/project_move_identity_test.go
@@ -49,6 +54,10 @@ integrations:
       - internal/project/compiler_imports_test.go
       - cmd/compiler/compiler_import_roots_test.go
       - cmd/lsp/compiler_import_roots_test.go
+      - internal/project/build_options_test.go
+      - internal/project/artifact_output_test.go
+      - cmd/compiler/build_options_project_test.go
+      - cmd/lsp/analysis_checks_test.go
     implemented:
       - id: PROJ-000001
         description: the nearest ancestor `.sec/sec.toml` is discovered by the compiler and the LSP (§ 36)
@@ -66,20 +75,45 @@ integrations:
         description: 'Project-move-stable identities (2026-11-19, § 34, § 50(1)): ModuleIdentity was already Project UUID plus Project-relative path; the new SourceModuleResolver.SourceIdentity gives every source a root-relative identity (Project and anonymous sources relative to their root, compiler sources root-qualified such as core:string.sec). semantic.CanonicalizeSourceFiles rewrites Module.SourceFiles and every Location of a built module to those identities and rejects two paths sharing one, and emit-ir and the Sec dialect route apply it, so Semantic IR text/JSON, Sec MLIR (sec.source_files and loc) and LLVM IR are byte-identical after a Project directory move or under absolute invocation paths. Later pipeline failures (MLIR capability errors and tool output) map identities back to the path the user wrote. No build cache exists yet; caches keyed on module identity or emitted output therefore survive a move.'
       - id: PROJ-000008
         description: 'Compiler-owned import root selection (2026-12-01, projects.md §16; modules.md §§8–9): SourceModuleResolver.CompilerImportSources resolves standard-library and platform sources through the shared project model before project fallback. Ownership is independent of successful lookup, so an unavailable reserved platform path, including the root itself, never falls through to project files or becomes a fabricated filename. CLI and LSP use this same root selection; CLI applies its Target selection afterwards. Both frontends share DiscoverCompilerSourceRoot for ordered source/cwd/executable installation hints and recognize library-only and platform-only source installations, without new manifest syntax. Production siblings are deterministic and exclude test-only files and directories. Existing source/module identity uses the same compiler root.'
+      - id: PROJ-000010
+        description: 'MD164-000001: Implement registered typed option catalog and scope validation for optimization, debug, debug_placement, strip, lto, diagnostics and ownership_bookkeeping (MD-154); enforce exact value domains/defaults and reject unknown keys, invalid types, stale backend/warnings and build-scoped bounds_checks/overflow_checks with configuration guidance.'
+        verifications:
+          - command: go test ./internal/project ./cmd/compiler ./cmd/lsp
+            result: 'PASS 2026-12-30: typed option catalog with scopes, domains and defaults; unknown, stale and misplaced keys are errors with guidance (projects.md §§ 20-27)'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PROJ-000011
+        description: 'MD164-000002: Resolve ordinary options through the existing § 25 precedence and compiler-plan freeze, retaining project profile selection, mandatory platform constraints and separate diagnostic policy. Deliver effective options to existing compiler, debug/linking and LTO capability consumers; no silent downgrade or semantic weakening.'
+        verifications:
+          - command: go test ./internal/project ./internal/layout ./cmd/compiler
+            result: 'PASS 2026-12-30: options resolve by § 25 precedence into the frozen plan; a debug, optimization or lto request that the compiler cannot deliver stops the build'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PROJ-000012
+        description: 'MD164-000003: Recognize [analysis].bounds_checks and overflow_checks as LSP-only booleans, default true within existing lsp_depth/resource policy; transport to optional editor analysis without altering any compiler/runtime safety behavior or falsely claiming complete analysis.'
+        verifications:
+          - command: go test ./internal/project ./cmd/lsp
+            result: 'PASS 2026-12-30: [analysis].bounds_checks and overflow_checks reach only the editor analysis, default true'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PROJ-000013
+        description: 'MD164-000004: Validate optional Target.output as a project-root-relative artifact path with no traversal/root escape, including real filesystem containment and symbolic-link checks; preserve default artifact layout/naming and reject actual resolved output collisions before writing.'
+        verifications:
+          - command: go test ./internal/project ./cmd/compiler
+            result: 'PASS 2026-12-30: Target.output stays inside the project, also through symbolic links, and colliding outputs are rejected before writing'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: PROJ-000014
+        description: 'MD164-000005: Synchronize sec init, manifest loading/validation, CLI/LSP project configuration diagnostics and existing build/profile consumers with the canonical schema; keep normal/test build distinction and MD-160 selector scope independent.'
+        verifications:
+          - command: go test ./internal/project ./cmd/compiler ./cmd/lsp
+            result: 'PASS 2026-12-30: sec init, manifest validation, CLI and LSP diagnostics use the same schema'
+            date: "2026-12-30"
+        completed: "2026-12-30"
     partial:
       - id: PROJ-000009
         description: 'Started (moved to partial 2026-11-20; the text records the done part and what remains): complete remaining project validation of § 48 with registered diagnostics for manifest/schema constraints; discovered nested-manifest validation is implemented and owned by tooling.project-nested-manifest-discovery; the compiler-option and output-path checks are the MD164 items below'
-    remaining:
-      - id: PROJ-000010
-        description: 'MD164-000001: Implement registered typed option catalog and scope validation for optimization, debug, debug_placement, strip, lto, diagnostics and ownership_bookkeeping (MD-154); enforce exact value domains/defaults and reject unknown keys, invalid types, stale backend/warnings and build-scoped bounds_checks/overflow_checks with configuration guidance.'
-      - id: PROJ-000011
-        description: 'MD164-000002: Resolve ordinary options through the existing § 25 precedence and compiler-plan freeze, retaining project profile selection, mandatory platform constraints and separate diagnostic policy. Deliver effective options to existing compiler, debug/linking and LTO capability consumers; no silent downgrade or semantic weakening.'
-      - id: PROJ-000012
-        description: 'MD164-000003: Recognize [analysis].bounds_checks and overflow_checks as LSP-only booleans, default true within existing lsp_depth/resource policy; transport to optional editor analysis without altering any compiler/runtime safety behavior or falsely claiming complete analysis.'
-      - id: PROJ-000013
-        description: 'MD164-000004: Validate optional Target.output as a project-root-relative artifact path with no traversal/root escape, including real filesystem containment and symbolic-link checks; preserve default artifact layout/naming and reject actual resolved output collisions before writing.'
-      - id: PROJ-000014
-        description: 'MD164-000005: Synchronize sec init, manifest loading/validation, CLI/LSP project configuration diagnostics and existing build/profile consumers with the canonical schema; keep normal/test build distinction and MD-160 selector scope independent.'
+    remaining: []
     specification:
       required_tests:
         - description: "MD164-000001: Every accepted option and value, absent defaults, wrong types, invalid enum values, unknown keys, stale spellings and disallowed scopes; diagnostic presets preserve mandatory errors."
@@ -482,11 +516,11 @@ integrations:
       - cmd/compiler/build_selection.go
       - internal/project/trust.go
       - internal/project/stack_budgets.go
-      - cmd/compiler/c_bindings_plan.go
       - cmd/lsp/plan_selection_diagnostics.go
       - cmd/compiler/init.go
       - cmd/lsp/target_plan.go
       - internal/project/target_configuration.go
+      - internal/compiler/planning/plan.go
     tests:
       - cmd/compiler/build_invocation_test.go
       - internal/project/trust_test.go

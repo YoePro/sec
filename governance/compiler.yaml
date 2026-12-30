@@ -26,12 +26,28 @@ integrations:
         description: '2026-11-12: a use of a symbol whose every variant source selection excluded is S1238 attribute.no-active-variant naming the plan and the available variants (`Linux` is unavailable for this compilation plan (os = windows, arch = amd64); available variants: os = linux, arch = amd64), built from the excluded declarations'' file-level @target, @target selectors and @when conditions (TestSourceSelectionActivatesMatchingSource).'
       - id: COMP-000009
         description: '2026-11-12: legacy selection paths are compatibility-only: no #if directive and no compiler.target_os/compiler.target_arch source facility exist, and #target stays the file-level os+arch compatibility form (rejected after code, no other selectors, @target selectors contradicting it are rejected); the opt-in Language Corrections (`sec fmt --fix`) migrate it to the canonical file-level @target with the same selection, omitting `arch: "any"`, while ordinary formatting never rewrites it (attributes.md § 25(5); TestFormatterMigratesLegacyTargetOnlyWithFix).'
-    remaining:
-      - id: COMP-000010
-        description: diagnose unknown target selector values and incompatible cpu/device/board combinations from target knowledge (attributes.md § 20(4)); supply cpu, device and board identity from the resolved target or hardware plan (hardware facts are Sec 0.5), until then a declaration selecting by them is never active
       - id: COMP-000011
         description: route platform source selection from canonical CompilationPlan identities rather than directory heuristics
+        verifications:
+          - command: go test ./internal/project -run '^TestPlatformSourceMatchesOnlyTheCompilersTree$'
+            result: PASS TestPlatformSourceMatchesOnlyTheCompilersTree (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000010
+        description: diagnose unknown target selector values and incompatible cpu/device/board combinations from target knowledge (attributes.md § 20(4)); supply cpu, device and board identity from the resolved target or hardware plan (hardware facts are Sec 0.5), until then a declaration selecting by them is never active
+        verifications:
+          - command: go test ./internal/compiler/planning -run '^TestImpossibleTargetSelection$'
+            result: PASS (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+    remaining: []
     partial: []
+    code:
+      - internal/project/import_sources.go
+      - internal/sourceimports/target_sources.go
+    tests:
+      - internal/project/import_sources_test.go
+      - internal/sourceimports/target_sources_test.go
   - id: frontend.compiler-pipeline
     area: workspace-plan-source-and-frontend-boundaries
     lifecycle:
@@ -49,12 +65,21 @@ integrations:
       - cmd/compiler/analysis_pipeline.go
       - cmd/compiler/test_command.go
       - cmd/lsp/analysis_cache.go
+      - cmd/compiler/plan_analyzer.go
+      - internal/compiler/planning/plan.go
+      - internal/compiler/planning/imports.go
+      - internal/compiler/planning/core.go
     tests:
       - internal/sema/analysis_schedule_test.go
       - cmd/compiler/analysis_graph_test.go
       - cmd/lsp/analysis_graph_test.go
       - testdata/sema/analysis_schedule_valid.sec
       - testdata/sema/analysis_schedule_invalid.sec
+      - cmd/compiler/test_plan_configuration_test.go
+      - internal/compiler/planning/plan_test.go
+      - internal/compiler/planning/imports_test.go
+      - internal/compiler/planning/core_test.go
+      - cmd/lsp/shared_plan_test.go
     implemented:
       - id: COMP-000012
         description: project/target-aware source assembly exists for current CLI/LSP paths
@@ -68,17 +93,37 @@ integrations:
         description: current Iterator[T] frontend governance has explicit conformance/Next lowering requirements
       - id: COMP-000017
         description: 'integrate compiler_analysis.md graph scheduling rather than relying on one hard-coded semantic pass ordering (2026-12-18): CLI and LSP consume the single production Sema producer/dependency graph, extracted into semanticAnalysisPasses, with whole-graph validation before execution, deterministic ordering independent of registration order, coordinated reference/parameter fixed points and detached dependency provenance. Producer callbacks cannot mutate a later consumer''s validated edges. Frontend regressions exercise all three analysis depths, recursive parameter-demand facts, unsaved editor sources and rejection of invalid source before IR emission. The domain scheduler remains owned by analysis.compiler-analysis; canonical CompilationPlan construction and lowering readiness retain their separate remaining points.'
-    remaining:
-      - id: COMP-000018
-        description: formalize one canonical CompilationRequest/CompilationPlan construction path for CLI, LSP, build, emit and test commands
       - id: COMP-000019
         description: move all target-dependent source selection/platform routing to canonical plan facts
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestSecTestUsesTheProjectPlan$'
+            result: PASS TestSecTestUsesTheProjectPlan (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
       - id: COMP-000020
         description: eliminate duplicated bootstrap module/platform source-resolution paths
-      - id: COMP-000021
-        description: integrate compile-time evaluation as a query service at every consuming frontend phase
+        verifications:
+          - command: go test ./internal/project -run '^TestImportSourcesOrdersRoots$'
+            result: PASS TestImportSourcesOrdersRoots (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
       - id: COMP-000022
         description: implement explicit lowering-readiness/implementation-capability classification
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestCapabilityDiagnosticBoundaries$'
+            result: PASS TestCapabilityDiagnosticBoundaries (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000018
+        description: formalize one canonical CompilationRequest/CompilationPlan construction path for CLI, LSP, build, emit and test commands
+        verifications:
+          - command: go test ./internal/compiler/planning ./cmd/lsp -run '^(TestRequestDecidesThePlan|TestEditorSharesTheCommandsPlan)$'
+            result: PASS (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+    remaining:
+      - id: COMP-000021
+        description: integrate compile-time evaluation as a query service at every consuming frontend phase
     verifications:
       - command: GOMAXPROCS=2 GOMEMLIMIT=384MiB go test -p 1 ./internal/sema ./cmd/compiler ./cmd/lsp -run 'TestAnalysisSchedule|TestAnalysisFixedPoint|TestAnalyzerPublishes|TestCompilerAnalysisGraph|TestLSPAnalysisGraph' -count=1 -timeout=180s
         result: "passed 2026-12-18: Sema 0.068s, CLI 18.202s, LSP 19.598s; followed by traceability and vet in one serialized systemd user service with MemoryMax=2G and MemorySwapMax=0; combined peak 1.8G, no swap, task temporary directory removed"
@@ -99,24 +144,41 @@ integrations:
       - id: COMP-000023
         description: 'WebAssembly target registration (2026-10-16): planned freestanding targets unknown-wasm32 (wasm32-unknown-unknown, ILP32) and unknown-wasm64 (wasm64-unknown-unknown, LP64) with the WebAssembly BasicCABI data models (signed char, binary128 long double); parse and check only, emission/link/run rejected (TestWebAssemblyTargetsArePlannedFreestanding); naming, environment and profile await MD-075'
       - id: COMP-000024
-        description: '2026-11-12: plan resolution has deterministic semantic fingerprints and provenance: layout.ResolvedScalarPlan.Fingerprints gives the Architecture, Layout, Memory, Runtime, Execution, ABI and Link domain fingerprints and a composite Plan fingerprint, each computed from canonical resolved facts only (versioned schema, no display text, registry order or provenance), and platform/target.Resolve records in a fixed order where each fact came from (the request''s source such as a command-line --target, a manifest Target or the host default, and the target registry entry for derived facts) without affecting any fingerprint. Sema consumes them: the analyzer keeps the plan''s fingerprints, CTE CompilationPlanFact dependencies name the layout fingerprint, and ProgramInitializationPlan.PlanFingerprint enters the initialization contract fingerprint (internal/layout/plan_fingerprints.go, internal/platform/target/provenance.go; TestPlanResolutionFingerprintsAndProvenance).'
+        description: "2026-11-12: plan resolution has deterministic semantic fingerprints and provenance: layout.ResolvedScalarPlan.Fingerprints gives the Architecture, Layout, Memory, Runtime, Execution, ABI and Link domain fingerprints and a composite Plan fingerprint, each computed from canonical resolved facts only (versioned schema, no display text, registry order or provenance), and platform/target.Resolve (since 2026-12-30 project.PlanSelection.Provenance) records in a fixed order where each fact came from (the request's source such as a command-line --target, a manifest Target or the host default, and the target registry entry for derived facts) without affecting any fingerprint. Sema consumes them: the analyzer keeps the plan's fingerprints, CTE CompilationPlanFact dependencies name the layout fingerprint, and ProgramInitializationPlan.PlanFingerprint enters the initialization contract fingerprint (internal/layout/plan_fingerprints.go, internal/platform/target/provenance.go; TestPlanResolutionFingerprintsAndProvenance)."
       - id: COMP-000025
         description: '2026-11-12: platform semantic capability, compiler target support and toolchain availability are separate facts: the resolved plan carries the platform''s semantics (scalar, ABI, profile and allocation capabilities); platform/target.CompilerTargetSupport records the current compiler''s support per pipeline stage (semantic validation, analysis, Sec MLIR lowering, object emission, linking, execution) and a missing stage is an UnsupportedStageError implementing diagnostics.CapabilityFailure (`the compiler does not implement object emission for target unknown-wasm32 yet; the target''s semantic plan is valid, so check and analyse can still use it`), used by sec build/emit gates instead of untyped `cannot emit LLVM yet` errors; host toolchain availability (sec-mlir-opt, llc, the C driver) stays a separate toolchain-resolution failure that never invalidates the plan (internal/platform/target/support.go, cmd/compiler/target.go; TestCompilerTargetSupportIsSeparateFromPlatformSemantics).'
-    remaining:
-      - id: COMP-000026
-        description: implement canonical Target and Variant identities instead of treating os-arch as Target identity
-      - id: COMP-000027
-        description: resolve one immutable verified CompilationPlan per selected Target x Variant
-      - id: COMP-000028
-        description: introduce typed resolved Architecture/CPU/TuneCPU/Device/ABI/TargetProfile/BuildProfile/runtime/execution/memory/link facts
       - id: COMP-000029
         description: remove downstream host-dependent target guessing
+        verifications:
+          - command: go test ./internal/platform/target -run '^TestHostIsQueriedOnlyAtSelection$'
+            result: PASS TestHostIsQueriedOnlyAtSelection (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000026
+        description: implement canonical Target and Variant identities instead of treating os-arch as Target identity
+        verifications:
+          - command: go test ./cmd/compiler -run '^(TestFourVariantsHaveFourPlans|TestBuildDiagnosticsNameTheVariant)$'
+            result: PASS (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000027
+        description: resolve one immutable verified CompilationPlan per selected Target x Variant
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestFourVariantsHaveFourPlans$'
+            result: PASS (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+    remaining:
+      - id: COMP-000028
+        description: introduce typed resolved Architecture/CPU/TuneCPU/Device/ABI/TargetProfile/BuildProfile/runtime/execution/memory/link facts
       - id: COMP-000030
         description: support multi-Variant plan isolation and safe target-independent reuse
     notes:
       - kind: status
         text: Pre-v2 manual integration status was planned. The recorded work-point lists derive partial under governance/governance-schema-v2.md section 6.2. This classification does not add, complete, reopen or verify any work point; all recorded scope boundaries and evidence are retained.
     partial: []
+    tests:
+      - internal/platform/target/host_boundary_test.go
   - id: compiler.backend-architecture
     area: semantic-ir-sec-mlir-backend-orchestration
     lifecycle:
@@ -126,6 +188,12 @@ integrations:
         reference: 998d8d1
     tests:
       - internal/mlir/capability_diagnostics_test.go
+      - internal/ir/semantic/for_loops_test.go
+      - internal/sema/for_range_progression_test.go
+      - testdata/build/native/for_progressions.sec
+      - testdata/build/native/for_zero_step.sec
+      - testdata/build/native/for_contract_step.sec
+      - testdata/build/native/switch_order.sec
     implemented:
       - id: COMP-000031
         description: Semantic IR and dedicated verifier exist
@@ -159,6 +227,13 @@ integrations:
         description: '2026-11-12: implementation-capability diagnostics are centralized and distinct from source and target errors: pipeline boundaries (Semantic IR, Sec MLIR emission, MLIR toolchain gates, allocation lowering readiness) implement diagnostics.CapabilityFailure with a typed ImplementationCapability, and every Sema implementation limit now carries a compiler-capability identity, either its dedicated one (S1177 type packs, hardware schema/context, S1101 compile-time execution) or the new S1239 compiler.capability-unavailable through Analyzer.reportCapabilityUnavailable (unimplemented attributes, impl instance storage, method-level generic parameters, escaping captured lambdas, rounded conversion to non-integer carriers, spawned block bodies, spawn process, ThreadLocal factories); diagnostics.IsImplementationCapability and sema.Error.IsImplementationCapability classify them, and a source-scan guard rejects any new Sema producer that reports an implementation limit without such an identity (internal/sema/capability.go; TestSemaCapabilityLimitsUseCapabilityIdentity, TestCapabilityBoundaryDiagnostic).'
       - id: COMP-000046
         description: 'MD-104 checked conversions lowered (2026-11-19/20): integer, enum, char/rune (InvalidScalar) and binary-float checked conversions under try lower through Semantic IR numeric.convert-checked, Sec MLIR guards and the native track. Their ConversionError failures run end to end: testdata/build/native/float_conversion_checked.sec, rune_conversion_checked.sec and TestCheckedIntegerConversionEmitsVerifiedSecMLIR, with --sec-verify-numeric-conversions on every route. A foreign/C enum ABI-domain case needs an FFI enum surface, which Sec 0.1 does not define, so there is nothing further to exercise.'
+      - id: COMP-000052
+        description: 'for-loop forms the Semantic IR builder still rejects (flowcontrol_for.md §§ 23-29, 37; rules/corrections/applied/MD-101-MD-103-closure-correction-20261226-20261228.md § 3): a range step that is not a compile-time constant, fixed-array loops with reference bindings or non-trivial elements, and remaining representation mismatches; plus focused tests for range termination at numeric limits, single evaluation of start/end/step, continue, and switch unmatched continuation and lazy case order (flowcontrol_switch.md §§ 4-9, 14), retaining existing tests where they already cover a case'
+        verifications:
+          - command: go test ./internal/sema ./internal/ir/semantic ./internal/lowering/...; go test ./cmd/compiler -run '^TestNativeTrackBuildsAndRuns$/^(for_progressions|for_zero_step|for_contract_step|switch_order)$'
+            result: 'PASS 2026-12-30: run-time steps, named and wide range types, named arrays and reference bindings, @noPanic loops (flowcontrol_for.md §§ 23-29, 37; TestForRangeRuntimeStep, TestRangeProgressionPanics)'
+            date: "2026-12-30"
+        completed: "2026-12-30"
     partial:
       - id: COMP-000047
         description: 'Started (re-verified 2026-11-20): float conversions (exact, checked, float-to-bool) and range membership over char/rune/float now lower and run natively (float_conversion_*.sec, range_membership_scalars.sec), as do bool and named-integer switch subjects (bool_switch.sec, named_scalars.sec) and the P20 float core members. Remaining from the original hole: runtime for steps, collection/iterator for loops and string switch subjects on the native track.'
@@ -171,8 +246,6 @@ integrations:
         description: preserve verified target/profile/reference/ownership/effect facts through object/link generation
       - id: COMP-000051
         description: preserve, transform, or explicitly invalidate canonical debug provenance through final emission under compiler.debug-information-v1
-      - id: COMP-000052
-        description: 'for-loop forms the Semantic IR builder still rejects (flowcontrol_for.md §§ 23-29, 37; rules/corrections/applied/MD-101-MD-103-closure-correction-20261226-20261228.md § 3): a range step that is not a compile-time constant, fixed-array loops with reference bindings or non-trivial elements, and remaining representation mismatches; plus focused tests for range termination at numeric limits, single evaluation of start/end/step, continue, and switch unmatched continuation and lazy case order (flowcontrol_switch.md §§ 4-9, 14), retaining existing tests where they already cover a case'
     verifications:
       - command: GOCACHE=/tmp/sec-go-cache SEC_MLIR_BIN=$PWD/build/sec-mlir/bin go test ./cmd/compiler -run TestNativeTrackNamesUnloweredConstructs -count=1
         result: passed on 2026-10-26 after restoring structured parsing of categorized capability diagnostics
@@ -418,7 +491,15 @@ integrations:
       - rules/tooling/lsp.md
       - rules/platform/abi.md
       - rules/platform/target_profiles.md
-    implemented: []
+    implemented:
+      - id: COMP-000108
+        description: Ensure incremental object/link candidates are fully generated and verified before replacing previously successful published outputs.
+        legacy_id: compiler.incremental-compilation-v1.transactional-final-output
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestBuildPublicationBoundaries$'
+            result: PASS TestBuildPublicationBoundaries (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
     partial: []
     remaining:
       - id: COMP-000092
@@ -467,9 +548,6 @@ integrations:
       - id: COMP-000107
         description: Make current semantic demand and LinkPlan roots authoritative so cached artifacts never create reachability and removed helpers, symbols, tests, specializations, or debug metadata cannot survive as ghost output.
         legacy_id: compiler.incremental-compilation-v1.reachability-roots
-      - id: COMP-000108
-        description: Ensure incremental object/link candidates are fully generated and verified before replacing previously successful published outputs.
-        legacy_id: compiler.incremental-compilation-v1.transactional-final-output
       - id: COMP-000109
         description: Verify and enforce convergence to the same canonical result across different edit sequences, invalid intermediate states, reverts, cache warmth, restarts, worker schedules, and supported local/shared reuse paths.
         legacy_id: compiler.incremental-compilation-v1.history-independence
@@ -544,7 +622,7 @@ integrations:
       baseline:
         reference: c515862
     summary: >-
-      Implements the canonical Sec linking model: CompilationPlan-specific LinkPlan and LinkEnvironment authority, deterministic binary symbol identity, native/foreign symbol resolution, typed dependency inputs and provenance, archive fixed-point resolution, link roots/reachability, dead stripping/LTO constraints, reproducible toolchain invocation, and final artifact verification. The current sec build direct clang-driver path is recorded only as a legacy implementation slice, not as the canonical model.
+      Implements the canonical Sec linking model: CompilationPlan-specific LinkPlan and LinkEnvironment authority, deterministic binary symbol identity, native/foreign symbol resolution, typed dependency inputs and provenance, archive fixed-point resolution, link roots/reachability, dead stripping/LTO constraints, reproducible toolchain invocation, and final artifact verification. sec build and sec test link through one LinkPlan for linux-amd64; LTO units, raw linker options and debug-information placement remain.
     rules:
       - rules/compiler/linking.md
       - rules/compiler/initialization.md
@@ -590,6 +668,15 @@ integrations:
       - internal/linking/execution_state.go
       - internal/linking/reproducibility.go
       - internal/linking/dynamic_binding.go
+      - cmd/compiler/link_plan.go
+      - internal/ir/semantic/link_references.go
+      - internal/lowering/secmlir/function_symbols.go
+      - internal/linking/link_environment.go
+      - internal/linking/link_toolchain.go
+      - internal/linking/elf_objects.go
+      - internal/linking/link_plan.go
+      - internal/linking/artifact_verification.go
+      - internal/linking/link_plan_report.go
     tests:
       - internal/sema/static_reference_origins_test.go
       - cmd/compiler/module_values_native_test.go
@@ -623,6 +710,9 @@ integrations:
       - internal/linking/reproducibility_test.go
       - internal/linking/dynamic_binding_test.go
       - cmd/compiler/dynamic_binding_diagnostics_test.go
+      - internal/linking/link_plan_test.go
+      - cmd/compiler/link_plan_native_test.go
+      - cmd/compiler/link_plan_test.go
     implemented:
       - id: COMP-000114
         description: sec build has a concrete external clang-driver invocation after LLVM or MLIR generation
@@ -692,66 +782,186 @@ integrations:
         description: 'Sec public visibility exports nothing (2026-12-25; linking.md §§ 12-14): every function and shared static that crosses object files has hidden visibility (sec-hide-module-symbols, last in --sec-lower-to-llvm), so the objects of one link still resolve it while the program exports only its process entry (TestSecDeclarationsAreNotExportedSymbols, module-linkage.mlir, shared-static.mlir)'
       - id: COMP-000147
         description: 'mutable statics and static return origins of another module (2026-12-25; static.md §§ 3, 5A, 14; lifetime_analysis.md § 28): a mutable module static is one linkonce definition shared by every object, and a returned reference names the declaring module and its static, so it never means a static of the same name in the caller; associated storage and storage declared later or without a written type work the same way (TestSharedStaticsAcrossModulesRunNatively, TestStaticReferencesAcrossModulesRun, TestReturnedStaticReferences)'
+      - id: COMP-000149
+        description: introduce one canonical LinkPlan for every concrete CompilationPlan that requires binary linkage
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestLinkPlanKeepsEntryAndShutdown$'
+            result: PASS TestLinkPlanKeepsEntryAndShutdown (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000150
+        description: make CompilationPlan.LinkEnvironment authoritative for object format, symbol model, entry convention, relocation model, platform linkage requirements, and linker capabilities
+        verifications:
+          - command: go test ./internal/linking -run '^TestLinkEnvironmentAndToolchainRejections$'
+            result: PASS TestLinkEnvironmentAndToolchainRejections (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000151
+        description: replace unstructured canonical linker-argument construction with typed link inputs carrying dependency provenance
+        verifications:
+          - command: go test ./internal/linking -run '^TestLinkPlanBuildsVerifiedProgram$'
+            result: PASS TestLinkPlanBuildsVerifiedProgram (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000152
+        description: resolve logical native dependencies into target-specific ResolvedNativeDependency and LinkInput forms before concrete invocation where supported
+        verifications:
+          - command: go test ./internal/linking -run '^TestCrossLinkUsesOnlyTheTargetsToolchain$'
+            result: PASS TestCrossLinkUsesOnlyTheTargetsToolchain (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000153
+        description: preserve provenance for project, FFI binding, initialization, shutdown, runtime, platform, and explicit-build link inputs
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestLinkPlanForeignImportsAndCallbacks$'
+            result: PASS TestLinkPlanForeignImportsAndCallbacks (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000154
+        description: consume ProgramInitializationPlan and ProgramShutdownPlan requirements for startup objects, entry adapters, runtime/shutdown components, sections, and termination integration
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestLinkPlanKeepsEntryAndShutdown$'
+            result: PASS TestLinkPlanKeepsEntryAndShutdown (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000155
+        description: represent symbol definitions and references using canonical native BinarySymbolIdentity or foreign linkage identity rather than source spelling
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestLinkPlanJoinsModules$'
+            result: PASS TestLinkPlanJoinsModules (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000156
+        description: retain executable physical entry, generated startup chain, source-level main, required runtime/shutdown facilities, and platform retention roots
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestLinkPlanKeepsEntryAndShutdown$'
+            result: PASS TestLinkPlanKeepsEntryAndShutdown (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000157
+        description: integrate static-storage reachability with deterministic static-destruction requirements so linker GC cannot remove storage required by ProgramShutdownPlan
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestLinkPlanKeepsEntryAndShutdown$'
+            result: PASS TestLinkPlanKeepsEntryAndShutdown (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000158
+        description: retain compiler-generated callback thunks only through actual live callback contracts while preserving their address-based foreign reachability
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestLinkPlanForeignImportsAndCallbacks$'
+            result: PASS TestLinkPlanForeignImportsAndCallbacks (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000159
+        description: support compiler-known PlatformRetentionRequirement inputs for reset vectors, interrupt vectors, fixed-address objects, hardware tables, and related target facilities
+        verifications:
+          - command: go test ./internal/linking -run '^TestLinkPlanKeepsPlatformRoots$'
+            result: PASS TestLinkPlanKeepsPlatformRoots (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000162
+        description: run final artifact verification against the resolved LinkPlan after external linker/toolchain success
+        verifications:
+          - command: go test ./internal/linking -run '^TestArtifactVerificationFindsWrongImages$'
+            result: PASS TestArtifactVerificationFindsWrongImages (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000163
+        description: verify target/output identity, entry contract, mandatory symbol resolution, permitted dynamic imports, required roots/surfaces, startup/shutdown facilities, ABI compatibility, native dependency realization, and stale-artifact constraints
+        verifications:
+          - command: go test ./internal/linking -run '^TestArtifactVerificationFindsWrongImages$'
+            result: PASS TestArtifactVerificationFindsWrongImages (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000164
+        description: resolve concrete LinkToolchain through LinkEnvironment and reject toolchains lacking required object-format, relocation, archive, LTO, dynamic-link, response-file, or platform capabilities
+        verifications:
+          - command: go test ./internal/linking -run '^TestLinkEnvironmentAndToolchainRejections$'
+            result: PASS TestLinkEnvironmentAndToolchainRejections (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000165
+        description: permit host configuration for locating compatible tools without allowing PATH/default-linker behavior to define target semantics
+        verifications:
+          - command: go test ./internal/linking -run '^TestHostStateDoesNotReachTheLink$'
+            result: PASS TestHostStateDoesNotReachTheLink (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000166
+        description: make linker search paths explicit LinkPlan inputs with provenance and prohibit accidental current-directory/host-global resolution from becoming canonical dependency semantics
+        verifications:
+          - command: go test ./internal/linking -run '^TestHostStateDoesNotReachTheLink$'
+            result: PASS TestHostStateDoesNotReachTheLink (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000167
+        description: expand target default libraries, runtime objects, startup objects, and similar driver defaults into canonical LinkPlan requirements even when materialized implicitly
+        verifications:
+          - command: go test ./internal/linking -run '^TestLinkPlanBuildsVerifiedProgram$'
+            result: PASS TestLinkPlanBuildsVerifiedProgram (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000169
+        description: materialize concrete linker inputs in deterministic plan-derived order independent of filesystem, map, source traversal, and worker completion order
+        verifications:
+          - command: go test ./internal/linking -run '^TestLinkPlanIsDeterministic$'
+            result: PASS TestLinkPlanIsDeterministic (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000170
+        description: include LinkPlan, LinkEnvironment, toolchain identity/version, input artifacts, resolved dependencies, generated startup/runtime/shutdown inputs, explicit options, LTO mode, output kind, and relevant reproducibility settings in link cache identity
+        verifications:
+          - command: go test ./internal/linking -run '^TestLinkPlanIsDeterministic$'
+            result: PASS TestLinkPlanIsDeterministic (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000171
+        description: map external linker errors to BinarySymbolIdentity, ForeignSymbolRequirement, source use, dependency provenance, and LinkRoot information where possible
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestMissingForeignFunctionNamesItsSource$'
+            result: PASS TestMissingForeignFunctionNamesItsSource (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000172
+        description: expose resolved toolchain, inputs, dependencies, search paths, startup/runtime/shutdown components, effective explicit options, LTO mode, and output path for build diagnostics
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestVariantsLinkIndependently$'
+            result: PASS TestVariantsLinkIndependently (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000173
+        description: add cross-compilation tests proving host startup objects, host system libraries, host object defaults, and host linker behavior cannot leak into target LinkPlan
+        verifications:
+          - command: go test ./internal/linking -run '^TestCrossLinkUsesOnlyTheTargetsToolchain$'
+            result: PASS TestCrossLinkUsesOnlyTheTargetsToolchain (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000174
+        description: add multi-Variant tests proving each selected Target Variant receives an independent LinkPlan, link operation, and output artifact
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestVariantsLinkIndependently$'
+            result: PASS TestVariantsLinkIndependently (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000176
+        description: update repository-level implementation-status verification commands once the first canonical LinkPlan vertical slice is implemented
+        verifications:
+          - command: go run ./cmd/yamlstatus books --indir . --check
+            result: PASS; language-rulebook-status.md names the LinkPlan tests (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
     partial:
       - id: COMP-000148
         description: 'Object-unit strategy partial (2026-11-19): one object per Sec module is implemented. sec build compiles every transitively called imported module into its own object with module-independent sec_sym_<sha256(FunctionID)> symbols, private specializations get internal linkage, and the objects link. ModuleIdentity stays separate from object identity, and ModuleID/source_filename name the Sec module. Remaining: whole-program and LTO unit strategies and their selection.'
     remaining:
-      - id: COMP-000149
-        description: introduce one canonical LinkPlan for every concrete CompilationPlan that requires binary linkage
-      - id: COMP-000150
-        description: make CompilationPlan.LinkEnvironment authoritative for object format, symbol model, entry convention, relocation model, platform linkage requirements, and linker capabilities
-      - id: COMP-000151
-        description: replace unstructured canonical linker-argument construction with typed link inputs carrying dependency provenance
-      - id: COMP-000152
-        description: resolve logical native dependencies into target-specific ResolvedNativeDependency and LinkInput forms before concrete invocation where supported
-      - id: COMP-000153
-        description: preserve provenance for project, FFI binding, initialization, shutdown, runtime, platform, and explicit-build link inputs
-      - id: COMP-000154
-        description: consume ProgramInitializationPlan and ProgramShutdownPlan requirements for startup objects, entry adapters, runtime/shutdown components, sections, and termination integration
-      - id: COMP-000155
-        description: represent symbol definitions and references using canonical native BinarySymbolIdentity or foreign linkage identity rather than source spelling
-      - id: COMP-000156
-        description: retain executable physical entry, generated startup chain, source-level main, required runtime/shutdown facilities, and platform retention roots
-      - id: COMP-000157
-        description: integrate static-storage reachability with deterministic static-destruction requirements so linker GC cannot remove storage required by ProgramShutdownPlan
-      - id: COMP-000158
-        description: retain compiler-generated callback thunks only through actual live callback contracts while preserving their address-based foreign reachability
-      - id: COMP-000159
-        description: support compiler-known PlatformRetentionRequirement inputs for reset vectors, interrupt vectors, fixed-address objects, hardware tables, and related target facilities
       - id: COMP-000160
         description: allow LTO to inline, internalize, merge units, coalesce compatible definitions, and remove private dead code while preserving binary surfaces, ABI contracts, foreign requirements, initialization/shutdown requirements, dynamic-link constraints, and platform roots
       - id: COMP-000161
         description: prevent whole-program optimization assumptions that violate LinkEnvironment dynamic-resolution, external-consumer, or interposition contracts
-      - id: COMP-000162
-        description: run final artifact verification against the resolved LinkPlan after external linker/toolchain success
-      - id: COMP-000163
-        description: verify target/output identity, entry contract, mandatory symbol resolution, permitted dynamic imports, required roots/surfaces, startup/shutdown facilities, ABI compatibility, native dependency realization, and stale-artifact constraints
-      - id: COMP-000164
-        description: resolve concrete LinkToolchain through LinkEnvironment and reject toolchains lacking required object-format, relocation, archive, LTO, dynamic-link, response-file, or platform capabilities
-      - id: COMP-000165
-        description: permit host configuration for locating compatible tools without allowing PATH/default-linker behavior to define target semantics
-      - id: COMP-000166
-        description: make linker search paths explicit LinkPlan inputs with provenance and prohibit accidental current-directory/host-global resolution from becoming canonical dependency semantics
-      - id: COMP-000167
-        description: expand target default libraries, runtime objects, startup objects, and similar driver defaults into canonical LinkPlan requirements even when materialized implicitly
       - id: COMP-000168
         description: support explicit target/toolchain-specific raw linker options only as build escape-hatch inputs that participate in fingerprints and cannot silently invalidate canonical invariants
-      - id: COMP-000169
-        description: materialize concrete linker inputs in deterministic plan-derived order independent of filesystem, map, source traversal, and worker completion order
-      - id: COMP-000170
-        description: include LinkPlan, LinkEnvironment, toolchain identity/version, input artifacts, resolved dependencies, generated startup/runtime/shutdown inputs, explicit options, LTO mode, output kind, and relevant reproducibility settings in link cache identity
-      - id: COMP-000171
-        description: map external linker errors to BinarySymbolIdentity, ForeignSymbolRequirement, source use, dependency provenance, and LinkRoot information where possible
-      - id: COMP-000172
-        description: expose resolved toolchain, inputs, dependencies, search paths, startup/runtime/shutdown components, effective explicit options, LTO mode, and output path for build diagnostics
-      - id: COMP-000173
-        description: add cross-compilation tests proving host startup objects, host system libraries, host object defaults, and host linker behavior cannot leak into target LinkPlan
-      - id: COMP-000174
-        description: add multi-Variant tests proving each selected Target Variant receives an independent LinkPlan, link operation, and output artifact
       - id: COMP-000175
-        description: add deterministic symbol, archive, provider, reachability, dead-stripping, LTO, toolchain-materialization, search-path, artifact-verification, cross-compilation, and diagnostic regression tests
-      - id: COMP-000176
-        description: update repository-level implementation-status verification commands once the first canonical LinkPlan vertical slice is implemented
+        description: "add LTO regression tests once an LTO unit strategy exists (COMP-000148, 000160, 000161); the other linking test families are in place"
       - id: COMP-000177
         description: integrate requested debug level and placement, exact image/companion correlation, post-LTO mapping finalization, and safe strip policy under compiler.debug-information-v1
     verifications:
@@ -837,14 +1047,12 @@ integrations:
         description: do not describe the existing direct clang invocation as canonical linking completion
     evidence:
       references:
-        - no canonical LinkPlan is constructed before concrete invocation
-        - no resolved LinkEnvironment owns target linkage semantics
-        - the default clang executable is resolved through host PATH
-        - explicit clang override compatibility is not validated against LinkEnvironment capabilities
-        - target linkage currently depends on LLVMTriple and external driver defaults
-        - link inputs, dependencies, roots and symbols are not typed provenance-bearing canonical facts
-        - output-affecting host environment is not modeled as canonical link state
-        - successful external process exit is accepted without canonical artifact verification
+        - internal/linking.BuildLinkPlan constructs the plan before the driver runs
+        - internal/linking.ResolveLinkEnvironment owns target linkage semantics; only x86_64 and aarch64 Linux have one
+        - the driver and linker are probed and checked against the environment; PATH only locates the default clang
+        - the driver gets no default libraries, startup objects or search paths, and a controlled process environment
+        - LinkPlan.VerifyArtifact checks the image before it is published
+        - sec build --keep-link-plan writes the resolved plan
   - id: compiler.program-initialization
     area: projects-initialization-and-build
     lifecycle:
@@ -883,6 +1091,7 @@ integrations:
       - cmd/compiler/build_entry.go
       - cmd/lsp/program_entry.go
       - internal/diagnostics/diagnostics.go
+      - mlir/lib/Conversion/SecToLLVM/SecToLLVM.cpp
     tests:
       - testdata/build/native/entry_cleanup.sec
       - cmd/compiler/binary_surface_test.go
@@ -895,6 +1104,8 @@ integrations:
       - internal/project/targets_test.go
       - cmd/compiler/build_entry_test.go
       - cmd/lsp/program_entry_test.go
+      - cmd/compiler/termination_status_native_test.go
+      - mlir/test/Conversion/SecToLLVM/command-entry.mlir
     implemented:
       - id: COMP-000178
         description: 'entry contract validation (2026-10-05): Analyzer.ValidateProgramEntry checks a command Target for exactly one concrete, non-generic, non-extern, module-level `fn main() int` without parameters in the entry module and a firmware Target for `fn main() void`; main in the entry module is the entry identity, so an overload is a duplicate; impl methods named main are not entries; library and test Targets are not checked. Diagnostics distinguish S1109 initialization.missing-entry (at the entry module declaration), S1110 initialization.invalid-entry (naming each departure: generic, extern, parameters, wrong return type such as Result), and S1111 initialization.duplicate-entry (with the first entry as related location), each with help (§ 21, § 22, § 25, § 26, § 27, § 42; TestProgramEntryContract covers the § 45.1 list except the generated test harness)'
@@ -966,15 +1177,25 @@ integrations:
         description: 'the physical entry is a generated adapter apart from source main (2026-12-25; initialization.md §§ 21, 23, 28): sec-lower-command-entry defines the C entry of the resolved target, calls source main by its semantic identity and maps the logical status to the target C int; targets without a linking stage are rejected before an entry is chosen (command-entry.mlir, TestEntryCleanupPrecedesShutdown, TestSecDeclarationsAreNotExportedSymbols)'
       - id: COMP-000212
         description: 'main-scope cleanup completes before shutdown (2026-12-25; initialization.md § 29): defers and owned locals of main run last to first inside source main, after the status is chosen and before the platform adapter continues (TestEntryCleanupPrecedesShutdown, entry_cleanup.sec)'
+      - id: COMP-000216
+        description: 'Command exit status mapping (initialization.md § 23; rules/corrections/applied/MD-101-MD-103-closure-correction-20261226-20261228.md § 2(1)): verify on the native track that logical zero stays success and a nonzero status never narrows to success, including a nonzero value whose low bits are zero; preserve directly representable statuses, use the platform failure mapping otherwise, and add the regression test'
+        verifications:
+          - command: llvm-lit test/Conversion/SecToLLVM/command-entry.mlir; go test ./cmd/compiler -run '^TestTerminationStatusKeepsFailure$'
+            result: 'PASS 2026-12-30: a status that the system cannot report becomes 1, so no failure ends as 0; a system without a mapping is an error'
+            date: "2026-12-30"
+        completed: "2026-12-30"
+      - id: COMP-000215
+        description: materialize resolved plans in MLIR and platform lowering and treat late missing semantic runtime requirements as invariant failures
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestPlannedRuntimeFacilitiesAreLinkRequirements$'
+            result: PASS TestPlannedRuntimeFacilitiesAreLinkRequirements (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
     remaining:
       - id: COMP-000213
         description: resolve the TargetProfile capability of every runtime facility (native threads, tasks/scheduler, detached execution, process support, static destruction) once profile families are resolved (MD-034); runtime requirements are already derived from the semantic program before lowering and heap allocation is resolved against the allocation profile
       - id: COMP-000214
         description: transfer legal detached execution to program shutdown ownership and cancel or clean it before dependent runtime teardown
-      - id: COMP-000215
-        description: materialize resolved plans in MLIR and platform lowering and treat late missing semantic runtime requirements as invariant failures
-      - id: COMP-000216
-        description: 'Command exit status mapping (initialization.md § 23; rules/corrections/applied/MD-101-MD-103-closure-correction-20261226-20261228.md § 2(1)): verify on the native track that logical zero stays success and a nonzero status never narrows to success, including a nonzero value whose low bits are zero; preserve directly representable statuses, use the platform failure mapping otherwise, and add the regression test'
     verifications:
       - command: go test ./internal/sema -run 'TestEntryCannotCompleteOwningChildExecution|TestProgramTerminationPaths' -count=1
         result: passed on 2026-11-12 (entry completion with child execution, normal and forced termination paths)
@@ -1168,6 +1389,13 @@ integrations:
         description: '2026-11-18: cancellable semantic CTE produces the compiler-owned Cancelled outcome at execution checkpoints and before result publication. AnalyzeContext carries the same context through required-value probes and deferred static evaluation, returning context.Canceled or DeadlineExceeded separately from source diagnostics. Cancelled analysis discards request-local CTE results, pending roots, memoized successes and diagnostics; callers must discard its other analysis facts. OptionalCompileTimeValueContext preserves cancellation as an error rather than an ordinary failed-fold result. Cancellation cannot become a ResourceLimit, a catchable Sec error or a cached semantic impossibility; existing context-free APIs remain compatible. Deterministic mid-execution, recursive/loop/handled source, deadline, budget-precedence and fresh-retry tests verify this service requirement. Active LSP request scheduling and general compiler-pass cancellation remain separately owned by tooling.lsp-module-diagnostic-scheduling.'
       - id: COMP-000260
         description: 'materialize supported scalar, fixed aggregate, enum/union/Option/Result, and immutable string values through ordinary target storage/layout lowering (2026-12-22: native static_values.sec, static_tables.sec, static_tagged_values.sec, string_enums.sec)'
+      - id: COMP-000269
+        description: audit every compiler-known Sec declaration for complete canonical declaration and owning module (declaration authority A or B per compiler_known_members.md § 113C)
+        verifications:
+          - command: go test ./internal/sema -run '^TestCompilerKnownDeclarationAuthorityMatchesCore$'
+            result: PASS TestCompilerKnownDeclarationAuthorityMatchesCore (2026-12-30)
+            date: "2026-12-30"
+        completed: "2026-12-30"
     partial:
       - id: COMP-000261
         description: 'Started (moved to partial 2026-11-22; the text records the done part and what remains): MD-049 scale-bearing compile-time decimals (correction § 13(1)-(4); semantic_ir.md § 128(1)). Done: DefaultConstant.Decimal holds the (coefficient, scale) pair beside Exact; literals keep their spelled scale, an integer in decimal context has scale 0, unary minus keeps the scale, immutable bindings carry it, and decimal + - * / % use constant.EvaluateDecimal, so CTE follows the runtime scale policy, the zero-product max and nearest-even quotient rounding (an inexact quotient such as One / Three is now rounded instead of rejected, per compile_time_evaluation.md § 2(3)); RangeContract.MinDecimal/MaxDecimal keep each decimal bound''s pair, and semanticCompileTimeDecimal never parses formatted text. Tests: TestCompileTimeDecimalsCarryScale (T29-T36), TestDecimalRangeBoundsCarryScale (T01, T48 bounds), TestCompileTimeDecimalQuotientRoundsLikeRuntime; contract_named_operators_invalid.sec no longer expects the Inexact rejection. Remaining: values established by the semantic CTE executor (calls), imported bindings across modules (T49), generic specialization, arithmetic failures reported as typed ArithmeticError CTE failures instead of falling back, and the default-resolution and Semantic IR consumers that still read Exact/Lexeme.'
@@ -1186,8 +1414,6 @@ integrations:
         description: integrate CTE as a semantic service around typed Sema/Semantic IR and the Sec MLIR -> MLIR -> LLVM -> artifact pipeline
       - id: COMP-000268
         description: allow MLIR infrastructure reuse internally only when canonical Sec and target-plan semantics are preserved
-      - id: COMP-000269
-        description: audit every compiler-known Sec declaration for complete canonical declaration and owning module (declaration authority A or B per compiler_known_members.md § 113C)
     specification:
       required_tests:
         - description: plan-time attribute expression accepts permitted plan inputs and rejects ordinary semantic user-function dependency

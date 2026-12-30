@@ -23,6 +23,9 @@ import (
 	"sec/internal/project"
 )
 
+// projectOrigin marks the binding package at the root of the project itself.
+const projectOrigin = "project"
+
 // Layer is the semantic layer of a selected binding module (§ 8.6(2)).
 type Layer uint8
 
@@ -75,6 +78,25 @@ func Resolve(root, variant string, platform target.Target) (*Plan, []string) {
 	return ResolveSnapshotInRoot(handle, root, variant, platform, manifest)
 }
 
+// Unresolved says why a Variant that names no c_bindings has no binding
+// environment, for example because several fit. That is no error of the
+// project until a source uses a binding name, so Resolve keeps silent about
+// it. It returns "" when nothing can be said.
+// Rules: MD-021 correction §§ 8.5(2), 8.7(1).
+func Unresolved(root, variant string, platform target.Target) string {
+	handle, err := os.OpenRoot(root)
+	if err != nil {
+		return ""
+	}
+	defer handle.Close()
+	manifest, err := handle.ReadFile(filepath.FromSlash(".sec/sec.toml"))
+	if err != nil {
+		return ""
+	}
+	_, problems := resolveSnapshot(handle, root, variant, platform, manifest, true)
+	return strings.Join(problems, "; ")
+}
+
 // ResolveInRoot shares CLI/LSP binding selection while confining every read and
 // selected module lookup to the retained project root, including symlink swaps.
 // Rules: MD-021 correction §§8.3,8.5–8.7; harness design notes §§5(6)–(7),7(3).
@@ -90,7 +112,13 @@ func ResolveInRoot(handle *os.Root, root, variant string, platform target.Target
 // selection, preserving consistency when the source file changes concurrently.
 // Rules: MD-021 correction §8.7; rules/projects/projects.md §49(1)-(3).
 func ResolveSnapshotInRoot(handle *os.Root, root, variant string, platform target.Target, manifest []byte) (*Plan, []string) {
+	return resolveSnapshot(handle, root, variant, platform, manifest, false)
+}
 
+// resolveSnapshot is ResolveSnapshotInRoot; explain also reports why a
+// Variant without c_bindings got no environment.
+// Rules: MD-021 correction §§ 8.5(2), 8.7.
+func resolveSnapshot(handle *os.Root, root, variant string, platform target.Target, manifest []byte, explain bool) (*Plan, []string) {
 	if variant == "" {
 		if variant = UniqueVariant(string(manifest), platform); variant == "" {
 			return nil, nil
@@ -105,7 +133,7 @@ func ResolveSnapshotInRoot(handle *os.Root, root, variant string, platform targe
 		return nil, problems
 	}
 	fail := func(diagnostics []cbindings.Diagnostic) (*Plan, []string) {
-		if !selectors.Selected {
+		if !selectors.Selected && !explain {
 			return nil, nil
 		}
 		problems := make([]string, len(diagnostics))
@@ -130,7 +158,7 @@ func ResolveSnapshotInRoot(handle *os.Root, root, variant string, platform targe
 	if selectors.Selected {
 		request.Selector = &cbindings.Selector{ID: selectors.BindingsID, Version: selectors.BindingsVersion, Environment: selectors.BindingsEnvironment}
 	}
-	resolution, files, diagnostics, problems := Select(handle, root, request, pkg, "project")
+	resolution, files, diagnostics, problems := Select(handle, root, request, pkg, projectOrigin)
 	if len(diagnostics) != 0 {
 		return fail(diagnostics)
 	}

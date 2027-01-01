@@ -20,7 +20,7 @@ bounded_memory = "strict"
 `
 	for _, family := range []string{"hosted", "rtos", "freestanding"} {
 		t.Run(family, func(t *testing.T) {
-			definition := target.Definition{Profile: family}
+			definition := target.Definition{OS: map[string]string{"hosted": "linux", "rtos": "freertos", "freestanding": "baremetal"}[family], Profile: family}
 			base, err := (PlanSelection{}).ResolveTargetProfile(definition)
 			if err != nil || base.BoundedMemory != (layout.BoundedMemoryFacts{Policy: layout.BoundedMemoryPermissive, Provenance: "default"}) {
 				t.Fatalf("default = %+v, %v", base, err)

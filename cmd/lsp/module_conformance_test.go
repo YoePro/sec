@@ -13,7 +13,7 @@ import (
 // a valid project has no diagnostic in its entry file.
 // Rules: rules/projects/modules.md — §§ 3-16, 21, 23-24.
 func TestModuleConformance(t *testing.T) {
-	manifest, err := os.ReadFile("../../testdata/projects/model/sec.toml")
+	manifest, err := os.ReadFile("../../testdata/projects/no_targets/sec.toml")
 	if err != nil {
 		t.Fatal(err)
 	}

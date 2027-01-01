@@ -1,0 +1,24 @@
+// A character literal converts to an integer type by its exact scalar value,
+// so the conversion cannot fail when the value fits.
+module main
+
+fn IsDigit(value: byte) bool {
+	return value in byte('0')..byte('9')
+}
+
+fn main() int {
+	let slash := byte('/')
+	if slash != 47 {
+		return 1
+	}
+	if !IsDigit(53) || IsDigit(slash) {
+		return 2
+	}
+	if uint16('€') != 0x20AC || int('\u{1F98A}') != 0x1F98A {
+		return 3
+	}
+	if byte('\n') != 10 || byte('\'') != 39 {
+		return 4
+	}
+	return 0
+}

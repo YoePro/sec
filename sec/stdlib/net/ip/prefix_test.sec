@@ -1,0 +1,46 @@
+module ip
+
+fn _NetworkText(text: string) string {
+    let network := try Network.Parse(text) {
+        Err(_) => return "invalid"
+    }
+    return try network.ToString() {
+        Err(_) => "allocation"
+    }
+}
+
+fn _NetworkContains(text: string, address: string) bool {
+    let network := try Network.Parse(text) {
+        Err(_) => return false
+    }
+    let parsed := try Address.Parse(address) {
+        Err(_) => return false
+    }
+    return network.Contains(parsed)
+}
+
+test "Network.Parse clears host bits" {
+    testing.ExpectEqual("192.0.2.0/24", _NetworkText("192.0.2.27/24"))
+    testing.ExpectEqual("192.0.2.16/28", _NetworkText("192.0.2.27/28"))
+    testing.ExpectEqual("0.0.0.0/0", _NetworkText("192.0.2.27/0"))
+    testing.ExpectEqual("192.0.2.27/32", _NetworkText("192.0.2.27/32"))
+    testing.ExpectEqual("2001:db8::/32", _NetworkText("2001:db8:1:2::1/32"))
+    testing.ExpectEqual("2001:db8:8000::/33", _NetworkText("2001:db8:ffff::1/33"))
+    testing.ExpectEqual("::/0", _NetworkText("2001:db8::1/0"))
+    testing.ExpectEqual("2001:db8::1/128", _NetworkText("2001:db8::1/128"))
+}
+
+test "Network.Parse rejects malformed text" {
+    for text in ["", "/", "192.0.2.0", "192.0.2.0/", "192.0.2.0/33", "192.0.2.0/08", "192.0.2.0/+8", "192.0.2.0/8/8", "::/129", "::/1000", "example.com/24"] {
+        testing.ExpectEqual("invalid", _NetworkText(text))
+    }
+}
+
+test "Network.Contains compares only the prefix" {
+    testing.ExpectEqual(true, _NetworkContains("192.0.2.0/24", "192.0.2.255"))
+    testing.ExpectEqual(false, _NetworkContains("192.0.2.0/24", "192.0.3.0"))
+    testing.ExpectEqual(true, _NetworkContains("0.0.0.0/0", "255.255.255.255"))
+    testing.ExpectEqual(true, _NetworkContains("fe80::/10", "febf::1"))
+    testing.ExpectEqual(false, _NetworkContains("fe80::/10", "fec0::1"))
+    testing.ExpectEqual(false, _NetworkContains("0.0.0.0/0", "::1"))
+}

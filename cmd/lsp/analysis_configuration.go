@@ -9,6 +9,8 @@ import (
 	"sec/internal/ast"
 	"sec/internal/compiler/planning"
 	"sec/internal/diagnostics"
+	"sec/internal/layout"
+	lspserver "sec/internal/lsp/server"
 	platformtarget "sec/internal/platform/target"
 	"sec/internal/project"
 	"sec/internal/sema"
@@ -59,6 +61,11 @@ func configureLSPAnalyzer(analyzer *sema.Analyzer, program *ast.Program, sourceP
 	targetOS, targetArch := analyzer.PlanTarget()
 	request := lspPlanRequest(sourcePath, overlay, platformtarget.Target{OS: targetOS, Arch: targetArch})
 	request.Configure(analyzer, program)
+	// Without one scalar plan, sources are still selected for the active
+	// target; declarations must be selected for the same one.
+	if targetOS == "" {
+		analyzer.SetSourceSelection(lspSourceSelection(sourcePath, overlay, lspActiveTarget(program, sourcePath, overlay)))
+	}
 	policy := diagnostics.ParseRulePolicy(request.Manifest)
 	analyzer.SetDiagnosticRules(analysisChecksForSource(sourcePath, overlay).diagnosticRules(policy))
 }
@@ -89,6 +96,13 @@ func lspPlanRequest(sourcePath string, overlay sourceOverlay, platform platformt
 	return request
 }
 
+// lspSourceSelection is the source selection of a document's plan for target.
+// Rules: rules/foundations/attributes.md — §§ 13, 79; rules/tooling/lsp.md — "Target-aware analysis".
+func lspSourceSelection(sourcePath string, overlay sourceOverlay, target platformtarget.Target) sema.SourceSelection {
+	selection, _ := lspPlanRequest(sourcePath, overlay, target).SourceSelection()
+	return selection
+}
+
 // lspManifestParameters are the typed compile-time parameters that a document
 // sees, with the overrides of the editor's plan applied.
 // Rules: rules/projects/projects.md — §§ 24, 25(2); rules/foundations/attributes.md — § 27.
@@ -104,14 +118,17 @@ func newTargetLSPAnalyzer(uri string, program *ast.Program, overlay sourceOverla
 	// document, including unsaved directives; imported directives do not select
 	// the active document's allocation profile.
 	if len(programs) > 0 && programs[0] != nil {
-		for _, statement := range programs[0].Statements {
-			directive, ok := statement.(*ast.TargetDirective)
-			// A canonical file-level @target selects source; only the
-			// #target compatibility form chooses the analysis plan.
-			if !ok || directive == nil || directive.Canonical || (directive.Token.File != "" && filepath.Clean(directive.Token.File) != filepath.Clean(sourcePath)) {
+		for _, directive := range programs[0].FileTargetDirectives() {
+			if directive.Token.File != "" && filepath.Clean(directive.Token.File) != filepath.Clean(sourcePath) {
 				continue
 			}
-			target := platformtarget.Target{OS: platformtarget.NormalizeOS(directive.OS), Arch: platformtarget.NormalizeArch(directive.Arch)}
+			// The document's plan already satisfies its #target, or the
+			// document is analyzed for a target that does.
+			plan := lspPlanTarget(sourcePath, overlay)
+			target, directed := lspserver.ProgramTarget(&ast.Program{Statements: []ast.Statement{directive}}, plan)
+			if !directed || target == plan {
+				break
+			}
 			if definition, found := platformtarget.Find(target); found {
 				if plan, err := definition.ScalarPlan(); err == nil {
 					analyzer := sema.NewAnalyzerWithScalarPlanAndDepth(plan, depth)
@@ -120,7 +137,7 @@ func newTargetLSPAnalyzer(uri string, program *ast.Program, overlay sourceOverla
 				}
 			}
 			analyzer := sema.NewAnalyzerWithDepth(depth)
-			analyzer.SetAllocationProfile("")
+			analyzer.SetAllocationCapabilities(layout.UnresolvedAllocation(""))
 			analyzer.SetPitfallSourcePriority([]string{sourcePath})
 			return analyzer
 		}
@@ -142,13 +159,13 @@ func newTargetLSPAnalyzer(uri string, program *ast.Program, overlay sourceOverla
 	if definition, found := platformtarget.Find(platformtarget.Host()); found && lspAllowsHostScalarPlan(sourcePath, overlay) {
 		if plan, err := definition.ScalarPlan(); err == nil {
 			analyzer := sema.NewAnalyzerWithScalarPlanAndDepth(plan, depth)
-			analyzer.SetAllocationProfile(lspAllocationCapabilities(sourcePath).Profile)
+			analyzer.SetAllocationCapabilities(lspAllocationCapabilities(sourcePath))
 			analyzer.SetPitfallSourcePriority([]string{sourcePath})
 			return analyzer
 		}
 	}
 	analyzer := sema.NewAnalyzerWithDepth(depth)
-	analyzer.SetAllocationProfile(lspAllocationCapabilities(sourcePath).Profile)
+	analyzer.SetAllocationCapabilities(lspAllocationCapabilities(sourcePath))
 	analyzer.SetPitfallSourcePriority([]string{sourcePath})
 	return analyzer
 }

@@ -123,7 +123,7 @@ func contractPredicateLabel(predicate sema.ResolvedContractPredicate) string {
 }
 
 // declarationSelection returns the @target/@when attributes of the source
-// declaration at token, which the active plan selected for this call.
+// declaration at token and of the declaration groups around it, which the active plan selected for this call.
 func declarationSelection(program *ast.Program, token lexer.Token) string {
 	var found string
 	walkLSPNodes(program, func(node any) {
@@ -135,6 +135,11 @@ func declarationSelection(program *ast.Program, token lexer.Token) string {
 			return
 		}
 		var parts []string
+		for _, statement := range program.Statements {
+			if group, ok := statement.(*ast.TargetGroup); ok && group.Contains(fn.Token) {
+				parts = append(parts, attributeSpelling(group.Attribute))
+			}
+		}
 		for _, attribute := range fn.Attributes {
 			if attribute != nil && attribute.Name != nil && (attribute.Name.Value == "target" || attribute.Name.Value == "when") {
 				parts = append(parts, attributeSpelling(attribute))

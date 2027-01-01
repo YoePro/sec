@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"sec/internal/ast"
 	"sec/internal/layout"
 	"sec/internal/lexer"
 	"sec/internal/parser"
@@ -49,6 +50,7 @@ func TestUnsafeFunctionBodyRemainsExplicit(t *testing.T) {
 // The platform implementations must also meet unsafe.md §7(1–3) after
 // removing implicit body permission; this checks body semantics under each
 // scalar plan, independently of source selection and sibling-module loading.
+// The armv7 file is not implemented: it declares nothing until it is.
 // Rules: rules/memory/unsafe.md — §7(1–3); rules/platform/inline_assembly.md — § 25.
 func TestUnsafePlatformSyscallBodiesRemainValid(t *testing.T) {
 	for _, arch := range []string{"amd64", "arm64", "armv7"} {
@@ -62,6 +64,11 @@ func TestUnsafePlatformSyscallBodiesRemainValid(t *testing.T) {
 			parsed := p.Parse()
 			if parsed.HasErrors {
 				t.Fatal(p.Errors())
+			}
+			for _, statement := range parsed.Program.Statements {
+				if function, declares := statement.(*ast.FunctionDeclaration); declares && arch == "armv7" {
+					t.Errorf("armv7 is not implemented but declares %s", function.Name)
+				}
 			}
 			width := uint16(64)
 			if arch == "armv7" {

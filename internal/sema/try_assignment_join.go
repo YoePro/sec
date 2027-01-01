@@ -157,12 +157,13 @@ func (a *Analyzer) sequenceElementFailureEntry(stmt *ast.AssignmentStatement, be
 }
 
 // mapUpsertFailureEntry is the failure edge of a fallible map upsert
-// (`try users[id] <- user`): the replacement was evaluated, but a pre-commit
-// failure (structural growth) never accepted it, so the directly reserved
+// (`try users[id] <- user`) or of a checked write to a part of a constrained
+// value (`try tokens[i] <- token`): the replacement was evaluated, but a pre-commit
+// failure (structural growth, a broken contract) never accepted it, so the directly reserved
 // `<-` source stays owned and available; transfers an operand expression
 // completed on its own are not rolled back (MD-135; collections.md
 // § 6.7A(4)–(6), § 14.5).
-// Rules: rules/collections/collections.md — §§ 6.7A(4)–(6), 14.5.
+// Rules: rules/collections/collections.md — §§ 6.7A(4)–(6), 14.5; rules/types/contracts.md — § 17.1(5).
 func (a *Analyzer) mapUpsertFailureEntry(stmt *ast.AssignmentStatement, before, failure branchAnalysis) branchAnalysis {
 	if stmt.Ownership != ast.OwnershipMove {
 		return failure

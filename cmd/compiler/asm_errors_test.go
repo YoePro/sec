@@ -99,7 +99,7 @@ func TestAsmForOtherTargets(t *testing.T) {
 		{"linux-armv7", "uint32", "r0", "adds r0, r0, #1\\nbne 1f\\n1:", `"={r0},{r0},~{cc},~{memory}"`},
 	} {
 		source := filepath.Join(t.TempDir(), "main.sec")
-		text := "module main\nfn Add(value: " + test.width + ") " + test.width + " {\n    unsafe {\n        asm { \"" + test.body + "\" inputs: " + test.register + "(value) outputs: " + test.register + "(result) clobbers: flags, memory }\n        return result\n    }\n}\n\nfn main() int {\n    if Add(1) != 2 { return 1 }\n    return 0\n}\n"
+		text := "module main\nfn Add(value: " + test.width + ") " + test.width + " {\n    unsafe {\n        asm { \"" + test.body + "\" inputs: " + test.register + "(value) outputs: " + test.register + "(result: " + test.width + ") clobbers: flags, memory }\n        return result\n    }\n}\n\nfn main() int {\n    if Add(1) != 2 { return 1 }\n    return 0\n}\n"
 		if err := os.WriteFile(source, []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}

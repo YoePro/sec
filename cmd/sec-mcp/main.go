@@ -11,7 +11,7 @@ import (
 	"os/signal"
 )
 
-const usage = `usage: sec-mcp --project ROOT [--approve PLAN_SHA256 ...]
+const usage = `usage: sec-mcp --project ROOT [--governance DIR] [--approve PLAN_SHA256 ...]
 
 Serve C-binding and project profile/allocation inspection, resolution, planning
 and diff over local
@@ -19,13 +19,18 @@ MCP stdio. Without --approve only read-only tools are available. Each --approve
 allows applying exactly that reviewed project-bound plan; input JSON cannot
 grant approval or change the selected root. No harness configuration file or
 network listener is used. stdout is reserved for MCP; diagnostics use stderr.
+
+--governance DIR additionally exposes read-only governance.select through the
+shared yamlstatus engine. DIR names the ledger directory containing index.yaml;
+its parent supplies decision registers. Tool input cannot change this root.
 `
 
 // options are trusted launch configuration, never MCP tool input.
 // Rules: harness design notes §§2(1),5(5)–(7),8.
 type options struct {
-	project  string
-	approved approvals
+	project    string
+	governance string
+	approved   approvals
 }
 
 // parseOptions fixes scope and approvals before accepting protocol messages.
@@ -36,6 +41,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 	flags.SetOutput(stderr)
 	flags.Usage = func() { fmt.Fprint(stderr, usage) }
 	flags.StringVar(&opts.project, "project", "", "explicit Sec project root")
+	flags.StringVar(&opts.governance, "governance", "", "optional explicit governance ledger directory (read-only work selection)")
 	flags.Var(&opts.approved, "approve", "exact reviewed project-bound plan SHA-256 (repeatable)")
 	if err := flags.Parse(args); err != nil {
 		return opts, err

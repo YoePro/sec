@@ -33,6 +33,7 @@ func TestProvenArenaCapacityExceedance(t *testing.T) {
 				for _, disabled := range []bool{false, true} {
 					t.Run(fmt.Sprintf("%s/%s/%s/off=%v", arch, depth, policy, disabled), func(t *testing.T) {
 						plan := base
+						plan.Allocation = layout.AssumedAllocation("hosted") // armv7 has no qualified heap
 						plan.BoundedMemory = layout.BoundedMemoryFacts{Policy: policy, Provenance: "variant.test.allocation"}
 						parsed := parser.New(lexer.NewWithFile(string(source), "arena_capacity_exceedance.sec")).Parse()
 						if parsed.HasErrors {

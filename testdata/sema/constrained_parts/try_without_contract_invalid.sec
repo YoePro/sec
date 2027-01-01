@@ -1,0 +1,15 @@
+module main
+// want: try assignment requires a fallible assignment target
+
+type Ids int[3] unique
+type Pair int[2] notEmpty
+type Box struct {
+    Items: Ids,
+    Count: int,
+}
+
+fn Use(box: ref mut Box) void {
+    try box.Count = 3 {
+        Err(_) => {}
+    }
+}

@@ -2,14 +2,14 @@
 
 - **Status:** Draft — proposed public API; pending design approval
 - **Created:** 2026-10-10
-- **Last updated:** 2026-12-05
+- **Last updated:** 2027-01-01
 - **Document revision:** 0.2
 - **Language version:** Sec 0.1 (proposed library surface)
 - **Canonical path:** `stdlib/os/env/std-os-env.md`
 - **Repository path:** `sec/stdlib/os/env/std-os-env.md`
 - **Replaces:** Revision 0.1 (scaffold)
 - **Repository baseline:** `0d05f8c5e64f02976de556ad656fda432d20e3f1`
-- **Implementation status:** Not implemented; API proposal only
+- **Implementation status:** Linux: `Env` and the process environment (§§ 4–6) are implemented. Startup arguments (§ 7) return `Unsupported`. No other target is implemented.
 
 ## 1. Purpose and ownership
 

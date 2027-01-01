@@ -60,71 +60,173 @@ func (a *Analyzer) ExcludedDeclarations() []ast.Statement {
 	return append([]ast.Statement(nil), a.excludedStatements...)
 }
 
-// selectActiveSource applies file-level and statement-level `@target` and
-// statement-level `@when` (attributes.md § 13 steps 2–5) and returns the
-// active program with the selection diagnostics.
+// sourceActivity decides which statements of a program one plan selects: the
+// file's #target, the enclosing declaration groups, and the statement's own
+// @target and @when, combined by AND.
+type sourceActivity struct {
+	selection SourceSelection
+	files     map[string]*ast.TargetDirective
+	groups    []*ast.TargetGroup
+}
+
+// activity reads the file directives and declaration groups of statements.
+// Rules: rules/foundations/attributes.md — §§ 13, 15, 16.1.
+func (selection SourceSelection) activity(statements []ast.Statement) sourceActivity {
+	activity := sourceActivity{selection: selection, files: map[string]*ast.TargetDirective{}}
+	for _, statement := range statements {
+		switch statement := statement.(type) {
+		case *ast.TargetDirective:
+			if statement != nil && activity.files[statement.Token.File] == nil {
+				activity.files[statement.Token.File] = statement
+			}
+		case *ast.TargetGroup:
+			if statement != nil {
+				activity.groups = append(activity.groups, statement)
+			}
+		}
+	}
+	return activity
+}
+
+// enclosing returns the selectors of the declaration groups around a token,
+// outermost first.
+// Rules: rules/foundations/attributes.md — § 16.1(3).
+func (activity sourceActivity) enclosing(token lexer.Token) []ast.TargetSelector {
+	var selectors []ast.TargetSelector
+	for _, group := range activity.groups {
+		if group.Contains(token) {
+			selectors = append(selectors, group.Attribute.TargetSelectors()...)
+		}
+	}
+	return selectors
+}
+
+// fileActive reports whether the file of a token has no #target or one that
+// matches the plan.
+// Rules: rules/foundations/attributes.md — § 15.
+func (activity sourceActivity) fileActive(file string) bool {
+	directive := activity.files[file]
+	return directive == nil || activity.selection.targetMatches(directive.Selectors)
+}
+
+// own evaluates the @target and @when of one statement. selects reports that
+// it has any; a condition that has no value selects nothing.
+// Rules: rules/foundations/attributes.md — §§ 16, 26–28.
+func (activity sourceActivity) own(statement ast.Statement) (target []ast.TargetSelector, selects, active bool, problems []Error) {
+	active = true
+	for _, attribute := range ast.StatementAttributes(statement) {
+		if attribute == nil || attribute.Name == nil {
+			continue
+		}
+		switch attribute.Name.Value {
+		case "target":
+			selects = true
+			target = attribute.TargetSelectors()
+			active = active && activity.selection.targetMatches(target)
+		case "when":
+			selects = true
+			if len(attribute.Arguments) != 1 || attribute.Arguments[0] == nil {
+				continue
+			}
+			value, problem := activity.selection.whenValue(attribute.Arguments[0].Value)
+			if problem != nil {
+				problems = append(problems, *problem)
+			}
+			active = active && problem == nil && value
+		}
+	}
+	return target, selects, active, problems
+}
+
+// Active returns the activity of the statements of one program under the plan.
+// Loaders use it to leave out the files and imports that the plan excludes, so
+// they agree with the analysis that follows.
+// Rules: rules/foundations/attributes.md — §§ 13, 31, 79; rules/projects/modules.md — § 3.
+func (selection SourceSelection) Active(program *ast.Program) func(ast.Statement) bool {
+	if program == nil || selection.Target == nil {
+		return func(ast.Statement) bool { return true }
+	}
+	activity := selection.activity(program.Statements)
+	return func(statement ast.Statement) bool {
+		token := selectionStatementToken(statement)
+		_, _, active, _ := activity.own(statement)
+		return active && activity.fileActive(token.File) && selection.targetMatches(activity.enclosing(token))
+	}
+}
+
+// FileActive reports whether the #target of a parsed source file admits the
+// plan. A file without one belongs to every plan.
+// Rules: rules/foundations/attributes.md — §§ 15, 25; rules/projects/modules.md — § 3.
+func (selection SourceSelection) FileActive(program *ast.Program) bool {
+	for _, directive := range program.FileTargetDirectives() {
+		if selection.Target != nil && !selection.targetMatches(directive.Selectors) {
+			return false
+		}
+	}
+	return true
+}
+
+// selectActiveSource applies #target, @target (statements and declaration
+// groups) and @when (attributes.md § 13 steps 2–5) and returns the active
+// program with the selection diagnostics.
 // Rules: rules/foundations/attributes.md — §§ 13, 15–17, 21–28; rules/projects/projects.md — § 24.
 func (a *Analyzer) selectActiveSource(program *ast.Program) (*ast.Program, []Error) {
 	a.excludedStatements = nil
-	a.fileTargets = map[string][]ast.TargetSelector{}
+	a.sourceActivity = sourceActivity{}
 	if program == nil || a.sourceSelection == nil {
 		return program, nil
 	}
 	selection := *a.sourceSelection
+	activity := selection.activity(append(append([]ast.Statement(nil), program.Statements...), program.ExcludedSources...))
+	a.sourceActivity = activity
 	errors := []Error{}
-	fileActive := map[string]bool{}
-	for _, directive := range program.FileTargetDirectives() {
-		// The #target compatibility form keeps its existing module-assembly
-		// and validation paths; the canonical form selects here.
-		if !directive.Canonical {
-			continue
+	fileImpossible := map[string]bool{}
+	files := []string{}
+	for file := range activity.files {
+		files = append(files, file)
+	}
+	sort.Strings(files)
+	for _, file := range files {
+		found := selection.impossibleTarget("#target", activity.files[file].Selectors)
+		fileImpossible[file] = len(found) != 0
+		errors = append(errors, found...)
+	}
+	// A condition is judged together with the ones around it. Where those are
+	// impossible already, one report is enough.
+	combined := func(token lexer.Token, outer, own []ast.TargetSelector) []Error {
+		if directive := activity.files[token.File]; directive != nil {
+			outer = append(append([]ast.TargetSelector(nil), directive.Selectors...), outer...)
 		}
-		file := directive.Token.File
-		if _, decided := fileActive[file]; !decided {
-			fileActive[file] = selection.targetMatches(directive.Selectors)
-			a.fileTargets[file] = directive.Selectors
-			errors = append(errors, selection.impossibleTarget(directive.Selectors)...)
+		if fileImpossible[token.File] || len(selection.impossibleTarget("@target", outer)) != 0 {
+			return nil
 		}
+		return selection.impossibleTarget("@target", append(append([]ast.TargetSelector(nil), outer...), own...))
+	}
+	for _, group := range activity.groups {
+		errors = append(errors, combined(group.Token, activity.enclosing(group.Token), group.Attribute.TargetSelectors())...)
 	}
 	active := make([]ast.Statement, 0, len(program.Statements))
 	variants := []selectionVariant{}
 	for _, statement := range program.Statements {
+		if _, group := statement.(*ast.TargetGroup); group {
+			continue
+		}
 		token := selectionStatementToken(statement)
-		if fileOK, decided := fileActive[token.File]; decided && !fileOK {
+		if !activity.fileActive(token.File) {
 			if _, directive := statement.(*ast.TargetDirective); !directive {
 				a.excludedStatements = append(a.excludedStatements, statement)
 			}
 			continue
 		}
-		attributes := ast.StatementAttributes(statement)
-		selected := true
-		var target []ast.TargetSelector
-		hasSelection := false
-		for _, attribute := range attributes {
-			if attribute == nil || attribute.Name == nil {
-				continue
-			}
-			switch attribute.Name.Value {
-			case "target":
-				hasSelection = true
-				target = attributeSelectors(attribute)
-				selected = selected && selection.targetMatches(target)
-				errors = append(errors, selection.impossibleTarget(target)...)
-			case "when":
-				hasSelection = true
-				if len(attribute.Arguments) != 1 || attribute.Arguments[0] == nil {
-					continue
-				}
-				value, problem := selection.whenValue(attribute.Arguments[0].Value)
-				if problem != nil {
-					errors = append(errors, *problem)
-					selected = false
-					continue
-				}
-				selected = selected && value
-			}
+		groups := activity.enclosing(token)
+		own, selects, selected, problems := activity.own(statement)
+		errors = append(errors, problems...)
+		if len(own) != 0 {
+			errors = append(errors, combined(token, groups, own)...)
 		}
-		if hasSelection {
+		target := append(groups, own...)
+		selected = selected && selection.targetMatches(target)
+		if selects || len(groups) != 0 {
 			if name, kind, ok := selectionIdentity(statement); ok {
 				variants = append(variants, selectionVariant{statement: statement, name: name, kind: kind, target: target, active: selected})
 			}
@@ -134,6 +236,13 @@ func (a *Analyzer) selectActiveSource(program *ast.Program) (*ast.Program, []Err
 			continue
 		}
 		active = append(active, statement)
+	}
+	for _, statement := range program.ExcludedSources {
+		switch statement.(type) {
+		case *ast.TargetDirective, *ast.TargetGroup:
+		default:
+			a.excludedStatements = append(a.excludedStatements, statement)
+		}
 	}
 	shapeErrors, duplicates := checkSelectionVariants(variants, selection)
 	errors = append(errors, shapeErrors...)
@@ -147,14 +256,65 @@ func (a *Analyzer) selectActiveSource(program *ast.Program) (*ast.Program, []Err
 		active = filtered
 	}
 	selected := *program
-	selected.Statements = active
+	selected.Statements, selected.ExcludedSources = active, nil
 	return &selected, errors
+}
+
+// reportDeprecatedTargetSelectors warns about `arch: "any"` in the program's
+// own sources, selected by the plan or not.
+// Rules: rules/foundations/attributes.md — § 17(8).
+func (a *Analyzer) reportDeprecatedTargetSelectors(program *ast.Program) {
+	if program == nil {
+		return
+	}
+	report := func(attribute *ast.Attribute) {
+		if attribute == nil || !a.userSource(attribute.Token) {
+			return
+		}
+		for _, selector := range attribute.TargetSelectors() {
+			if ast.UnrestrictedSelector(selector.Name, selector.Value) {
+				a.addWarningAtTokenWithMetadata(selector.Token, diagnostics.DeprecatedTargetSelector,
+					"Omit `arch`; a selection without it matches every architecture.",
+					"arch: %q in %s%s is deprecated", selector.Value, attribute.Token.Lexeme, attribute.Name.Value)
+			}
+		}
+	}
+	for _, statement := range append(append([]ast.Statement(nil), program.Statements...), program.ExcludedSources...) {
+		switch statement := statement.(type) {
+		case *ast.TargetDirective:
+			if statement != nil {
+				report(statement.Attribute)
+			}
+		case *ast.TargetGroup:
+			if statement != nil {
+				report(statement.Attribute)
+			}
+		default:
+			for _, attribute := range ast.StatementAttributes(statement) {
+				if attribute != nil && attribute.Name != nil && attribute.Name.Value == "target" {
+					report(attribute)
+				}
+			}
+		}
+	}
+}
+
+// restrictingSelectors leaves out the wildcard, which restricts nothing.
+// Rules: rules/foundations/attributes.md — § 17(8).
+func restrictingSelectors(selectors []ast.TargetSelector) []ast.TargetSelector {
+	restricting := make([]ast.TargetSelector, 0, len(selectors))
+	for _, selector := range selectors {
+		if !ast.UnrestrictedSelector(selector.Name, selector.Value) {
+			restricting = append(restricting, selector)
+		}
+	}
+	return restricting
 }
 
 // targetMatches applies logical AND over the supplied selectors; a selector
 // the plan does not define does not match (attributes.md § 17(4)–(6)).
 func (selection SourceSelection) targetMatches(selectors []ast.TargetSelector) bool {
-	for _, selector := range selectors {
+	for _, selector := range restrictingSelectors(selectors) {
 		planValue, defined := selection.Target[selector.Name]
 		if !defined {
 			return false
@@ -174,32 +334,19 @@ func (selection SourceSelection) targetMatches(selectors []ast.TargetSelector) b
 // impossibleTarget reports a selection that no plan can match: a value the
 // compiler's target knowledge does not have, or values that exclude each other.
 // Rules: rules/foundations/attributes.md — § 20(4).
-func (selection SourceSelection) impossibleTarget(selectors []ast.TargetSelector) []Error {
+func (selection SourceSelection) impossibleTarget(form string, selectors []ast.TargetSelector) []Error {
 	if selection.Impossible == nil {
 		return nil
 	}
-	selector, reason := selection.Impossible(selectors)
+	selector, reason := selection.Impossible(restrictingSelectors(selectors))
 	if reason == nil {
 		return nil
 	}
 	issue := selectionError(selector.Token, diagnostics.ImpossibleTargetSelection,
 		"Correct the selector, or remove a declaration that no target can select. `sec platform target list` shows the targets.",
-		"@target can never match: %s", reason)
+		"%s can never match: %s", form, reason)
 	issue.Arguments = diagnostics.WithPlatformCause(nil, diagnostics.PlatformCauseOf(reason))
 	return []Error{issue}
-}
-
-func attributeSelectors(attribute *ast.Attribute) []ast.TargetSelector {
-	selectors := []ast.TargetSelector{}
-	for _, argument := range attribute.Arguments {
-		if argument == nil || argument.Name == nil {
-			continue
-		}
-		if literal, ok := argument.Value.(*ast.StringLiteral); ok {
-			selectors = append(selectors, ast.TargetSelector{Token: argument.Token, Name: argument.Name.Value, Value: literal.Value})
-		}
-	}
-	return selectors
 }
 
 // selectionValue is a typed value of the @when condition language.
@@ -361,10 +508,17 @@ func selectionIdentity(statement ast.Statement) (string, string, bool) {
 
 // exclusiveTargets reports whether two @target selections can never both
 // match one plan: some selector both name has different values.
-func exclusiveTargets(left, right []ast.TargetSelector) bool {
-	for _, l := range left {
-		for _, r := range right {
-			if l.Name == r.Name && l.Value != r.Value {
+// Rules: rules/foundations/attributes.md — §§ 17(8), 20(3), 21.
+func (selection SourceSelection) exclusiveTargets(left, right []ast.TargetSelector) bool {
+	normal := func(selector ast.TargetSelector) string {
+		if selection.Normalize == nil {
+			return selector.Value
+		}
+		return selection.Normalize(selector.Name, selector.Value)
+	}
+	for _, l := range restrictingSelectors(left) {
+		for _, r := range restrictingSelectors(right) {
+			if l.Name == r.Name && normal(l) != normal(r) {
 				return true
 			}
 		}
@@ -388,7 +542,7 @@ func checkSelectionVariants(variants []selectionVariant, selection SourceSelecti
 				continue
 			}
 			leftShape, rightShape := declarationShape(left.statement), declarationShape(right.statement)
-			if exclusiveTargets(left.target, right.target) {
+			if selection.exclusiveTargets(left.target, right.target) {
 				if leftShape != rightShape {
 					e := selectionError(selectionStatementToken(right.statement), diagnostics.IncompatibleVariantShape,
 						"Target variants of one symbol keep one public shape; only bodies, addresses and private details may differ.",
@@ -579,7 +733,7 @@ func (a *Analyzer) explainUnavailableVariants() {
 }
 
 // variantCondition renders the selection that excluded a declaration: its
-// file-level target, its @target selectors and its @when condition.
+// #target, the @target of its groups and its own, and its @when condition.
 func (a *Analyzer) variantCondition(statement ast.Statement) string {
 	parts := a.variantConditionParts(statement)
 	if len(parts) == 0 {
@@ -592,9 +746,13 @@ func (a *Analyzer) variantCondition(statement ast.Statement) string {
 // Rules: rules/projects/projects.md — source selection; rules/compiler/compiler_pipeline.md — selected source authority.
 func (a *Analyzer) variantConditionParts(statement ast.Statement) []string {
 	parts := []string{}
-	file := selectionStatementToken(statement).File
-	for _, candidate := range a.fileTargets[file] {
-		parts = append(parts, candidate.Name+" = "+candidate.Value)
+	token := selectionStatementToken(statement)
+	outer := a.sourceActivity.enclosing(token)
+	if directive := a.sourceActivity.files[token.File]; directive != nil {
+		outer = append(append([]ast.TargetSelector(nil), directive.Selectors...), outer...)
+	}
+	for _, selector := range restrictingSelectors(outer) {
+		parts = append(parts, selector.Name+" = "+strconv.Quote(selector.Value))
 	}
 	for _, attribute := range ast.StatementAttributes(statement) {
 		if attribute == nil || attribute.Name == nil {
@@ -602,7 +760,7 @@ func (a *Analyzer) variantConditionParts(statement ast.Statement) []string {
 		}
 		switch attribute.Name.Value {
 		case "target":
-			for _, selector := range attributeSelectors(attribute) {
+			for _, selector := range restrictingSelectors(attribute.TargetSelectors()) {
 				parts = append(parts, selector.Name+" = "+strconv.Quote(selector.Value))
 			}
 		case "when":
@@ -616,7 +774,7 @@ func (a *Analyzer) variantConditionParts(statement ast.Statement) []string {
 
 // SourceExclusion explains why source selection left a top-level statement
 // out of the current compilation plan (attributes.md §§ 31, 81): Requires
-// renders its file-level @target, @target selectors and @when conditions,
+// renders its #target, the @target selectors of its groups and its own, and and @when conditions,
 // Current the plan's target identity and the values of the compile-time
 // parameters its @when conditions read.
 type SourceExclusion struct {

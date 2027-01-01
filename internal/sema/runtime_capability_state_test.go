@@ -33,11 +33,11 @@ func TestRuntimeAllocationCapabilityState(t *testing.T) {
 			case availability == layout.CapabilitySupported && activation == layout.CapabilityEnabled:
 				want = "supported"
 			}
-			if got := facilityCapabilityText(runtimeCapability(RuntimeAllocator, facts)); got != want {
+			if got := facilityCapabilityText(runtimeCapability(RuntimeAllocator, facts, layout.ProfileCapabilities{})); got != want {
 				t.Fatalf("%q/%q: got %q, want %q", availability, activation, got, want)
 			}
 			facts.ProfileKnown = false
-			if got := facilityCapabilityText(runtimeCapability(RuntimeAllocator, facts)); got != "unresolved" {
+			if got := facilityCapabilityText(runtimeCapability(RuntimeAllocator, facts, layout.ProfileCapabilities{})); got != "unresolved" {
 				t.Fatalf("unknown profile established %q", got)
 			}
 		}

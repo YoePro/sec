@@ -26,7 +26,7 @@ func TestRecoveryAdmissionSourceAssembly(t *testing.T) {
 		if !ok {
 			t.Fatal("active source missing")
 		}
-		AssembleModuleForTarget(active, activePath, overlay, platformtarget.Target{OS: "linux", Arch: "amd64"})
+		AssembleModuleForTarget(active, activePath, overlay, selectionFor(t, platformtarget.Target{OS: "linux", Arch: "amd64"}).FileActive)
 		if len(active.RecoveredSyntax) == 0 {
 			t.Fatal("sibling recovery provenance lost")
 		}

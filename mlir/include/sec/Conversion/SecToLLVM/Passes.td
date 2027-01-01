@@ -13,6 +13,20 @@ def SecCheckLoweringSupport : Pass<"sec-check-lowering-support", "mlir::ModuleOp
   }];
 }
 
+// Rules: rules/concurrency/atomics.md — § 47;
+// rules/mlir/dialect-versions/sec_mlir_dialect_v20.md — § 16.
+def SecLowerAtomics : Pass<"sec-lower-atomics", "mlir::ModuleOp"> {
+  let summary = "Replace atomic objects by their element and their accesses by address accesses";
+  let description = [{
+    After the Sec verifiers, !sec.atomic<T> becomes T in every slot, field,
+    static, signature and layout record, and each sec.atomic object operation
+    becomes one sec.lowered.atomic at the address of its storage. The result
+    of a compare-exchange is built from the flag and the observed value of
+    that one exchange. --sec-lower-strings produces the LLVM operations.
+  }];
+  let dependentDialects = ["mlir::cf::ControlFlowDialect", "mlir::LLVM::LLVMDialect"];
+}
+
 // Rules: rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 24-25;
 // rules/mlir/dialect-versions/sec_mlir_dialect_v18.md — §§ 3-4, 6.
 def SecLowerNamedContractPredicates : Pass<"sec-lower-named-contract-predicates", "mlir::ModuleOp"> {

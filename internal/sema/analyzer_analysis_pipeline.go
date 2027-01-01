@@ -84,7 +84,10 @@ func (a *Analyzer) semanticAnalysisPasses(program *ast.Program) []analysisPass {
 				a.validateNoAllocTargetRoots(program)
 			})},
 		{id: "no-block", dependencies: []string{"callable-bodies", "string-materializations"}, priority: 70,
-			run: once(func() { a.validateNoBlockGuarantees(program) })},
+			run: once(func() {
+				a.validateNoBlockGuarantees(program)
+				a.validateAsmClaims()
+			})},
 		{id: "interface-effect-guarantees", dependencies: []string{"callable-bodies", "no-panic", "no-alloc", "no-block"}, priority: 70,
 			run: once(a.validateInterfaceEffectGuarantees)},
 		{id: "named-function-type-effects", dependencies: []string{"callable-bodies", "no-panic", "no-alloc", "no-block"}, priority: 70,
@@ -123,7 +126,7 @@ func (a *Analyzer) analyzeModuleBodies(program *ast.Program) {
 	a.spreadReferents = map[*ast.SpreadExpression]ast.Expression{}
 	a.withProgramModules(importedModulesFirst(program), func(stmt ast.Statement) {
 		switch stmt.(type) {
-		case *ast.CAliasDeclaration, *ast.TargetDirective, *ast.TypeDeclStatement, *ast.UnitDeclStatement, *ast.EnumDeclaration, *ast.InterfaceDeclaration, *ast.ImplStatement, *ast.FunctionDeclaration, *ast.TestDeclaration, *ast.HardwareDeclaration:
+		case *ast.CAliasDeclaration, *ast.TargetDirective, *ast.TargetGroup, *ast.TypeDeclStatement, *ast.UnitDeclStatement, *ast.EnumDeclaration, *ast.InterfaceDeclaration, *ast.ImplStatement, *ast.FunctionDeclaration, *ast.TestDeclaration, *ast.HardwareDeclaration:
 			// Hardware fact declarations are metadata, validated with the
 			// hardware facts (MD-111 § 8(4)); they never execute.
 			return

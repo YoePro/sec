@@ -162,7 +162,7 @@ func (fb *functionBuilder) buildCompoundValue(stmt *ast.AssignmentStatement, res
 	}
 	var updated builtValue
 	if resolved.RuntimeCheck || resolved.ShiftCountProven {
-		if updated, err = fb.emitCheckedOperator(op, resultType, nil, nil, nil); err != nil {
+		if updated, err = fb.emitCheckedOperator(op, resultType, nil, nil, fb.compoundFailureSource(stmt)); err != nil {
 			return builtValue{}, err
 		}
 	} else {
@@ -329,6 +329,16 @@ func (fb *functionBuilder) constrainedUpdatePoint(stmt *ast.AssignmentStatement)
 		}
 	}
 	return &ast.CallExpression{Token: stmt.Token}, sema.TryFailurePoint{}, false
+}
+
+// compoundFailureSource is the failure point a checked operator of a compound
+// write leaves through, or nil when its failure panics.
+// Rules: rules/types/contracts.md — §§ 12(3), 17.1(3); rules/foundations/operators.md — § 87(4).
+func (fb *functionBuilder) compoundFailureSource(stmt *ast.AssignmentStatement) ast.Expression {
+	if check, _, protected := fb.constrainedUpdatePoint(stmt); protected {
+		return check
+	}
+	return nil
 }
 
 // readBindingPlace loads local storage, or a defer body's capture Place.

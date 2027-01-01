@@ -60,6 +60,21 @@ func characterLiteralScalar(literal *ast.CharLiteral) (rune, bool) {
 	return []rune(decoded)[0], true
 }
 
+// characterLiteralValue is the scalar value of a character literal as an exact
+// integer. It reports false for every other expression.
+// Rules: rules/types/types.md — § 25(7), § 25(10).
+func characterLiteralValue(expression ast.Expression) (*big.Int, bool) {
+	literal, ok := expression.(*ast.CharLiteral)
+	if !ok {
+		return nil, false
+	}
+	scalar, ok := characterLiteralScalar(literal)
+	if !ok {
+		return nil, false
+	}
+	return big.NewInt(int64(scalar)), true
+}
+
 // shapeCharacterLiteral applies contextual literal shaping to a single-quoted
 // literal: it is rune by default, and an explicitly expected char shapes it
 // only when its decoded scalar is in 0..255. Shaping is not a rune-to-char

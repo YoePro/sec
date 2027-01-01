@@ -34,7 +34,7 @@ func TestPrintlnShapeRunsNatively(t *testing.T) {
 	}
 	for _, want := range []string{
 		"sec.dialect_version = 21 : i32",
-		`"sec.asm"(%v0, %v1, %v2, %v3) {text = "syscall", inputs = ["rax", "rdi", "rsi", "rdx"], outputs = ["rax"], clobbers = ["rcx", "r11", "memory"]} : (ui64, ui64, ui64, ui64) -> si64`,
+		`"sec.asm"(%v0, %v1, %v2, %v3) {text = "syscall", inputs = ["rax", "rdi", "rsi", "rdx"], outputs = ["rax"], clobbers = ["rcx", "r11", "memory"], output_aliases = ["result"]} : (ui64, ui64, ui64, ui64) -> si64`,
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("sys Sec MLIR lacks %s:\n%s", want, text)

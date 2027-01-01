@@ -1,4 +1,4 @@
-#target(os: "openbsd", arch: "any")
+#target(os: "openbsd")
 module os
 
 import "io"

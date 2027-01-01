@@ -1,0 +1,116 @@
+schema_version: 2
+area: platform
+purpose: >-
+  MD-177 synchronization supplement for governance/platform.yaml.
+  Merge by integration and point ID; preserve unrelated rows and evidence.
+  Replace descriptions of existing remaining rows only. Move PLAT-000291
+  from implemented to partial, retaining its verified prior slice and
+  verification history (do not duplicate the point). No new IDs.
+  This supplement records decided semantics, not implementation completion.
+integrations:
+  - id: platform.inline-assembly-v1
+    area: platform-inline-assembly
+    rules:
+      - rules/platform/inline_assembly.md
+      - rules/foundations/grammar.md
+      - rules/foundations/attributes.md
+      - rules/analysis/effect_analysis.md
+    partial:
+      - id: PLAT-000291
+        description: >-
+          MD-177 D5: prior effect/trust propagation verified 2026-12-30
+          (blocking, panic, allocation, static writes and asm callable trust
+          sites; TestAsmEffects, TestAsmExplicitUnsafeBoundary). Remaining:
+          accept @noBlock, @noAlloc and @noPanic directly on asm; retain
+          canonical effect meanings and per-claim inline-assembly trust
+          provenance, reject known contradictions, preserve effects of Sec
+          operand evaluation, conservative absent claims and observability.
+          Propagate through canonical caller, ISR and tooling analyses.
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestAsmEffects, TestAsmExplicitUnsafeBoundary'
+            date: "2026-12-30"
+    remaining:
+      - id: PLAT-000259
+        description: >-
+          Integrate MD-177 D1-D7 in owning inline assembly, grammar,
+          attribute applicability and effect rulebooks; synchronize unsafe,
+          platform, FFI, ISR, stack, linking, Semantic IR, MLIR, diagnostics,
+          formatter and LSP references without renumbering or duplicating
+          owning semantics. Update examples and affected fixtures; coordinate
+          migration of owner-controlled source. Preserve separate MD-175.
+      - id: PLAT-000263
+        description: >-
+          MD-177 D7: resolve constraint-first named operands reg(name: value),
+          imm(name: constant), mem(name: address), addr(name: address) and
+          supported target-defined classes; preserve fixed-register input
+          syntax, enforce direction/type/width legality and canonical target
+          resolution, retain aliases through Semantic IR, Sec MLIR and native
+          materialization without exposing LLVM constraint strings.
+          Fixed-register validation already exists for amd64, arm64, ARM
+          and RISC-V (2026-12-30).
+      - id: PLAT-000264
+        description: >-
+          MD-177 D7: require compile-time immediate values and validate
+          target-specific widths, ranges, instruction/operand restrictions
+          before final emission where practical; diagnose unsupported classes
+          and values in canonical compiler/LSP terminology.
+      - id: PLAT-000265
+        description: >-
+          MD-177 D1/D7: require explicit Sec types on every named output
+          (rax(result: int64), reg(result: int64)); reject omitted types,
+          remove enclosing-return/default-int64 inference and verify exact
+          logical types and target constraints. Retain existing normal-path
+          output availability (TestAsmSharedRegister), distinct Sec input
+          and output identity, and ordinary function-return semantics.
+      - id: PLAT-000269
+        description: >-
+          MD-177 D6: implement precise memory sections with read(address,
+          byteCount), write(address, byteCount), readwrite(address, byteCount);
+          type-check/evaluate operands, preserve sound known footprint facts
+          in canonical analyses and lowering, keep unknown effects and
+          clobbers: memory conservative, preserve ownership/borrow and
+          hardware ordering semantics.
+      - id: PLAT-000277
+        description: >-
+          MD-177 D3/D4: implement stack: N (non-negative compile-time maximum
+          additional bytes, normal-exit restoration and target ABI alignment)
+          in canonical stack analysis and safe materialization including
+          live storage/red-zone preservation; implement contextual noreturn
+          with terminal Sec CFG/native semantics, no outputs and no normal
+          fallthrough. Preserve existing rejections of unauthorized stack
+          changes, machine returns, arbitrary branches and permanent stack
+          switching.
+      - id: PLAT-000280
+        description: >-
+          MD-177 D2: implement symbols: alias(CanonicalSymbolReference) with
+          {alias} template references, canonical identity, visibility and
+          unambiguous lookup, target call/address materialization, ABI, effects,
+          stack and LinkPlan dependencies plus LSP navigation. Reject unresolved
+          or unauthorized external symbols and retain existing raw-address
+          call conservatism.
+      - id: PLAT-000282
+        description: >-
+          MD-177 D2/D7: resolve alias placeholders to target symbols,
+          relocations and operands via canonical backend materialization;
+          enforce unambiguous alias identity and preserve literal target
+          assembly. Local numeric/.L labels remain assembler-owned and
+          isolated per asm copy (implemented 2026-12-30).
+      - id: PLAT-000301
+        description: >-
+          Extend the existing full regression matrix with MD-177 D1-D7
+          source-to-native and compiler/LSP parity cases, positive and negative
+          contracts, provenance, effect/stack/borrow/CFG and linking assertions,
+          parser/formatter recovery, target-specific constraints, incremental,
+          optimization and materialization preservation. Retain all preexisting
+          independent regression requirements. See correction § 10(5).
+    specification:
+      required_tests:
+        - description: "MD-177 D1: named mixed-type outputs require explicit permitted types; missing/mismatched types fail and outputs never imply a Sec return."
+        - description: "MD-177 D2: symbol aliases resolve to canonical callable/static identities, link dependencies, target relocations and editor navigation; unknown/ambiguous/unauthorized names fail; local labels remain isolated."
+        - description: "MD-177 D3: bounded stack use contributes to resource analysis and preserves ABI alignment/restoration and compiler-owned live storage; insufficient or contradicted contracts fail."
+        - description: "MD-177 D4: noreturn is terminal on the Sec CFG and backend, rejects outputs and known fallthrough, and never authorizes machine returns or arbitrary external branches."
+        - description: "MD-177 D5: asm effect attributes retain trusted provenance, preserve operand evaluation effects and observability, reject known contradictions, and do not imply unclaimed guarantees."
+        - description: "MD-177 D6: precise byte footprints preserve sound read/write distinctions, conservative unknown clobbers/effects and borrowing; invalid known extents fail."
+        - description: "MD-177 D7: named target constraints and placeholders resolve consistently; immediates are compile-time and range-checked; unsupported directions/widths, ambiguous aliases and invalid operands fail."
+        - description: "MD-177: formatter/parser round trip and recovery, CLI/LSP parity, Semantic IR/MLIR verification, native execution, and target-sensitive lowering/cache behavior."

@@ -935,6 +935,9 @@ func (RangeContract) contractNode() {}
 type MembershipContract struct {
 	Token  lexer.Token
 	Values []DefaultConstant
+	// Pending marks a list whose values the probe analysis has not established
+	// yet; the semantic CTE executor reads them on demand.
+	Pending bool
 }
 
 func (MembershipContract) contractNode() {}

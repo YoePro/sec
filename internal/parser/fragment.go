@@ -17,11 +17,10 @@ type FragmentContext struct {
 	// `#target` directive is misplaced.
 	HasStatements bool
 	// AtFileStart reports that no source-bearing statement precedes the
-	// item, so a leading `@target` selects the whole file.
+	// item, so a `@target` before the module is the former file form.
 	AtFileStart bool
-	// FileTarget is the file's target directive or file-level `@target`
-	// from the preceding items, against which statement selectors are
-	// checked.
+	// FileTarget is the `#target` of the file, against which statement
+	// selectors are checked.
 	FileTarget *ast.TargetDirective
 }
 

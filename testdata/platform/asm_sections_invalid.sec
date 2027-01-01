@@ -1,0 +1,35 @@
+// inline_assembly.md § 158: one error for each function.
+module main
+
+fn NoType() void {
+    unsafe { asm { "nop" outputs: rax(result) } }
+}
+
+fn NoDeclaration() void {
+    unsafe { asm { "call {missing}" symbols: missing(Missing) } }
+}
+
+fn NoStack() void {
+    unsafe { asm { "pushq $1; popq %rax" clobbers: rax } }
+}
+
+fn OutputAfterTheEnd() void {
+    unsafe {
+        asm { "1: jmp 1b" outputs: rax(result: int64) noreturn }
+    }
+}
+
+fn NegativeStack() void {
+    unsafe { asm { "nop" stack: -8 } }
+}
+
+fn Fails() void { panic "always" }
+
+fn FalseClaim() void {
+    unsafe {
+        @noPanic
+        asm { "call {target}" symbols: target(Fails) }
+    }
+}
+
+fn main() int { return 0 }

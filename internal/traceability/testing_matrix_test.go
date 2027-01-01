@@ -47,9 +47,9 @@ var testingMatrix = []testingMatrixRow{
 	{"43.2", "return value rejection", []string{"internal/sema.TestTestDeclarationIdentityValidation"}, nil},
 	{"43.2", "unexpected Err to test failure", []string{"internal/sema.TestBodylessTryPropagatesToTheTestBoundary", "internal/ir/semantic.TestTestBoundaryTryFailsTheInvocation", "internal/ir/semantic.TestTestBoundaryFailureSet", "internal/ir/semantic.TestTestBoundaryEndsOwnedError", "cmd/compiler.TestSecTestReportsUnionErrorIdentity", "internal/testexec.TestEventCollectorAttachesErrorPayloads"}, nil},
 	{"43.2", "expected Err handling", []string{"internal/sema.TestStatementTryHandlersAndTestBoundaryResidual", "internal/sema.TestTestBoundaryDoesNotExtendBeyondTheTestBody"}, nil},
-	{"43.2", "Pass", []string{"internal/sema.TestTestingTerminationOperations", "internal/ir/semantic.TestTestEntryFailureStateAndTerminations"}, nil},
-	{"43.2", "Fail", []string{"internal/sema.TestTestingTerminationOperations", "internal/ir/semantic.TestTestEntryFailureStateAndTerminations"}, nil},
-	{"43.2", "Skip", []string{"internal/sema.TestTestingTerminationOperations", "internal/ir/semantic.TestTestEntryFailureStateAndTerminations"}, nil},
+	{"43.2", "Pass", []string{"internal/sema.TestTestingTerminationOperations", "internal/sema.TestTestingExpressionArmValueTypes", "internal/ir/semantic.TestTestEntryFailureStateAndTerminations", "internal/ir/semantic.TestTestingOperationsInExpressionArms", "cmd/compiler.TestSecTestExpressionArms"}, nil},
+	{"43.2", "Fail", []string{"internal/sema.TestTestingTerminationOperations", "internal/sema.TestTestingExpressionArmValueTypes", "internal/ir/semantic.TestTestEntryFailureStateAndTerminations", "internal/ir/semantic.TestTestingOperationsInExpressionArms", "cmd/compiler.TestSecTestExpressionArms"}, nil},
+	{"43.2", "Skip", []string{"internal/sema.TestTestingTerminationOperations", "internal/sema.TestTestingExpressionArmValueTypes", "internal/ir/semantic.TestTestEntryFailureStateAndTerminations", "internal/ir/semantic.TestTestingOperationsInExpressionArms", "cmd/compiler.TestSecTestExpressionArms"}, nil},
 	{"43.2", "Expect", []string{"internal/sema.TestTestingOperationsResolveInTestContext", "internal/ir/semantic.TestTestEntryFailureStateAndTerminations"}, nil},
 	{"43.2", "Require", []string{"internal/sema.TestTestingOperationsResolveInTestContext", "internal/ir/semantic.TestTestEntryFailureStateAndTerminations"}, nil},
 	{"43.2", "ExpectEqual", []string{"internal/sema.TestTestingEqualityOperations", "internal/sema.TestTestingEqualityOperationDiagnostics", "internal/ir/semantic.TestTestEntryEqualityExpectations", "cmd/compiler.TestSecTestRunsEqualityExpectations", "internal/testexec.TestEventCollectorAttachesEqualityValues", "internal/testexec.TestValueFormatRender"}, nil},
@@ -96,7 +96,7 @@ var testingMatrix = []testingMatrixRow{
 	{"43.4", "single-test selection before final linking where supported", []string{"cmd/compiler.TestSecTestArtifactHoldsOnlySelectedCode"}, nil},
 
 	// § 43.5 CLI tests
-	{"43.5", "all pass", []string{"cmd/compiler.TestSecTestOutcomeCombinations"}, nil},
+	{"43.5", "all pass", []string{"cmd/compiler.TestSecTestOutcomeCombinations", "cmd/compiler.TestSecTestRuneEditConformance"}, nil},
 	{"43.5", "one fail", []string{"cmd/compiler.TestSecTestOutcomeCombinations", "cmd/compiler.TestSecTestRunsTheStaticHarness"}, nil},
 	{"43.5", "all skipped", []string{"cmd/compiler.TestSecTestOutcomeCombinations"}, nil},
 	{"43.5", "mixed pass/skip", []string{"cmd/compiler.TestSecTestOutcomeCombinations"}, nil},

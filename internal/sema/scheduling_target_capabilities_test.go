@@ -26,7 +26,7 @@ func TestSchedulingTargetCapabilities(t *testing.T) {
 		t.Fatal(p.Errors())
 	}
 	for _, width := range []uint16{32, 64} {
-		base := layout.ResolvedScalarPlan{TargetOS: "test-os", TargetArch: "test-arch", Profile: "test-profile", PointerWidthBits: width, Endianness: layout.LittleEndian}
+		base := layout.ResolvedScalarPlan{TargetOS: "test-os", TargetArch: "test-arch", Profile: "test-profile", Allocation: layout.AssumedAllocation("test-profile"), PointerWidthBits: width, Endianness: layout.LittleEndian}
 		for _, state := range []layout.CapabilityAvailability{layout.CapabilityUnknown, layout.CapabilitySupported, layout.CapabilityUnsupported} {
 			fact := layout.SchedulingCapability{Feature: layout.SchedulingTaskMigration, Availability: state, Provenance: "synthetic migration policy", Reason: "test profile prohibits task migration"}
 			plan, err := base.WithSchedulingCapabilities([]layout.SchedulingCapability{fact}, []layout.SchedulingResourceLimit{{Resource: "test.workers", Known: true, Maximum: 2, Provenance: "synthetic bound"}})

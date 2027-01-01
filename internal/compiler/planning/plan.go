@@ -140,6 +140,11 @@ func (request Request) ScalarPlan(definition platformtarget.Definition) (layout.
 	if plan.CPU, err = selection.ResolvePlatform(definition); err != nil {
 		return layout.ResolvedScalarPlan{}, []Problem{problemOf("target", err)}
 	}
+	// The atomic facts are bound to the plan with its selected processor.
+	if plan, err = definition.WithAtomicFacts(plan); err != nil {
+		return layout.ResolvedScalarPlan{}, []Problem{problemOf("target", err)}
+	}
+	plan = definition.WithProfile(plan, profile)
 	plan.BoundedMemory, plan.Ownership = profile.BoundedMemory, profile.OwnershipBookkeeping
 	// A plan is verified after the last fact is set, and then not changed.
 	if err := plan.Validate(); err != nil {
@@ -231,10 +236,10 @@ func (request Request) TargetKind() (sema.ProgramTargetKind, bool) {
 // and both together.
 // Rules: rules/foundations/attributes.md — §§ 13, 17, 27; rules/projects/projects.md — §§ 24, 25(2).
 func (request Request) SourceSelection() (sema.SourceSelection, []error) {
-	selection := sema.SourceSelection{Target: map[string]string{}, Parameters: map[string]sema.CompileTimeParameter{}, Normalize: normalizeSelector, Impossible: impossibleTarget}
+	selection := sema.SourceSelection{Target: map[string]string{}, Parameters: map[string]sema.CompileTimeParameter{}, Normalize: platformtarget.NormalizeSelector, Impossible: impossibleTarget}
 	for selector, value := range map[string]string{"os": request.Platform.OS, "arch": request.Platform.Arch} {
 		if value != "" {
-			selection.Target[selector] = normalizeSelector(selector, value)
+			selection.Target[selector] = platformtarget.NormalizeSelector(selector, value)
 		}
 	}
 	if definition, found := platformtarget.Find(request.Platform); found {
@@ -394,19 +399,6 @@ func (bindings *Bindings) Apply(program *ast.Program, analyzer *sema.Analyzer) [
 	return nil
 }
 
-// normalizeSelector gives os and arch selectors their registry spelling; other
-// selectors compare exactly.
-// Rules: rules/foundations/attributes.md — § 20(3).
-func normalizeSelector(selector, value string) string {
-	switch selector {
-	case "os":
-		return platformtarget.NormalizeOS(value)
-	case "arch":
-		return platformtarget.NormalizeArch(value)
-	}
-	return value
-}
-
 // impossibleTarget finds a selector that no registered platform can satisfy.
 // The compiler has no device or board definitions yet, so those selectors are
 // never judged.
@@ -420,7 +412,7 @@ func impossibleTarget(selectors []ast.TargetSelector) (ast.TargetSelector, error
 		}
 	}
 	for _, selector := range selectors {
-		value := normalizeSelector(selector.Name, selector.Value)
+		value := platformtarget.NormalizeSelector(selector.Name, selector.Value)
 		switch selector.Name {
 		case "os":
 			if !operatingSystems[value] {

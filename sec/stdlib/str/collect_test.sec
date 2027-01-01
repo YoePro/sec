@@ -179,7 +179,7 @@ test "ToByteArray preserves decomposed UTF-8" {
 test "ToByteArray length equals the source byte length" {
     let value := "å€🦊ABC"
     let bytes := try ToByteArray(value)
-    testing.ExpectEqual(value.Len, bytes.Len)
+    testing.ExpectEqual(value.SizeOf, bytes.Len)
 }
 
 test "ToByteArray agrees with the source at every byte offset" {

@@ -1,0 +1,28 @@
+module main
+// want: the write to X breaks the In contract of Corner
+
+type Point struct {
+    X: int,
+    Y: int,
+}
+type Corner Point in [Point { X: 0, Y: 0 }, Point { X: 1, Y: 1 }]
+type Pair int[2] in [[1, 2], [3, 4]]
+type Figure union {
+    Dot,
+    Circle(int),
+    Box { W: int, H: int },
+}
+type Known Figure in [Figure.Dot, Figure.Circle(3), Figure.Box { W: 1, H: 2 }]
+
+impl Corner {
+    fn Put(x: int) void {
+        X = x
+    }
+}
+fn Built(x: int) int {
+    let mut c := Corner { X: 1, Y: 1 }
+    c.Put(x)
+    return c.X
+}
+static let Good := Built(1)
+static let Bad := Built(0)

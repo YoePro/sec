@@ -632,6 +632,7 @@ integrations:
       - rules/foundations/attributes.md
       - rules/foundations/grammar.md
       - rules/foundations/operators.md
+      - rules/corrections/applied/md030-no-panic-attribute-placement-correction-20261017.md
     implemented:
       - id: ERR-000127
         description: 'Stable registry reason IDs on every canonical panic source (verified 2026-11-27; panic.md §§ 13(1)-(2), 13(8)): invalid reference generation, contract failure, foreign abort, bounds, assertion, checked unreachable, explicit panic, string materialization and Arena epoch exhaustion effects each carry exactly their registered PanicReasonID and are panic effects; an open call target (may-panic-unknown-callee) carries none because no single registered reason applies. Test: TestEveryCanonicalPanicSourceCarriesItsRegistryReason.'
@@ -699,6 +700,13 @@ integrations:
         description: '2026-11-17: MD-030 Semantic IR contract on accessor and free bodies (§ 9(5)): a property get/set/try set accessor and a custom free built as Semantic IR functions carry noPanic(written) from their own attachment set, only on the annotated body (the getter''s contract does not annotate its setter); the custom free now passes its attributes to the built function (internal/ir/semantic/cleanup_producers.go; TestCallableBodyNoPanicContractInSemanticIR).'
       - id: ERR-000159
         description: '2026-11-17: MD-030 § 9(6) early-return and generated field cleanup: @noPanic init and free with early returns are verified over every path, and the compiler-generated cleanup after a free body is a synchronous compiler-generated call-graph edge from the free to the free of each nearest owned field, element or payload type with its own free (Analyzer.linkGeneratedFieldCleanup), so a panic-capable field destructor fails the outer @noPanic with the path Outer.free -> Inner.free; scope-end and temporary destruction effects remain under analysis.panic (internal/sema/generated_field_cleanup.go; testdata/sema/no_panic_bodies_early_return_{valid,invalid}.sec; TestNoPanicEarlyReturnAndFieldCleanup).'
+      - id: ERR-000164
+        description: "MD-030 follow-up: retain the verified @noPanic contract and guarantee provenance on Semantic IR functions generated for init and lambda bodies, attached to the callable body rather than its binding or an enclosing declaration. Preserve it through serialization and reject missing provenance or contradictory panic-capable bodies; accessor and free contracts remain intact."
+        verifications:
+          - command: systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 env GOMAXPROCS=2 GOMEMLIMIT=384MiB go test -p 1 ./internal/ir/semantic -run 'NoPanic|PanicFacts|Serialization' -count=1 -timeout=90s; go test -race -p 1 ./internal/ir/semantic -run 'TestInitAndLambdaNoPanic|TestCallableBodyNoPanic|TestVerifierRejectsInvalidPanicFacts|TestNoPanicAcceptsProvenIndex' -count=1 -timeout=90s; go vet -p 1 ./internal/ir/semantic ./internal/traceability
+            result: 'PASS: ERR-000164''s original missing-body blocker is obsolete: initializerDeclaration already retains initializer attributes and lambdaFunction retains lambda attributes, both consumed by functionNoPanic. Closed the existing obligation with dedicated regression acceptance rather than claiming new language/runtime behavior. Tests verify written noPanic plus provenance on init, generic init specialization, noncapturing/capturing/explicitly typed lambdas and generated body adapters; unannotated init/lambda bodies and an unannotated lambda inside a noPanic enclosing function remain unannotated. Canonical serialization round-trip retains the exact facts. Four mutated-IR cases reject missing guarantee provenance or a forged guarantee on panic-capable init/lambda bodies, and Serialize publishes no bytes. Source-level negative tests independently require Sema NoPanicViolation for annotated panic-capable init/lambda bodies. Normal NoPanic/panic-fact/serialization tests passed 0.522s; focused race passed 1.725s; vet passed. Added rule references to functionNoPanic and removed only its obsolete traceability-baseline entry. All Go commands ran under MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2, GOMEMLIMIT=384MiB. Broader short IR suite is NOT green: TestNamedArrayElementWrites unique_replace/unique_borrow and TestGenericMatrixBuilds/21_statics_valid fail in the active array/generic work; reported in handoff without changing that work. Global traceability also remains red on reportConstrainedPartAccess''s missing rule comment and four stale baseline entries; final rerun failed 0.655s. An initial run encountered the transient missing ResolvedPartialWrite type while Claude''s changes were being written. None of these failures is counted as positive acceptance; no full-suite/native completion is claimed. No sec/ changes.'
+            date: "2027-01-01"
+        completed: "2027-01-01"
     partial:
       - id: ERR-000160
         description: 'Started (moved to partial 2026-11-20; the text records the done part and what remains): lower explicit panic through PanicInfo construction and the selected non-returning endpoint (the Semantic IR panic operation exists since 2026-10-06, semantic-ir.panic)'
@@ -709,8 +717,6 @@ integrations:
         description: preserve the same PanicInfo through task/thread/process containment without fabricated partial metadata
       - id: ERR-000163
         description: 'invalid-reference generation has a registered reason (PanicReasonInvalidReferenceGeneration) but no frontend source yet: references.md § 14(6)–(7) makes runtime generation checks profile-selected, and no frontend operation currently selects one, so attaching the reason waits for the first generation-checked operation'
-      - id: ERR-000164
-        description: 'MD-030 follow-up (narrowed 2026-11-17): Semantic IR does not carry the verified @noPanic contract on init and lambda bodies, because neither body has a Semantic IR function form yet (lambdas have no Semantic IR representation; init is not built as a function); accessor and free bodies carry it'
     specification:
       required_tests:
         - description: assert condition parses
@@ -802,6 +808,13 @@ integrations:
         - internal/ir/semantic/panic.go
         - internal/ir/semantic/assertion_condition_effects_test.go
         - testdata/semantic_ir/assertion_condition_effects.sec
+    code:
+      - internal/ir/semantic/panic.go
+      - internal/ir/semantic/initializers.go
+      - internal/ir/semantic/function_values.go
+    tests:
+      - internal/ir/semantic/body_no_panic_init_lambda_test.go
+      - testdata/semantic_ir/no_panic_bodies
   - id: analysis.panic
     area: panic-effects-and-no-panic-proof
     audit:

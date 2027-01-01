@@ -190,11 +190,3 @@ fn InterfaceByName(name: string) Result[Option[NetworkInterface], NetworkError] 
         }
     }
 }
-
-fn _OpenInterfaceIterator() Result[InterfaceIterator, NetworkError] {
-    return Err(NetworkError.NotImplemented)
-}
-
-fn _InterfaceAddressesToArray(index: InterfaceIndex) Result[InterfaceAddress[], NetworkError] {
-    return Err(NetworkError.NotImplemented)
-}

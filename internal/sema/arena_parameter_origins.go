@@ -67,7 +67,7 @@ func (a *Analyzer) receivedArenaReceiver(expr ast.Expression, domain string) boo
 }
 
 // ReceivedArenaProvider is the reclamation provider a received Arena may
-// return backing through: the interim hosted mapping where owned backing
+// return backing through: the system heap of the plan where owned backing
 // exists, otherwise absent (only empty defaults can be received there).
 // Rules: rules/memory/arena.md — §§ 12(9), 131(7); target_profiles.md — § 41A.
 func (a *Analyzer) ReceivedArenaProvider() string {

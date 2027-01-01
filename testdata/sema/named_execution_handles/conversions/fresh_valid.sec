@@ -1,0 +1,10 @@
+module main
+
+type Job Task[int]
+
+fn Identity(-> value: Task[int]) Task[int] { return <-value }
+
+fn Run(-> work: Task[int]) void {
+    let job := Job(Identity(<-work))
+    join job
+}

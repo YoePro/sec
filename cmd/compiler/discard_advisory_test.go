@@ -20,7 +20,7 @@ func TestRedundantDiscardAdvisoryCLI(t *testing.T) {
 		if err := os.Mkdir(filepath.Join(dir, ".sec"), 0755); err != nil {
 			t.Fatal(err)
 		}
-		manifest := "[project]\nname = \"discard\"\n[version]\nmajor = 0\nminor = 1\nrevision = 0\nbuild = 0\nformat = \"[major].[minor].[revision].[build]\"\n[diagnostics.rules]\n\"ownership.redundant-discard\" = \"" + level + "\"\n"
+		manifest := "[project]\nname = \"discard\"\nuuid = '550e8400-e29b-41d4-a716-446655440000'\n[target.root]\nkind = 'command'\nsource = '.'\nvariants = ['linux']\n[variant.linux]\nos = 'linux'\narch = 'amd64'\n[version]\nmajor = 0\nminor = 1\nrevision = 0\nbuild = 0\nformat = \"[major].[minor].[revision].[build]\"\n[diagnostics.rules]\n\"ownership.redundant-discard\" = \"" + level + "\"\n"
 		if err := os.WriteFile(filepath.Join(dir, ".sec", "sec.toml"), []byte(manifest), 0600); err != nil {
 			t.Fatal(err)
 		}

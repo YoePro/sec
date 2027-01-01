@@ -54,9 +54,9 @@ func TestAsmScalarFloatEmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		`inputs = ["xmm1", "xmm2"], outputs = ["xmm0"], clobbers = []} : (f32, f32) -> f32`,
-		`inputs = ["xmm1", "xmm2"], outputs = ["xmm0"], clobbers = []} : (f64, f64) -> f64`,
-		`inputs = ["xmm15"], outputs = ["xmm0"], clobbers = ["xmm14"]} : (f32) -> f32`,
+		`inputs = ["xmm1", "xmm2"], outputs = ["xmm0"], clobbers = [], output_aliases = ["result"]} : (f32, f32) -> f32`,
+		`inputs = ["xmm1", "xmm2"], outputs = ["xmm0"], clobbers = [], output_aliases = ["result"]} : (f64, f64) -> f64`,
+		`inputs = ["xmm15"], outputs = ["xmm0"], clobbers = ["xmm14"], output_aliases = ["result"]} : (f32) -> f32`,
 	} {
 		if !strings.Contains(string(data), want) {
 			t.Fatalf("missing %s:\n%s", want, data)

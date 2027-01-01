@@ -289,20 +289,27 @@ func stripLSPManifestComment(line string) string {
 }
 
 // lspActiveTarget is the target whose sources one analysis of sourcePath
-// sees: the active document's own `#target` when it has one, so a
-// platform-specific file is analyzed for its platform; otherwise the explicit
-// request selection, then the project target when all variants share one OS
-// and architecture; otherwise the
-// host target, as `sec check` uses by default.
+// sees: the document's plan target, unless its own `#target` excludes that
+// one; a platform-specific file is then analyzed for a target it belongs to.
 //
 // Rules:
 //   - rules/platform/platform_model.md — source selection by target
 //   - rules/tooling/lsp.md — "Shared compiler workspace" (target variants)
 func lspActiveTarget(program *ast.Program, sourcePath string, overlays ...sourceOverlay) platformtarget.Target {
-	if target, directed := lspserver.ProgramTarget(program); directed {
+	plan := lspPlanTarget(sourcePath, firstSourceOverlay(overlays))
+	if target, directed := lspserver.ProgramTarget(program, plan); directed {
 		return target
 	}
-	if plan, ok := selectedLSPPlan(sourcePath, firstSourceOverlay(overlays)); ok {
+	return plan
+}
+
+// lspPlanTarget is the target that the editor or project selects for a
+// document: the explicit request selection, then the project target when all
+// variants share one OS and architecture, otherwise the host target, as
+// `sec check` uses by default.
+// Rules: rules/tooling/lsp.md — "Shared compiler workspace" (target variants).
+func lspPlanTarget(sourcePath string, overlay sourceOverlay) platformtarget.Target {
+	if plan, ok := selectedLSPPlan(sourcePath, overlay); ok {
 		return platformtarget.Target{OS: plan.TargetOS, Arch: plan.TargetArch}
 	}
 	if sourcePath != "" {

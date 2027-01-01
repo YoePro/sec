@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-03
-- Last updated: 2026-12-30 (§ 132 callable copy classification and selected reference validity); 2026-12-29 (§ 131 MLIR function bodies); 2026-12-29 (§§ 126–130 read without the historical package amendments; § 74(5)–(7) function values and closures; § 44(4b) records of a defer region); 2026-12-27 (§ 38(5) run-time availability tests; § 44(4a) `cleanup.restore`); 2026-12-13 (P20 float amendment in §§ 58–59, 124); 2026-12-03 (§ 126.17 fallible element replacement, MD-124); 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-30 (§ 28(7) MD-130 static storage ownership); 2026-11-30 (Amendment block-expression result continuation); 2026-11-30 (§ 127(MD-135) Append transaction facts); 2026-11-25 (§ 51(6)–(8) Arena Reset exhaustion, MD-140); 2026-11-24 (§ 123B atomic capability evidence, MD-095); 2026-11-19 (§ 20(5)–(6) affine and logarithmic conversion plans, MD-048); 2026-11-18 (§ 127 owning dynamic arrays, P18 sync § 22); 2026-11-01 (§ 27A(7)–(9) pack forwarding, generic owners and returned references, MD-117; § 25 generic error channels, MD-120); 2026-10-31 (§ 27A(5) pack loops; § 21(11) hardware binding roots; § 21(12) hardware variants and operations); 2026-10-30 (§ 21(9) MD-113 shadow knowledge; § 21(8) MD-112 specialized hardware write requests); 2026-10-28 (§ 71(6) error-pattern plans, reachable-state proofs and Some construction, MD-029/MD-042/MD-102; §§ 58(6)–58(7) decimal plans and ArithmeticError, MD-066/MD-067); 2026-10-27 (§ 27A MD-117 heterogeneous variadic type packs; §§ 10(12), 28(6), 45(12a), 126.22(1) MD-115/MD-116 static roots and returned range origins; § 21(7) MD-114 register serialization); 2026-10-19 (§ 126 slice semantic values and § 106(5) version distinction; P16-05)
+- Last updated: 2027-01-01 (§§ 123(3), 123A(2), (4), (5) atomic objects and their lowering); 2027-01-01 (§ 89(4) inline assembly contract); 2026-12-30 (§ 132 callable copy classification and selected reference validity); 2026-12-29 (§ 131 MLIR function bodies); 2026-12-29 (§§ 126–130 read without the historical package amendments; § 74(5)–(7) function values and closures; § 44(4b) records of a defer region); 2026-12-27 (§ 38(5) run-time availability tests; § 44(4a) `cleanup.restore`); 2026-12-13 (P20 float amendment in §§ 58–59, 124); 2026-12-03 (§ 126.17 fallible element replacement, MD-124); 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-30 (§ 28(7) MD-130 static storage ownership); 2026-11-30 (Amendment block-expression result continuation); 2026-11-30 (§ 127(MD-135) Append transaction facts); 2026-11-25 (§ 51(6)–(8) Arena Reset exhaustion, MD-140); 2026-11-24 (§ 123B atomic capability evidence, MD-095); 2026-11-19 (§ 20(5)–(6) affine and logarithmic conversion plans, MD-048); 2026-11-18 (§ 127 owning dynamic arrays, P18 sync § 22); 2026-11-01 (§ 27A(7)–(9) pack forwarding, generic owners and returned references, MD-117; § 25 generic error channels, MD-120); 2026-10-31 (§ 27A(5) pack loops; § 21(11) hardware binding roots; § 21(12) hardware variants and operations); 2026-10-30 (§ 21(9) MD-113 shadow knowledge; § 21(8) MD-112 specialized hardware write requests); 2026-10-28 (§ 71(6) error-pattern plans, reachable-state proofs and Some construction, MD-029/MD-042/MD-102; §§ 58(6)–58(7) decimal plans and ArithmeticError, MD-066/MD-067); 2026-10-27 (§ 27A MD-117 heterogeneous variadic type packs; §§ 10(12), 28(6), 45(12a), 126.22(1) MD-115/MD-116 static roots and returned range origins; § 21(7) MD-114 register serialization); 2026-10-19 (§ 126 slice semantic values and § 106(5) version distinction; P16-05)
 - Document revision: 2.0
 - Sec language version: 0.1.1
 - Canonical path: `rules/compiler/semantic_ir.md`
@@ -2486,6 +2486,13 @@ target applicability
 
 § 89(3) This rulebook does not define inline-assembly source syntax.
 
+§ 89(4) The `asm` operation keeps the template with its `{alias}` names and the
+resolved contract: inputs, outputs and their aliases, immediate values, the function
+or static of each symbol, clobbers, the access, address and size of each memory
+range, the stack bound, trusted effect claims and `noreturn`. A symbol is a link
+dependency of the function. An `asm` with `noreturn` is followed by a synthesized
+`unreachable` with the reason `asm-noreturn`, and no other operation has that reason.
+
 ---
 
 ## § 90 Source locations
@@ -3241,7 +3248,7 @@ atomic.fence order=SeqCst
 
 § 123(2) It has a typed `AtomicOrder` field, **no operands, no results and no successors**. The admitted orders are exactly `Acquire`, `Release`, `AcqRel` and `SeqCst`; `Relaxed`, a missing order or any other spelling is rejected by the verifier. The order stays explicit through verification, printing, serialization and transformations.
 
-§ 123(3) The operation exists in Semantic IR independently of the numbered Sec MLIR package level: this assigns atomics to no package and widens no package inventory. Its presence does not mean the active dialect schema can emit it: until a package specifies and implements fence lowering, emission fails closed with an explicit unsupported-lowering diagnostic and never omits, replaces or weakens a fence. Source-level `MemoryOrder` semantics and platform atomic capability validation (MD-095) remain owned by `atomics.md` (MD-096, 2026-10-18).
+§ 123(3) The operation exists in Semantic IR independently of the numbered Sec MLIR package level: this assigns atomics to no package and widens no package inventory. Schema 20 emits it as `sec.atomic.fence`; an older schema cannot, and emission then fails closed with an explicit unsupported-lowering diagnostic and never omits, replaces or weakens a fence. Source-level `MemoryOrder` semantics and platform atomic capability validation (MD-095) remain owned by `atomics.md` (MD-096, 2026-10-18).
 
 
 ---
@@ -3259,11 +3266,13 @@ atomic.compare-exchange %ref %expected %desired operation=CompareExchange elemen
 
 `atomic.rmw` covers `Swap`, `FetchAdd`, `FetchSub`, `FetchAnd`, `FetchOr` and `FetchXor`, named by its `operation` field.
 
-§ 123A(2) Operand 0 is a reference to the object; its type is `ref atomic<T>`, where the Semantic IR type `atomic<T>` (identity `core::Atomic`) exists only behind such a reference. The reference carries the storage identity; `storage=resolved` records that Sema resolved it to a canonical Place, and `storage=unknown` that it may alias any atomic object. Value operands and the load/RMW result have type `T`; the compare-exchange result is the resolved outcome union. An omitted source order is retained as `SeqCst` (atomics.md § 25).
+§ 123A(2) Operand 0 is the object: a reference of type `ref atomic<T>`, or the Place of its storage (a local, a static, a field or element below one, or the referent of a checked reference). The Semantic IR type is `atomic<T>` with the identity `core::Atomic`. The object is never read as a value to reach an operation, and a value without storage is refused, since each operation would then have its own copy. The reference or Place carries the storage identity; `storage=resolved` records that Sema resolved it to a canonical Place, and `storage=unknown` that it may alias any atomic object. Value operands and the load/RMW result have type `T`; the compare-exchange result is the resolved outcome union. An omitted source order is retained as `SeqCst` (atomics.md § 25).
 
 § 123A(3) Each operation lists its normal outcome paths with order, read, modify, read-modify-write and release-sequence effect (start, continue, break). The verifier enforces the atomics.md § 24(1) order matrix and the classification: a load only reads; a store only modifies and breaks predecessor release sequences; an RMW reads and modifies; a compare-exchange has an `Exchanged` RMW path with the success order and a read-only `NotExchanged` path with the failure order, which is never `Release` or `AcqRel`. A read-only path cannot affect a release sequence, and no other operation may carry atomic facts.
 
-§ 123A(4) Like § 123(3), these operations belong to no numbered Sec MLIR package. They require package-15 references; a receiver that is not already a reference to the object (a static or local atomic object) is not borrowed implicitly and fails closed. Until a package specifies their lowering, Sec MLIR emission rejects the `atomic` type and the operations with an explicit unsupported-lowering diagnostic and never erases, reorders or weakens them.
+§ 123A(4) Like § 123(3), these operations belong to no numbered Sec MLIR package. They require package-15 references and Places. Schema 20 emits them (`rules/mlir/dialect-versions/sec_mlir_dialect_v20.md` § 16); an older schema rejects the `atomic` type and the operations with an explicit unsupported-lowering diagnostic. No stage erases, reorders or weakens them.
+
+§ 123A(5) `atomic.new %value : atomic<T>` is the constructor `Atomic(value)`: one object that no other thread can reach yet, holding a value of type `T`. It is the only operation that yields an `atomic<T>` value, and it carries no capability evidence. Its result initializes storage, so a local or parameter that holds an atomic object always has storage of its own. Static storage starts as the constant of its element instead (atomics.md § 11(4)).
 
 ---
 
@@ -4026,3 +4035,5 @@ proven or dynamic, with its origin, authority, lifetime and epoch dependency
 (`rules/memory/reference_model.md` § 91). Guards validate only the selected domain,
 and verification rejects a forged proven state, missing metadata or a missing
 guard.
+
+§ 132(3) A structured assembly operation carries its resolved contract: typed outputs, operand classes, symbol identities, stack bound, memory footprint, effect claims with provenance and whether it returns (`rules/platform/inline_assembly.md` § 158).

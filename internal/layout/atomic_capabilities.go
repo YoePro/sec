@@ -118,7 +118,7 @@ type AtomicCapabilities struct {
 type atomicCapabilitySnapshot struct {
 	schema string
 	plan   ResolvedScalarPlan
-	facts  map[AtomicCapabilityKey]AtomicCapability
+	table  *AtomicCapabilityTable
 	policy AtomicProfilePolicy
 }
 
@@ -249,20 +249,11 @@ func (p ResolvedScalarPlan) withAtomicCapabilities(policy AtomicProfilePolicy, f
 	if err := policy.validate(); err != nil {
 		return ResolvedScalarPlan{}, err
 	}
-	base := capabilityPlanBase(p)
-	snapshot := &atomicCapabilitySnapshot{schema: atomicKeySchema, plan: base, policy: policy, facts: make(map[AtomicCapabilityKey]AtomicCapability, len(facts))}
-	for _, fact := range facts {
-		if fact.Activation != AtomicActivationUnknown || fact.ActivationProvenance != "" || fact.ActivationReason != "" {
-			return ResolvedScalarPlan{}, fmt.Errorf("atomic activation must come from the plan policy, not an operation fact")
-		}
-		if err := fact.validate(); err != nil {
-			return ResolvedScalarPlan{}, fmt.Errorf("target %s/%s profile %s: %w", p.TargetOS, p.TargetArch, p.Profile, err)
-		}
-		if _, duplicate := snapshot.facts[fact.Key]; duplicate {
-			return ResolvedScalarPlan{}, fmt.Errorf("duplicate atomic capability for %+v", fact.Key)
-		}
-		snapshot.facts[fact.Key] = fact
+	table, err := NewAtomicCapabilityTable(facts)
+	if err != nil {
+		return ResolvedScalarPlan{}, fmt.Errorf("target %s/%s profile %s: %w", p.TargetOS, p.TargetArch, p.Profile, err)
 	}
+	snapshot := &atomicCapabilitySnapshot{schema: atomicKeySchema, plan: capabilityPlanBase(p), policy: policy, table: table}
 	p.Atomics = AtomicCapabilities{snapshot: snapshot}
 	return p, nil
 }
@@ -304,12 +295,18 @@ func (c AtomicCapabilities) semanticFacts() []any {
 	if c.snapshot == nil {
 		return nil
 	}
+	return append([]any{c.snapshot.schema, c.snapshot.policy.Activation}, c.snapshot.table.meaning()...)
+}
+
+// semanticFacts is the meaning of every known fact in canonical key order.
+// Rules: rules/concurrency/atomics.md — § 37A(14).
+func (t *AtomicCapabilityTable) semanticFacts() []any {
 	type keyed struct {
 		order   string
 		meaning atomicCapabilityMeaning
 	}
 	var facts []keyed
-	for key, fact := range c.snapshot.facts {
+	for key, fact := range t.facts {
 		if fact.Availability == AtomicUnknown {
 			continue
 		}
@@ -317,7 +314,7 @@ func (c AtomicCapabilities) semanticFacts() []any {
 		facts = append(facts, keyed{string(encoded), atomicCapabilityMeaning{key, fact.Availability, fact.Implementation}})
 	}
 	sort.Slice(facts, func(i, j int) bool { return facts[i].order < facts[j].order })
-	out := []any{c.snapshot.schema, c.snapshot.policy.Activation}
+	out := make([]any, 0, len(facts))
 	for _, fact := range facts {
 		out = append(out, fact.meaning)
 	}
@@ -346,7 +343,7 @@ func (p ResolvedScalarPlan) AtomicCapability(request AtomicRequirement) (AtomicC
 	}
 	result := AtomicCapability{Key: request.Key, Availability: AtomicUnknown}
 	if p.Atomics.snapshot != nil {
-		if fact, found := p.Atomics.snapshot.facts[request.Key]; found {
+		if fact, found := p.Atomics.snapshot.table.facts[request.Key]; found {
 			result = fact
 		}
 		result.Activation = p.Atomics.snapshot.policy.Activation
@@ -373,7 +370,7 @@ func (c AtomicCapabilities) Facts() []AtomicCapability {
 		fact  AtomicCapability
 	}
 	var facts []keyed
-	for key, fact := range c.snapshot.facts {
+	for key, fact := range c.snapshot.table.facts {
 		encoded, _ := json.Marshal(key)
 		facts = append(facts, keyed{string(encoded), fact})
 	}

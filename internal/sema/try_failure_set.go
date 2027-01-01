@@ -119,6 +119,7 @@ func (a *Analyzer) collectTryFailurePoints(expr ast.Expression) []TryFailurePoin
 		case *ast.MemberExpression:
 			visit(node.Object)
 			points = a.appendTryChainCarrierPoint(points, node.Object)
+			points = a.appendConstructionPoint(points, node)
 		case *ast.CallExpression:
 			if member, ok := node.Callee.(*ast.MemberExpression); ok {
 				visit(member.Object)
@@ -137,6 +138,7 @@ func (a *Analyzer) collectTryFailurePoints(expr ast.Expression) []TryFailurePoin
 				points = append(points, TryFailurePoint{Kind: TryFailureContract, ErrorType: errorType, Expression: node, Token: node.Token})
 			}
 			points = a.appendCheckedConversionPoint(points, node, ast.Expression(node) == root)
+			points = a.appendConstructionPoint(points, node)
 		case *ast.BitExtractionExpression:
 			visit(node.Value)
 		case *ast.ConversionExpression:
@@ -147,6 +149,7 @@ func (a *Analyzer) collectTryFailurePoints(expr ast.Expression) []TryFailurePoin
 			for _, argument := range node.Arguments {
 				visit(argument)
 			}
+			points = a.appendConstructionPoint(points, node)
 		case *ast.RefExpression:
 			visit(node.Value)
 			if plan, ok := a.resolvedSliceCreationPlans[node]; ok && plan.CheckKind == SliceRangeRuntimeCheck {
@@ -156,6 +159,7 @@ func (a *Analyzer) collectTryFailurePoints(expr ast.Expression) []TryFailurePoin
 			for _, element := range node.Elements {
 				visit(element)
 			}
+			points = a.appendConstructionPoint(points, node)
 		case *ast.SetLiteral:
 			for _, element := range node.Elements {
 				visit(element)
@@ -170,6 +174,7 @@ func (a *Analyzer) collectTryFailurePoints(expr ast.Expression) []TryFailurePoin
 					visit(field.Value)
 				}
 			}
+			points = a.appendConstructionPoint(points, node)
 		case *ast.OkExpression:
 			visit(node.Value)
 		case *ast.ErrExpression:
@@ -225,12 +230,19 @@ func (a *Analyzer) runtimeContractConversion(call *ast.CallExpression) bool {
 	if len(call.Arguments) != 1 {
 		return false
 	}
+	if _, variant := a.resolvedUnionConstructions[call]; variant || a.fixedArrayFillCalls[call] {
+		// A construction from parts has its own check.
+		return false
+	}
 	name := callExpressionName(call)
 	if name == "" || len(a.functions[name]) > 0 {
 		return false
 	}
 	target, ok := a.expressionTypes[call]
 	if !ok || !hasContracts(target) || fixedArrayContractsDecided(target) {
+		return false
+	}
+	if _, known := a.constantAggregateConversion(target, call.Arguments[0]); known {
 		return false
 	}
 	if _, constant := a.integerConstantValue(call.Arguments[0]); constant {

@@ -14,10 +14,15 @@ func staticInitializerType(types *TypeTable, id TypeID) (Type, bool) {
 		if !found {
 			return Type{}, false
 		}
-		if typ.Kind != TypeNamed {
+		switch typ.Kind {
+		case TypeNamed:
+			id = typ.Base
+		case TypeAtomic:
+			// An atomic static is initialized like its element (atomics.md § 11(4)).
+			id = typ.Element
+		default:
 			return typ, true
 		}
-		id = typ.Base
 	}
 	return Type{}, false
 }

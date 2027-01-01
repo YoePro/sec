@@ -1,4 +1,4 @@
-#target(os: "zephyr", arch: "any")
+#target(os: "zephyr")
 module os
 
 import "io"

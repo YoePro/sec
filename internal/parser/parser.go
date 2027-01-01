@@ -97,7 +97,11 @@ type Parser struct {
 
 	l *lexer.Lexer
 
-	// fileTarget is the file's #target compatibility directive, against
+	// targetGroups are the enclosing `@target(...) { ... }` groups, outermost
+	// first, and groupMembers the statements of the group just parsed.
+	targetGroups []*ast.TargetGroup
+	groupMembers []ast.Statement
+	// fileTarget is the file's #target directive, against
 	// which statement-level @target selectors are checked for contradiction.
 	fileTarget *ast.TargetDirective
 	// atFileStart is true while the next top-level statement is the
@@ -320,6 +324,17 @@ func (p *Parser) parseTopLevelItem(program *ast.Program, hasStatements, atFileSt
 	if p.curToken.Type == lexer.EOF || p.curToken.Type == lexer.COMMENT && p.peekToken.Type == lexer.EOF {
 		return false
 	}
+	if len(p.targetGroups) > 0 {
+		if p.curToken.Type == lexer.COMMENT && p.peekToken.Type == lexer.RBRACE {
+			p.nextToken()
+		}
+		if p.curToken.Type == lexer.RBRACE {
+			return false
+		}
+		if p.curToken.Type == lexer.MODULE {
+			p.addError("module declaration cannot appear inside a declaration group at %d:%d", p.curToken.Line, p.curToken.Column)
+		}
+	}
 
 	if p.isTargetDirectiveStart() && hasStatements {
 		p.addError("#target directive must appear before any code or declarations at %d:%d", p.curToken.Line, p.curToken.Column)
@@ -349,6 +364,8 @@ func (p *Parser) parseTopLevelItem(program *ast.Program, hasStatements, atFileSt
 		program.Statements = append(program.Statements, stmt)
 		p.attachDocumentation(documentation, stmt)
 		p.takeNestedImpls(program)
+		program.Statements = append(program.Statements, p.groupMembers...)
+		p.groupMembers = nil
 		p.endRecoveryEpisode()
 		p.nextToken()
 		return true

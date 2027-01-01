@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"path/filepath"
+	"sort"
 
+	"sec/internal/modules"
 	"sec/internal/project"
 	"sec/internal/project/selection"
 )
@@ -21,7 +23,7 @@ type testPlanContext struct {
 // selectTestCommandPlans selects every declared Variant, or the requested
 // subset, without substituting a host plan. Project validators and ordinary
 // plan resolution retain ownership of option values, parameters and policies.
-// Named Target default graph discovery remains an explicit unsupported boundary.
+// Named Targets use their production graph when no explicit test scope is given.
 // Rules: rules/tooling/cli.md §§12.2.1,12.3.3,12.5;
 // rules/projects/projects.md §§19-22,25.
 func selectTestCommandPlans(command testCommand) ([]testCommand, error) {
@@ -32,14 +34,18 @@ func selectTestCommandPlans(command testCommand) ([]testCommand, error) {
 		}
 		return []testCommand{command}, nil
 	}
-	if !explicit && command.variant == "" && command.profile == "" {
-		return []testCommand{command}, nil // existing legacy input diagnostics
-	}
+	legacy := !explicit && command.variant == "" && command.profile == ""
 	if len(command.inputs) != 1 || !project.ValidProjectKey(command.inputs[0]) {
+		if legacy {
+			return []testCommand{command}, nil
+		}
 		return nil, fmt.Errorf("project selectors accept one declared Target name; positional source inputs cannot be mixed with --module/--file")
 	}
 	path, found := findNearestProjectManifest(".")
 	if !found {
+		if legacy {
+			return []testCommand{command}, nil
+		}
 		return nil, fmt.Errorf("a named test Target requires an active Project manifest")
 	}
 	manifest, err := project.LoadManifest(path)
@@ -54,10 +60,10 @@ func selectTestCommandPlans(command testCommand) ([]testCommand, error) {
 		}
 	}
 	if target.Source == "" {
+		if legacy {
+			return []testCommand{command}, nil
+		}
 		return nil, fmt.Errorf("unknown declared Target %q; use --module or --file for project source scope", command.inputs[0])
-	}
-	if !explicit {
-		return nil, fmt.Errorf("named Target default production-graph test selection is not implemented yet; use %s with explicit --module or --file", target.Name)
 	}
 	doc, _ := project.ParseManifestDocument(manifest.Text())
 	table, _ := doc.Table("target", target.Name)
@@ -107,16 +113,23 @@ func selectTestCommandPlans(command testCommand) ([]testCommand, error) {
 // Canonical catalog ownership and the existing production analyzer are reused;
 // test-only declarations never satisfy production references.
 // Rules: rules/tooling/cli.md §12.3.3; rules/tooling/testing.md §§25,26.2.
-func validateNamedTestProduction(command testCommand) (*testModuleResult, error) {
+func validateNamedTestProduction(command testCommand) (*testModuleResult, []string, error) {
 	if command.logicalTarget == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	scopes, err := selectProjectCommandSources(command.target, selection.Request{Modules: []string{command.productionModule}, ProductionOnly: true})
 	if err != nil {
-		return nil, fmt.Errorf("Target %s production source: %w", command.logicalTarget, err)
+		return nil, nil, fmt.Errorf("Target %s production source: %w", command.logicalTarget, err)
 	}
 	if len(scopes) != 1 || len(scopes[0].SelectedSources) == 0 {
-		return nil, fmt.Errorf("Target %s has no applicable production source", command.logicalTarget)
+		return nil, nil, fmt.Errorf("Target %s has no applicable production source", command.logicalTarget)
+	}
+	identity := scopes[0].Instance.Identity
+	selected := map[string]bool{identity.CanonicalImportPath: true}
+	observe := func(imported modules.ModuleIdentity) {
+		if imported.ImportRootIdentity == identity.ImportRootIdentity {
+			selected[imported.CanonicalImportPath] = true
+		}
 	}
 	files := scopes[0].SelectedSources
 	parsed, summary := parseSourceFileWithDiagnostics(files[0])
@@ -124,14 +137,18 @@ func validateNamedTestProduction(command testCommand) (*testModuleResult, error)
 	if diagnostics != 0 {
 		cliDiagnostics.parserDiagnostics(files[0], parsed.Diagnostics, parsed.Errors)
 	} else {
-		diagnostics = validateProductionGraph(parsed.Program, command.target)
+		diagnostics = validateProductionGraphWithModules(parsed.Program, command.target, observe)
 	}
 	if diagnostics == 0 {
-		return nil, nil
+		paths := make([]string, 0, len(selected))
+		for path := range selected {
+			paths = append(paths, path)
+		}
+		sort.Strings(paths)
+		return nil, paths, nil
 	}
-	identity := scopes[0].Instance.Identity
 	return &testModuleResult{Module: command.logicalTarget + " production graph", ModuleIdentity: &identity,
-		Directory: filepath.Dir(files[0]), Files: files, Diagnostics: diagnostics, Tests: []testResult{}}, nil
+		Directory: filepath.Dir(files[0]), Files: files, Diagnostics: diagnostics, Tests: []testResult{}}, nil, nil
 }
 
 // testCommandContext projects only the configuration a named plan selected.

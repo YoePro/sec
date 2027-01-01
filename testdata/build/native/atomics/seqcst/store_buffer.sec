@@ -1,0 +1,36 @@
+module main
+
+// Ticket dispatches the C reset call and two worker calls. Its relaxed RMW
+// creates no acquire/release communication between the two tested workers.
+let Ticket: Atomic[uint] := Atomic(0)
+let X: Atomic[int] := Atomic(0)
+let Y: Atomic[int] := Atomic(0)
+
+fn main() int {
+    let turn := Ticket.FetchAdd(1, MemoryOrder.Relaxed)
+    let lane := turn % 3
+    if lane == 0 {
+        X.Store(0, MemoryOrder.Relaxed)
+        Y.Store(0, MemoryOrder.Relaxed)
+        return 42
+    }
+    // Alternate default SeqCst accesses and explicit SeqCst accesses with
+    // SeqCst fences. Both cases forbid the two reads observing zero together.
+    let fences := (turn / 3) % 2 == 1
+    if lane == 1 {
+        if fences {
+            X.Store(1, MemoryOrder.SeqCst)
+            atomic.Fence(MemoryOrder.SeqCst)
+            return Y.Load(MemoryOrder.SeqCst)
+        }
+        X.Store(1)
+        return Y.Load()
+    }
+    if fences {
+        Y.Store(1, MemoryOrder.SeqCst)
+        atomic.Fence(MemoryOrder.SeqCst)
+        return X.Load(MemoryOrder.SeqCst)
+    }
+    Y.Store(1, MemoryOrder.SeqCst)
+    return X.Load(MemoryOrder.SeqCst)
+}

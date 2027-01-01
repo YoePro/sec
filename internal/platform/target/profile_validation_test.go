@@ -31,10 +31,11 @@ func TestValidateResolvedTargetProfiles(t *testing.T) {
 		profile.ResourceLimits.HeapBudget = limit
 		profile.ResourcePolicies.HeapBudget = ResourceEnforcement{Mode: StaticRequired, Provenance: "synthetic project resource policy"}
 		before := profile
+		withoutResources, _ := ResolveTargetProfile(definition, "", "", "")
 		if err := ValidateTargetProfile(definition, profile); err != nil || profile != before {
 			t.Fatal("validation changed/rejected independent facts", definition, profile, err)
 		}
-		if profile.AllocationActivation != layout.AllocationDisabled || profile.ProviderIdentity != "" {
+		if profile.AllocationActivation != withoutResources.AllocationActivation || profile.ProviderIdentity != withoutResources.ProviderIdentity {
 			t.Fatal("resource fact activated allocation", definition, profile)
 		}
 	}

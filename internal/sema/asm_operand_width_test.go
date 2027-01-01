@@ -22,7 +22,7 @@ unsafe fn Widths(full: uint64, half: int32, size: uint, ptr: RawPtr[byte]) int {
                 esi(half)
                 rdx(ptr)
             outputs:
-                rax(ok)
+                rax(ok: int)
         }
         asm {
             "nop"
@@ -32,7 +32,7 @@ unsafe fn Widths(full: uint64, half: int32, size: uint, ptr: RawPtr[byte]) int {
                 edx(ptr)
                 xmm0(full)
             outputs:
-                rax(bad)
+                rax(bad: int)
         }
         return 0
     }

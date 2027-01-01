@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// The CLI selects active source for its plan: a file-level @target for
+// The CLI selects active source for its plan: a #target for
 // another OS is excluded, @target variants and @when read the plan's target
 // and the manifest's typed [parameters], and the built program runs the
 // selected declarations only.
@@ -22,7 +22,7 @@ func TestCLISourceSelection(t *testing.T) {
 	}
 	root := t.TempDir()
 	files := map[string]string{
-		".sec/sec.toml": "[project]\nname = \"selection\"\n\n[version]\nmajor = 1\nminor = 0\nrevision = 0\nbuild = 0\nformat = '[major].[minor].[revision].[build]'\n\n[parameters]\naudit = true\nlevel = 2\n",
+		".sec/sec.toml": "[project]\nname = \"selection\"\nuuid = '550e8400-e29b-41d4-a716-446655440000'\n[target.root]\nkind = 'command'\nsource = '.'\nvariants = ['linux']\n[variant.linux]\nos = 'linux'\narch = 'amd64'\n\n[version]\nmajor = 1\nminor = 0\nrevision = 0\nbuild = 0\nformat = '[major].[minor].[revision].[build]'\n\n[parameters]\naudit = true\nlevel = 2\n",
 		"main.sec": `module main
 
 @target(os: "linux")
@@ -49,8 +49,8 @@ fn main() int {
     return Base() + Extra() + Other()
 }
 `,
-		"other.sec":   "@target(os: \"linux\")\n\nmodule main\n\nfn Other() int {\n    return 0\n}\n",
-		"windows.sec": "@target(os: \"windows\")\n\nmodule main\n\nfn Other() int {\n    return 7\n}\n",
+		"other.sec":   "#target(os: \"linux\")\n\nmodule main\n\nfn Other() int {\n    return 0\n}\n",
+		"windows.sec": "#target(os: \"windows\")\n\nmodule main\n\nfn Other() int {\n    return 7\n}\n",
 	}
 	for name, text := range files {
 		path := filepath.Join(root, filepath.FromSlash(name))

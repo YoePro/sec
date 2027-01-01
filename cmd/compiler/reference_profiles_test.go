@@ -19,7 +19,11 @@ import (
 func TestReferenceProfileMatrix(t *testing.T) {
 	testsupport.RequireSecMLIROptPath(t)
 	emit := func(fixture, target string) (string, string, int) {
-		return runCLIForDiagnostics(t, "emit-llvm", "../../testdata/build/native/"+fixture+".sec", "--target", target, "-o", "-")
+		heap := ""
+		if strings.HasPrefix(target, "linux-arm") {
+			heap = target // the Arena program needs one, and no heap is qualified there
+		}
+		return runCLIWithTestHeap(t, heap, "emit-llvm", "../../testdata/build/native/"+fixture+".sec", "--target", target, "-o", "-")
 	}
 	support := regexp.MustCompile(`@(__sec_\w+|malloc|free)\b`)
 	for target, index := range map[string]string{"linux-amd64": "i64", "linux-arm64": "i64", "linux-armv7": "i32"} {
@@ -98,12 +102,12 @@ fn main() int {
 		if code != 0 {
 			t.Fatalf("%s: %d %s", target, code, stderr)
 		}
-		// Id; and Id, Area and the table of Named.
+		// Id and ToString; and Id, Area, ToString and the table of Named.
 		sizes := map[string]int{}
 		for _, match := range table.FindAllStringSubmatch(llvm, -1) {
 			sizes[match[3]]++
 		}
-		if len(sizes) != 2 || sizes["1"] != 1 || sizes["3"] != 1 {
+		if len(sizes) != 2 || sizes["2"] != 1 || sizes["4"] != 1 {
 			t.Errorf("%s: tables %v\n%s", target, sizes, llvm)
 		}
 		if !strings.Contains(llvm, "{ ptr, ptr }") {

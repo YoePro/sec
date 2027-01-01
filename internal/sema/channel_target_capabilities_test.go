@@ -55,7 +55,7 @@ func analyzeChannelTarget(t *testing.T, plan layout.ResolvedScalarPlan, source s
 // Rules: rules/concurrency/channels.md §§6,19,24,45,56.
 func TestChannelTargetCapabilityMatrix(t *testing.T) {
 	for _, width := range []uint16{32, 64} {
-		base := layout.ResolvedScalarPlan{TargetOS: "test-os", TargetArch: "test-arch", Profile: "test-profile", PointerWidthBits: width, Endianness: layout.LittleEndian}
+		base := layout.ResolvedScalarPlan{TargetOS: "test-os", TargetArch: "test-arch", Profile: "test-profile", Allocation: layout.AssumedAllocation("test-profile"), PointerWidthBits: width, Endianness: layout.LittleEndian}
 		for mask := layout.ChannelFeatures(0); mask < 16; mask++ {
 			for _, state := range []layout.CapabilityAvailability{layout.CapabilitySupported, layout.CapabilityUnsupported, layout.CapabilityUnknown} {
 				fact := layout.ChannelCapability{Features: mask, Availability: state, Provenance: "synthetic test contract", Reason: "feature combination unavailable"}
@@ -124,7 +124,7 @@ func TestChannelTargetCapabilityMatrix(t *testing.T) {
 // checked on both the literal fast path and the deferred semantic CTE path.
 // Rules: rules/concurrency/channels.md §§6(3–7),24,56.
 func TestChannelTargetCombinationAndBounds(t *testing.T) {
-	base := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "test", PointerWidthBits: 64, Endianness: layout.LittleEndian}
+	base := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "test", Allocation: layout.AssumedAllocation("test"), PointerWidthBits: 64, Endianness: layout.LittleEndian}
 	var facts []layout.ChannelCapability
 	for _, features := range []layout.ChannelFeatures{0, layout.ChannelRevocation, layout.ChannelStatistics} {
 		facts = append(facts, layout.ChannelCapability{Features: features, Availability: layout.CapabilitySupported, DefaultMaxSenders: 2, MaxSenders: 8, Provenance: "synthetic"})

@@ -1,0 +1,53 @@
+// A checked conversion from one constrained type to another with the same
+// carrier: the value is read as the carrier, then the target's own contracts
+// decide. main returns 42; another status names the failing case.
+// Rules: rules/types/contracts.md — §§ 12, 13.
+module main
+type Low int range 0..10
+type High int range 5..30
+type Tiny Low even
+type Wide uint8 range 0..200
+type Narrow uint8 even
+type Warm float range 0.0..50.0
+type Hot float range 40.0..90.0
+type Any string in ["no", "yes", "maybe"]
+type Sure string in ["no", "yes"]
+
+fn Ranges(x: High) int {
+    let b := try Low(x) { Err(_) => { return -1 } }
+    return int(b)
+}
+fn Derived(x: Low) int {
+    let b := try Tiny(x) { Err(_) => { return -1 } }
+    return int(b)
+}
+fn Octets(x: Wide) int {
+    let b := try Narrow(x) { Err(_) => { return -1 } }
+    return int(b)
+}
+fn Floats(x: Hot) bool {
+    let b := try Warm(x) { Err(_) => { return false } }
+    return float(b) == 45.0
+}
+fn Texts(x: Any) bool {
+    let b := try Sure(x) { Err(_) => { return false } }
+    return b == Sure("yes")
+}
+fn Untried(x: High) Low {
+    return Low(x)
+}
+
+static let Kept := Ranges(High(8))
+static let Refused := Ranges(High(20))
+
+fn main() int {
+    if Ranges(High(8)) != 8 || Ranges(High(20)) != -1 { return 1 }
+    if Derived(Low(4)) != 4 || Derived(Low(5)) != -1 { return 2 }
+    if Octets(Wide(8)) != 8 || Octets(Wide(9)) != -1 { return 3 }
+    let inside: Hot := 45.0
+    let outside: Hot := 60.0
+    if !Floats(inside) || Floats(outside) { return 4 }
+    if !Texts(Any("yes")) || Texts(Any("maybe")) { return 5 }
+    if Kept != 8 || Refused != -1 { return 6 }
+    return 34 + int(Untried(High(8)))
+}

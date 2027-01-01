@@ -85,6 +85,9 @@ func parseManifest(path, text, completing string) (*Manifest, []ManifestError) {
 	if filepath.Base(absolute) != "sec.toml" || filepath.Base(filepath.Dir(absolute)) != ".sec" {
 		return nil, []ManifestError{{Message: "Project manifest must be located at .sec/sec.toml"}}
 	}
+	if problems := ValidateManifestShape(text); len(problems) != 0 {
+		return nil, problems
+	}
 	identity, identityErrors := ParseManifestIdentity(text)
 	versions, versionErrors := ParseManifestVersions(text)
 	diagnostics := append(identityErrors, versionErrors...)

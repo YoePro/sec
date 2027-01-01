@@ -46,7 +46,7 @@ func TestAtomicRealizationDoesNotChangeEligibility(t *testing.T) {
 					// admits an ineligible type such as float64 (MD-095 T13).
 					request := layout.AtomicRequirement{SemanticTypeID: fixture.typeID, Provenance: fixture.name, Key: layout.AtomicCapabilityKey{CarrierTypeID: "core:primitive:uint64", Representation: layout.StorageRepresentation{Class: layout.IntegerStorage, WidthBits: 64}, SizeBytes: 8, AlignmentBytes: 8, Operation: "Load", Order: "SeqCst", Context: layout.AtomicContextOrdinary}}
 					fact := layout.AtomicCapability{Key: request.Key, Availability: availability, Provenance: "test-only-plan", Implementation: implementation}
-					plan, err := (layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "hosted", PointerWidthBits: width, Endianness: layout.LittleEndian}).WithAtomicCapabilities([]layout.AtomicCapability{fact})
+					plan, err := (layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "hosted", Allocation: layout.AssumedAllocation("hosted"), PointerWidthBits: width, Endianness: layout.LittleEndian}).WithAtomicCapabilities([]layout.AtomicCapability{fact})
 					if err != nil {
 						t.Fatal(err)
 					}

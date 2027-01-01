@@ -1,0 +1,8 @@
+module main
+// want: cannot convert
+
+enum Failure error { No }
+type Wrapped[T] T
+type Job Wrapped[Task[int]]
+
+fn Run(work: ref Task[int]) void { let job := Job(work) }

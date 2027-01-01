@@ -2111,6 +2111,9 @@ static LogicalResult verifyStaticStringDescriptor(Operation *op, Attribute value
 }
 
 static LogicalResult verifyStaticComponent(Operation *op, Type type, Attribute value) {
+  // An atomic component is initialized like its element (atomics.md § 11(4)).
+  if (auto atomic = dyn_cast<AtomicType>(type))
+    type = atomic.getElementType();
   // semantic_ir.md §§ 7(4)-(5), 28: validate the selected representation
   // without erasing the declaration's nominal identity from the global.
   if (sec::staticDecimalBits(type))
@@ -2288,6 +2291,9 @@ LogicalResult StaticGlobalOp::verify() {
   // semantic_ir.md §§ 7(4)-(5), 28; static.md §§ 15-16: an initializer
   // has the nominal type's representation; identity survives verification.
   Type type = unwrapIdentityType(getType());
+  // An atomic static is initialized like its element (atomics.md § 11(4)).
+  if (auto atomic = dyn_cast<AtomicType>(type))
+    type = unwrapIdentityType(atomic.getElementType());
   StringRef treeKind = sec::staticDecimalBits(type) ? "decimal"
                        : isa<StructType, ArrayType, RegisterType>(type) ? "aggregate"
                        : isa<UnionType, ResultType>(type) ? "variant"

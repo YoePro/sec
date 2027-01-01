@@ -18,8 +18,16 @@ import (
 // stdout, stderr, and exit code.
 func runCLIForDiagnostics(t *testing.T, args ...string) (string, string, int) {
 	t.Helper()
+	return runCLIWithTestHeap(t, "", args...)
+}
+
+// runCLIWithTestHeap runs the CLI with a heap that the test itself supplies on
+// target, which has the form os-arch.
+// Rules: rules/platform/target_profiles.md — § 41A(10).
+func runCLIWithTestHeap(t *testing.T, target string, args ...string) (string, string, int) {
+	t.Helper()
 	process := exec.Command(os.Args[0], append([]string{"-test.run=^TestLexerCLIProcess$", "--"}, args...)...)
-	process.Env = append(os.Environ(), "SEC_LEXER_CLI_TEST_PROCESS=1")
+	process.Env = append(os.Environ(), "SEC_LEXER_CLI_TEST_PROCESS=1", "SEC_TEST_HEAP_TARGET="+target)
 	var stdout, stderr bytes.Buffer
 	process.Stdout, process.Stderr = &stdout, &stderr
 	err := process.Run()

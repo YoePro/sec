@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-08
-- **Last updated:** 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2027-01-01 (§ 76 contract-domain incompatibility); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 2.1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/analysis/pitfall_analysis.md`
@@ -2342,3 +2342,53 @@ budgets and presentation policies.
 
 **§ 75(13)** Mutable implementation progress is governed by `sema.pitfall-analysis` in
 `governance/analysis.yaml`.
+
+---
+
+## § 76 Contract-domain incompatibility
+
+**§ 76(1)** An assignment or conversion whose source and destination have provably
+incompatible contract domains is a pitfall: if no value admissible for `b` can
+satisfy the effective contracts of `a`, then `a = b` cannot succeed.
+
+**§ 76(2)** Ordinary assignability, representation, conversion and unit compatibility are
+resolved first, and unrelated named types are never made assignable by this
+analysis. For a legal conversion the image of the source domain under the
+conversion's successful intrinsic mapping is compared with the destination's
+admissible domain, accounting for representability, units, inherited and local
+conjunctions and endpoint inclusivity; incompatible raw representations are not
+compared.
+
+**§ 76(3)** Using canonical semantic facts:
+
+| Relationship | Consequence |
+|---|---|
+| source domain is a subset of the target domain | the target check is redundant when proved; other checks remain |
+| domains provably overlap partially | the operation may succeed or fail; keep the runtime check unless a stronger proof applies |
+| domains provably disjoint | validation cannot succeed for any proven source value |
+| unknown | keep the checks; do not infer impossibility or report disjointness |
+
+Intrinsic failure of a conversion remains a separate possibility, so a subset
+proof does not make a conversion infallible.
+
+**§ 76(4)** Initial useful cases are disjoint numeric ranges, odd versus even, disjoint
+ordered memberships and conjunctions of supported contracts. Only sound proofs
+over the actual domain apply; regex, complex equality, unsupported conversions and
+missing facts stay unknown, and existing mandatory proofs are reused.
+
+**§ 76(5)** §§ 4–5 and the diagnostics policy apply. A mandatory semantic error stays owned
+by the semantic validator, whose evidence is enriched instead of adding a
+duplicate advisory. Where the operation is legal but every attempt would fail its
+checked contract, the proven impossibility is reported under the pitfall policy
+without declaring intentionally handled failure illegal. The report explains the
+constraints and the proof, invents no replacement, removes no observable operation
+and certifies no automatic edit without the existing proof requirements.
+
+**§ 76(6)** Handled failures are not newly invalidated, runtime validation stays correct
+with the analysis disabled, unknown or suppressed findings remain conservative,
+and a budget-limited, stale, unavailable or unsupported comparison removes no
+check and changes no behavior. Tests cover subset, partial overlap, disjointness
+and unknown, including ranges, parity, membership, inherited conjunctions,
+boundaries and cold and warm consistency, and show that invalid nominal
+assignment keeps its own diagnostic and legal conversions use their actual
+mapping.

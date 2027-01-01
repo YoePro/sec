@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"sec/internal/ast"
+	"sec/internal/layout"
 	"sec/internal/lexer"
 	"sec/internal/parser"
 	"sec/internal/platform/target"
@@ -32,6 +33,7 @@ func TestArenaSummaryContract(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		plan.Allocation = layout.AssumedAllocation("hosted") // armv7 has no qualified heap
 		for _, depth := range []AnalysisDepth{AnalysisInteractive, AnalysisStandard, AnalysisDeep} {
 			t.Run(fmt.Sprintf("%s/%s", arch, depth), func(t *testing.T) {
 				p := parser.New(lexer.NewWithFile(string(data), "arena_summary_contract.sec")).Parse()

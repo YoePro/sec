@@ -2,6 +2,7 @@ package sema
 
 import (
 	"math/big"
+	"slices"
 
 	"sec/internal/ast"
 )
@@ -142,12 +143,18 @@ func sameAggregateCarrier(typ, value Type) bool {
 // array constant; other aggregates accept no contract.
 // Rules: rules/types/contracts.md — §§ 9, 10, 11(2).
 func aggregateDefaultSatisfies(typ Type, value DefaultConstant) bool {
-	if typ.Kind != ArrayType && !isDefaultableEmptyListType(typ) && !isDefaultableEmptySetType(typ) {
-		return len(typ.Contracts) == 0
-	}
 	elements := value.Aggregate.Elements
 	length := big.NewInt(int64(len(elements)))
 	for _, contract := range typ.Contracts {
+		if membership, ok := contract.(MembershipContract); ok && aggregateMembershipType(typ) {
+			if !slices.ContainsFunc(membership.Values, func(member DefaultConstant) bool { return defaultConstantsEqual(member, value) }) {
+				return false
+			}
+			continue
+		}
+		if typ.Kind != ArrayType && !isDefaultableEmptyListType(typ) && !isDefaultableEmptySetType(typ) {
+			return false
+		}
 		if marker, ok := contract.(MarkerContract); ok && marker.Name == "unique" {
 			for left := range elements {
 				for right := left + 1; right < len(elements); right++ {

@@ -18,14 +18,15 @@ type AllocationProvider struct {
 	Modes      []string
 	Default    bool
 	Provenance string
+	// Heap is the record of a system-heap provider, zero for any other.
+	Heap layout.HeapProvider
 }
 
-// allocationProviderCatalogs holds the verified providers per LLVM triple.
-// No target declares a provider yet: provider data must come with
-// provenance and capability evidence, so every catalog is empty and an
-// explicit hosted or embedded-arena mode is rejected until it is supplied.
-// Rules: rules/platform/target_profiles.md — § 41(4); MD-139 correction § 3(4).
-var allocationProviderCatalogs = map[string][]AllocationProvider{}
+// allocationProviderCatalogs holds the verified providers per LLVM triple. A
+// target without an entry has no provider, and an explicit hosted or
+// embedded-arena mode is rejected there.
+// Rules: rules/platform/target_profiles.md — §§ 41(4), 41A(2); MD-139 correction § 3(4).
+var allocationProviderCatalogs = systemHeapCatalogs(systemHeapRecords)
 
 // ProfileFamily maps the definition's transitional registry profile label to
 // its canonical family: hosted → hosted, rtos → rtos, freestanding →
@@ -68,10 +69,16 @@ type ResolvedTargetProfile struct {
 	AllocationContextKind  layout.AllocationContextProvider
 	ProviderIdentity       string
 	ProviderProvenance     string
-	BoundedMemory          layout.BoundedMemoryFacts
-	OwnershipBookkeeping   layout.OwnershipBookkeepingFacts
-	ResourceLimits         ProfileResourceLimits
-	ResourcePolicies       ProfileResourcePolicies
+	// Heap is the frozen record behind a system-heap provider: what it is bound
+	// to, what it can do and its limits. It is zero for any other provider.
+	Heap layout.HeapProvider
+	// Capabilities is the resolved baseline matrix (§ 6). Its heap row equals
+	// AllocationAvailability and AllocationActivation.
+	Capabilities         layout.ProfileCapabilities
+	BoundedMemory        layout.BoundedMemoryFacts
+	OwnershipBookkeeping layout.OwnershipBookkeepingFacts
+	ResourceLimits       ProfileResourceLimits
+	ResourcePolicies     ProfileResourcePolicies
 }
 
 // ResolveTargetProfile freezes the target profile and allocation policy of a
@@ -120,6 +127,20 @@ func ResolveTargetProfileWithPolicies(definition Definition, profile, mode, prov
 // ValidateTargetProfile succeeds; no source feature use is consulted here.
 // Rules: rules/platform/target_profiles.md §§23,28,41(1)-(9).
 func resolveTargetProfile(definition Definition, profile, mode, provider string) (ResolvedTargetProfile, error) {
+	resolved, err := resolveAllocationProfile(definition, profile, mode, provider)
+	if err != nil {
+		return ResolvedTargetProfile{}, err
+	}
+	heap := layout.CapabilityState{Availability: resolved.AllocationAvailability, Activation: resolved.AllocationActivation}
+	if resolved.Capabilities, err = resolveCapabilities(resolved.BaseProfileFamily, definition.platformFacilities(), heap); err != nil {
+		return ResolvedTargetProfile{}, err
+	}
+	return resolved, nil
+}
+
+// resolveAllocationProfile selects the family and resolves its allocation.
+// Rules: rules/platform/target_profiles.md §§5-7,41(1)-(9).
+func resolveAllocationProfile(definition Definition, profile, mode, provider string) (ResolvedTargetProfile, error) {
 	family, err := definition.ProfileFamily()
 	if err != nil {
 		return ResolvedTargetProfile{}, err
@@ -137,6 +158,9 @@ func resolveTargetProfile(definition Definition, profile, mode, provider string)
 		TargetProfileIdentity: string(family), BaseProfileFamily: family,
 		AllocationAvailability: layout.AllocationAvailabilityUnknown,
 		AllocationContextKind:  layout.AllocationNoContext,
+	}
+	if incompatibleSystemHeaps[definition.LLVMTriple] != "" {
+		resolved.AllocationAvailability = layout.AllocationUnsupported
 	}
 	if mode == "" {
 		resolved.PolicyFromBaseline = true
@@ -186,7 +210,7 @@ func resolveTargetProfile(definition Definition, profile, mode, provider string)
 func (resolved *ResolvedTargetProfile) bindAllocationProvider(provider AllocationProvider, context layout.AllocationContextProvider) {
 	resolved.AllocationAvailability = layout.AllocationSupported
 	resolved.AllocationContextKind = context
-	resolved.ProviderIdentity, resolved.ProviderProvenance = provider.ID, provider.Provenance
+	resolved.ProviderIdentity, resolved.ProviderProvenance, resolved.Heap = provider.ID, provider.Provenance, provider.Heap
 }
 
 // lookupProvider finds the named provider, or the unique declared default
@@ -201,8 +225,11 @@ func lookupProvider(definition Definition, name, mode string) (AllocationProvide
 				if mode != "" && !providerServes(provider, mode) {
 					return AllocationProvider{}, diagnostics.PlatformErrorf(diagnostics.UnsupportedCombination, "provider %q does not serve allocation mode %s", name, mode)
 				}
-				return provider, nil
+				return provider, definition.verifyHeapBinding(provider.Heap)
 			}
+		}
+		if reason := incompatibleSystemHeaps[definition.LLVMTriple]; reason != "" && name == layout.SystemHeapContract {
+			return AllocationProvider{}, diagnostics.PlatformErrorf(diagnostics.UnsupportedCombination, "provider %q does not work on %s: %s", name, definition.LLVMTriple, reason)
 		}
 		return AllocationProvider{}, diagnostics.PlatformErrorf(diagnostics.UnknownDefinition, "provider %q is not in the verified provider catalog of %s (%d providers)", name, definition.LLVMTriple, len(catalog))
 	}
@@ -217,7 +244,7 @@ func lookupProvider(definition Definition, name, mode string) (AllocationProvide
 	sort.Strings(defaults)
 	switch len(defaults) {
 	case 1:
-		return selected, nil
+		return selected, definition.verifyHeapBinding(selected.Heap)
 	case 0:
 		return AllocationProvider{}, diagnostics.PlatformErrorf(diagnostics.MissingRequiredCapability, "no provider is named and the target declares no verified default provider")
 	}

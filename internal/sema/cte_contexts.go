@@ -64,7 +64,7 @@ func (a *Analyzer) classifyCompileTimeContexts(program *ast.Program) {
 				construct := "@" + attribute.Name.Value + " argument"
 				switch {
 				case attribute.Name.Value == "target" && argument.Name != nil:
-					construct = "@target " + argument.Name.Value + " selector"
+					construct = attribute.Token.Lexeme + "target " + argument.Name.Value + " selector"
 				case attribute.Name.Value == "when":
 					construct = "@when condition"
 				case argument.Name != nil:
@@ -112,6 +112,10 @@ func (a *Analyzer) classifyCompileTimeContexts(program *ast.Program) {
 			switch statement := statement.(type) {
 			case *ast.TargetDirective:
 				if statement != nil && statement.Attribute != nil {
+					attributes([]*ast.Attribute{statement.Attribute})
+				}
+			case *ast.TargetGroup:
+				if statement != nil {
 					attributes([]*ast.Attribute{statement.Attribute})
 				}
 			case *ast.TypeDeclStatement:

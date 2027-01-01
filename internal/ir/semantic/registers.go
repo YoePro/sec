@@ -310,7 +310,7 @@ func (fb *functionBuilder) buildRegisterFieldValue(stmt *ast.AssignmentStatement
 
 // registerFieldIntervalProof is the exactness basis of a conversion into a
 // field carrier justified by Sema's proven interval of the written value.
-var registerFieldIntervalProof = ConversionProof{Basis: "register-field-interval"}
+var registerFieldIntervalProof = ConversionProof{Basis: numericValueIntervalProof}
 
 func registerWriteProof(proof sema.ResolvedRegisterWriteProof) RegisterWriteProof {
 	write := RegisterWriteProof{Basis: string(proof.Basis)}
@@ -556,7 +556,7 @@ func formatRegisterValueOperation(out *strings.Builder, op Operation) {
 // followed by field steps. On this software-receiver lowering they are
 // ordinary software register fields (MD-077 §§ 1, 5).
 func (fb *functionBuilder) receiverRegisterPath(expr ast.Expression) ([]sema.ResolvedRegisterFieldPlan, bool) {
-	if fb.receiver.typ == 0 {
+	if fb.receiver.typ == 0 && fb.initializer == nil {
 		return nil, false
 	}
 	var steps []*ast.MemberExpression

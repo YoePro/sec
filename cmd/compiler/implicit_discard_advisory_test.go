@@ -27,7 +27,7 @@ func TestImplicitDiscardedResultCLI(t *testing.T) {
 		if err := os.Mkdir(filepath.Join(dir, ".sec"), 0755); err != nil {
 			t.Fatal(err)
 		}
-		manifest := "[project]\nname = \"implicit-discard-advisory\"\n[version]\nmajor = 0\nminor = 1\nrevision = 0\nbuild = 0\nformat = \"[major].[minor].[revision].[build]\"\n"
+		manifest := "[project]\nname = \"implicit-discard-advisory\"\nuuid = '550e8400-e29b-41d4-a716-446655440000'\n[target.root]\nkind = 'command'\nsource = '.'\nvariants = ['linux']\n[variant.linux]\nos = 'linux'\narch = 'amd64'\n[version]\nmajor = 0\nminor = 1\nrevision = 0\nbuild = 0\nformat = \"[major].[minor].[revision].[build]\"\n"
 		if level != "default" {
 			manifest += "[diagnostics.rules]\n\"ownership.implicit-discarded-result\" = \"" + level + "\"\n"
 		}

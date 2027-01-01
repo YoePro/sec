@@ -127,7 +127,7 @@ func TestEditRejectionsAndNoops(t *testing.T) {
 		"build profile":       {Variant: "linux-amd64", Profile: ptr("debug")},
 		"reclassification":    {Variant: "linux-amd64", Profile: ptr("baremetal")},
 		"unknown mode":        {Variant: "linux-amd64", Mode: ptr("malloc")},
-		"provider activation": {Variant: "linux-amd64", Mode: ptr("hosted"), Provider: ptr("sec.system-heap.v1")},
+		"provider activation": {Variant: "linux-amd64", Mode: ptr("hosted"), Provider: ptr("sec.unknown-heap.v1")},
 		"contradiction":       {Variant: "linux-amd64", Mode: ptr("noalloc"), Provider: ptr("x")},
 	} {
 		t.Run(name, func(t *testing.T) {

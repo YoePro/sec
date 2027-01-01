@@ -19,7 +19,6 @@ var hostQueries = map[string]string{
 	"cmd/lsp/analysis_configuration.go":        "the default plan of a source without a declared target",
 	"cmd/lsp/allocation_profile_resolution.go": "the default plan of a source outside a project",
 	"cmd/lsp/plan_selection_diagnostics.go":    "the default plan, as the command line selects it",
-	"cmd/compiler/test_execution.go":           "whether this machine can run a finished test program",
 	"internal/testexec/native.go":              "whether this machine can run a finished test program",
 	"internal/linking/execution_state.go":      "how the host spells executable names and process environments",
 	"internal/configedit/root.go":              "whether the host file system supports safe replacement",

@@ -88,7 +88,16 @@ func (a *Analyzer) freezeStaticScalarInitializers() {
 			}
 			return value, outcome
 		}
-		value, outcome := a.semanticCompileTimeConstantVisiting(binding.Declaration.Value, map[string]bool{}, binding.Type, resolve)
+		initializer, target := binding.Declaration.Value, binding.Type
+		if element, atomic := AtomicElementType(target); atomic {
+			// Atomic(value) stores the value (atomics.md § 11(1), (4)). Any
+			// other initializer, such as a call that returns an object, is
+			// executed below.
+			if value, constructor := a.atomicConstructorValue(initializer); constructor {
+				initializer, target = value, element
+			}
+		}
+		value, outcome := a.semanticCompileTimeConstantVisiting(initializer, map[string]bool{}, target, resolve)
 		if outcome == compileTimeNotConstant || outcome == compileTimeRequiresExecution {
 			// The scalar evaluator runs no aggregate or member operation.
 			if executed, ok := a.specializedStaticValue(binding, nil); ok {
@@ -167,6 +176,9 @@ func cloneStaticInitializer(initializer ResolvedStaticInitializer) ResolvedStati
 // separately. This predicate does not certify Semantic IR/schema support.
 // Rules: rules/compiler/compile_time_evaluation.md — §32(1–4).
 func staticMaterializable(typ Type) bool {
+	if element, atomic := AtomicElementType(typ); atomic {
+		return staticMaterializable(element)
+	}
 	if typ.Kind == UnionType || typ.Kind == ResultType {
 		// Only the active payload is stored; its representation is checked
 		// by the shared CTE boundary and staticVariantInitializerOf.
@@ -203,6 +215,9 @@ func staticMaterializable(typ Type) bool {
 // initializer tree, in declaration or index order.
 // Rules: rules/compiler/compile_time_evaluation.md — §§31–32,36,47.
 func staticInitializerOf(typ Type, value DefaultConstant) (ResolvedStaticInitializer, bool) {
+	if element, atomic := AtomicElementType(typ); atomic {
+		typ = element
+	}
 	if typ.Kind == UnionType || typ.Kind == ResultType {
 		return staticVariantInitializerOf(typ, value)
 	}

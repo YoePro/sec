@@ -84,7 +84,7 @@ func (fb *functionBuilder) buildUnionConstruction(expr ast.Expression, plan sema
 		op.Operands[operand.FieldIndex] = value.id
 		op.PayloadActions[operand.FieldIndex] = action
 	}
-	return fb.result(op, resultType), nil
+	return fb.checkConstruction(expr, fb.result(op, resultType))
 }
 
 // validateUnionPreparation admits complete typed plans before evaluating any

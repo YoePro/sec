@@ -567,6 +567,9 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 		for _, v := range b.Parameters {
 			definedHere[v.ID] = true
 		}
+		if err := verifyAsmContinuation(b); err != nil {
+			return err
+		}
 		for index, op := range b.Operations {
 			if terminated {
 				return fmt.Errorf("operation after terminator in ^%d", b.ID)
@@ -910,7 +913,7 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 			return err
 		}
 	case OpInlineAsm:
-		if err := verifyInlineAsm(op); err != nil {
+		if err := verifyInlineAsm(module, op, values, functions); err != nil {
 			return err
 		}
 	case OpRawPointerRead, OpRawPointerWrite, OpRawPointerOffset, OpRawPointerAddBytes, OpRawPointerDifference, OpRawPointerFromUint, OpRawPointerNull:
@@ -1544,6 +1547,10 @@ func verifyOperation(module *Module, fn *Function, op Operation, values map[Valu
 		}
 	case OpAtomicFence:
 		if err := verifyAtomicFence(op); err != nil {
+			return err
+		}
+	case OpAtomicNew:
+		if err := verifyAtomicNew(module, op, values); err != nil {
 			return err
 		}
 	case OpAtomicLoad, OpAtomicStore, OpAtomicReadModifyWrite, OpAtomicCompareExchange:

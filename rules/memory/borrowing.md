@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-28
-- **Last updated:** 2026-12-29 (§ 28 static writes through calls, MD-158); 2026-12-29 (§§ 8.1, 24, 28, 35.8 foreign borrows are call-bounded); 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-30 (Amendment block-expression borrows); 2026-10-27 (MD-117 pack arguments, § 15.5)
+- **Last updated:** 2027-01-01 (mutable projections of constrained values); 2026-12-29 (§ 28 static writes through calls, MD-158); 2026-12-29 (§§ 8.1, 24, 28, 35.8 foreign borrows are call-bounded); 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-30 (Amendment block-expression borrows); 2026-10-27 (MD-117 pack arguments, § 15.5)
 - **Document revision:** 2.4
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/memory/borrowing.md`
@@ -1125,3 +1125,14 @@ Integrated from `rules/corrections/applied/grammar-block-expressions-MD-157-corr
 ## Amendment Owner (2026-12-01, Sec 0.1.1)
 
 `Owner[T].Borrow()` returns an ordinary `ref T` under a shared receiver borrow and `Owner[T].BorrowMut()` an ordinary `ref mut T` under an exclusive receiver borrow (`rules/memory/owner.md` § 6(2)). The referent is the owned object and keeps its origin, lifetime and storage dependency under the ordinary returned-reference rules. Conflicting moves, `Take`, destruction and borrows are rejected by the ordinary rules. Neither method grants authority to end the Owner, reclaim its storage or borrow the Arena controller. `NewOwner`, `PrepareOwner` and `AbandonPrepared` borrow their Arena receiver exclusively only for the operation (`owner.md` §§ 4(6), 5(7)).
+
+---
+
+## § 38 Mutable projections of constrained values
+
+Borrowing follows the ordinary rules, with one addition from the type contracts
+(`rules/types/contracts.md` § 17.2): an ordinary `ref mut` to a part of a
+constrained value, including through nested projections, reborrows, mutable
+receivers, mutable slices and iteration, is rejected when a write through it could
+affect an enclosing contract, and permitted when it provably cannot. Shared
+borrows are unaffected. Direct assignment to the part stays legal and checked.

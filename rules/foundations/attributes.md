@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-04
-- **Last updated:** 2026-12-30 (§§ 52(5), 68(8) `@noCopy` on named function types); 2026-12-08 (§§ 96–98 callable stack and reentry guarantees; §§ 3, 5.3, 7, 68, 72, 84, 85, 93); 2026-12-01 (§ 68(7) interface method requirements, MD-053); 2026-11-07 (stable chapter, subsection, and paragraph numbering); 2026-09-29
+- **Last updated:** 2027-01-01 (§§ 12–17, 25, 31, 68(10), 79, 93–94: `#target` file scope, `@target` statements and groups, asm effect attributes); 2026-12-30 (§§ 52(5), 68(8) `@noCopy` on named function types); 2026-12-08 (§§ 96–98 callable stack and reentry guarantees; §§ 3, 5.3, 7, 68, 72, 84, 85, 93); 2026-12-01 (§ 68(7) interface method requirements, MD-053); 2026-11-07 (stable chapter, subsection, and paragraph numbering); 2026-09-29
 - **Document revision:** 1.2
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/foundations/attributes.md`
@@ -442,7 +442,8 @@ attribute may remain as documentation.
 **§ 12(2)** An attribute may attach to a top-level statement allowed by that attribute.
 
 **§ 12(3)** Initial attributes do not attach to arbitrary local statements or expressions.
-The one exception is `@noPanic` before a `let` that directly initializes a
+The exceptions are `@noBlock`, `@noAlloc` and `@noPanic` before an `asm`
+statement (§ 68(10)) and `@noPanic` before a `let` that directly initializes a
 lambda ("Callable-body attachment (MD-030)").
 
 **§ 12(4)** Invalid:
@@ -477,7 +478,7 @@ order:
 
 ```text
 1. parse every file and attribute
-2. determine file-level @target inclusion
+2. determine file-level #target inclusion
 3. evaluate top-level @target and @when selection
 4. construct the active source and symbol set
 5. validate duplicate and overlapping variants
@@ -499,35 +500,37 @@ order:
 
 **§ 14.1(1)** `@target` selects source according to target identity.
 
-**§ 14.1(2)** It can apply to:
+**§ 14.1(2)** It applies to:
 
 ```text
-a complete source file
-or the next top-level statement
+the next permitted top-level statement
+or a braced group of top-level declarations
 ```
 
-**§ 14.1(3)** The position determines which.
+**§ 14.1(3)** It never selects a whole file. The spelling of a selector decides its
+scope, not its position: `#target` selects a file (§ 15) and `@target` attaches
+to what follows it.
 
 ---
 
-## § 15 File-level `@target`
+## § 15 File-level `#target`
 
-**§ 15(1)** When `@target` is the first source-bearing line in a file, it applies to the
-complete file.
+**§ 15(1)** `#target` is the canonical file-level selection directive. It applies to
+the complete source file and is not a compatibility or deprecated spelling.
 
-**§ 15(2)** Comments and a byte-order marker, where supported, may precede it.
+**§ 15(2)** Comments, whitespace and a byte-order marker, where supported, may precede it.
 
 **§ 15(3)** Example:
 
 ```sec
-@target(os: "linux", arch: "amd64")
+#target(os: "linux", arch: "amd64")
 
 module platform.linux.amd64
 ```
 
 **§ 15(4)** The file participates only in matching compilation plans.
 
-**§ 15(5)** A file-level `@target` must appear before:
+**§ 15(5)** `#target` must appear before:
 
 ```text
 module declaration
@@ -538,14 +541,18 @@ variable
 or any other non-comment source statement
 ```
 
-**§ 15(6)** A later `@target` applies only to the next top-level statement.
+**§ 15(6)** The directive is file-level only: it does not attach to a declaration and
+does not appear inside a declaration group or a function. A file-level selection
+and an attached selection compose by conjunction and do not override each other;
+a selected declaration never makes an excluded file active.
 
 ---
 
 ## § 16 Statement-level `@target`
 
-**§ 16(1)** When `@target` is not the first source-bearing line, it applies only to the next
-top-level statement.
+**§ 16(1)** `@target` applies to the next permitted top-level statement, or to the
+declaration group that follows it (§ 16.1), also on the first source-bearing
+line of a file.
 
 **§ 16(2)** Examples:
 
@@ -586,9 +593,61 @@ static declaration
 other module-level declarations defined by grammar.md
 ```
 
-**§ 16(4)** `@target` does not attach to a module declaration in Sec 0.1.
+**§ 16(4)** `@target` does not attach to a module declaration, so a leading `@target`
+immediately before one is invalid.
 
 **§ 16(5)** The module identity must remain stable across variants of one logical module.
+
+### § 16.1 Declaration groups
+
+**§ 16.1(1)** A target attribute may immediately precede a braced group of top-level
+declarations:
+
+```sec
+@target(os: "linux") {
+    fn Open() void {
+    }
+
+    fn Close() void {
+    }
+}
+```
+
+The braces group source selection, not execution. Every contained declaration is
+selected by the group's condition in addition to its own predicates.
+
+**§ 16.1(2)** A group is no lexical scope, namespace, module, runtime block, lifetime
+boundary or additional declaration identity. Its declarations occupy the
+enclosing module scope, and order, resolution, visibility and duplicate and
+variant checks behave as if the selection applied to each member separately. The
+group and its source locations are kept in the source model, CST and diagnostic
+provenance.
+
+**§ 16.1(3)** Selection composes through containment: a declaration's effective selectors
+are the conjunction of the file, every enclosing group and its own attributes,
+including `@when`. A nested group follows the same rule; it neither overrides nor
+scopes. Contradictory-selector diagnostics apply to the combined restrictions,
+and the variant overlap rules are unchanged.
+
+```sec
+@target(os: "linux") {
+    @target(arch: "amd64")
+    fn Initialize() void {
+    }
+
+    @target(arch: "arm64")
+    fn Initialize() void {
+    }
+}
+```
+
+**§ 16.1(4)** A group contains only declarations and top-level statements that the target
+attribute may attach to, including whole `impl` and interface declarations, whose
+bodies keep their own attachment and scope rules. A module declaration and
+`#target` cannot appear inside it.
+
+**§ 16.1(5)** Groups add no local conditional compilation inside function bodies, no
+attribute attachment to arbitrary braces and no change to `@when` syntax (§ 12).
 
 ---
 
@@ -642,6 +701,24 @@ board
 **§ 17(5)** All supplied selectors must match.
 
 **§ 17(6)** The initial selector combination therefore uses logical AND.
+
+**§ 17(7)** `#target` and `@target` use the same selector grammar, names, argument and value
+validation, normalization and matching: at least one selector, omitted selectors
+impose no restriction, all supplied ones combine by logical AND, and the
+duplicate, unknown-name, unknown-value, incompatible-value and plan-time
+argument rules apply equally.
+
+**§ 17(8)** `arch: "any"` is accepted in both forms but deprecated. It is an unrestricted
+architecture selector, equivalent to omitting `arch`: not a concrete
+architecture, and never a mismatch or a conflict with a concrete restriction on
+an enclosing or enclosed selection. Its use is reported by the deprecation
+policy, not as a mandatory error. The recommended spelling is
+`#target(os: "linux")`. No removal version is set and no other selector gets a
+wildcard. An explicit safe correction may remove `arch: "any"` when a valid,
+non-empty selector list remains; ordinary formatting never does.
+
+**§ 17(9)** A selector for a fact the plan does not have does not match. The common syntax
+neither accelerates hardware support nor fabricates CPU, device or board facts.
 
 ---
 
@@ -863,9 +940,9 @@ available variants:
 
 ---
 
-## § 25 `#target` compatibility form
+## § 25 `#target` file directive
 
-**§ 25(1)** Sec 0.1 permits the temporary file-level compatibility directive:
+**§ 25(1)** `#target` is the canonical file-level directive (§ 15):
 
 ```sec
 #target(os: "linux", arch: "amd64")
@@ -874,32 +951,26 @@ available variants:
 **§ 25(2)** Its behavior is:
 
 ```text
-must appear before code or declarations
-accepts `os` and `arch`
-requires both
+must appear before the module declaration, imports and all other statements
+accepts the selectors of § 17, at least one
 applies to the file
 ```
 
-**§ 25(3)** The canonical unified source form defined by this rulebook is:
+**§ 25(3)** `@target(...)` is the attribute form for statements and declaration groups.
+Neither form is an alias or a migration target of the other.
 
-```sec
-@target(...)
-```
+**§ 25(4)** `#target` and `@target` are evaluated by one source-selection mechanism
+(§ 79).
 
-**§ 25(4)** Compilers may accept `#target(...)` as compatibility syntax during migration.
-
-**§ 25(5)** Compatibility behavior:
+**§ 25(5)** Formatter and correction behavior:
 
 ```text
-#target remains file-level only
-it does not become a statement-level selector
-the formatter may offer an explicit migration fix
-new selector support belongs to @target
-ordinary formatting must not silently rewrite semantics
+ordinary formatting and `sec fmt --fix` keep `#target` as written
+no correction rewrites `#target` into `@target`
+Language Corrections may rewrite an unambiguous old file-level `@target` into `#target` (formatter.md)
 ```
 
-**§ 25(6)** The compatibility form should be removed only through the normal language
-deprecation process.
+**§ 25(6)** First-line position alone is not evidence of old file-level intent.
 
 ---
 
@@ -1064,7 +1135,7 @@ conditional lexical regions
 
 ## § 31 Excluded source
 
-**§ 31(1)** A file or statement excluded by `@target` or `@when`:
+**§ 31(1)** A file, declaration group or statement excluded by `#target`, `@target` or `@when`:
 
 ```text
 is lexed and parsed
@@ -1968,6 +2039,11 @@ lambda-expression placement. A closure satisfies a named function-type
 contract through proof of its invocation (`rules/declarations/functions.md`
 § 25). Other attribute placements are unchanged.
 
+**§ 68(10)** `@noBlock`, `@noAlloc` and `@noPanic` may directly precede an `asm` statement.
+They describe that assembly operation only, never the enclosing callable, and are
+trusted claims with inline-assembly provenance
+(`rules/platform/inline_assembly.md` § 158.5).
+
 ---
 
 ## § 69 Callable-body attachment (MD-030)
@@ -2288,11 +2364,27 @@ NoBlockGuarantee
 
 ## § 79 Selection before active symbols
 
-**§ 79(1)** `@target` and `@when` selection occurs before active symbol-table construction.
+**§ 79(1)** `#target`, `@target` (including declaration groups) and `@when` selection occurs
+before active symbol-table construction, through one canonical plan-time
+evaluation path.
 
 **§ 79(2)** This permits mutually exclusive definitions of one logical symbol.
 
 **§ 79(3)** The compiler must still parse all variants before selection.
+
+**§ 79(4)** The stages are: discover candidate sources under the source and module rules; lex
+and parse all candidates, including excluded ones; evaluate file, group and
+statement selection with one concrete CompilationPlan; construct the active
+source and symbols, validate variants and resolve active imports; then run Sema,
+compile-time evaluation, Semantic IR and lowering on active source only. No
+earlier, separate file-skipping algorithm with its own selector rules exists.
+
+**§ 79(5)** Exclusion hides no syntax error, and excluded source stays available to the
+formatter and LSP with its exclusion reason and effective selectors, without
+requiring its imports or types to resolve. CLI, LSP and every compiler entry point
+agree for the same source and plan; a partial selector list or `arch: "any"` is
+never taken as a complete target identity, and selection facts including group
+containment take part in incremental dependencies and caches.
 
 ---
 
@@ -2391,6 +2483,8 @@ known peripheral addresses
 compile-time boolean parameters
 ```
 
+**§ 82(4)** At the start of a file, completion offers `#target`; before a top-level declaration it offers `@target`, and selector completion is the same for both forms.
+
 ---
 
 ## § 83 Formatter behavior
@@ -2422,6 +2516,8 @@ fn Open() Result[Handle, OpenError] {
     // ...
 }
 ```
+
+**§ 83(3)** The formatter keeps the written selector form, attachment and group boundaries; it neither expands nor flattens groups and moves no import across a selection boundary.
 
 ---
 
@@ -2689,7 +2785,8 @@ language-rulebook-status.md
 
 | Attribute | Category | Initial target | Arguments | Core meaning |
 |---|---|---|---|---|
-| `@target` | selection | file or top-level statement | `os`, `arch`, `cpu`, `device`, `board` | select source for target |
+| `#target` | selection | source file | `os`, `arch`, `cpu`, `device`, `board` | select the whole file |
+| `@target` | selection | top-level statement or declaration group | `os`, `arch`, `cpu`, `device`, `board` | select source for target |
 | `@when` | selection | top-level statement | boolean compile-time condition | select source by typed configuration |
 | `@address` | target binding | one module-scope `let` | one address expression | bind volatile storage |
 | `@interrupt` | target binding and verified | function | `vector` | bind vector and imply ISR |
@@ -2722,9 +2819,9 @@ device
 board
 ```
 
-**§ 94(5)** When `@target` is the first source-bearing line, it applies to the complete file.
+**§ 94(5)** `#target` applies to the complete file.
 
-**§ 94(6)** Otherwise it applies to the next top-level statement.
+**§ 94(6)** `@target` applies to the next top-level statement or declaration group.
 
 **§ 94(7)** `@when` selects the next top-level statement using typed compile-time boolean
 configuration.

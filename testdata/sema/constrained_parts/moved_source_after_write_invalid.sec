@@ -1,0 +1,29 @@
+module main
+// want: own
+
+type Ids int[3] unique
+type Pair int[2] notEmpty
+type Box struct {
+    Items: Ids,
+    Count: int,
+}
+
+@noCopy
+type Token struct {
+    Id: int,
+}
+type Tokens Token[2] unique
+
+fn Take(t: Token) int {
+    return t.Id
+}
+
+fn Use(tokens: ref mut Tokens, next: Token) int {
+    let own :<- next
+    try tokens[0] <- own {
+        Err(_) => {
+            return 1
+        }
+    }
+    return Take(<-own)
+}

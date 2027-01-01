@@ -378,9 +378,14 @@ integrations:
         description: Preserve task/thread identity, request/observe/cancel operations, inferred callable effect, cancellation-point commit, Context identity/cause/hierarchy/deadline and source provenance.
       - id: CANCEL-000033
         description: Keep current-execution terminal cancellation distinct from ContextError and unsafe termination.
+    implemented:
       - id: CANCEL-000034
         description: Let semantic_ir.md own concrete operation names.
-    implemented: []
+        verifications:
+          - command: grep -n 'owned by' rules/concurrency/cancellation.md
+            result: 'No work left, checked 2027-01-01: cancellation.md § 57(3)-(4) leaves the operation names to semantic_ir.md'
+            date: "2027-01-01"
+        completed: "2027-01-01"
     partial: []
   - id: lowering.cancellation-v2
     area: cancellation-runtime-lowering

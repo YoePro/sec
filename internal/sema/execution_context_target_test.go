@@ -26,7 +26,7 @@ func TestThreadCurrentTargetCapability(t *testing.T) {
 		for _, width := range []uint16{32, 64} {
 			for _, state := range []layout.PhysicalThreadAvailability{layout.PhysicalThreadUnknown, layout.PhysicalThreadSupported, layout.PhysicalThreadUnsupported} {
 				t.Run(fmt.Sprintf("%s/%d/%s", depth, width, state), func(t *testing.T) {
-					base := layout.ResolvedScalarPlan{TargetOS: "test-os", TargetArch: "test-arch", Profile: "selected-profile", PointerWidthBits: width, Endianness: layout.LittleEndian}
+					base := layout.ResolvedScalarPlan{TargetOS: "test-os", TargetArch: "test-arch", Profile: "selected-profile", Allocation: layout.AssumedAllocation("selected-profile"), PointerWidthBits: width, Endianness: layout.LittleEndian}
 					plan, err := base.WithPhysicalThreadCapability(layout.PhysicalThreadCapability{Availability: state, Provenance: "target contract", Reason: "physical identity unavailable"})
 					if err != nil {
 						t.Fatal(err)
@@ -94,7 +94,7 @@ func TestThreadCurrentRejectsForeignCapabilitySnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "first", PointerWidthBits: 64, Endianness: layout.LittleEndian}
+	base := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "first", Allocation: layout.AssumedAllocation("first"), PointerWidthBits: 64, Endianness: layout.LittleEndian}
 	for _, state := range []layout.PhysicalThreadAvailability{layout.PhysicalThreadUnknown, layout.PhysicalThreadSupported, layout.PhysicalThreadUnsupported} {
 		plan, err := base.WithPhysicalThreadCapability(layout.PhysicalThreadCapability{Availability: state, Provenance: "test contract", Reason: "physical identity unavailable"})
 		if err != nil {

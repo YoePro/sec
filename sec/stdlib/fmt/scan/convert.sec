@@ -98,7 +98,7 @@ fn _ConvertScanIntEvent(event: _ScanFieldEvent) Result[_ScanIntEvent, _ScanIntCo
     match event {
         Missing {
             ArgumentIndex: index,
-            ByteOffset: offset
+            ByteOffset: offset,
         } => {
             return Ok(_ScanIntEvent.Missing {
                 ArgumentIndex: index,
@@ -109,19 +109,15 @@ fn _ConvertScanIntEvent(event: _ScanFieldEvent) Result[_ScanIntEvent, _ScanIntCo
         Extracted {
             ArgumentIndex: index,
             ByteOffset: offset,
-            Text: text
+            Text: text,
         } => {
             let number := try _ParseScanInt(text) {
-                Err(_ScanIntError.Number(cause)) => {
+                Err(cause) => {
                     return Err(_ScanIntConversionError.Number {
                         ArgumentIndex: index,
                         ByteOffset: offset,
                         Cause: cause,
                     })
-                }
-
-                Err(_ScanIntError.Text(cause)) => {
-                    return Err(_ScanIntConversionError.Text(cause))
                 }
             }
 

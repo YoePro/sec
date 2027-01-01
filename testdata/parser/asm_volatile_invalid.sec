@@ -7,7 +7,7 @@ fn Invalid() void {
         let afterSecond := 2
         @volatile asm {
             "nop"
-            outputs: rax(result)
+            outputs: rax(result: int64)
         }
         let afterThird := 3
     }

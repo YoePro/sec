@@ -64,7 +64,7 @@ func (c *checker) symbols(index int, statement Statement, operand string) {
 		if place := strings.Index(statement.Operands, symbol); place >= 0 {
 			at += place
 		}
-		c.add(UndeclaredSymbol, at, len(symbol), fmt.Sprintf("%s names %s, which is hidden from the compiler", statement.Name, symbol), "The linker must learn from Sec what a program needs. Pass the address as a RawPtr operand, or call the function from Sec.")
+		c.add(UndeclaredSymbol, at, len(symbol), fmt.Sprintf("%s names %s, which is hidden from the compiler", statement.Name, symbol), "The linker must learn from Sec what a program needs. Declare the function or static under symbols: and write its alias in braces.")
 	}
 	for _, token := range symbolToken.FindAllString(operand, -1) {
 		if token = strings.TrimLeft(token, "$"); !local(token) || c.localTarget(index, token) || c.assigned(token) {

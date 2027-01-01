@@ -1,0 +1,13 @@
+module main
+
+enum Failure error { No }
+type Wrapped[T] T
+type Job Wrapped[Task[int]]
+
+fn Maybe() Result[void, Failure] { return Err(Failure.No) }
+fn Run(-> work: Task[int]) Result[void, Failure] {
+ let job := Job(<-work)
+ defer { join job }
+ try Maybe()
+ return Ok()
+}

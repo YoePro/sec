@@ -40,6 +40,8 @@ type linkJob struct {
 	strip    bool
 	startup  *sema.ProgramInitializationPlan
 	shutdown *sema.ProgramShutdownPlan
+	// heap is the allocation provider that the plan froze.
+	heap layout.HeapProvider
 }
 
 // planLink resolves the job's canonical link plan. The commands never write
@@ -58,7 +60,8 @@ func planLink(ctx context.Context, job linkJob) (linking.LinkPlan, error) {
 	if err != nil {
 		return linking.LinkPlan{}, err
 	}
-	request := linking.LinkPlanRequest{Environment: environment, Toolchain: toolchain, PlanID: job.planID, Variant: job.variant, Output: output, Strip: job.strip}
+	request := linking.LinkPlanRequest{Environment: environment, Toolchain: toolchain, PlanID: job.planID, Variant: job.variant, Output: output, Strip: job.strip,
+		Allocator: linking.AllocatorBinding{Identity: job.heap.Identity(), Allocate: job.heap.Allocate, Release: job.heap.Release, Library: job.heap.Library}}
 	for _, unit := range job.units {
 		object, err := secObject(unit, job.planID, environment.Entry.Generated)
 		if err != nil {

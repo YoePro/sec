@@ -44,8 +44,14 @@ known global denial produces S1261 even without layout evidence, while unknown
 activation remains an unproven obligation through analysis IR and executable
 emission rejects it as S1265. Physical implementation availability stays
 separate from global permission. Positive fixtures supply explicit synthetic
-qualified facts. These checks do not establish native atomic lowering or
-complete task/thread/interrupt reachability.
+qualified facts. They do not establish complete task/thread/interrupt reachability.
+
+The registered atomic facts and their native lowering have their own checks:
+
+```sh
+go test ./internal/platform/target -run '^(TestAtomicFactsMatchCodeGeneration|TestRegisteredAtomicFacts)$' -count=1
+SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test ./cmd/compiler -run '^TestNativeAtomic' -count=1
+```
 
 ## Static and ledger checks
 

@@ -2,11 +2,12 @@
 // front end has the same table (internal/platform/assembly/registers.go); this
 // one checks its output independently.
 //
-// Rules: rules/platform/inline_assembly.md — §§ 9, 18-20, 24, 37-41, 73.
+// Rules: rules/platform/inline_assembly.md — §§ 9, 18-20, 24, 37-41, 73, 158.7.
 
 #ifndef SEC_DIALECT_SEC_ASM_REGISTERS_H
 #define SEC_DIALECT_SEC_ASM_REGISTERS_H
 
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include <string>
 
@@ -29,6 +30,13 @@ struct AsmRegister {
 bool hasAsmRegisters(llvm::StringRef arch);
 
 AsmRegister resolveAsmRegister(llvm::StringRef arch, llvm::StringRef name);
+
+// Whether the name is an operand class: reg, mem or addr. An immediate is no
+// operand of sec.asm.
+bool isAsmOperandClass(llvm::StringRef name);
+
+// The widths of a value in a register that the compiler chooses.
+llvm::SmallVector<unsigned, 4> asmRegisterWidths(llvm::StringRef arch, bool floating);
 
 // Whether two registers share physical storage.
 bool asmRegistersOverlap(const AsmRegister &left, const AsmRegister &right);

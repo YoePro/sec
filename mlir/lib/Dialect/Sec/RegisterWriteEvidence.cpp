@@ -40,8 +40,9 @@ std::optional<llvm::APInt> constant(Value value,unsigned precision) {
  }
  return std::nullopt;
 }
-// Evidence is confined to existing types, constants, field extraction and
-// explicit masks. Unknown operations/CFG sources grant no fabricated range.
+// Evidence is confined to existing types, constants, field and bit extraction,
+// explicit masks, and unsigned right shifts, divisions and remainders by a
+// constant. Unknown operations/CFG sources grant no fabricated range.
 // Rules: rules/mlir/sec_mlir_dialect.md — v11.41.1a, MD-114 §7(5–8).
 std::optional<Range> rangeOf(Value value,Operation *use,unsigned precision,unsigned depth=0) {
  if (depth>64) return std::nullopt;
@@ -54,9 +55,27 @@ std::optional<Range> rangeOf(Value value,Operation *use,unsigned precision,unsig
   if (failed(field) || field->getWidth()>=precision) return std::nullopt;
   return Range{llvm::APInt(precision,0),llvm::APInt::getLowBitsSet(precision,field->getWidth())};
  }
+ if (auto extract=value.getDefiningOp<IntBitExtractOp>()) {
+  unsigned width=extract.getWidth();
+  if (width>=precision) return std::nullopt;
+  return Range{llvm::APInt(precision,0),llvm::APInt::getLowBitsSet(precision,width)};
+ }
  if (auto mask=value.getDefiningOp<IntBitwiseOp>()) if (mask.getKind()=="and") {
-  auto c=constant(mask.getRight(),precision);if (!c) c=constant(mask.getLeft(),precision);
-  if (c) return Range{llvm::APInt(precision,0),*c};
+  // One nonnegative operand bounds the result, whatever the other is.
+  auto left=rangeOf(mask.getLeft(),use,precision,depth+1),right=rangeOf(mask.getRight(),use,precision,depth+1);
+  if (left && right) return Range{llvm::APInt(precision,0),llvm::APIntOps::umin(left->second,right->second)};
+  if (left || right) return Range{llvm::APInt(precision,0),left?left->second:right->second};
+ }
+ if (auto shift=value.getDefiningOp<IntShiftCheckedOp>()) if (shift.getKind()=="right_unsigned" && value==shift.getResult(0)) {
+  auto count=constant(shift.getCount(),precision);auto left=rangeOf(shift.getValue(),use,precision,depth+1);
+  if (left && count && count->ule(256)) {unsigned by=count->getZExtValue();return Range{left->first.lshr(by),left->second.lshr(by)};}
+ }
+ if (auto binary=value.getDefiningOp<IntBinaryCheckedOp>()) if (value==binary.getResult(0) && (binary.getKind()=="divide" || binary.getKind()=="remainder")) {
+  auto right=constant(binary.getRight(),precision);auto left=rangeOf(binary.getLeft(),use,precision,depth+1);
+  if (left && right && !right->isZero()) {
+   if (binary.getKind()=="divide") return Range{left->first.udiv(*right),left->second.udiv(*right)};
+   return Range{llvm::APInt(precision,0),llvm::APIntOps::umin(left->second,*right-1)};
+  }
  }
  if (auto integer=dyn_cast<IntegerType>(value.getType())) {
   if (integer.isUnsigned() || integer.getWidth()==1 || (unsignedBoundary && integer.isSignless())) {

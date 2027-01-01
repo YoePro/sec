@@ -1,0 +1,35 @@
+module main
+
+// The program supplies the storage itself, so this needs no heap.
+fn Store(arena: ref mut Arena) int {
+    let number := try arena.New[int]() {
+        Err(_) => return 1
+    }
+    *number = 4
+    return *number - 4
+}
+
+// The buffer has room for a few numbers. Then it is full, which is an error
+// that the program handles.
+fn Fill(arena: ref mut Arena) int {
+    let mut count := 0
+    while count < 100 {
+        try arena.New[int]() {
+            Err(AllocationError.OutOfMemory) => return count
+            Err(_) => return 100
+        }
+        count += 1
+    }
+    return count
+}
+
+fn main() int {
+    let mut buffer: byte[64]
+    let mut local := Arena.FromBuffer(ref mut buffer[..])
+    let stored := Store(ref mut local)
+    let count := Fill(ref mut local)
+    if count == 0 || count > 7 {
+        return 2
+    }
+    return stored
+}

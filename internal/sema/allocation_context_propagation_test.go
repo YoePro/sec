@@ -50,6 +50,12 @@ fn ViaDefer(s: string) void {
 fn ViaOpenValue(f: fn(string) string, s: string) string { return f(s) }
 fn ViaOpenInterface(n: ref Open) string { return n.Name() }
 fn NoContext(b: Box) int { return b.Plain() }
+fn ViaForeignPointer(f: c::fn(int32) int32) int32 {
+    unsafe {
+        if f is null { return 0 }
+        return f(1)
+    }
+}
 `
 
 // The § 77 requirement is transitive through every call form: direct calls,
@@ -74,8 +80,15 @@ func TestAllocationContextPropagatesThroughCallForms(t *testing.T) {
 			t.Errorf("%s does not require the allocation context", name)
 		}
 	}
-	if requirements[callGraphNodeIDByName(t, graph, "NoContext")] != AllocationContextNone {
-		t.Error("NoContext requires an allocation context")
+	// A C function pointer cannot receive a Sec context (§ 64), and its effects
+	// stay unknown.
+	for _, name := range []string{"NoContext", "ViaForeignPointer"} {
+		if requirements[callGraphNodeIDByName(t, graph, name)] != AllocationContextNone {
+			t.Errorf("%s requires an allocation context", name)
+		}
+	}
+	if !graph.ArenaSummary(callGraphNodeIDByName(t, graph, "ViaForeignPointer")).AllocationUnknown {
+		t.Error("a call through a C function pointer counts as allocation-free")
 	}
 	// Only the open sites carry OpenDispatch; interface dispatch stays open
 	// (another module may implement Named) besides its edge to Box.Name.

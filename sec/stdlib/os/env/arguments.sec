@@ -68,6 +68,7 @@ fn Arguments() Result[string[], EnvError] {
  */
 fn Argument(index: uint) Result[Option[string], EnvError] {
     // TODO: Implement through platform startup services.
+    discard index
     return Err(EnvError.Unsupported)
 }
 

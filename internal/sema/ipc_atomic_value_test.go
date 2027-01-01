@@ -12,7 +12,7 @@ import (
 // Rules: rules/concurrency/ipc.md — §§118,121-124,139.
 func ipcAtomicValueTestPlan(t *testing.T, width uint16) layout.ResolvedScalarPlan {
 	t.Helper()
-	p := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "fixture", LLVMTriple: "test-fixture", ABI: "test", Profile: "hosted", PointerWidthBits: width, Endianness: layout.LittleEndian,
+	p := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "fixture", LLVMTriple: "test-fixture", ABI: "test", Profile: "hosted", Allocation: layout.AssumedAllocation("hosted"), PointerWidthBits: width, Endianness: layout.LittleEndian,
 		Alignments: layout.ScalarAlignments{}, AtomicAlignments: layout.ScalarAlignments{}}
 	var capabilities []layout.IPCCapability
 	for _, bits := range []uint16{8, 16, 32, 64, 128, 256} {

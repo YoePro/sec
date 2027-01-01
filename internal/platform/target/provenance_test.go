@@ -29,8 +29,10 @@ func TestPlanResolutionFingerprintsAndProvenance(t *testing.T) {
 			t.Fatalf("fingerprints depend on the attempt: %+v vs %+v", again, linux)
 		}
 	}
+	// The runtime differs because only amd64 has a qualified system heap
+	// (rules/platform/target_profiles.md — § 41A(2)).
 	arm := resolve(Target{OS: "linux", Arch: "arm64"})
-	if arm.Architecture == linux.Architecture || arm.Link == linux.Link || arm.Plan == linux.Plan || arm.Runtime != linux.Runtime {
+	if arm.Architecture == linux.Architecture || arm.Link == linux.Link || arm.Plan == linux.Plan || arm.Runtime == linux.Runtime {
 		t.Errorf("arm64 vs amd64 fingerprints: %+v vs %+v", arm, linux)
 	}
 	if _, err := ResolveIdentity(Target{OS: "plan9", Arch: "mips"}); err == nil {

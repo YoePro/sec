@@ -18,6 +18,10 @@ func capabilityPlanBase(p ResolvedScalarPlan) ResolvedScalarPlan {
 	p.BoundedMemory = BoundedMemoryFacts{}
 	// MD-154 §41C: neither does the ownership bookkeeping policy.
 	p.Ownership = OwnershipBookkeepingFacts{}
+	// Neither does what the profile permits beside them.
+	p.Capabilities = ProfileCapabilities{}
+	// The allocator establishes none of the operations below.
+	p.Heap, p.Allocation = HeapProvider{}, AllocationCapabilities{}
 	p.Atomics = AtomicCapabilities{}
 	p.IPC = IPCCapabilities{}
 	p.Mutex = MutexCapabilities{}

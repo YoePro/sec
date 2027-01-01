@@ -87,7 +87,7 @@ func TestCollectionGrowthRequiresAllocationContext(t *testing.T) {
 	}
 	for _, profile := range []string{"freestanding", "rtos", "", "noalloc"} {
 		result := parser.New(lexer.NewWithFile(collectionGrowthContextSource, "growth.sec")).Parse()
-		analyzer := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: profile, PointerWidthBits: 32})
+		analyzer := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: profile, Allocation: layout.AssumedAllocation(profile), PointerWidthBits: 32})
 		var lines []int
 		for _, err := range analyzer.Analyze(result.Program) {
 			if err.ID != diagnostics.CollectionGrowthWithoutAllocationContext {

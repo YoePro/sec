@@ -52,7 +52,7 @@ enum Component {
  */
 fn PercentEncode(value: string, component: Component) Result[string, PercentError] {
     let mut result: byte[]
-    let mut index: uint := 0
+    let mut index:  uint := 0
 
     while index < value.SizeOf {
         let current := value.ByteAt(index)
@@ -174,7 +174,7 @@ fn PercentDecode(value: string) Result[string, PercentError] {
  */
 fn PercentDecodeBytes(value: string) Result[byte[], PercentError] {
     let mut result: byte[]
-    let mut index: uint := 0
+    let mut index:  uint := 0
 
     while index < value.SizeOf {
         if value.ByteAt(index) == byte('%') {
@@ -262,7 +262,7 @@ fn ValidatePercentEncoding(value: string) Result[void, PercentError] {
  */
 fn NormalizePercentEncoding(value: string) Result[string, PercentError] {
     let mut result: byte[]
-    let mut index: uint := 0
+    let mut index:  uint := 0
 
     while index < value.SizeOf {
         if value.ByteAt(index) != byte('%') {
@@ -390,7 +390,7 @@ fn _DecodeHexPair(value: string, index: uint) Result[byte, PercentError] {
     }
 
     let high := _HexDigitValue(value.ByteAt(index + 1))
-    let low := _HexDigitValue(value.ByteAt(index + 2))
+    let low  := _HexDigitValue(value.ByteAt(index + 2))
 
     match high {
         Some(highValue) => {
@@ -419,14 +419,14 @@ fn _DecodeHexPair(value: string, index: uint) Result[byte, PercentError] {
  */
 fn _IsUnreserved(value: byte) bool {
     return value in byte('A')..byte('Z') ||
-    value in byte('a')..byte('z') ||
-    value in byte('0')..byte('9') ||
-    value in [
-        byte('-'),
-        byte('.'),
-        byte('_'),
-        byte('~'),
-    ]
+        value in byte('a')..byte('z') ||
+        value in byte('0')..byte('9') ||
+        value in [
+            byte('-'),
+            byte('.'),
+            byte('_'),
+            byte('~'),
+        ]
 }
 
 /**
@@ -436,8 +436,7 @@ fn _IsUnreserved(value: byte) bool {
  *               "*" / "+" / "," / ";" / "="
  */
 fn _IsSubDelimiter(value: byte) bool {
-    return value in [byte('!'), byte('$'), byte('&'), byte('\''), byte('('), byte(')'), byte('*'),
-        byte('+'), byte(','), byte(';'), byte('=')]
+    return value in [byte('!'), byte('$'), byte('&'), byte('\''), byte('('), byte(')'), byte('*'), byte('+'), byte(','), byte(';'), byte('=')]
 }
 
 /**

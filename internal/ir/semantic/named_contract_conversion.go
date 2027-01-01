@@ -43,16 +43,8 @@ func (fb *functionBuilder) buildNamedContractConversion(call *ast.CallExpression
 	if reason := namedContractReadiness(fb.owner.module.Types, carrierType, plan); reason != "" {
 		return builtValue{}, fb.unsupported("checked conversion into "+plan.TargetType.Name+": "+reason, call.Token)
 	}
-	if element := plan.CarrierType.Element; plan.CarrierType.Kind == sema.ArrayType && element != nil {
-		for _, predicate := range plan.Predicates {
-			if predicate.Kind == "Unique" && !namedContractPredicateProven(plan, predicate) && fb.fn != nil && fb.fn.NoPanic {
-				return builtValue{}, fb.unsupported("unique contract under @noPanic requires loop index and bounds safety evidence", call.Token)
-			}
-			if predicate.Kind == "Unique" && !namedContractPredicateProven(plan, predicate) &&
-				(!fb.owner.triviallyDestructible(*element) || predicate.Equality == nil && fb.owner.copyClassificationOf(*element) != sema.CopyTrivial) {
-				return builtValue{}, fb.unsupported("unique requires represented non-consuming element reads", call.Token)
-			}
-		}
+	if err := fb.arrayChecksSupported(plan, call.Token); err != nil {
+		return builtValue{}, err
 	}
 	if plan.CarrierType.Kind == sema.StringType && fb.owner.module.PointerWidthBits == 0 {
 		return builtValue{}, fb.unsupported("string length contract without selected uint width", call.Token)
@@ -64,12 +56,17 @@ func (fb *functionBuilder) buildNamedContractConversion(call *ast.CallExpression
 	loc := location(call.Token)
 	var value builtValue
 	switch {
+	case plan.Intrinsic == nil && plan.SourceType.Named && (plan.CarrierType.Kind == sema.IntType || plan.CarrierType.Kind == sema.UintType || plan.CarrierType.Kind == sema.FloatType):
+		// A named number is read as the carrier it names first.
+		if value, err = fb.buildReadAs(call.Arguments[0], plan.SourceType, plan.CarrierType, loc); err != nil {
+			return builtValue{}, err
+		}
 	case plan.Intrinsic == nil && plan.CarrierType.Kind == sema.StringType:
 		if value, err = fb.buildStringOperand(call.Arguments[0], call.Token); err != nil {
 			return builtValue{}, err
 		}
-	case plan.CarrierType.Kind == sema.UnionType:
-		return fb.buildUnionContractConversion(call, plan, targetType, point, protected)
+	case plan.CarrierType.Kind == sema.UnionType || plan.CarrierType.Kind == sema.StructType:
+		return fb.buildAggregateContractConversion(call, plan, targetType, point, protected)
 	case plan.Intrinsic == nil && plan.CarrierType.Kind == sema.ArrayType && plan.SourceType.Named:
 		// A named array is read as the array it names first.
 		sourceType, err := fb.owner.internType(plan.SourceType)
@@ -112,8 +109,8 @@ func (fb *functionBuilder) buildNamedContractConversion(call *ast.CallExpression
 // where all of them passed.
 // Rules: rules/types/contracts.md — §§ 12, 13.1;
 // rules/mlir/packages/sec-mlir-dialect_package22.md — §§ 12, 18, 23.
-func (fb *functionBuilder) constructValidated(call *ast.CallExpression, plan sema.ResolvedNamedContractConversion, value builtValue, carrierType, targetType TypeID, point sema.TryFailurePoint, protected bool) (builtValue, error) {
-	loc := location(call.Token)
+func (fb *functionBuilder) constructValidated(call ast.Expression, plan sema.ResolvedNamedContractConversion, value builtValue, carrierType, targetType TypeID, point sema.TryFailurePoint, protected bool) (builtValue, error) {
+	loc := location(checkToken(call))
 	runtimePredicates := 0
 	checks := map[int]ValueID{}
 	for _, predicate := range plan.Predicates {
@@ -136,7 +133,7 @@ func (fb *functionBuilder) constructValidated(call *ast.CallExpression, plan sem
 	}
 	sequence, err := namedContractSequence(plan, checks)
 	if err != nil {
-		return builtValue{}, fb.unsupported("checked conversion into "+plan.TargetType.Name+": "+err.Error(), call.Token)
+		return builtValue{}, fb.unsupported("checked conversion into "+plan.TargetType.Name+": "+err.Error(), checkToken(call))
 	}
 	return fb.result(Operation{Kind: OpNamedConstructValidated, Operands: []ValueID{value.id}, ContractSequence: sequence, Location: loc}, targetType), nil
 }
@@ -146,7 +143,7 @@ func (fb *functionBuilder) constructValidated(call *ast.CallExpression, plan sem
 // both outcomes meet in contract.check, and control continues in a block
 // entered only when the check passed (package22.md §§ 18, 23).
 // Rules: rules/types/contracts.md — §§ 4–8, 13.1.
-func (fb *functionBuilder) buildContractPredicate(call *ast.CallExpression, predicate sema.ResolvedContractPredicate, value builtValue, carrierType, target TypeID, checks map[int]ValueID, point sema.TryFailurePoint, protected bool, loc Location) error {
+func (fb *functionBuilder) buildContractPredicate(call ast.Expression, predicate sema.ResolvedContractPredicate, value builtValue, carrierType, target TypeID, checks map[int]ValueID, point sema.TryFailurePoint, protected bool, loc Location) error {
 	boolType, err := fb.boolType()
 	if err != nil {
 		return err
@@ -174,25 +171,31 @@ func (fb *functionBuilder) buildContractPredicate(call *ast.CallExpression, pred
 			fb.buildStringMembershipPredicate(predicate, value, carrierType, boolType, rejected, loc)
 			return finish()
 		}
-		if err := fb.buildStringLengthContract(predicate, value, boolType, failIf, call.Token, loc); err != nil {
+		if err := fb.buildStringLengthContract(predicate, value, boolType, failIf, checkToken(call), loc); err != nil {
 			return err
 		}
 		return finish()
 	}
 	if predicate.FormatBits != 0 {
-		if err := fb.buildFloatContractPredicate(predicate, value, carrierType, boolType, failIf, call.Token, loc); err != nil {
+		if err := fb.buildFloatContractPredicate(predicate, value, carrierType, boolType, failIf, checkToken(call), loc); err != nil {
 			return err
 		}
 		return finish()
 	}
 	if typ, _ := fb.owner.module.Types.Lookup(carrierType); typ.Kind == TypeDecimal || typ.Kind == TypeDecimal128 {
-		if err := fb.buildDecimalMembershipPredicate(predicate, value, carrierType, boolType, rejected, call.Token, loc); err != nil {
+		if err := fb.buildDecimalMembershipPredicate(predicate, value, carrierType, boolType, rejected, checkToken(call), loc); err != nil {
+			return err
+		}
+		return finish()
+	}
+	if len(predicate.Members) != 0 {
+		if err := fb.buildAggregateMembership(predicate, value, rejected, checkToken(call), loc); err != nil {
 			return err
 		}
 		return finish()
 	}
 	if typ, _ := fb.owner.module.Types.Lookup(carrierType); typ.Kind == TypeEnum {
-		if err := fb.buildEnumMembershipPredicate(predicate, value, carrierType, boolType, rejected, call.Token, loc); err != nil {
+		if err := fb.buildEnumMembershipPredicate(predicate, value, carrierType, boolType, rejected, checkToken(call), loc); err != nil {
 			return err
 		}
 		return finish()
@@ -241,11 +244,11 @@ func (fb *functionBuilder) buildContractPredicate(call *ast.CallExpression, pred
 		}
 		failIf(compare(IntegerCompareNE, rest.id, constant(new(big.Int)).id))
 	case "Unique":
-		if err := fb.buildFixedArrayUniqueCheck(value, predicate.Equality, rejected, call.Token, loc); err != nil {
+		if err := fb.buildFixedArrayUniqueCheck(value, predicate.Equality, rejected, checkToken(call), loc); err != nil {
 			return err
 		}
 	default:
-		return fb.unsupported(predicate.Kind+" contract check", call.Token)
+		return fb.unsupported(predicate.Kind+" contract check", checkToken(call))
 	}
 	return finish()
 }
@@ -256,7 +259,7 @@ func (fb *functionBuilder) buildContractPredicate(call *ast.CallExpression, pred
 // update, routed to the enclosing try. Control
 // continues in the block where the check passed.
 // Rules: rules/types/contracts.md — §§ 12(2), 13.1.
-func (fb *functionBuilder) finishContractPredicate(call *ast.CallExpression, predicate sema.ResolvedContractPredicate, violation *Block, point sema.TryFailurePoint, protected bool, loc Location) error {
+func (fb *functionBuilder) finishContractPredicate(call ast.Expression, predicate sema.ResolvedContractPredicate, violation *Block, point sema.TryFailurePoint, protected bool, loc Location) error {
 	passed := fb.current
 	fb.current = violation
 	if !protected {
@@ -266,7 +269,7 @@ func (fb *functionBuilder) finishContractPredicate(call *ast.CallExpression, pre
 		fb.current = passed
 		return nil
 	}
-	failure, err := fb.contractPointError(point.ErrorType, predicate, call.Token, loc)
+	failure, err := fb.contractPointError(point.ErrorType, predicate, checkToken(call), loc)
 	if err != nil {
 		return err
 	}

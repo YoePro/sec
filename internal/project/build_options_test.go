@@ -123,7 +123,7 @@ func TestValidateBuildOptions(t *testing.T) {
 // prohibition, not even from an overridden scope.
 func TestOwnershipBookkeepingSelection(t *testing.T) {
 	for _, family := range []string{"hosted", "rtos", "freestanding"} {
-		definition := target.Definition{Profile: family}
+		definition := target.Definition{OS: map[string]string{"hosted": "linux", "rtos": "freertos", "freestanding": "baremetal"}[family], Profile: family}
 		base, err := (PlanSelection{}).ResolveTargetProfile(definition)
 		if err != nil || base.OwnershipBookkeeping != (layout.OwnershipBookkeepingFacts{Policy: "allowed", Provenance: "default"}) {
 			t.Fatalf("%s default = %+v, %v", family, base.OwnershipBookkeeping, err)

@@ -20,7 +20,7 @@ func buildHeadroomSource(t *testing.T, body string) *Module {
 	}
 	parsed := parser.New(lexer.NewWithFile(source, "epoch.sec")).Parse()
 	a := sema.NewAnalyzerWithScalarPlan(plan)
-	a.SetAllocationProfile("hosted")
+	a.AssumeAllocationPolicy("hosted")
 	if errs := a.Analyze(parsed.Program); len(errs) != 0 {
 		t.Fatal(errs)
 	}

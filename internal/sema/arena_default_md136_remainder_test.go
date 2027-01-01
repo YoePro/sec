@@ -16,8 +16,8 @@ func analyzeArenaDefaultOnPlan(t *testing.T, target, variant, source string) []s
 	if len(p.Errors()) != 0 {
 		t.Fatal(p.Errors())
 	}
-	a := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: "noalloc", PointerWidthBits: 32})
-	a.SetAllocationProfile("noalloc")
+	a := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: "noalloc", Allocation: layout.AssumedAllocation("noalloc"), PointerWidthBits: 32})
+	a.AssumeAllocationPolicy("noalloc")
 	a.SetPlanVariant(target, variant)
 	var messages []string
 	for _, err := range a.Analyze(program) {

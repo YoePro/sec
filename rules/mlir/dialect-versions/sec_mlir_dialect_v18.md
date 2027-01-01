@@ -111,7 +111,9 @@ No mandatory object metadata or contract runtime table; no nominal data field; n
 7. **Verifier (§ 9).** The operation verifiers check:
    - the schema;
    - the admitted kinds; `Regex` is never admitted before MD-010;
-   - kind/carrier applicability; collections are fixed arrays only;
+   - kind/carrier applicability; collections are fixed arrays only; `In`
+     applies to every carrier, a fixed array included, because membership uses
+     the equality of the whole value (`contracts.md` § 5(3), MD-171);
    - the carrier type;
    - the sequence order;
    - check attribution.

@@ -50,9 +50,16 @@ func checkRegisterWriteEvidence(module *Module, fn *Function, dom map[BlockID]ma
 		return nil
 	}
 	type interval struct{ low, high *big.Int }
-	rangeOf := func(id ValueID) *interval {
+	var rangeOf func(id ValueID, depth int) *interval
+	rangeOf = func(id ValueID, depth int) *interval {
+		if depth > 64 {
+			return nil
+		}
 		id = original(id)
 		if c := constant(id); c != nil {
+			if c.Sign() < 0 {
+				return nil
+			}
 			return &interval{cloneBigInt(c), c}
 		}
 		op := defs[id]
@@ -68,11 +75,25 @@ func checkRegisterWriteEvidence(module *Module, fn *Function, dom map[BlockID]ma
 			return &interval{new(big.Int), new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), uint(op.Integer.Uint64())), big.NewInt(1))}
 		}
 		if op.Kind == OpIntBitwise && op.IntegerBitwise == IntegerBitwiseAnd {
+			// One nonnegative operand bounds the result, whatever the other is.
+			var bound *big.Int
 			for _, operand := range op.Operands {
-				if c := constant(operand); c != nil && c.Sign() >= 0 {
-					return &interval{new(big.Int), c}
+				if r := rangeOf(operand, depth+1); r != nil && (bound == nil || r.high.Cmp(bound) < 0) {
+					bound = r.high
 				}
 			}
+			if bound != nil {
+				return &interval{new(big.Int), cloneBigInt(bound)}
+			}
+		}
+		if r := quotientRange(op, constant, func(id ValueID) (*big.Int, *big.Int, bool) {
+			r := rangeOf(id, depth+1)
+			if r == nil {
+				return nil, nil, false
+			}
+			return r.low, r.high, true
+		}); r != nil {
+			return &interval{r[0], r[1]}
 		}
 		signed, width, ok := integerShape(module, types[id])
 		if !ok || signed || width == 0 {
@@ -87,7 +108,7 @@ func checkRegisterWriteEvidence(module *Module, fn *Function, dom map[BlockID]ma
 			}
 			proof := op.RegisterWrite
 			value := original(op.Operands[1])
-			r := rangeOf(value)
+			r := rangeOf(value, 0)
 			if r != nil && proof.Basis == "interval" {
 				for _, guardBlock := range fn.Blocks {
 					if guardBlock.ID == block.ID || !dom[block.ID][guardBlock.ID] {
@@ -149,6 +170,41 @@ func checkRegisterWriteEvidence(module *Module, fn *Function, dom map[BlockID]ma
 		}
 	}
 	return nil
+}
+
+// quotientRange bounds the first result of an unsigned right shift, division
+// or remainder by a represented constant from the range of its left operand.
+// The result is used only where the operation has not failed.
+// Rules: rules/mlir/sec_mlir_dialect.md — v11.41.1a (MD-114 §7).
+func quotientRange(op Operation, constant func(ValueID) *big.Int, rangeOf func(ValueID) (*big.Int, *big.Int, bool)) *[2]*big.Int {
+	shift := op.Kind == OpIntShiftChecked && op.IntegerShift == IntegerShiftRightUnsigned
+	divide := op.Kind == OpIntBinaryChecked && op.IntegerBinary == IntegerCheckedDivide
+	remainder := op.Kind == OpIntBinaryChecked && op.IntegerBinary == IntegerCheckedRemainder
+	if !shift && !divide && !remainder || len(op.Operands) != 2 {
+		return nil
+	}
+	right := constant(op.Operands[1])
+	low, high, ok := rangeOf(op.Operands[0])
+	if !ok || right == nil || right.Sign() < 0 {
+		return nil
+	}
+	switch {
+	case shift:
+		if !right.IsUint64() || right.Uint64() > 256 {
+			return nil
+		}
+		count := uint(right.Uint64())
+		return &[2]*big.Int{new(big.Int).Rsh(low, count), new(big.Int).Rsh(high, count)}
+	case right.Sign() == 0:
+		return nil
+	case divide:
+		return &[2]*big.Int{new(big.Int).Quo(low, right), new(big.Int).Quo(high, right)}
+	}
+	limit := new(big.Int).Sub(right, big.NewInt(1))
+	if high.Cmp(limit) < 0 {
+		limit = cloneBigInt(high)
+	}
+	return &[2]*big.Int{new(big.Int), limit}
 }
 
 // VerifyRegisterEmissionEvidence checks the currently representable SSA proof

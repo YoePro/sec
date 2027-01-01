@@ -73,8 +73,14 @@ func defaultValueOf(typ Type, visiting map[string]bool) DefaultResolution {
 		if membership, ok := contract.(MembershipContract); ok {
 			for _, value := range membership.Values {
 				if defaultConstantCompatible(typ, value) && defaultConstantSatisfies(typ, value) {
+					if value.Aggregate != nil {
+						return explicitDefaultResolution(typ, value)
+					}
 					return DefaultResolution{Kind: MembershipDefault, Value: value}
 				}
+			}
+			if membership.Pending {
+				return DefaultResolution{Kind: MembershipDefault}
 			}
 			return DefaultResolution{Kind: NoDefault}
 		}

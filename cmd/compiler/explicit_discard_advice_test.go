@@ -21,7 +21,7 @@ func TestExplicitDiscardAdviceCLI(t *testing.T) {
 		if err := os.Mkdir(filepath.Join(dir, ".sec"), 0755); err != nil {
 			t.Fatal(err)
 		}
-		manifest := "[project]\nname = \"explicit-discard\"\n[version]\nmajor=0\nminor=1\nrevision=0\nbuild=0\nformat=\"[major].[minor].[revision].[build]\"\n"
+		manifest := "[project]\nname = \"explicit-discard\"\nuuid = '550e8400-e29b-41d4-a716-446655440000'\n[target.root]\nkind = 'command'\nsource = '.'\nvariants = ['linux']\n[variant.linux]\nos = 'linux'\narch = 'amd64'\n[version]\nmajor=0\nminor=1\nrevision=0\nbuild=0\nformat=\"[major].[minor].[revision].[build]\"\n"
 		useless, void := level, level
 		if level == "mixed" {
 			useless, void = "off", "warning"

@@ -241,9 +241,14 @@ integrations:
         description: Preserve mutex identity, protected T, acquisition mode, duration/context, commit outcome, guard identity/owner, forwarded access, release, cancellation/deadline registration and source provenance.
       - id: MUTEX-000015
         description: Keep ContextError distinct from terminal execution cancellation.
+    implemented:
       - id: MUTEX-000016
         description: Use semantic_ir.md as owner of concrete opcode names.
-    implemented: []
+        verifications:
+          - command: grep -n 'owned by' rules/concurrency/mutex.md
+            result: 'No work left, checked 2027-01-01: mutex.md § 59(3)-(4) leaves the operation names to semantic_ir.md'
+            date: "2027-01-01"
+        completed: "2027-01-01"
     partial: []
   - id: lowering.mutex-v2
     area: mutex-context-lowering

@@ -18,7 +18,7 @@ func TestSetLiteralConstructionIRBoundary(t *testing.T) {
 	source := "module main\n\nfn main() int {\n    let s := { 1, 2 }\n    discard s\n    return 0\n}\n"
 	parsed := parser.New(lexer.NewWithFile(source, "set.sec")).Parse()
 	a := sema.NewAnalyzer()
-	a.SetAllocationProfile("hosted")
+	a.AssumeAllocationPolicy("hosted")
 	if errs := a.Analyze(parsed.Program); len(errs) != 0 {
 		t.Fatal(errs)
 	}

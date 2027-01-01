@@ -1,6 +1,8 @@
 package semantic
 
 import (
+	"math/big"
+
 	"sec/internal/ast"
 	"sec/internal/lexer"
 	"sec/internal/sema"
@@ -37,6 +39,8 @@ type initializerBuild struct {
 	fields []initializerField
 	// storage holds the instance.
 	storage StorageID
+	// register marks a detached register, which is read and written whole.
+	register bool
 }
 
 // initializerDeclaration presents an init as a function declaration for the
@@ -101,7 +105,18 @@ func (fb *functionBuilder) buildNew(expr *ast.NewExpression) (builtValue, error)
 	if construction.Call == nil {
 		return builtValue{}, fb.unsupported("construction without a resolved init call", expr.Token)
 	}
-	return fb.buildCall(construction.Call)
+	value, err := fb.buildCall(construction.Call)
+	if err != nil {
+		return builtValue{}, err
+	}
+	if plan, constrained := fb.owner.analyzer.ResolvedConstrainedConstructionOf(expr); constrained && len(plan.Predicates) != 0 && construction.ErrorType != nil {
+		// The init yields a Result; its try checks the Ok value.
+		if _, protected := fb.contractFailurePoint(expr); !protected {
+			return builtValue{}, fb.unsupported("fallible init of the constrained type "+construction.Target.Name+" outside try", expr.Token)
+		}
+		return value, nil
+	}
+	return fb.checkConstruction(expr, value)
 }
 
 // demandInitializer returns the function a `new` calls and its signature.
@@ -128,6 +143,9 @@ func (fb *functionBuilder) enterInitializer(decl *ast.FunctionDeclaration) error
 	typ, err := fb.owner.internType(target)
 	if err != nil {
 		return locateUnsupportedType(err, decl.Token)
+	}
+	if target.Kind == sema.RegisterType {
+		return fb.enterRegisterInitializer(target, typ, resolved, location(decl.Token))
 	}
 	if len(target.Fields) != len(resolved) {
 		return fb.unsupported("init of a type whose stored fields are not concrete", decl.Token)
@@ -311,6 +329,13 @@ func (fb *functionBuilder) assignInitializerField(stmt *ast.AssignmentStatement,
 // Rules: rules/declarations/impl.md — § 15.5; rules/memory/destruction.md — § 14.1.
 func (fb *functionBuilder) completeInitializer(token lexer.Token) (builtValue, error) {
 	loc := location(token)
+	if fb.initializer.register {
+		place, err := fb.initializerSelf(loc)
+		if err != nil {
+			return builtValue{}, err
+		}
+		return fb.initializerResult(fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{place.id}, Location: loc}, fb.initializer.typ), loc), nil
+	}
 	op := Operation{Kind: OpStructConstruct, Location: loc}
 	for _, field := range fb.initializer.fields {
 		place := fb.ownedStoragePlace(field.owned, token)
@@ -337,11 +362,56 @@ func (fb *functionBuilder) completeInitializer(token lexer.Token) (builtValue, e
 		op.StructOrigins = append(op.StructOrigins, StructOriginExplicit)
 		op.StructActions = append(op.StructActions, action)
 	}
-	value := fb.result(op, fb.initializer.typ)
+	return fb.initializerResult(fb.result(op, fb.initializer.typ), loc), nil
+}
+
+// initializerResult is what the function implementing an init returns for a
+// completed instance: the instance, or Ok of it for a fallible init.
+// Rules: rules/declarations/impl.md — §§ 15.1, 15.2.
+func (fb *functionBuilder) initializerResult(value builtValue, loc Location) builtValue {
 	if fb.resolved.ConstructionError == nil {
-		return value, nil
+		return value
 	}
-	return fb.result(Operation{Kind: OpResultOk, Operands: []ValueID{value.id}, Location: loc}, fb.fn.ReturnType), nil
+	return fb.result(Operation{Kind: OpResultOk, Operands: []ValueID{value.id}, Location: loc}, fb.fn.ReturnType)
+}
+
+// enterRegisterInitializer starts the register an init builds: every bit zero,
+// then the default of each field whose default is not zero. Sema has proven
+// that a field without a default is set before it is used.
+// Rules: rules/declarations/impl.md — §§ 15.5, 18;
+// rules/declarations/registers.md — §§ 5, 12.3; rules/types/default_values.md — § 2.
+func (fb *functionBuilder) enterRegisterInitializer(target sema.Type, typ TypeID, resolved []sema.ResolvedInitializerField, loc Location) error {
+	if len(resolved) == 0 {
+		return &UnsupportedFeatureError{Feature: "init of a register without fields", Package: fb.owner.maxPackage, Location: loc}
+	}
+	build := &initializerBuild{target: target, typ: typ, storage: fb.nextStorage, register: true}
+	fb.nextStorage++
+	fb.fn.Storages = append(fb.fn.Storages, Storage{ID: build.storage, Name: "self", Type: typ, Mutable: true, Class: StorageLocalAutomatic, AddressTaken: true, Location: loc})
+	fb.emit(Operation{Kind: OpStorageDeclare, Storage: build.storage, Location: loc})
+	zero := fb.result(Operation{Kind: OpConstInt, Integer: new(big.Int), Location: loc}, unsignedCarrier(fb.owner.module.Types, 8))
+	value := fb.result(Operation{Kind: OpRegisterValueFromBits, Operands: []ValueID{zero.id},
+		RegisterConversion: &RegisterConversionFacts{Register: typ, Basis: string(sema.RegisterFitConstant)}, Location: loc}, typ)
+	for index, field := range resolved {
+		fieldType, err := fb.owner.internType(field.Type)
+		if err != nil {
+			return err
+		}
+		build.fields = append(build.fields, initializerField{sema: field, concrete: field.Type, typ: fieldType,
+			owned: ownedStorage{storage: build.storage, place: field.Place, typ: fieldType, scope: fb.currentCleanupScope(), instance: typ, field: StructFieldID(index)}})
+		if !field.Defaulted || field.Type.Kind != sema.EnumType {
+			// Every other defaultable field type starts at zero.
+			continue
+		}
+		initial, err := fb.buildResolvedDefault(field.Type, sema.DefaultValueOf(field.Type), loc)
+		if err != nil {
+			return err
+		}
+		value = fb.result(Operation{Kind: OpRegisterValueUpdate, Operands: []ValueID{value.id, initial.id}, RegisterField: RegisterFieldID(field.Index),
+			RegisterWrite: RegisterWriteProof{Basis: string(sema.RegisterWriteTyped)}, Location: loc}, typ)
+	}
+	fb.emit(Operation{Kind: OpStorageInit, Storage: build.storage, Operands: []ValueID{value.id}, Location: loc})
+	fb.initializer = build
+	return nil
 }
 
 // enclosingResult is the Result a propagated failure leaves the function

@@ -28,7 +28,7 @@ func TestCTETransientStorageIsTargetIndependent(t *testing.T) {
 				t.Fatal(p.Errors())
 			}
 			a := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{PointerWidthBits: bits})
-			a.SetAllocationProfile(profile)
+			a.AssumeAllocationPolicy(profile)
 			if errors := a.Analyze(program); len(errors) != 0 {
 				t.Fatal(profile, bits, errors)
 			}

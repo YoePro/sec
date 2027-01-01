@@ -77,7 +77,13 @@ func (fb *functionBuilder) emitErrorVariantPattern(subject builtValue, plan sema
 			Kind: OpPlaceUnionPayload, Operands: []ValueID{subjectPlace.place.id}, UnionVariant: 1,
 			VariantGuard: isErrValue.id, Place: facts, Location: meta.Location,
 		}, fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: result.Error, Mutable: subjectPlace.mutable}))
-		errorValue = fb.result(Operation{Kind: OpPlaceRead, Operands: []ValueID{errorPlace.id}, PlaceReadMode: PlaceReadObserve, Location: meta.Location}, result.Error)
+		// An enum error is compared by value, so it is copied like any other
+		// trivially copyable value; an owning one is only observed.
+		read := Operation{Kind: OpPlaceRead, Operands: []ValueID{errorPlace.id}, PlaceReadMode: PlaceReadObserve, Location: meta.Location}
+		if fb.owner.triviallyCopyable(plan.SubjectType.TypeArgs[1]) {
+			read.PlaceReadMode = ""
+		}
+		errorValue = fb.result(read, result.Error)
 	} else {
 		unwrap := meta
 		unwrap.Kind = OpResultUnwrapErr

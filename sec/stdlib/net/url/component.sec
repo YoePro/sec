@@ -1,0 +1,129 @@
+module url
+
+/*
+ * Sec Standard Library - net/url - Shared component helpers
+ *
+ * File:        stdlib/net/url/component.sec
+ * Module:      url
+ * Revision:    1
+ * Updated:     2027-01-01
+ * Author:      Jonas Engström
+ *
+ * Purpose:
+ * Validation, slicing and materialization shared by the URL components.
+ *
+ * Rulebook:
+ * stdlib/net/url/std-net-url.md
+ */
+
+/**
+ * Returns the first byte in start..<end that is not valid in a component.
+ *
+ * A malformed percent escape is reported at its '%'. The result is end when
+ * the whole range is valid.
+ */
+fn _FirstInvalidByte(value: string, component: Component, start: uint, end: uint) uint {
+    let mut index := start
+    while index < end {
+        let current := value.ByteAt(index)
+        if current == byte('%') {
+            if end - index < 3 {
+                return index
+            }
+            if !_IsHexDigit(value.ByteAt(index + 1)) || !_IsHexDigit(value.ByteAt(index + 2)) {
+                return index
+            }
+            index += 3
+            continue
+        }
+        if !_IsLiteralByte(current, component) {
+            return index
+        }
+        index += 1
+    }
+    return end
+}
+
+fn _IsHexDigit(value: byte) bool {
+    return match _HexDigitValue(value) {
+        Some(_) => true
+        None    => false
+    }
+}
+
+/**
+ * Materializes the bytes start..<end of a string.
+ */
+fn _Slice(value: string, start: uint, end: uint) Result[string, CollectionError] {
+    let mut bytes: byte[]
+    let mut index := start
+    while index < end {
+        let current := value.ByteAt(index)
+        try bytes.Append(current)
+        index += 1
+    }
+    return _FinishBytes(ref bytes)
+}
+
+/**
+ * Materializes bytes that are known to be valid UTF-8.
+ */
+fn _FinishBytes(bytes: ref byte[]) Result[string, CollectionError] {
+    let text := try _MaterializePercentBytes(ref bytes) {
+        Err(failure) => return Err(_AllocationCause(failure))
+    }
+    return Ok(text)
+}
+
+/**
+ * Returns the allocation cause of an operation on already validated text.
+ */
+fn _AllocationCause(failure: PercentError) CollectionError {
+    match failure {
+        PercentError.Allocation(cause) => {
+            return cause
+        }
+        _ => {
+            panic "net/url: validated text was rejected"
+        }
+    }
+}
+
+/**
+ * Encodes text for an API whose result type has no failure.
+ */
+fn _EncodeOrPanic(value: string, component: Component) string {
+    return try PercentEncode(value, component) {
+        Err(_) => {
+            panic "net/url: allocation failed"
+        }
+    }
+}
+
+/**
+ * Normalizes a validated component for an API whose result has no failure.
+ */
+fn _NormalizeOrPanic(value: string) string {
+    return try NormalizePercentEncoding(value) {
+        Err(_) => {
+            panic "net/url: allocation failed"
+        }
+    }
+}
+
+/**
+ * Reports whether text occurs at a byte offset.
+ */
+fn _MatchesAt(value: string, offset: uint, text: string) bool {
+    if offset + text.SizeOf > value.SizeOf {
+        return false
+    }
+    let mut index: uint := 0
+    while index < text.SizeOf {
+        if value.ByteAt(offset + index) != text.ByteAt(index) {
+            return false
+        }
+        index += 1
+    }
+    return true
+}

@@ -41,7 +41,12 @@ func TestPackage19Profiles(t *testing.T) {
 				for _, fixture := range []string{"borrowed", "implicit", "guarded", "allocate", "ambient", "owned"} {
 					t.Run(fmt.Sprintf("%s/%s/%s/%s", arch, mode, policy, fixture), func(t *testing.T) {
 						plan := base
-						plan.Profile = mode
+						plan.Profile, plan.Allocation = mode, layout.AssumedAllocation(mode)
+						// Atomic facts are frozen for one profile.
+						plan, err := definition.WithAtomicFacts(plan)
+						if err != nil {
+							t.Fatal(err)
+						}
 						resolved, err := target.ResolveTargetProfileWithPolicies(definition, "", "noalloc", "", layout.BoundedMemoryFacts{Policy: policy, Provenance: "variant.test.allocation"}, layout.OwnershipBookkeepingFacts{})
 						if err != nil {
 							t.Fatal(err)
@@ -112,7 +117,7 @@ func TestPackage19Profiles(t *testing.T) {
 						}
 						module, err := semantic.Build(parsed.Program, analyzer, semantic.BuildOptions{RequestedModule: "main", SourceFiles: []string{path}, MaxPackage: 19})
 						if fixture == "owned" && mode == "hosted" {
-							// Owned backing comes from the interim hosted
+							// Owned backing comes from the system heap
 							// provider (arena.md § 12(10); target_profiles.md § 41A(10)).
 							if err != nil || !strings.Contains(semantic.Format(module), "arena.create-owned-fixed") {
 								t.Fatalf("hosted owned creation: %v", err)
@@ -194,10 +199,18 @@ func TestPackage19ProfileProviderGates(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if baseline.ProviderIdentity != "" || baseline.AllocationActivation != layout.AllocationDisabled || baseline.BoundedMemory != policy.WithDefault() {
+				// Only a target with a catalog record has a provider.
+				provider, activation := "", layout.AllocationDisabled
+				if len(definition.AllocationProviders()) != 0 {
+					provider, activation = layout.SystemHeapContract, layout.AllocationEnabled
+				}
+				if baseline.ProviderIdentity != provider || baseline.AllocationActivation != activation || baseline.BoundedMemory != policy.WithDefault() {
 					t.Fatalf("family/policy invented provider or strictness: %+v", baseline)
 				}
 				for _, mode := range []string{"hosted", "embedded-arena"} {
+					if mode == "hosted" && provider != "" {
+						continue
+					}
 					if _, err := target.ResolveTargetProfileWithPolicies(definition, "", mode, "", policy, layout.OwnershipBookkeepingFacts{}); err == nil || !strings.Contains(err.Error(), "no verified default provider") {
 						t.Fatalf("missing %s provider accepted: %v", mode, err)
 					}

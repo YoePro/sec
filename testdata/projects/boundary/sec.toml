@@ -21,23 +21,6 @@ variants = ["linux-amd64", "windows-amd64"]
 [target.sec.version]
 build = 421
 
-[target.lsp]
-kind = "command"
-source = "cmd/lsp"
-variants = ["linux-amd64"]
-
-[target.lsp.version]
-major = 0
-minor = 8
-revision = 2
-build = 97
-userdefined = "beta"
-
-[target.library]
-kind = "library"
-source = "compiler/library"
-variants = ["linux-amd64"]
-
 [variant.linux-amd64]
 os = "linux"
 arch = "amd64"

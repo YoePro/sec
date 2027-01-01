@@ -26,7 +26,7 @@ func TestMutexTargetCapabilities(t *testing.T) {
 		for _, width := range []uint16{32, 64} {
 			for _, availability := range []layout.MutexAvailability{layout.MutexUnknown, layout.MutexSupported, layout.MutexUnsupported} {
 				t.Run(fmt.Sprintf("%s/%d/%s", depth, width, availability), func(t *testing.T) {
-					base := layout.ResolvedScalarPlan{TargetOS: "test-os", TargetArch: "test-arch", Profile: "test-profile", PointerWidthBits: width, Endianness: layout.LittleEndian}
+					base := layout.ResolvedScalarPlan{TargetOS: "test-os", TargetArch: "test-arch", Profile: "test-profile", Allocation: layout.AssumedAllocation("test-profile"), PointerWidthBits: width, Endianness: layout.LittleEndian}
 					var facts []layout.MutexCapability
 					for _, mode := range modes {
 						facts = append(facts, layout.MutexCapability{Acquisition: mode, Availability: availability, Provenance: "verified test contract", Reason: "no conforming acquisition"})

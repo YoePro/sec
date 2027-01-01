@@ -1,0 +1,3 @@
+module app
+
+test "app" { assert Answer() == 84 }

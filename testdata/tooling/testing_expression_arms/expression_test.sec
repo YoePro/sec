@@ -1,0 +1,101 @@
+module expression_arms
+
+type ArmError enum error { Missing }
+fn Pick() Result[int, ArmError] { return Ok(1) }
+
+test "terminal pass arm" {
+    defer { testing.Log("arm cleanup") }
+    match Pick() {
+        Ok(_) => testing.Pass()
+        Err(_) => testing.Fail("wrong arm")
+    }
+}
+
+test "terminal fail arm" {
+    defer { testing.Log("arm cleanup") }
+    match Pick() {
+        Ok(_) => testing.Fail("expected expression-arm failure")
+        Err(_) => testing.Pass()
+    }
+}
+
+test "terminal skip arm" {
+    defer { testing.Log("arm cleanup") }
+    match Pick() {
+        Ok(_) => testing.Skip("expected expression-arm skip")
+        Err(_) => testing.Fail("wrong arm")
+    }
+}
+
+test "value match pass arm" {
+    defer { testing.Log("arm cleanup") }
+    let value := match Pick() {
+        Ok(_) => testing.Pass()
+        Err(_) => 0
+    }
+    testing.ExpectEqual(0, value)
+}
+
+test "value match fail arm" {
+    defer { testing.Log("arm cleanup") }
+    let value := match Pick() {
+        Ok(_) => testing.Fail("expected value-arm failure")
+        Err(_) => 0
+    }
+    testing.ExpectEqual(0, value)
+}
+
+test "value match skip arm" {
+    defer { testing.Log("arm cleanup") }
+    let value := match Pick() {
+        Ok(_) => testing.Skip("expected value-arm skip")
+        Err(_) => 0
+    }
+    testing.ExpectEqual(0, value)
+}
+
+test "nonterminal expression arm" {
+    match Pick() {
+        Ok(_) => testing.Expect(true)
+        Err(_) => testing.Fail("wrong arm")
+    }
+    testing.Log("continued")
+}
+
+test "failure survives expression pass" {
+    defer { testing.Log("arm cleanup") }
+    testing.Expect(false, "earlier failure")
+    match Pick() {
+        Ok(_) => testing.Pass()
+        Err(_) => testing.Fail("wrong arm")
+    }
+}
+
+test "failure survives expression skip" {
+    defer { testing.Log("arm cleanup") }
+    testing.Expect(false, "earlier failure")
+    match Pick() {
+        Ok(_) => testing.Skip("later skip")
+        Err(_) => testing.Fail("wrong arm")
+    }
+}
+
+test "subtest arm ends only child" {
+    discard testing.Run("child", fn() void {
+        defer { testing.Log("child cleanup") }
+        match Pick() {
+            Ok(_) => testing.Fail("child arm failure")
+            Err(_) => testing.Pass()
+        }
+    })
+    testing.Log("parent continued")
+}
+
+test "ordinary value arm still merges" {
+    defer { testing.Log("arm cleanup") }
+    let value := match Pick() {
+        Ok(value) => value
+        Err(_) => testing.Fail("wrong arm")
+    }
+    testing.ExpectEqual(1, value)
+}

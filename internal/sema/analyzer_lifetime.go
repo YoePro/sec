@@ -281,6 +281,9 @@ func (a *Analyzer) checkBorrowCreationPlace(place Place, mutable bool, token lex
 		}
 		return true
 	}
+	if mutable && a.rejectConstrainedPartAccess(place, token, "create mutable reference to") {
+		return true
+	}
 	for _, candidate := range placeOriginAlternatives(place) {
 		if candidate.Root == "" {
 			continue

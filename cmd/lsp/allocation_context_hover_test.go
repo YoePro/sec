@@ -65,7 +65,7 @@ func TestAllocationContextHoverProfiles(t *testing.T) {
 	for _, profile := range []string{"hosted", "embedded-arena", "noalloc", "freestanding"} {
 		p := parser.New(lexer.NewWithFile(string(data), file))
 		program := p.ParseProgram()
-		a := sema.NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: profile, PointerWidthBits: 32})
+		a := sema.NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: profile, Allocation: layout.AssumedAllocation(profile), PointerWidthBits: 32})
 		a.Analyze(program)
 		graph := a.CallGraph()
 		for _, node := range graph.Nodes() {

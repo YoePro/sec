@@ -6,8 +6,6 @@ import (
 	"sort"
 
 	"sec/internal/ast"
-	platformtarget "sec/internal/platform/target"
-	"sec/internal/sourceimports"
 )
 
 // SourceOverlay is an immutable compiler-input view for open documents. Keys
@@ -48,14 +46,16 @@ func ParseSource(path string, overlay SourceOverlay) (*ast.Program, bool) {
 
 // AssembleModuleForTarget replaces the active single-file statement list with
 // the deterministic set of recoverable sibling files declaring the same module.
-// Files whose `#target` selects another platform are left out, so the same
-// declaration in platform-specific files of one module does not collide. The
-// caller names the target; the host is never assumed here.
+// Files that the plan's source selection excludes are left out, so the same
+// declaration in platform-specific files of one module does not collide; they
+// stay in ExcludedSources to explain a missing declaration. The caller gives
+// the selection; the host is never assumed here.
 //
 // Rules:
 //   - rules/projects/modules.md — "Source directory and module membership"
 //   - rules/platform/platform_model.md — source selection by target
-func AssembleModuleForTarget(active *ast.Program, sourceFile string, overlay SourceOverlay, target platformtarget.Target) {
+//   - rules/foundations/attributes.md — §§ 13, 31, 79
+func AssembleModuleForTarget(active *ast.Program, sourceFile string, overlay SourceOverlay, fileActive func(*ast.Program) bool) {
 	module := ProgramModule(active)
 	if active == nil || module == "" || filepath.Ext(sourceFile) != ".sec" {
 		return
@@ -88,7 +88,11 @@ func AssembleModuleForTarget(active *ast.Program, sourceFile string, overlay Sou
 			continue
 		}
 		sibling, ok := ParseSource(match, overlay)
-		if !ok || ProgramModule(sibling) != module || !sourceimports.ProgramMatchesTarget(sibling, target) {
+		if !ok || ProgramModule(sibling) != module {
+			continue
+		}
+		if !fileActive(sibling) {
+			active.ExcludedSources = append(active.ExcludedSources, sibling.Statements...)
 			continue
 		}
 		statements = append(statements, sibling.Statements...)

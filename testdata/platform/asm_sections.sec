@@ -1,0 +1,211 @@
+// inline_assembly.md § 158: typed outputs, symbols, stack, noreturn, effect
+// claims, memory ranges and named operands, run on linux/amd64. The exit
+// status names the first failing case.
+module main
+
+let Table: int64 := 7
+let mut Counter: int64 := 0
+
+extern "C" fn getpid() c::int
+
+fn Bump() void { Counter = Counter + 1 }
+
+fn Same[T](value: T) T { return value }
+
+// Two outputs of different widths, and a register without a value.
+fn Mixed(value: int64) int64 {
+    unsafe {
+        asm {
+            "leaq 1(%rdi), %rax\nmovl $5, %edx\nmovl $0, %ecx"
+            inputs:
+                rdi(value)
+            outputs:
+                rax(next: int64)
+                edx(five: uint32)
+                rcx
+        }
+        return next + int64(five)
+    }
+}
+
+fn Shift(value: int64) int64 {
+    unsafe {
+        asm {
+            "movq {src}, {dst}\nshlq {shift}, {dst}\naddq {minus}, {dst}"
+            inputs:
+                reg(src: value)
+                imm(shift: 2 + 1)
+                imm(minus: -2)
+            outputs:
+                reg(dst: int64)
+            clobbers: flags
+        }
+        return dst
+    }
+}
+
+// The fixed register changes before the chosen one is read.
+fn KeepsInput(value: int64) int64 {
+    unsafe {
+        asm {
+            "xorl %edi, %edi\nmovq {src}, {dst}"
+            inputs:
+                rdi(gone: value)
+                reg(src: value)
+            outputs:
+                reg(dst: int64)
+            clobbers: rdi, flags
+        }
+        return dst
+    }
+}
+
+fn KeepsNarrow(value: int64) int64 {
+    unsafe {
+        asm {
+            "xorl %eax, %eax\nmovq {src}, {dst}"
+            inputs:
+                rax(value)
+                reg(src: value)
+            outputs:
+                eax(zero: uint32)
+                reg(dst: int64)
+            clobbers: flags
+        }
+        return dst + int64(zero)
+    }
+}
+
+fn Half(value: float64) float64 {
+    unsafe {
+        asm {
+            "movsd {src}, {dst}\naddsd {src}, {dst}"
+            inputs: reg(src: value)
+            outputs: reg(dst: float64)
+        }
+        return dst
+    }
+}
+
+fn Cells() int64 {
+    let mut local: int64 := 30
+    let mut other: int64 := 0
+    unsafe {
+        asm {
+            "movq {cell}, %rax\naddq {offset}({base}), %rax\nmovq %rax, {out}"
+            inputs:
+                mem(cell: local.Ptr)
+                addr(base: local.Ptr)
+                imm(offset: 0)
+                mem(out: other.Ptr)
+            clobbers: rax, flags
+            memory:
+                read(local.Ptr, 8)
+                write(other.Ptr, 8)
+        }
+    }
+    return other
+}
+
+fn CallsSec() int64 {
+    unsafe {
+        asm {
+            "call {bump}\ncall {bump}"
+            symbols: bump(Bump)
+            clobbers: rax, rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags, memory
+        }
+    }
+    return Counter
+}
+
+fn CallsGeneric() int64 {
+    unsafe {
+        asm {
+            "call {same}"
+            inputs: rdi(value: Table)
+            outputs: rax(result: int64)
+            symbols: same(Same[int64])
+            clobbers: rcx, rdx, rdi, rsi, r8, r9, r10, r11, flags, memory
+        }
+        return result
+    }
+}
+
+fn CallsC() bool {
+    unsafe {
+        @noPanic
+        @noAlloc
+        asm {
+            "call {pid}"
+            outputs: eax(id: int32)
+            symbols: pid(getpid)
+            clobbers: rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags, memory
+        }
+        return id > 0
+    }
+}
+
+fn Statics() int64 {
+    unsafe {
+        asm {
+            "movq {table}(%rip), {dst}\naddq {dst}, {counter}(%rip)"
+            outputs: reg(dst: int64)
+            symbols: table(Table), counter(Counter)
+            clobbers: flags, memory
+        }
+        return dst + Counter
+    }
+}
+
+// The pushes stay clear of everything the function keeps on its stack.
+fn Pushes(first: int64, second: int64) int64 {
+    let mut cells: int64[4] := [first, second, 3, 4]
+    unsafe {
+        asm {
+            "pushq {a}\npushq {b}\npopq {x}\npopq {y}"
+            inputs: reg(a: first), reg(b: second)
+            outputs: reg(x: int64), reg(y: int64)
+            stack: 16
+        }
+        cells[3] = x * 10 + y
+    }
+    return cells[0] + cells[1] + cells[2] + cells[3]
+}
+
+@noPanic
+@noAlloc
+@noBlock
+fn Claimed() void {
+    unsafe {
+        @noBlock
+        @noAlloc
+        @noPanic
+        asm { "nop" }
+    }
+}
+
+fn Exit(code: int32) int32 {
+    unsafe {
+        asm {
+            "syscall"
+            inputs: rax(number: int64(60)), edi(code)
+            noreturn
+        }
+    }
+}
+
+fn main() int {
+    if Mixed(4) != 10 { return 1 }
+    if Shift(5) != 38 { return 2 }
+    if KeepsInput(9) != 9 { return 3 }
+    if KeepsNarrow(11) != 11 { return 4 }
+    if Half(2.5) != 5.0 { return 5 }
+    if Cells() != 60 { return 6 }
+    if CallsSec() != 2 { return 7 }
+    if CallsGeneric() != 7 { return 8 }
+    if !CallsC() { return 9 }
+    if Statics() != 16 { return 10 }
+    if Pushes(1, 2) != 27 { return 11 }
+    Claimed()
+    return int(Exit(42))
+}

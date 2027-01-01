@@ -24,13 +24,11 @@ type ScanResult struct {
     ConsumedBytes: uint,
 }
 
-/**
- * Selects the matching policy for formatted scanning.
+/*
+ * Planned for the scan implementation; a private type must be used:
+ *
+ * enum _ScanMode {
+ *     Strict   requires all destinations and the complete input to match
+ *     Lenient  accepts a successfully parsed prefix
+ * }
  */
-enum _ScanMode {
-    // Requires all destinations and the complete input to match.
-    Strict
-
-    // Accepts a successfully parsed prefix.
-    Lenient
-}

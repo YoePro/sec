@@ -68,7 +68,7 @@ func TestLoweringReadinessGate(t *testing.T) {
 
 	// Facts of one plan never open the gate for another.
 	fresh.Analyze(valid)
-	fresh.SetAllocationProfile("noalloc")
+	fresh.AssumeAllocationPolicy("noalloc")
 	blocked("changed plan", fresh, valid, false)
 	fresh.Analyze(valid)
 	if err := fresh.ValidateLoweringReadiness(valid, "main"); err != nil {

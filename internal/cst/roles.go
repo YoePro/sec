@@ -120,6 +120,9 @@ const (
 	// PostfixDelimiterOpen marks the `(` of a call or the `[` of an index or
 	// slice, which attaches to the expression before it.
 	PostfixDelimiterOpen Role = "postfix-delimiter-open"
+	// AsmSectionEntry marks the first token of a line that holds entries of a
+	// section of a structured asm. Its line is one level inside the label.
+	AsmSectionEntry Role = "asm-section-entry"
 	// SpacedBefore marks a parser-confirmed token preceded by exactly one space
 	// when it continues the same line, such as a named-type contract start or
 	// default clause.
@@ -975,6 +978,12 @@ func (d *Document) ApplyProgramRoles(program *ast.Program) {
 				markGroupPair(node.CaptureOpen, LambdaCaptureListOpen, LambdaCaptureListClose)
 			}
 			markCallableParameters(node.ParameterOpen, node.Parameters)
+		case *ast.TargetGroup:
+			mark(node.Open, SpacedBefore)
+		case *ast.AsmStatement:
+			if index, ok := indexes[keyForToken(node.Token)]; ok && node.Block != nil {
+				d.markAsmSections(index)
+			}
 		case *ast.BlockStatement:
 			if node.Token.Type == lexer.LBRACE {
 				markGroupPair(node.Token, ExecutableBlockOpen, ExecutableBlockClose)

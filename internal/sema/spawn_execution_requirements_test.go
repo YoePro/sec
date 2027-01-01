@@ -32,7 +32,7 @@ func TestSpawnExecutionRequirements(t *testing.T) {
 					if p.HasErrors {
 						t.Fatal(p.Diagnostics)
 					}
-					plan, err := (layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: map[uint16]string{32: "386", 64: "amd64"}[width], Profile: "hosted", PointerWidthBits: width, Endianness: layout.LittleEndian}).WithPhysicalThreadCapability(layout.PhysicalThreadCapability{Availability: layout.PhysicalThreadSupported, Provenance: "selected target contract"})
+					plan, err := (layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: map[uint16]string{32: "386", 64: "amd64"}[width], Profile: "hosted", Allocation: layout.AssumedAllocation("hosted"), PointerWidthBits: width, Endianness: layout.LittleEndian}).WithPhysicalThreadCapability(layout.PhysicalThreadCapability{Availability: layout.PhysicalThreadSupported, Provenance: "selected target contract"})
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -82,7 +82,7 @@ func TestSpawnPhysicalRequirementProof(t *testing.T) {
 		t.Fatalf("missing target facts became proof: %v", errors)
 	}
 	for _, state := range []layout.PhysicalThreadAvailability{layout.PhysicalThreadUnknown, layout.PhysicalThreadSupported, layout.PhysicalThreadUnsupported} {
-		plan, err := (layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: "amd64", Profile: "hosted", PointerWidthBits: 64, Endianness: layout.LittleEndian}).WithPhysicalThreadCapability(layout.PhysicalThreadCapability{Availability: state, Provenance: "selected contract", Reason: "identity unavailable"})
+		plan, err := (layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: "amd64", Profile: "hosted", Allocation: layout.AssumedAllocation("hosted"), PointerWidthBits: 64, Endianness: layout.LittleEndian}).WithPhysicalThreadCapability(layout.PhysicalThreadCapability{Availability: state, Provenance: "selected contract", Reason: "identity unavailable"})
 		if err != nil {
 			t.Fatal(err)
 		}

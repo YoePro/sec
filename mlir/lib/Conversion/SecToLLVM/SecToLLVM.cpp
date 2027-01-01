@@ -548,6 +548,9 @@ bool isLoweredSecOperation(Operation *operation) {
   // Structured inline asm (sec-lower-strings; inline_assembly.md §§ 15, 40).
   if (isa<sec::AsmOp>(operation))
     return true;
+  // Atomic accesses and fences (sec-lower-atomics, sec-lower-strings).
+  if (isa<sec::LoweredAtomicOp, sec::AtomicFenceOp>(operation))
+    return true;
   // testing.md § 36: test events become hosted records (sec-lower-test-harness).
   if (isa<sec::TestEventOp>(operation))
     return true;
@@ -1157,6 +1160,25 @@ struct FinalizeForLLVMPass
       return signalPassFailure();
 
     MLIRContext *context = module.getContext();
+    // The selected processor is a physical requirement, not a call-ABI
+    // decision. Keep it as Sec metadata until this final boundary, then give
+    // LLVM every definition's requirement for cross-unit inlining and LTO.
+    // Rules: platform_model.md §§ 6, 8-9; inline_assembly.md §§ 110-117;
+    // sec_mlir_dialect_v20.md § 1, processor metadata.
+    SmallVector<Attribute> processor;
+    for (auto [source, target] : {
+             std::pair{"sec.processor_cpu", "target-cpu"},
+             std::pair{"sec.processor_features", "target-features"},
+             std::pair{"sec.processor_tune", "tune-cpu"}}) {
+      if (Attribute attribute = module->getAttr(source)) {
+        auto value = dyn_cast<StringAttr>(attribute);
+        if (!value || value.getValue().empty()) {
+          module.emitError() << source << " must be a nonempty selected processor string";
+          return signalPassFailure();
+        }
+        processor.push_back(ArrayAttr::get(context, {StringAttr::get(context, target), value}));
+      }
+    }
     if (auto triple = module->getAttrOfType<StringAttr>("sec.target_triple"))
       module->setAttr(LLVM::LLVMDialect::getTargetTripleAttrName(), triple);
     // LLVM folds constant addresses with the module's data layout; without
@@ -1184,9 +1206,24 @@ struct FinalizeForLLVMPass
           kept.push_back(attribute);
       return DictionaryAttr::get(context, kept);
     };
+    auto attachProcessor = [&](Operation *function, StringRef attribute) {
+      if (processor.empty())
+        return;
+      SmallVector<Attribute> attributes;
+      if (auto existing = function->getAttrOfType<ArrayAttr>(attribute))
+        llvm::append_range(attributes, existing);
+      llvm::append_range(attributes, processor);
+      function->setAttr(attribute, ArrayAttr::get(context, attributes));
+    };
     module.walk([&](Operation *operation) {
       stripped(operation);
+      // Entry wrappers and generated helpers may already be LLVM functions.
+      if (auto function = dyn_cast<LLVM::LLVMFuncOp>(operation))
+        if (!function.isExternal())
+          attachProcessor(function, "passthrough");
       if (auto function = dyn_cast<func::FuncOp>(operation)) {
+        if (!function.isExternal())
+          attachProcessor(function, "llvm.passthrough");
         // A private definition is local to this module's object, such as a
         // specialization every demanding module instantiates; internal
         // linkage keeps equal copies in different objects from colliding
@@ -1245,6 +1282,8 @@ void sec::registerSecToLLVMPipelines() {
         // testing.md § 36: test events become ordinary sink calls first.
         if (options.testHarness)
           manager.addPass(sec::createSecOutlineTestEvents());
+        // atomics.md § 47: atomic objects become their element.
+        manager.addPass(sec::createSecLowerAtomics());
         // MD-143: constant BuildInfo projections fold before the entry gate.
         manager.addPass(sec::createSecExpandCVariadics());
         manager.addPass(sec::createSecFoldStructProjections());

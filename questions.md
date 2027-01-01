@@ -164,3 +164,60 @@ säger inte hur de skrivs i manifestet (`platform_model.md` §§ 6.3–6.4):
 **Mitt förslag:** `disabled_features = ["avx2"]` och `tune_cpu = "raptorlake"`,
 samt `--tune-cpu` på kommandoraden. Alternativet för det första är ett
 minustecken i samma lista: `features = ["aes", "-avx2"]`.
+
+### 33. Vad ska `net/url` göra när minnet tar slut i funktioner som inte kan ge fel?
+
+Regelboken ger flera funktioner en returtyp utan fel, trots att de måste skapa
+ny text: `Path.FromDecoded`, `Path.Normalize`, `QueryParams.Add`, `URL.Resolve`,
+`Redacted` med flera (`std-net-url.md` §§ 11–15).
+
+**Så länge:** de får panik med texten "net/url: allocation failed".
+**Mitt förslag:** behåll det för `Redacted`, men låt de andra returnera
+`Result[..., CollectionError]`, så att servrar kan hantera felet. Det ändrar det
+publika gränssnittet, så det är ditt beslut.
+
+### 34. Får en annan modul skapa en tom `Env` med `let mut miljö: env.Env`?
+
+`std-os-env.md` § 4.2 säger att en `Env` är tom från början. Det fungerar i
+modulen `env`, men från en annan modul säger kompilatorn "field _entries on
+env.Env is not accessible", eftersom fältet är privat.
+
+**Så länge:** koden använder `env.Env.FromEntries(...)`.
+**Mitt förslag:** tillåt det när alla privata fält har ett standardvärde. Den som
+skriver koden nämner ju aldrig fälten. Vill en typ förbjuda det kan den ha en
+egen `init`.
+
+### 35. Godkänner du förslaget till `os/dirs`?
+
+`std-os-dirs.md` § 4 har nu ett förslag: `Home`, `Config`, `Cache`, `Data` och
+`Temporary`, var och en med en form som läser processens miljö och en som läser
+en given `Env`. På Linux följer de XDG-standarden.
+
+**Så länge:** det är märkt som utkast.
+**Mitt förslag:** godkänn det, och vänta med `State` och `Runtime`.
+
+### 36. Får kompilatorns startkod spara programmets argument åt `os/env`?
+
+`std-os-env.md` § 7 säger att argumenten ska vara de som programmet startades
+med. De får alltså inte läsas från något som kan ändras, som
+`/proc/self/cmdline`. Det säkra är att den genererade `main` sparar `argc` och
+`argv` innan `main()` i Sec körs (STDLIB-000069).
+
+**Så länge:** `Arguments()` är inte implementerad.
+**Mitt förslag:** ja, men bara i program som använder dem, så att andra program
+inte blir större.
+
+### 37. Får ett program med `mode = "noalloc"` använda `Arena.New` på eget minne?
+
+Programmet har en egen `byte[64]`, gör en Arena av den med `Arena.FromBuffer`
+och anropar `New`. Ingen heap behövs. Reglerna pekar åt två håll:
+
+- `target_profiles.md` § 41(8) säger att `Arena.FromBuffer` behåller sitt
+  kontrakt "in every mode".
+- `arena.md` § 116(3) säger att profilen får avvisa `New` och `Alloc` även när
+  minnet redan är reserverat.
+
+**Så länge:** `FromBuffer` är tillåtet, men `New` och `Alloc` avvisas under
+`noalloc`, som förut. Utan vald `mode` fungerar de, även på bare metal.
+**Mitt förslag:** tillåt dem. `noalloc` betyder då "ingen heap", och den som vill
+förbjuda all allokering skriver `@noAlloc` på funktionen.

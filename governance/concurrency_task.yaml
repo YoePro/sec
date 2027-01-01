@@ -71,6 +71,8 @@ integrations:
       - internal/sema/copy_classification.go
       - internal/sema/execution_handle_operations.go
       - internal/sema/execution_cancel.go
+      - internal/sema/execution_handle_conversion.go
+      - internal/sema/named_conversion.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/concurrency_test.go
@@ -120,6 +122,10 @@ integrations:
       - internal/sema/execution_handle_carrier_test.go
       - internal/sema/execution_handle_operations_test.go
       - testdata/sema/named_execution_handles/operations
+      - internal/sema/execution_handle_conversion_test.go
+      - testdata/sema/named_execution_handles/conversions
+      - internal/sema/typecompatibility/matrix_test.go
+      - internal/ir/semantic/execution_handle_conversion_test.go
     implemented:
       - id: TASK-000001
         description: 'MD-133 T42 creation failure for a value-returning block (2026-12-01; spawn.md §§ 3A(6), 6(7), 10(8), 11(7)): source-backed tests show that match and try-handler forms over value-returning task/thread blocks receive only TaskSpawnError/ThreadSpawnError on Err (never the inferred T: binding it to int is rejected), bind no handle there (worker is undefined in the Err arm), keep the creator''s owned local available on both paths since a bare block acquires no enclosing local, and keep the raw Result[Task[int], TaskSpawnError] creation layer (internal/sema/spawn_block_creation_failure_test.go TestSpawnBlockCreationFailure). No compiler change was needed.'
@@ -183,6 +189,13 @@ integrations:
             result: 'PASS: complete existing TASK-000036 semantic lifecycle-operation obligation. Await/join/detach, one-shot join state, owner consumption, scope exit and explicit return/error/cancellation exits use canonical Task/Thread carrier facts through named and generic wrappers. Detach now checks the carrier''s T rather than the wrapper''s generic argument, accepting Wrapped[Task[void]] and Wrapped[Thread[void]] without fabricated value-discard requirements while retaining explicit discard for value-producing owners. Explicit cancel now invokes the existing outgoing-lifecycle check; an unresolved owner is diagnosed, whereas registered deferred join satisfies cleanup. Extracted detach and cancellation handlers from analyzer.go into focused files with rule references. Twenty source fixtures use the existing LoadSourceMatrix; each checks independent valid/invalid expectations, equivalent raw-carrier operation behavior and repeated fresh analysis (60 observations), including nested Result outcomes, join followed by await, conditional joins, borrowed-handle rejection, double join, use after await/detach and deferred cleanup on error/cancel. Full Sema passed 110.311s; full traceability 0.652s; targeted existing/new task/thread/join/detach/cancel race suite 9.274s; vet passed. Every Go command was individually run under systemd MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2 and GOMEMLIMIT=384MiB. No new implicit conversion, execution category, physical synchronization or runtime behavior is claimed. TASK-000035 nominal conversions and TASK-000037 IR/lowering synchronization remain open. No sec/ changes.'
             date: "2027-01-01"
         completed: "2027-01-01"
+      - id: TASK-000035
+        description: 'MD166-000002: Record authorized explicit nominal conversions as owning transfers, requiring the ordinary move marker on reusable sources; propagate the exact lifecycle state to the destination and preserve availability, cleanup and transfer rules. Diagnose copy-like conversions and unresolved named handles. (types.md § 22.1; rules/corrections/applied/MD-166-MD-169-named-handles-and-literal-conversion-correction-20261229-20261229.md)'
+        verifications:
+          - command: systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 env GOMAXPROCS=2 GOMEMLIMIT=384MiB go test -p 1 ./internal/sema ./internal/sema/typecompatibility ./internal/traceability -count=1 -timeout=180s; go test -race -p 1 ./internal/sema ./internal/sema/typecompatibility -run 'TestExecutionHandleConversion|TestNamedExecutionHandle|TestParameterizedAndAggregateMatrix|TestSpawnBorrowedArgumentsLiveUntilCompletion|TestTransferPlans' -count=1 -timeout=90s; go test -p 1 ./internal/ir/semantic -run '^TestExecutionHandleConversionBoundary$' -count=1 -timeout=90s -v; go vet -p 1 ./internal/sema ./internal/sema/typecompatibility ./internal/traceability
+            result: 'PASS: whole existing TASK-000035 semantic owning-conversion obligation completed. Canonical matching Task/Thread carriers convert through named chains and generic substitution using ordinary construction ownership validation/commit, including explicit reusable-place moves, fresh forwarding and authorized terminal transfer. Invalid carrier/payload/reference/copy-like conversions do not commit a source move. Accepted conversions publish ordinary named-conversion and source transfer plans; existing compile-time lifecycle facts are snapshotted without runtime bookkeeping. Binding and reassignment preserve discharged join capability, reset genuinely new unresolved owners, and diagnose overwriting an unresolved owner. Deferred cleanup obligations and spawn borrow/Arena retention are preserved; a live borrowed child cannot escape via nominal wrapping. Thirty source-matrix fixtures pass on fresh repeated analysis, including nested/reverse/generic casts, joined-state preservation, moved-source errors, error/cancel cleanup and retained-borrow release. A separate plan test asserts the canonical move and both nested joined-state snapshots. Updated the existing parameterized/aggregate compatibility matrix to move into and resolve the converted owner, rather than separately resolving the moved source. Full Sema passed 119.314s, full typecompatibility 33.414s, full traceability 0.664s. Targeted existing/new Sema race suite passed 2.925s and compatibility race matrix 13.921s. Four Semantic IR boundary cases passed 0.018s with no module and an explicit UnsupportedFeatureError; TASK-000037 physical synchronization stays open. Vet and workspace/path checks passed. All Go commands were individually scoped with MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2 and GOMEMLIMIT=384MiB. No native handle execution, new runtime or sec/ changes claimed.'
+            date: "2027-01-01"
+        completed: "2027-01-01"
     partial: []
     remaining:
       - id: TASK-000025
@@ -203,8 +216,6 @@ integrations:
         description: represent task creation, lifecycle, outcome, cancellation, panic, failure, await, join, and detach explicitly in Semantic IR
       - id: TASK-000033
         description: lower task operations through the selected target/runtime model without host leakage or a mandatory universal runtime
-      - id: TASK-000035
-        description: 'MD166-000002: Record authorized explicit nominal conversions as owning transfers, requiring the ordinary move marker on reusable sources; propagate the exact lifecycle state to the destination and preserve availability, cleanup and transfer rules. Diagnose copy-like conversions and unresolved named handles. (types.md § 22.1; rules/corrections/applied/MD-166-MD-169-named-handles-and-literal-conversion-correction-20261229-20261229.md)'
       - id: TASK-000037
         description: 'MD166-000004: Synchronize type-compatibility matrix cases, Semantic IR and supported lowering with the same resolved transfer and lifecycle facts; retain unsupported boundaries for genuinely unsupported carrier operations. Coordinate Thread coverage with concurrency.thread-v2. (types.md § 22.1; rules/corrections/applied/MD-166-MD-169-named-handles-and-literal-conversion-correction-20261229-20261229.md)'
     specification:

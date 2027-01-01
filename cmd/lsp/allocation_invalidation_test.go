@@ -213,7 +213,7 @@ func TestAllocationProfileInvalidation(t *testing.T) {
 	defer s.stopDiagnosticTimers()
 	s.documentSnapshots.Open(uri, 1, source)
 	dir := normalizedSourcePath(filepath.Dir(sourceFile))
-	for _, target := range []struct{ os, arch, profile string }{{"linux", "amd64", "hosted"}, {"baremetal", "cortex-m3", "freestanding"}, {"linux", "amd64", "hosted"}} {
+	for _, target := range []struct{ os, arch, profile string }{{"linux", "amd64", "hosted"}, {"baremetal", "cortex-m3", "noalloc"}, {"linux", "amd64", "hosted"}} {
 		content := "[project]\nname = \"allocation-profile\"\n[variant.active]\nos = \"" + target.os + "\"\narch = \"" + target.arch + "\"\n[target.app]\nkind = \"command\"\nsource = \"app\"\nvariants = [\"active\"]\n"
 		if err := os.WriteFile(manifest, []byte(content), 0644); err != nil {
 			t.Fatal(err)
@@ -232,7 +232,7 @@ func TestAllocationProfileInvalidation(t *testing.T) {
 		if err := s.publishDiagnosticBatch(dir, s.diagnosticGeneration[dir]); err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(out.String(), "S1098") != (target.profile == "freestanding") {
+		if strings.Contains(out.String(), "S1098") != (target.profile == "noalloc") {
 			t.Fatal(target, out.String())
 		}
 		hover, ok := hoverForSource(uri, source, offsetPosition(source, strings.Index(source, "Render(name")))

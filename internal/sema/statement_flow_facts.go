@@ -67,7 +67,8 @@ func (a *Analyzer) statementFlow(statement ast.Statement) ResolvedStatementFlow 
 // Rules: rules/control-flow/flowcontrol_match.md — §§23–24,34;
 // rules/control-flow/flowcontrol_switch.md — §§16,32;
 // rules/control-flow/flowcontrol_for.md — §§30–33;
-// rules/concurrency/select.md — §§4(4),35; rules/errors/panic.md — §§4,15–16.
+// rules/concurrency/select.md — §§4(4),35; rules/errors/panic.md — §§4,15–16;
+// rules/platform/inline_assembly.md — §158.4.
 func (a *Analyzer) deriveStatementFlow(statement ast.Statement) ResolvedStatementFlow {
 	flow := ResolvedStatementFlow{CanFallThrough: true}
 	if statement == nil || a.recoveryInvalid(statement, false) {
@@ -77,6 +78,9 @@ func (a *Analyzer) deriveStatementFlow(statement ast.Statement) ResolvedStatemen
 	switch statement := statement.(type) {
 	case *ast.ReturnStatement, *ast.PanicStatement, *ast.UnreachableStatement:
 		flow.DefinitelyReturns = true
+	case *ast.AsmStatement:
+		// No statement runs after noreturn (inline_assembly.md § 158.4).
+		flow.DefinitelyReturns = statement.Block != nil && statement.Block.NoReturn != nil
 	case *ast.AssertStatement:
 		flow.DefinitelyReturns = isBoolLiteral(statement.Condition, false)
 	case *ast.CancelStatement, *ast.FallthroughStatement:

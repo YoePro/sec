@@ -25,7 +25,7 @@ func TestNoAllocTargetPolicyLSP(t *testing.T) {
 			t.Fatal(p.Errors())
 		}
 		a := sema.NewAnalyzer()
-		a.SetAllocationProfile("noalloc")
+		a.AssumeAllocationPolicy("noalloc")
 		errors := a.Analyze(program)
 		if len(errors) != 1 {
 			t.Fatal(errors)

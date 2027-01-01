@@ -27,7 +27,7 @@ func TestCompactArenaDefaults(t *testing.T) {
 			}
 			for run := 0; run < 2; run++ {
 				a := NewAnalyzer()
-				a.SetAllocationProfile(profile)
+				a.AssumeAllocationPolicy(profile)
 				if errs := a.Analyze(program); len(errs) != 0 {
 					t.Fatal(errs)
 				}

@@ -22,7 +22,7 @@ import (
 //   - rules/mlir/packages/sec-mlir-dialect_package15.md — §§ 34-41, 64
 func (fb *functionBuilder) assignThroughPlace(stmt *ast.AssignmentStatement, fallible *fallibleElementWrite) (bool, error) {
 	compound := stmt.Operator != "=" && stmt.Operator != "<-"
-	if !compound && (stmt.Operator != "=" || !fb.aggregatePathContainsIndex(stmt.Target) || !fb.mayWriteStorage(stmt.Value)) {
+	if !compound && !fb.pathThroughConstrained(stmt.Target) && (stmt.Operator != "=" || !fb.aggregatePathContainsIndex(stmt.Target) || !fb.mayWriteStorage(stmt.Value)) {
 		return false, nil
 	}
 	leaf, owned := fb.trivialPathLeaf(stmt.Target)

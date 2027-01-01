@@ -1,0 +1,23 @@
+module main
+// want: could break the contract unique of Points
+
+type Ids int[3] unique
+type Pair int[2] notEmpty
+type Box struct {
+    Items: Ids,
+    Count: int,
+}
+
+type Point struct {
+    X: int,
+    Y: int,
+}
+type Points Point[2] unique
+
+fn Set(v: ref mut int) void {
+    *v = 3
+}
+
+fn Use(points: ref mut Points) void {
+    Set(ref mut points[0].Y)
+}

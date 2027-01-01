@@ -1,0 +1,89 @@
+module ip
+
+let _ipv4Sample: byte[26] := [
+    0x46, 0x02, 0x00, 0x19, 0x12, 0x34, 0x40, 0x05, 0x40, 0x06, 0xAB, 0xCD,
+    192, 0, 2, 1, 198, 51, 100, 7,
+    1, 1, 1, 0,
+    0x55, 0x66,
+]
+
+let _ipv6Sample: byte[43] := [
+    0x6B, 0x91, 0x23, 0x45, 0x00, 0x02, 0x11, 0x40,
+    0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
+    0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2,
+    7, 8, 9,
+]
+
+fn _Ipv4Error(buffer: ref byte[]) string {
+    return match ParseIpv4Packet(ref buffer) {
+        Ok(_) => "ok"
+        Err(PacketError.BufferTooSmall) => "small"
+        Err(PacketError.UnsupportedIpVersion) => "version"
+        Err(PacketError.InvalidHeaderLength) => "header"
+        Err(PacketError.InvalidTotalLength) => "total"
+        Err(_) => "other"
+    }
+}
+
+test "ParseIpv4Packet borrows options and payload" {
+    let packet := try ParseIpv4Packet(ref _ipv4Sample[..])
+    testing.ExpectEqual(4, packet.Options.Len)
+    // The total length ends before the last byte of the buffer.
+    testing.ExpectEqual(1, packet.Payload.Len)
+    testing.ExpectEqual(0x55, packet.Payload[0])
+}
+
+test "ParseIpv4Packet decodes the header" {
+    let packet := try ParseIpv4Packet(ref _ipv4Sample[..])
+    testing.ExpectEqual(4, uint(packet.Header.Version))
+    testing.ExpectEqual(6, uint(packet.Header.Ihl))
+    testing.ExpectEqual(25, uint(packet.Header.TotalLength))
+    testing.ExpectEqual(0x1234, uint(packet.Header.Identification))
+    testing.ExpectEqual(5, uint(packet.Header.FragmentOffset))
+    testing.ExpectEqual(64, uint(packet.Header.TimeToLive))
+    testing.ExpectEqual(0xABCD, uint(packet.Header.HeaderChecksum))
+    testing.ExpectEqual(true, packet.Header.Ecn == IpEcn.Ect0)
+    let source := packet.Header.SourceIp
+    testing.ExpectEqual("192.0.2.1", try source.ToString())
+    let destination := packet.Header.DestinationIp
+    testing.ExpectEqual("198.51.100.7", try destination.ToString())
+}
+
+test "ParseIpv4Packet rejects inconsistent lengths" {
+    let mut buffer := _ipv4Sample
+    testing.ExpectEqual("small", _Ipv4Error(ref buffer[0..<19]))
+    testing.ExpectEqual("small", _Ipv4Error(ref buffer[0..<22]))
+    testing.ExpectEqual("total", _Ipv4Error(ref buffer[0..<24]))
+    buffer[0] = 0x44
+    testing.ExpectEqual("header", _Ipv4Error(ref buffer[..]))
+    buffer[0] = 0x66
+    testing.ExpectEqual("version", _Ipv4Error(ref buffer[..]))
+}
+
+test "ParseIpv6Packet decodes the header" {
+    let packet := try ParseIpv6Packet(ref _ipv6Sample[..])
+    testing.ExpectEqual(6, uint(packet.Header.Version))
+    testing.ExpectEqual(0x2E, uint(packet.Header.Dscp))
+    testing.ExpectEqual(true, packet.Header.Ecn == IpEcn.Ect1)
+    testing.ExpectEqual(0x12345, uint(packet.Header.FlowLabel))
+    testing.ExpectEqual(64, uint(packet.Header.HopLimit))
+    let source := packet.Header.SourceIp
+    testing.ExpectEqual("2001:db8::1", try source.ToString())
+    let destination := packet.Header.DestinationIp
+    testing.ExpectEqual("fe80::2", try destination.ToString())
+    testing.ExpectEqual(2, packet.Payload.Len)
+    testing.ExpectEqual(7, packet.Payload[0])
+}
+
+test "ParseIpPacket selects the version" {
+    let isV4 := match try ParseIpPacket(ref _ipv4Sample[..]) {
+        IpPacket.V4(_) => true
+        IpPacket.V6(_) => false
+    }
+    testing.ExpectEqual(true, isV4)
+    let isV6 := match try ParseIpPacket(ref _ipv6Sample[..]) {
+        IpPacket.V4(_) => false
+        IpPacket.V6(_) => true
+    }
+    testing.ExpectEqual(true, isV6)
+}

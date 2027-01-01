@@ -1,0 +1,39 @@
+module main
+
+let Shared: Atomic[int] := Atomic(0)
+
+fn SeqCstOrders(value: ref Atomic[int]) int {
+    let first := value.Load()
+    let second := value.Load(MemoryOrder.SeqCst)
+    value.Store(1)
+    value.Store(2, MemoryOrder.SeqCst)
+    let swapped := value.Swap(3)
+    let added := value.FetchAdd(1)
+    let subtracted := value.FetchSub(1)
+    let masked := value.FetchAnd(7)
+    let combined := value.FetchOr(8)
+    let toggled := value.FetchXor(4)
+    let mut result := first ^ second ^ swapped ^ added ^ subtracted ^ masked ^ combined ^ toggled
+    match value.CompareExchange(1, 2) {
+        Exchanged => { result = result ^ 1 }
+        NotExchanged(seen) => { result = result ^ seen }
+    }
+    match value.CompareExchange(2, 3, MemoryOrder.SeqCst, MemoryOrder.SeqCst) {
+        Exchanged => { result = result ^ 2 }
+        NotExchanged(seen) => { result = result ^ seen }
+    }
+    match value.CompareExchange(3, 4, MemoryOrder.Relaxed, MemoryOrder.SeqCst) {
+        Exchanged => { result = result ^ 4 }
+        NotExchanged(seen) => { result = result ^ seen }
+    }
+    match value.CompareExchange(4, 5, MemoryOrder.SeqCst, MemoryOrder.Relaxed) {
+        Exchanged => { result = result ^ 8 }
+        NotExchanged(seen) => { result = result ^ seen }
+    }
+    atomic.Fence(MemoryOrder.SeqCst)
+    return result
+}
+
+fn main() int {
+    return SeqCstOrders(ref Shared)
+}

@@ -517,6 +517,10 @@ integrations:
         description: produce provenance-rich diagnostics that identify logical interrupt roots and distinguish Invalid, Unproven, and tooling Pending
       - id: PLAT-000117
         description: add complete semantic, analysis, target-integration, startup/linking, cross-compilation, incremental, false-positive, and determinism regression coverage
+      - id: PLAT-000304
+        description: '§ 41A(8) of target_profiles.md: when the compiler accepts @isr and @interruptSafe, refuse the release of system-heap storage in them too. @noAlloc only forbids new storage, so dropping an owning list passes its check but calls the allocator''s free, which is not interrupt-safe'
+        created: "2027-01-01"
+        target_version: "0.5.0"
     specification:
       required_tests:
         - description: named interrupt identity resolves through CompilationPlan
@@ -748,6 +752,7 @@ integrations:
       - cmd/compiler/platform_cause_test.go
       - cmd/compiler/cross_compilation_test.go
       - internal/compiler/planning/trust_test.go
+      - internal/platform/target/profile_baseline_test.go
     implemented:
       - id: PLAT-000139
         description: 'MD-111 target address domains (2026-10-30; internal/layout/address_domains.go, internal/platform/target): ResolvedScalarPlan.AddressDomains carries the target-supplied domains with identity, address width, addressable unit and linearity, validated (unique, positive widths) and bound into the atomic-capability plan identity by deep equality; every CPU target supplies the linear byte-addressed cpu-physical domain with the CPU address width and WebAssembly supplies none; Sema reads them through Analyzer.AddressDomain (TestTargetsSupplyAddressDomains, TestScalarPlanRejectsInvalidAddressDomains).'
@@ -999,6 +1004,20 @@ integrations:
             result: 'PASS 2026-12-30: TestContractTrustIsPartOfThePlan'
             date: "2026-12-30"
         completed: "2026-12-30"
+      - id: PLAT-000164
+        description: reject or defer consumers that require Unknown platform facts instead of guessing from the compiler host or another target
+        verifications:
+          - command: go test ./internal/platform/target -run TestPlanVerification; go test ./internal/sema -run 'Capabilit|ProgramPlan|ExecutionRequirement|IPCAtomic|SharedStorable'
+            result: 'PASS 2027-01-01, audited: a plan with a missing required fact is rejected (19 facts changed one at a time); every optional capability (atomics, mutex, physical threads, scheduling, channels, IPC, float, runtime facilities) keeps Unknown as an unproven requirement with a test of its own; no code outside the target selection asks for the host and none supplies a default width, byte order or triple. The interim hosted heap mapping is PLAT-000218'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+      - id: PLAT-000165
+        description: add deterministic TargetProfile capability/constraint composition without arbitrary registry inheritance or late overwrite semantics
+        verifications:
+          - command: go test ./internal/platform/target -run 'TestProfileCompositionHasOneOwnerPerFact|Baseline|TargetProfile'
+            result: 'PASS 2027-01-01: each fact of a profile has one owner, the composition is the same in every order, and no later layer overwrites an earlier one silently'
+            date: "2027-01-01"
+        completed: "2027-01-01"
     remaining:
       - id: PLAT-000145
         description: 'MD-111 hardware fact assembly (rules/corrections/applied/MD-111-hardware-facts-approved-decision-20261030-20261121.md §§ 1(6)-1(7), 12; platform_model.md §§ 10, 20 amendments): target-supplied AddressDomainIdentity with addressable unit and address width (e.g. cpu-physical), the declaration-only A pass, B normalization and overrides, one frozen CompilationPlan with a canonical hardware fingerprint, no influence of hardware metadata on source/Variant/@when selection, deterministic order, and incremental invalidation of exactly the dependent plan/capability/binding layers (§ 13(6) differential tests)'
@@ -1016,10 +1035,6 @@ integrations:
         description: add canonical ExecutionEnvironment facts for threads, tasks, interrupts, scheduling, preemption, nesting, masking, reentry, context transitions, and physical stack domains by referencing the owning concurrency/interrupt models
       - id: PLAT-000160
         description: expose resolved preemption/nesting/reentry relationships to race, deadlock, stack, and ISR analyses instead of making those analyses derive platform semantics from raw priorities or OS names
-      - id: PLAT-000164
-        description: reject or defer consumers that require Unknown platform facts instead of guessing from the compiler host or another target
-      - id: PLAT-000165
-        description: add deterministic TargetProfile capability/constraint composition without arbitrary registry inheritance or late overwrite semantics
       - id: PLAT-000173
         description: add declarative external platform/Device definition schema support after the built-in typed registry path is stable; do not require arbitrary executable compiler plugins for target definitions
       - id: PLAT-000174
@@ -1105,6 +1120,14 @@ integrations:
       - internal/layout/ownership_bookkeeping.go
       - internal/platform/target/provenance.go
       - internal/layout/requirement_outcome.go
+      - internal/layout/profile_capabilities.go
+      - internal/platform/target/profile_baseline.go
+      - internal/layout/heap_provider.go
+      - internal/platform/target/system_heap.go
+      - internal/linking/link_plan.go
+      - internal/sema/program_plans.go
+      - internal/layout/allocation_capabilities.go
+      - mlir/lib/Conversion/SecToLLVM/Strings.cpp
     tests:
       - internal/project/bounded_memory_test.go
       - cmd/compiler/c_bindings_plan_test.go
@@ -1128,6 +1151,18 @@ integrations:
       - internal/lowering/secmlir/atomic_evidence_test.go
       - internal/project/plan_provenance_test.go
       - cmd/compiler/runtime_free_native_test.go
+      - internal/layout/profile_capabilities_test.go
+      - internal/platform/target/profile_baseline_test.go
+      - internal/compiler/planning/profile_facilities_test.go
+      - internal/platform/target/system_heap_test.go
+      - cmd/compiler/system_heap_qualification_test.go
+      - testdata/build/native/system-heap/main.sec
+      - internal/linking/link_plan_test.go
+      - internal/sema/program_plans_test.go
+      - cmd/compiler/allocation_policy_project_test.go
+      - testdata/projects/allocation_policy/heap.sec
+      - testdata/projects/allocation_policy/supplied.sec
+      - testdata/build/native/allocation_failures/main.sec
     implemented:
       - id: PLAT-000196
         description: 'MD-152 bounded-memory policy resolution (2026-12-13; projects.md § 19(14a), target_profiles.md § 41B): canonical manifest parsing and scope precedence freeze permissive or strict with provenance, rejecting invalid values and any scope that weakens mandatory strict. Profile identity, allocation and scalar-plan memory fingerprints include both fields. Compiler and LSP plan consumers share profile resolution; Sema and serialized Semantic IR carry the resolved facts into lowering. Strict emission stops with the named P19 capacity-verification capability boundary. Demand/capacity verification and its diagnostic matrix remain with lowering.sec-mlir-package19.'
@@ -1236,36 +1271,96 @@ integrations:
             result: PASS 2026-12-31
             date: "2026-12-31"
         completed: "2026-12-31"
-    partial:
-      - id: PLAT-000211
-        description: 'Started (moved to partial 2026-11-21; the text records the done part and what remains): MD-139 plan wiring. cmd/compiler resolveCLIPlanProfile calls ResolvePlanSelection for the plan''s Target–Variant (sec build per Variant; check through the unique os/arch Variant, the same selection as the C binding plan) and ResolveTargetProfile for any explicit profile/mode/provider, and reports configuration errors before analysis with exit 3 (TestValidateCLIPlanSelection). Since 2026-11-22 the LSP reports the same errors on the manifest at the owning [variant.V], [target.T.variant.V] or allocation table (cmd/lsp/plan_selection_diagnostics.go; TestPlanSelectionDiagnosticsOnManifest). Remaining: making layout.AllocationCapabilities a projection of the frozen ResolvedTargetProfile instead of the registry profile string (correction § 5(6)) and P18/P19 consumption; until the sec.system-heap.v1 catalog records exist (MD-151 decided 2026-11-24; item "MD-151 catalog records" below), enabling the projection would turn hosted allocation into availability unknown, so it is sequenced after them, not blocked by a decision'
-    remaining:
-      - id: PLAT-000212
-        description: 'MD-139 conformance matrix (correction § 8): the rows that need verified providers or the plan projection remain: hosted default provider enabling allocation, bare-metal embedded-arena with an explicitly supplied Arena (MD-151 declares no catalog provider for BareMetal or embedded-arena), Arena.FromBuffer under noalloc, explicit Arena-selected allocation through the P19 § 53 path, P18 reclaimable T[] versus a bulk-only provider, Arena.Growable versus a fixed provider, runtime capacity exhaustion as the owning operation''s checked error, @noAlloc on a hosted allocating call, per-Variant plan and cache identities, build profile versus target profile identity, and identical CLI/LSP decisions'
+      - id: PLAT-000224
+        description: implement the Sec 0.1 family baseline matrix for allocation, tasks, scheduler, threads, detached execution, TLS, synchronization, atomics, interrupts, MMIO, dynamic linking, static destruction, safety, and panic
+        verifications:
+          - command: go test ./internal/layout ./internal/platform/target ./internal/compiler/planning -run 'Baseline|Capabilities|PlanVerification|RuntimeFacilities'
+            result: 'PASS 2027-01-01: layout.ProfileCapabilities holds all 16 rows of target_profiles.md § 6, resolved per target by resolveCapabilities from the family baseline and the facts of the platform, validated and fingerprinted with the profile and carried by the plan. TestFamilyBaselinesEqualTheRulebook reads the table in the rulebook; TestEveryTargetResolvesItsCapabilities covers every registered target'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+      - id: PLAT-000226
+        description: require RTOS task/scheduler support without equating Sec tasks with native threads
+        verifications:
+          - command: go test ./internal/layout ./internal/platform/target ./internal/compiler/planning -run 'TestRTOSNeedsATaskScheduler|TestRuntimeFacilitiesFollowTheTargetProfile'
+            result: 'PASS 2027-01-01: an RTOS without a supported task facility or scheduler resolves no profile, and native threads do not replace them; FreeRTOS has tasks and no native threads, and a program that starts a thread there is refused with S1229'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+      - id: PLAT-000227
+        description: require detached-execution shutdown/cancellation contracts independently of basic task support
+        verifications:
+          - command: go test ./internal/layout ./internal/platform/target ./internal/compiler/planning -run 'TestDetachedExecutionNeedsShutdownAndCancellation|TestRuntimeFacilitiesFollowTheTargetProfile'
+            result: 'PASS 2027-01-01: detached execution is supported only when something can run detached and the platform has both a shutdown that reaches it and a cancellation; tasks alone never enable it, and a target cannot choose it without both'
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: PLAT-000213
         description: 'MD-151 catalog records (target_profiles.md § 41A(1)-(3); MD-151 §§ 2, 8(2)): typed, versioned sec.system-heap.v1 records beside the target registry with deterministic canonical serialization and digest, one per qualified Hosted Linux/Darwin/Windows amd64/arm64 target/ABI/C-runtime/toolchain binding; explicit default nomination; absent or unqualified records Unknown, incompatible ones Unsupported; no libc chosen from an OS name; manifest provider references only'
+        verifications:
+          - command: go test ./internal/platform/target -run TestSystemHeap
+            result: 'PASS 2027-01-01: typed catalog with one digest-identified record per qualified target; the nomination is explicit, a missing record is Unknown and an incompatible one Unsupported. linux-amd64 with glibc is the only qualified binding; other targets get a record after their own qualification'
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: PLAT-000214
         description: 'MD-151 frozen provider facts and fingerprints (target_profiles.md § 41A(4), (9)): freeze ProviderIdentity with record identity/digest, capabilities (owned bytes, individual reclamation, nonrelocating Arena chunks), qualified maximum alignment, dynamic capacity, failure contract, context limits, lifetime, size_t/pointer/extent binding facts, linkage mode and adapter revision into the plan fingerprint and cache/import compatibility; a missing binding fails before executable emission'
-      - id: PLAT-000215
-        description: 'MD-151 runtime adapter (target_profiles.md § 41A(4)-(7); allocation.md § 10(7)): compiler-owned malloc/free binding with checked extent and overhead arithmetic, over-alignment through an interior-range token retaining the original base, exactly-once free of the base, no realloc or relocation, zero-byte requests without malloc, InvalidSize/InvalidAlignment/OutOfMemory mapping, release of storage acquired before a failure, matching CRT instance and linkage (Windows), cross-module ownership only through a verified common binding'
+        verifications:
+          - command: go test ./internal/layout ./internal/platform/target ./internal/compiler/planning ./internal/linking; go test ./cmd/compiler -run '^(TestPlatformTargetProfileFingerprints|TestFourVariantsHaveFourPlans|TestPlatformProjectCLI)$'; (cd cmd/sec-mcp && go test .)
+            result: 'PASS 2027-01-01: the plan freezes the record, its identity is in the allocation, memory, runtime and link fingerprints, a saved plan keeps it exactly, and a program that allocates without a bound allocator fails before the linker runs'
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: PLAT-000216
         description: 'MD-151 qualification (target_profiles.md § 41A(9)): per positive record ABI/runtime evidence, target link check and target-run qualification of alignment, release, zero extent, boundary sizes and controlled failure on both claimed architectures, emulator runs identified; cross-compilation uses target evidence, never a host probe'
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestSystemHeapQualification$'
+            result: 'PASS 2027-01-01, native on linux-amd64, the only architecture a record claims: link check, 16-byte alignment, one release per block, no call for a zero extent, sizes around the allocator''s boundaries, and each allocation refused in turn without a leak'
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: PLAT-000217
         description: 'MD-151 execution-context limits (target_profiles.md § 41A(8)): reject the provider in ISR, interruptSafe, @noAlloc and other prohibited contexts; concurrent ordinary calls only where the record qualifies allocator safety; binding lifetime encloses every live allocation'
+        verifications:
+          - command: go test ./internal/sema -run 'ConcurrentAllocation|NoAlloc|ISRAllocation|ProgramPlan'; go test ./internal/linking -run TestLinkPlanChecksTheAllocator
+            result: 'PASS 2027-01-01: @noAlloc refuses the allocator; a program that allocates and starts threads or tasks needs a record qualified for that; the binding is the program''s own shared C library, which stays loaded while the program runs. @isr and @interruptSafe are refused as a whole until Sec 0.5, where the release of storage has its own point'
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: PLAT-000218
-        description: 'MD-151 migration (target_profiles.md § 41A(10); MD-139 correction § 5(6)): make layout.AllocationCapabilities a projection of the frozen ResolvedTargetProfile, remove the provisional Hosted-string-to-Supported mapping and the interim-hosted-profile provider plan, report unqualified configurations as Unknown with a targeted diagnostic, never select the compiler host''s malloc; noalloc and allocation-free plans need no provider Merged from P18 (owner decision 2026-11-30; packages build only on earlier packages): owning T[] allocation then selects the individually reclaiming provider from the frozen plan instead of the interim profile-string hosted mapping (MD-139 § 5(3), target_profiles.md § 41(8)); P18 keeps the logical allocation plan and needs no physical provider.'
+        description: "MD-151 migration (target_profiles.md §§ 41(3), 41(8)-(9), 41A(10); MD-139 correction § 5(6)). Done 2027-01-01: layout.ResolvedScalarPlan.Allocation is the projection of the resolved profile, and the profile name decides nothing in Sema, LSP, the runtime-facility check or the LLVM lowering. Owned T[], string and Arena storage needs the qualified heap of the plan; a target without one is refused with a diagnostic that names it, and the allocator of the compiler host is never used. A program that only uses storage it supplies itself needs no allocator, and none is linked."
+        verifications:
+          - command: 'SEC_MLIR_BIN=build/sec-mlir/bin go test ./internal/layout ./internal/platform/target ./internal/compiler/planning ./internal/sema ./cmd/compiler -run ''Alloc|Heap|Arena|Capabilit|Runtime'' '
+            result: 'PASS 2027-01-01: TestAllocationFollowsTheProjectPolicy, TestSystemHeapQualification, TestBindTestHeapIsSeparateFromTheCatalog, TestConcurrentAllocationNeedsAQualifiedHeap (selected tests, not the whole packages)'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+      - id: PLAT-000211
+        description: "MD-139 plan wiring. The profile and allocation selection of the plan is resolved and reported before analysis by the CLI (TestValidateCLIPlanSelection) and on the manifest by the LSP (TestPlanSelectionDiagnosticsOnManifest). Done 2027-01-01: AllocationCapabilities is the projection of the frozen profile (PLAT-000218), and P18 and P19 use it. A project that selects noalloc is now held to it."
+        verifications:
+          - command: go test ./cmd/compiler ./cmd/lsp -run '^(TestAllocationFollowsTheProjectPolicy|TestPlanSelectionDiagnosticsOnManifest|TestLSPAllocationCapabilities|TestAllocationProfileInvalidation)$'
+            result: PASS 2027-01-01
+            date: "2027-01-01"
+        completed: "2027-01-01"
+      - id: PLAT-000212
+        description: "MD-139 conformance matrix (correction § 8). Done 2027-01-01. TestAllocationFollowsTheProjectPolicy: default heap, no provider, bare metal, release build profile, embedded-arena without a provider, noalloc, full supplied Arena as OutOfMemory. TestResolveTargetProfileWithProviders: named, wrong and ambiguous providers, embedded-arena with a verified provider. TestSystemHeapBindingBelongsToItsTarget: a provider without individual reclamation or without nonrelocating growth is refused. TestPackage19Profiles: Arena.FromBuffer under noalloc. TestArenaNewRuns: explicit Arena. TestAllocationMentorCLI: @noAlloc with a heap. TestFourVariantsHaveFourPlans and TestCompilerPlanIsolationCache: plans per Variant. TestMD039StringMaterializationCompilerLSPParity: CLI and LSP agree. Whether noalloc also permits Arena.New on supplied storage is question 37 in questions.md; until then it is refused."
+        verifications:
+          - command: SEC_MLIR_BIN=build/sec-mlir/bin go test ./cmd/compiler ./internal/platform/target ./internal/lowering/secmlir -run '^(TestAllocationFollowsTheProjectPolicy|TestResolveTargetProfileWithProviders|TestSystemHeapBindingBelongsToItsTarget|TestPackage19Profiles|TestArenaNewRuns|TestAllocationMentorCLI|TestFourVariantsHaveFourPlans|TestCompilerPlanIsolationCache)$'
+            result: PASS 2027-01-01
+            date: "2027-01-01"
+        completed: "2027-01-01"
+      - id: PLAT-000215
+        description: "MD-151 runtime adapter (target_profiles.md § 41A(4)-(7); allocation.md § 10(7)). Done 2027-01-01: every request counts its header and padding before malloc, and an extent above the target object limit is InvalidSize instead of a refused malloc; stronger alignment uses an aligned part of a larger block and the record must cover every alignment the layout admits; each original base is freed once; nothing is relocated or requested for an empty value. A provider whose storage cannot grow in place is refused. The linker binds the named C library and refuses another one (PLAT-000213). Windows has no record, so allocation is refused there until one is qualified with its CRT linkage."
+        verifications:
+          - command: SEC_MLIR_BIN=build/sec-mlir/bin go test ./cmd/compiler ./internal/platform/target -run '^(TestSystemHeapQualification|TestEveryAllocationMayBeRefused|TestSystemHeapBindingBelongsToItsTarget|TestNativeTrackBuildsAndRuns/(allocation_extremes|over_aligned_storage))$'
+            result: PASS 2027-01-01; check-sec-mlir 482 of 482
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: PLAT-000219
-        description: 'MD-151 test-toolchain binding (target_profiles.md § 41A(10)): explicit failure-injection binding with deterministic allocation failure, the same adapter semantics and a distinct fingerprint, not a manifest or environment option; tests fail allocation N and cover earlier successful allocations and every cleanup edge, including CRT-mismatch and over-alignment controls (MD-151 § 9)'
+        description: "MD-151 test-toolchain binding (target_profiles.md § 41A(10)). Done 2027-01-01: BindTestHeap gives a test its own heap record with a distinct identity, and a recorder below the program refuses allocation N. TestEveryAllocationMayBeRefused refuses each allocation in turn over text, lists, over-aligned elements and every kind of Arena, and checks the error, that nothing more is requested, that every earlier block goes back once and that every custom free ran. The wrong C library is refused at link time. There is no manifest or environment option for it."
+        verifications:
+          - command: SEC_MLIR_BIN=build/sec-mlir/bin go test ./cmd/compiler ./internal/platform/target -run '^(TestEveryAllocationMayBeRefused|TestBindTestHeapIsSeparateFromTheCatalog)$'
+            result: PASS 2027-01-01
+            date: "2027-01-01"
+        completed: "2027-01-01"
+    partial: []
+    remaining:
       - id: PLAT-000220
         description: 'QNX target support (owner decision 2026-11-20): register QNX Neutrino targets (for example x86_64 and aarch64 nto-qnx triples) with verified data layouts (target_profiles.md § 40) and a two-step build: the native track emits objects, then QNX qcc links them; qcc is an accepted external final step like clang today'
       - id: PLAT-000221
         description: 'MD-034 implementation (correction §§ 2(5), 3(4)-(5); allocation.md § 22(9)): ResolveTargetProfile already freezes freestanding/BareMetal and RTOS with heap allocation disabled by default (provider Absent). Remaining, not blocked by a decision: make layout.AllocationCapabilities a projection of that frozen profile for the BareMetal/RTOS families. Mapping the registry label `freestanding` directly is non-conforming (§ 22(9): a registry field is not a resolved policy); tried and reverted 2026-11-23. The projection turns on the strict reachable-graph no-allocation proof (§ 22(9) last sentence) for those targets, which today rejects programs calling compiler-known Task members (Task.Current/Task.Yield) because they lack complete allocation-effect contracts (TestMainTaskIdentityIndependentOfTarget on baremetal/freertos); those contracts belong to the out-of-phase concurrency/task work. MD-151 (decided 2026-11-24) declares no provider for these families, so they stay provider-Absent unless a later decision adds one; the hosted projection follows the MD-151 items below'
-      - id: PLAT-000224
-        description: implement the Sec 0.1 family baseline matrix for allocation, tasks, scheduler, threads, detached execution, TLS, synchronization, atomics, interrupts, MMIO, dynamic linking, static destruction, safety, and panic
-      - id: PLAT-000226
-        description: require RTOS task/scheduler support without equating Sec tasks with native threads
-      - id: PLAT-000227
-        description: require detached-execution shutdown/cancellation contracts independently of basic task support
       - id: PLAT-000228
         description: implement typed context-sensitive blocking, cancellation, panic, allocation, interrupt, and safety policies
       - id: PLAT-000231
@@ -1371,6 +1466,10 @@ integrations:
       - rules/compiler/linking.md
       - rules/mlir/sec_mlir.md
       - rules/mlir/dialect-versions/sec_mlir_dialect_v20.md
+      - rules/corrections/applied/MD-177-inline-assembly-contract-syntax-correction-20270101-20270101.md
+      - rules/foundations/grammar.md
+      - rules/foundations/attributes.md
+      - rules/mlir/sec_mlir_dialect.md
     code:
       - internal/parser/parser.go
       - internal/sema/analyzer.go
@@ -1393,6 +1492,13 @@ integrations:
       - cmd/lsp/asm_hover.go
       - mlir/lib/Dialect/Sec/AsmRegisters.cpp
       - mlir/include/sec/Dialect/Sec/AsmRegisters.h
+      - internal/sema/asm_contract.go
+      - internal/platform/assembly/contract.go
+      - internal/cst/asm_roles.go
+      - cmd/compiler/native_pipeline.go
+      - internal/lowering/secmlir/emitter.go
+      - internal/lowering/secmlir/processor_attributes.go
+      - mlir/lib/Conversion/SecToLLVM/SecToLLVM.cpp
     tests:
       - cmd/compiler/println_native_test.go
       - testdata/build/native/println
@@ -1440,6 +1546,28 @@ integrations:
       - mlir/test/Conversion/SecToLLVM/inline-asm-targets.mlir
       - testdata/platform/asm_contract.sec
       - testdata/platform/asm_contract_invalid.sec
+      - internal/parser/asm_sections_test.go
+      - internal/sema/asm_contract_sections_test.go
+      - internal/sema/asm_checkpoint_test.go
+      - internal/sema/asm_source_offset_test.go
+      - internal/platform/assembly/contract_test.go
+      - internal/lowering/secmlir/asm_sections_test.go
+      - internal/mlir/assembly_errors_test.go
+      - internal/cst/asm_roles_test.go
+      - internal/formatter/asm_sections_test.go
+      - cmd/compiler/asm_sections_test.go
+      - cmd/lsp/asm_sections_test.go
+      - testdata/platform/asm_sections.sec
+      - testdata/platform/asm_sections_arm64.sec
+      - testdata/platform/asm_sections_armv7.sec
+      - testdata/platform/asm_sections_invalid.sec
+      - mlir/test/Conversion/SecToLLVM/inline-asm-sections.mlir
+      - cmd/compiler/asm_lto_test.go
+      - cmd/compiler/asm_lto_cpu_test.go
+      - internal/lowering/secmlir/processor_attributes_test.go
+      - testdata/platform/asm_lto
+      - mlir/test/Conversion/SecToLLVM/processor-attributes.mlir
+      - mlir/test/Conversion/SecToLLVM/invalid-processor-attributes.mlir
     implemented:
       - id: PLAT-000242
         description: parser recognizes asm statements and the structured asm block form
@@ -1636,13 +1764,6 @@ integrations:
             result: 'PASS 2026-12-30: TestAsmEffects'
             date: "2026-12-30"
         completed: "2026-12-30"
-      - id: PLAT-000291
-        description: "propagate inline asm effects and trust provenance through canonical effect analysis (closed 2026-12-30: blocking, panic, allocation and static writes go through the call graph; each asm is a trust site of its callable)"
-        verifications:
-          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
-            result: 'PASS 2026-12-30: TestAsmEffects, TestAsmExplicitUnsafeBoundary'
-            date: "2026-12-30"
-        completed: "2026-12-30"
       - id: PLAT-000292
         description: "introduce a first-class resolved inline-assembly Semantic IR operation carrying all correctness-relevant contracts and source provenance (closed 2026-12-30: InlineAsmFacts has target, dialect, memory, calls and raw encodings with the operands, clobbers and unsafe provenance; the verifier checks them)"
         verifications:
@@ -1685,33 +1806,100 @@ integrations:
             result: 'PASS 2026-12-30: TestAsmContractLSP'
             date: "2026-12-30"
         completed: "2026-12-30"
-    remaining:
-      - id: PLAT-000259
-        description: synchronize grammar, unsafe, effects, platform, FFI, ISR, stack, linking, Semantic IR, MLIR, diagnostics, formatter, and LSP references
-      - id: PLAT-000263
-        description: "resolve register classes, immediates, address/memory operands, and target-defined constraints against target knowledge rather than LLVM spelling. Fixed registers are done for amd64, arm64, ARM and RISC-V (2026-12-30); the source forms of the rest are MD-177 (7)"
-      - id: PLAT-000264
-        description: "validate immediate width/range and known operand-form restrictions before final backend emission where practical. Immediate operands have no source form yet: MD-177 (7)"
       - id: PLAT-000265
-        description: "resolve output types independently from physical register width and make outputs available only after normal asm completion. The second half is done (TestAsmSharedRegister); an output still takes the function's return type: MD-177 (1)"
+        description: "MD-177 D1/D7: require explicit Sec types on every named output (rax(result: int64), reg(result: int64)); reject omitted types, remove enclosing-return/default-int64 inference and verify exact logical types and target constraints. Retain existing normal-path output availability (TestAsmSharedRegister), distinct Sec input and output identity, and ordinary function-return semantics."
+        verifications:
+          - command: go test ./internal/parser ./internal/platform/assembly ./internal/sema ./internal/lowering/secmlir ./internal/formatter ./internal/cst -run Asm; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2027-01-01: TestAsmSections, TestAsmSectionSyntax, TestAsmSectionsRun (mixed widths, output and input in one register), TestAsmSectionErrorsCLI'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+      - id: PLAT-000263
+        description: "MD-177 D7: resolve constraint-first named operands reg(name: value), imm(name: constant), mem(name: address), addr(name: address) and supported target-defined classes; preserve fixed-register input syntax, enforce direction/type/width legality and canonical target resolution, retain aliases through Semantic IR, Sec MLIR and native materialization without exposing LLVM constraint strings. Fixed-register validation already exists for amd64, arm64, ARM and RISC-V (2026-12-30)."
+        verifications:
+          - command: go test ./internal/parser ./internal/platform/assembly ./internal/sema ./internal/lowering/secmlir ./internal/formatter ./internal/cst -run Asm; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2027-01-01: TestAsmSections, TestAsmSectionsRun (also -O2), TestAsmSectionsForOtherTargets, FileCheck inline-asm-sections.mlir'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+      - id: PLAT-000264
+        description: "MD-177 D7: require compile-time immediate values and validate target-specific widths, ranges, instruction/operand restrictions before final emission where practical; diagnose unsupported classes and values in canonical compiler/LSP terminology."
+        verifications:
+          - command: go test ./internal/parser ./internal/platform/assembly ./internal/sema ./internal/lowering/secmlir ./internal/formatter ./internal/cst -run Asm; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2027-01-01: TestAsmSections (immediate ranges for amd64, arm64 and riscv64), TestAsmSectionsRun'
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: PLAT-000269
-        description: "support precise known memory footprints where practical instead of forcing every asm operation to unknown memory. Source form: MD-177 (6)"
+        description: "MD-177 D6: implement precise memory sections with read(address, byteCount), write(address, byteCount), readwrite(address, byteCount); type-check/evaluate operands, preserve sound known footprint facts in canonical analyses and lowering, keep unknown effects and clobbers: memory conservative, preserve ownership/borrow and hardware ordering semantics."
+        verifications:
+          - command: go test ./internal/parser ./internal/platform/assembly ./internal/sema ./internal/lowering/secmlir ./internal/formatter ./internal/cst -run Asm; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2027-01-01: TestAsmFlowAndProofs, TestAsmSectionsEmission, TestAsmSectionsRun; LLVM gets the conservative memory clobber'
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: PLAT-000277
-        description: "introduce compiler-visible contracts for bounded temporary stack use, fed to canonical stack analysis, and for an asm that never continues. Source forms: MD-177 (3) and (4)"
+        description: "MD-177 D3/D4: implement stack: N (non-negative compile-time maximum additional bytes, normal-exit restoration and target ABI alignment) in canonical stack analysis and safe materialization including live storage/red-zone preservation; implement contextual noreturn with terminal Sec CFG/native semantics, no outputs and no normal fallthrough. Preserve existing rejections of unauthorized stack changes, machine returns, arbitrary branches and permanent stack switching."
+        verifications:
+          - command: go test ./internal/parser ./internal/platform/assembly ./internal/sema ./internal/lowering/secmlir ./internal/formatter ./internal/cst -run Asm; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2027-01-01: TestAsmStackComposition, TestAsmFlowAndProofs, TestAsmStackCheckpoint, TestAsmSectionsRun (pushes and noreturn)'
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: PLAT-000280
-        description: "represent machine calls to Sec/foreign/platform symbols through compiler-visible canonical symbol dependencies and resolved ABI/effect contracts, with editor navigation. Such a call is S1336 today. Source form: MD-177 (2)"
+        description: "MD-177 D2: implement symbols: alias(CanonicalSymbolReference) with {alias} template references, canonical identity, visibility and unambiguous lookup, target call/address materialization, ABI, effects, stack and LinkPlan dependencies plus LSP navigation. Reject unresolved or unauthorized external symbols and retain existing raw-address call conservatism."
+        verifications:
+          - command: go test ./internal/parser ./internal/platform/assembly ./internal/sema ./internal/lowering/secmlir ./internal/formatter ./internal/cst -run Asm; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2027-01-01: TestAsmSections, TestAsmSectionsEmission (link references), TestAsmSectionsRun (Sec, generic, C and static symbols), TestAsmSectionsLSP (definition)'
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: PLAT-000282
-        description: "permit target relocations derived from compiler-visible symbols while keeping local asm labels assembler-owned. Local labels are done (2026-12-30); symbols wait for MD-177 (2)"
-      - id: PLAT-000288
-        description: model syscalls, supervisor calls, traps, hypercalls, firmware calls, and other execution-environment transitions through explicit platform contracts
+        description: "MD-177 D2/D7: resolve alias placeholders to target symbols, relocations and operands via canonical backend materialization; enforce unambiguous alias identity and preserve literal target assembly. Local numeric/.L labels remain assembler-owned and isolated per asm copy (implemented 2026-12-30)."
+        verifications:
+          - command: go test ./internal/parser ./internal/platform/assembly ./internal/sema ./internal/lowering/secmlir ./internal/formatter ./internal/cst -run Asm; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2027-01-01: TestAsmSectionsRun, TestAsmSectionsForOtherTargets (static and PIC), TestAsmSourceOffset, TestAsmAliasErrorsHaveSourcePlaces'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+      - id: PLAT-000291
+        description: "MD-177 D5: prior effect/trust propagation verified 2026-12-30 (blocking, panic, allocation, static writes and asm callable trust sites; TestAsmEffects, TestAsmExplicitUnsafeBoundary). Remaining: accept @noBlock, @noAlloc and @noPanic directly on asm; retain canonical effect meanings and per-claim inline-assembly trust provenance, reject known contradictions, preserve effects of Sec operand evaluation, conservative absent claims and observability. Propagate through canonical caller, ISR and tooling analyses."
+        verifications:
+          - command: go test ./internal/platform/assembly ./internal/sema -run 'Register|Scan|Check|Feature|Fact|Asm'; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2026-12-30: TestAsmEffects, TestAsmExplicitUnsafeBoundary'
+            date: "2026-12-30"
+          - command: go test ./internal/parser ./internal/platform/assembly ./internal/sema ./internal/lowering/secmlir ./internal/formatter ./internal/cst -run Asm; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2027-01-01: TestAsmClaims, TestAsmSectionsEmission, TestAsmSectionsLSP (hover and completion), TestAsmSectionErrorsCLI'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+      - id: PLAT-000301
+        description: "Extend the existing full regression matrix with MD-177 D1-D7 source-to-native and compiler/LSP parity cases, positive and negative contracts, provenance, effect/stack/borrow/CFG and linking assertions, parser/formatter recovery, target-specific constraints, incremental, optimization and materialization preservation. Retain all preexisting independent regression requirements. See rules/corrections/applied/MD-177-inline-assembly-contract-syntax-correction-20270101-20270101.md § 10(5)."
+        expectation: "MD-177 D1: named mixed-type outputs require explicit permitted types; missing/mismatched types fail and outputs never imply a Sec return. MD-177 D2: symbol aliases resolve to canonical callable/static identities, link dependencies, target relocations and editor navigation; unknown/ambiguous/unauthorized names fail; local labels remain isolated. MD-177 D3: bounded stack use contributes to resource analysis and preserves ABI alignment/restoration and compiler-owned live storage; insufficient or contradicted contracts fail. MD-177 D4: noreturn is terminal on the Sec CFG and backend, rejects outputs and known fallthrough, and never authorizes machine returns or arbitrary external branches. MD-177 D5: asm effect attributes retain trusted provenance, preserve operand evaluation effects and observability, reject known contradictions, and do not imply unclaimed guarantees. MD-177 D6: precise byte footprints preserve sound read/write distinctions, conservative unknown clobbers/effects and borrowing; invalid known extents fail. MD-177 D7: named target constraints and placeholders resolve consistently; immediates are compile-time and range-checked; unsupported directions/widths, ambiguous aliases and invalid operands fail. MD-177: formatter/parser round trip and recovery, CLI/LSP parity, Semantic IR/MLIR verification, native execution, and target-sensitive lowering/cache behavior."
+        verifications:
+          - command: go test ./internal/parser ./internal/platform/assembly ./internal/sema ./internal/lowering/secmlir ./internal/formatter ./internal/cst -run Asm; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2027-01-01: TestAsmSectionSyntax, TestAsmSectionRecovery, TestFormatAsmSections, TestAsmSections*, TestAsmStackCheckpoint; sec-mlir-opt inline-asm*.mlir'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+      - id: PLAT-000259
+        description: "Integrate MD-177 D1-D7 in owning inline assembly, grammar, attribute applicability and effect rulebooks; synchronize unsafe, platform, FFI, ISR, stack, linking, Semantic IR, MLIR, diagnostics, formatter and LSP references without renumbering or duplicating owning semantics. Update examples and affected fixtures; coordinate migration of owner-controlled source. Preserve separate MD-175."
+        verifications:
+          - command: go test ./internal/parser ./internal/platform/assembly ./internal/sema ./internal/lowering/secmlir ./internal/formatter ./internal/cst -run Asm; go test ./cmd/compiler ./cmd/lsp -run '^TestAsm'
+            result: 'PASS 2027-01-01: rulebook sections 89, 157 and formatter 34, schema 20 section 13(4); traceability and books --check'
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: PLAT-000295
         description: make LTO/inlining preserve live asm observability and target/context legality while still permitting unreachable containing code to be removed
+        verifications:
+          - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test -p 1 ./internal/lowering/secmlir ./cmd/compiler -run '^TestProcessorModuleAttributes$|^TestAsm|^TestNativeAtomic|^TestSeqCst|^TestCPU' -count=1 -timeout=300s
+            result: 'PASS: focused emitter tests 0.165s; compiler asm, CPU-selection, native atomic and SeqCst regressions 198.929s under the fixed 2 GiB/no-swap cap (GOMAXPROCS=2, GOMEMLIMIT=384MiB). Final rebuilt pipeline independently reran selected-CPU full/ThinLTO plus the nine O0/O2/O3 ordinary/full/ThinLTO native configurations in 11.096s. The final explicit pre-LTO dead-container assertion reran all nine native configurations successfully in 5.079s. Runtime trace checks repeated identical writes, ordering, unused outputs and local-label duplication; actual saved post-LTO IR confirms live sideeffects and removal of the unreachable container. Five source-invalid cases (unsafe context, CPU feature, privilege, architecture and machine return) reject with canonical diagnostic identities and preserve an existing artifact. No target-dependent instruction is executed based on presumed host CPU support.'
+            date: "2027-01-01"
+          - command: cmake --build build/sec-mlir --target sec-mlir-opt -j 1; go vet -p 1 ./internal/lowering/secmlir ./cmd/compiler; go test -p 1 ./internal/traceability -count=1 -timeout=90s; bin/yamlstatus books --indir . --check
+            result: 'PASS: native driver rebuilt under 2 GiB with one C++ job; focused package vet clean; traceability 0.700s; 117 rulebooks and 134 static files validated. Standard LLVM target-cpu/features/tune attributes are attached only at final lowering to source and generated definitions, retaining the high-level ban on premature call-ABI metadata. Foreign declarations gain no implementation CPU claim. The selected processor is copied from canonical analyzed facts and atomic facts are rebound to it; unknown/unrepresentable processor options fail rather than disappear. Governance references and selected-processor schema documentation are synchronized. No full repository-suite pass or new sec build LTO unit-selection strategy is claimed; that strategy remains separately owned by compiler.linking.'
+            date: "2027-01-01"
+          - command: '"$HOME/mlir/llvm-project/build/bin/llvm-lit" -sv build/sec-mlir/test/Conversion/SecToLLVM/processor-attributes.mlir build/sec-mlir/test/Conversion/SecToLLVM/invalid-processor-attributes.mlir build/sec-mlir/test/Analysis/invalid-resolved-layouts.mlir build/sec-mlir/test/Conversion/SecToLLVM/inline-asm.mlir build/sec-mlir/test/Conversion/SecToLLVM/inline-asm-targets.mlir build/sec-mlir/test/Conversion/SecToLLVM/inline-asm-sections.mlir'
+            result: 'PASS 6 MLIR lit files, 0.13s, on the final rebuilt driver: processor facts transfer to source and generated LLVM definitions, declarations stay unclaimed, malformed types/empty values fail, premature ABI rejection remains and existing target-specific asm/clobber/stack contracts survive. Together with the recorded native ordinary/full/ThinLTO optimization matrix, exact post-LTO CPU-function checks and invalid-context regressions, this completes the existing PLAT-000295. The underlying observable-asm lowering remains the released single native track; this change fixes lost selected-CPU facts and supplies complete inlining/LTO preservation evidence, not a second compilation route.'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+    remaining:
+      - id: PLAT-000288
+        description: model syscalls, supervisor calls, traps, hypercalls, firmware calls, and other execution-environment transitions through explicit platform contracts
       - id: PLAT-000296
         description: export compatible separate-compilation summaries for functions containing asm without requiring consumers to reparse assembly text
       - id: PLAT-000297
         description: make validation/materialization caches sensitive to asm text, semantic contract, relevant CompilationPlan facts, assembler dialect, ABI, and backend/toolchain semantics
-      - id: PLAT-000301
-        description: add the complete parser, unsafe, operand-width/type, clobber, observability, memory, control-flow, stack, directive, target-feature, privilege, syscall, embedded, hardware/concurrency, ISR, symbol/linking, LTO, separate-compilation, diagnostics/LSP, incremental, and determinism regression matrix
     specification:
       required_tests:
         - description: instruction-only asm is accepted without artificial input/output sections

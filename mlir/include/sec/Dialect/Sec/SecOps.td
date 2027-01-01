@@ -1061,6 +1061,7 @@ include "sec/Dialect/Sec/SecArenaOps.td"
 include "sec/Dialect/Sec/SecLayoutOps.td"
 include "sec/Dialect/Sec/SecCallABIOps.td"
 include "sec/Dialect/Sec/SecRawPointerOps.td"
+include "sec/Dialect/Sec/SecAtomicOps.td"
 include "sec/Dialect/Sec/SecInterfaceOps.td"
 include "sec/Dialect/Sec/SecCallableOps.td"
 

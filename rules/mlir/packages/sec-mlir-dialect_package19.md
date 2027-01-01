@@ -2166,8 +2166,8 @@ parameter's referent Place without creating or ending the domain
 P24-48 (2026-12-21): a function that holds an Arena it received by value, as a
 call result or a moved parameter, records backing and growth kind `received`
 with relation `Owned`, no retained borrow and the provider its backing may
-return through (the interim hosted mapping, or `absent` where no owned backing
-can exist). It observes, resets and ends the domain from the value itself; the
+return through (the system heap of the frozen plan, or `absent` where no owned
+backing can exist). It observes, resets and ends the domain from the value itself; the
 creator's backing kind (none or owned; a borrowed `FromBuffer` Arena never
 leaves its function, arena.md § 10(8)) is read at run time.
 New/Alloc on such an Arena stay unresolved.

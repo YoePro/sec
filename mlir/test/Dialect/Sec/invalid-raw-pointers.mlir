@@ -3,7 +3,7 @@
 // at schema 20; string.Ptr is RawPtr[byte] of a string value; uint(ptr)
 // yields the whole target-sized uint, never a narrower integer.
 
-// expected-error @+1 {{raw-pointer types require schema 20, module declares schema 19}}
+// expected-error @+1 {{raw-pointer and atomic types require schema 20, module declares schema 19}}
 module attributes {sec.dialect_version = 19 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.source_files = [], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
   func.func @f(%p: !sec.raw_ptr<ui8>) attributes {sec.function_id = "main::f(RawPtr[byte])", sec.source_name = "f", sec.extern = false, sec.unsafe = true, sec.parameter_names = ["p"]} {
     return

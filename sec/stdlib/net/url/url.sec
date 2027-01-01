@@ -31,80 +31,100 @@ type URL struct {
 
 impl URL {
     init(scheme: Scheme, authority: Option[Authority], path: Path, query: Option[Query], fragment: Option[Fragment]) BuildError {
+        if !scheme.IsValid() {
+            return Err(BuildError.InvalidScheme)
+        }
+        try _CheckComponents(ref authority, path, query, fragment)
+
+        self._scheme = scheme
+        self._authority = authority
+        self._path = path
+        self._query = query
+        self._fragment = fragment
     }
 
     /** Returns the required canonical lowercase scheme. */
     property Scheme: Scheme {
         get {
-            return new Scheme()
+            return self._scheme
         }
     }
 
     /** Returns the optional authority, preserving absent versus empty authority. */
     property Authority: Option[Authority] {
         get {
-            return None
+            return self._authority
         }
     }
 
     /** Returns the encoded path. */
     property Path: Path {
         get {
-            return new Path()
+            return self._path
         }
     }
 
     /** Returns the optional query, preserving a present-empty query. */
     property Query: Option[Query] {
         get {
-            return None
+            return self._query
         }
     }
 
     /** Returns the optional fragment, preserving a present-empty fragment. */
     property Fragment: Option[Fragment] {
         get {
-            return None
+            return self._fragment
         }
     }
 
     /** Returns true when an authority component is present. */
     property HasAuthority: bool {
         get {
-            return false
+            return match self._authority {
+                Some(_) => true
+                None    => false
+            }
         }
     }
 
     /** Returns true when a query delimiter is present. */
     property HasQuery: bool {
         get {
-            return false
+            return match self._query {
+                Some(_) => true
+                None    => false
+            }
         }
     }
 
     /** Returns true when a fragment delimiter is present. */
     property HasFragment: bool {
         get {
-            return false
+            return match self._fragment {
+                Some(_) => true
+                None    => false
+            }
         }
     }
 
     /** Serializes the URL using RFC 3986 component recomposition. */
     fn ToString() Result[string, StringError] {
-        // TODO: Implement stdlib/net/URL.ToString()
-        return Ok("")
+        return _Recompose(Some(self._scheme), ref self._authority, self._path, self._query, self._fragment, false)
     }
 
     /** Serializes the URL while replacing authority userinfo with `REDACTED`. */
     fn Redacted() string {
-        // TODO: Implement stdlib/net/URL.Redacted()
-        return ""
+        return try _Recompose(Some(self._scheme), ref self._authority, self._path, self._query, self._fragment, true) {
+            Err(_) => {
+                panic "net/url: allocation failed"
+            }
+        }
     }
 
     /** Converts this URL to the equivalent absolute Reference. */
     fn AsReference() Option[Reference] {
-        // TODO     : Implement stdlib/net/URL.AsReference
-        let r := try new Reference(None, None, new Path(), None, None) {
+        let r := try new Reference(Some(self._scheme), self._authority, self._path, self._query, self._fragment) {
             Err(_) => return None
         }
         return Some(r)
@@ -123,7 +143,50 @@ impl URL {
      * - RFC 3986 section 5.2.
      */
     fn Resolve(reference: ref Reference) URL {
-        return new URL(None, None, None, None, None)
+        let referencePath := reference.Path
+        match reference.Scheme {
+            Some(scheme) => {
+                return _MakeURL(
+                    scheme,
+                    reference.Authority,
+                    referencePath.RemoveDotSegments(),
+                    reference.Query,
+                    reference.Fragment,
+                )
+            }
+            None => {
+            }
+        }
+
+        if reference.HasAuthority {
+            return _MakeURL(
+                self._scheme,
+                reference.Authority,
+                referencePath.RemoveDotSegments(),
+                reference.Query,
+                reference.Fragment,
+            )
+        }
+
+        if referencePath.IsEmpty {
+            let mut query := reference.Query
+            if !reference._HasQuery() {
+                query = self._query
+            }
+            return _MakeURL(self._scheme, self._authority, self._path, query, reference.Fragment)
+        }
+
+        let mut path := referencePath
+        if !path.IsAbsolute {
+            path = _MergePaths(self._path, self.HasAuthority, path)
+        }
+        return _MakeURL(
+            self._scheme,
+            self._authority,
+            path.RemoveDotSegments(),
+            reference.Query,
+            reference.Fragment,
+        )
     }
 
     /**
@@ -136,7 +199,19 @@ impl URL {
      * ports or perform application-specific equivalence transformations.
      */
     fn Normalize() URL {
-        return new URL(self._scheme, <-self._authority, self._path, self._query, self._fragment)
+        let text := try _Lowercase(string(self._scheme)) {
+            Err(_) => {
+                panic "net/url: allocation failed"
+            }
+        }
+        let path := self._path
+        return _MakeURL(
+            Scheme(text),
+            _NormalizeAuthority(ref self._authority),
+            path.Normalize(),
+            _NormalizeQuery(self._query),
+            _NormalizeFragment(self._fragment),
+        )
     }
 
     /**
@@ -147,14 +222,123 @@ impl URL {
      * scheme-specific resources are globally identical.
      */
     fn Equivalent(other: ref URL) bool {
-        return false
+        let leftURL := self.Normalize()
+        let left := try leftURL.ToString() {
+            Err(_) => {
+                panic "net/url: allocation failed"
+            }
+        }
+        let rightURL := other.Normalize()
+        let right := try rightURL.ToString() {
+            Err(_) => {
+                panic "net/url: allocation failed"
+            }
+        }
+        return left == right
+    }
+
+    /** Returns a copy with a validated replacement scheme. */
+    fn WithScheme(scheme: Scheme) Result[URL, BuildError] {
+        let result := try new URL(scheme, self._authority, self._path, self._query, self._fragment)
+        return Ok(result)
+    }
+
+    /** Returns a copy with a replacement authority and revalidates path invariants. */
+    fn WithAuthority(authority: Option[Authority]) Result[URL, BuildError] {
+        let result := try new URL(self._scheme, authority, self._path, self._query, self._fragment)
+        return Ok(result)
+    }
+
+    /** Returns a copy with a replacement path and revalidates authority/path rules. */
+    fn WithPath(path: Path) Result[URL, BuildError] {
+        let result := try new URL(self._scheme, self._authority, path, self._query, self._fragment)
+        return Ok(result)
     }
 }
 
-fn URLEncode(raw: string) string {
-    return ""
+/**
+ * Parses one strict absolute RFC 3986 URL.
+ *
+ * Parameters:
+ * - value: Complete serialized absolute identifier.
+ *
+ * Returns:
+ * A validated URL with a canonical lowercase Scheme.
+ *
+ * Errors:
+ * - ParseError.EmptyInput: Input is empty.
+ * - ParseError.MissingScheme: Input is a valid relative reference.
+ * - ParseError: A component is malformed; see ParseReference.
+ *
+ * Standards:
+ * - RFC 3986.
+ */
+fn Parse(value: string) Result[URL, ParseError] {
+    if value.SizeOf == 0 {
+        return Err(ParseError.EmptyInput)
+    }
+    let reference := try ParseReference(value)
+    if reference.IsRelative {
+        return Err(ParseError.MissingScheme)
+    }
+    return reference.ToURL()
 }
 
-fn URLDecode(raw: string) string {
-    return ""
+/**
+ * Builds a URL from components that were already validated.
+ *
+ * A path that would read as an authority is prefixed by "/.", as RFC 3986
+ * section 3.3 forbids a leading "//" without an authority.
+ */
+fn _MakeURL(
+    scheme:    Scheme,
+    authority: Option[Authority],
+    path:      Path,
+    query:     Option[Query],
+    fragment:  Option[Fragment],
+) URL {
+    let mut safePath := path
+    if !_HasAuthorityValue(ref authority) && _MatchesAt(string(path), 0, "//") {
+        let text := try "/." + string(path) {
+            Err(_) => {
+                panic "net/url: allocation failed"
+            }
+        }
+        safePath = Path(text)
+    }
+    return try new URL(scheme, authority, safePath, query, fragment) {
+        Err(_) => {
+            panic "net/url: validated components were rejected"
+        }
+    }
+}
+
+/**
+ * Merges a relative path with the path of its base.
+ *
+ * Standards:
+ * - RFC 3986 section 5.2.3.
+ */
+fn _MergePaths(base: Path, hasAuthority: bool, relative: Path) Path {
+    let baseText      := string(base)
+    let mut directory := ""
+    if hasAuthority && base.IsEmpty {
+        directory = "/"
+    } else {
+        let mut length := baseText.SizeOf
+        while length > 0 && baseText.ByteAt(length - 1) != byte('/') {
+            length -= 1
+        }
+        directory = try _Slice(baseText, 0, length) {
+            Err(_) => {
+                panic "net/url: allocation failed"
+            }
+        }
+    }
+    let merged := try directory + string(relative) {
+        Err(_) => {
+            panic "net/url: allocation failed"
+        }
+    }
+    return Path(merged)
 }

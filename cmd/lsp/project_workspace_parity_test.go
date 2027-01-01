@@ -16,7 +16,7 @@ func TestProjectWorkspaceLSPValidationParity(t *testing.T) {
 	}
 	for _, suffix := range []string{
 		"\n[variant.linux-amd64.allocation]\nmode='noalloc'\n",
-		"\n[variant.linux-amd64.allocation]\nmode='hosted'\nprovider='sec.system-heap.v1'\n",
+		"\n[variant.linux-amd64.allocation]\nmode='hosted'\nprovider='sec.unknown-heap.v1'\n",
 		"\n[variant.linux-amd64.allocation]\nunknown=true\n",
 	} {
 		text := string(data) + suffix

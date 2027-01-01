@@ -1,0 +1,21 @@
+module main
+
+type Ids int[3] unique
+type Pair int[2] notEmpty
+type Box struct {
+    Items: Ids,
+    Count: int,
+}
+
+fn Read(v: ref int) int {
+    return *v
+}
+
+fn Change(ids: ref mut Ids) void {
+    ids[0] = 7
+}
+
+fn Use(ids: ref mut Ids) int {
+    Change(ref mut ids)
+    return Read(ref ids[1])
+}

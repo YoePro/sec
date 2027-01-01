@@ -5,7 +5,7 @@ fn FloatInIntegerRegister(value: float32) int64 {
         asm {
             "nop"
             inputs: rax(value)
-            outputs: rdx(result)
+            outputs: rdx(result: int64)
         }
         return result
     }
@@ -16,7 +16,7 @@ fn IntegerInFloatRegister(value: uint64) int64 {
         asm {
             "nop"
             inputs: xmm0(value)
-            outputs: rax(result)
+            outputs: rax(result: int64)
         }
         return result
     }
@@ -27,7 +27,7 @@ fn PointerInFloatRegister(value: RawPtr[byte]) int64 {
         asm {
             "nop"
             inputs: xmm0(value)
-            outputs: rax(result)
+            outputs: rax(result: int64)
         }
         return result
     }
@@ -37,7 +37,7 @@ fn FloatOutputInIntegerRegister() float64 {
     unsafe {
         asm {
             "nop"
-            outputs: rax(result)
+            outputs: rax(result: float64)
         }
         return result
     }
@@ -47,7 +47,7 @@ fn IntegerOutputInFloatRegister() int32 {
     unsafe {
         asm {
             "nop"
-            outputs: xmm1(result)
+            outputs: xmm1(result: int32)
         }
         return result
     }
@@ -58,7 +58,7 @@ fn UnresolvedExtendedRegister(value: float64) int64 {
         asm {
             "nop"
             inputs: xmm16(value)
-            outputs: rax(result)
+            outputs: rax(result: int64)
         }
         return result
     }
@@ -69,7 +69,7 @@ fn PlatformFloat(value: float) int64 {
         asm {
             "nop"
             inputs: xmm0(value)
-            outputs: rax(result)
+            outputs: rax(result: int64)
         }
         return result
     }

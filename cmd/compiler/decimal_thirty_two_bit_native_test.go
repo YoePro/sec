@@ -66,7 +66,7 @@ func thirtyTwoBitToolchain(t *testing.T) string {
 // rules/memory/layout.md — § 19.
 func runThirtyTwoBitProgram(t *testing.T, builtins, source string, support ...string) error {
 	t.Helper()
-	module, diagnosis, code := runCLIForDiagnostics(t, "emit-llvm", source, "--target", "linux-armv7", "-o", "-")
+	module, diagnosis, code := runCLIWithTestHeap(t, "linux-armv7", "emit-llvm", source, "--target", "linux-armv7", "-o", "-")
 	if code != 0 {
 		t.Fatalf("emit-llvm %s for linux-armv7: %d %s", source, code, diagnosis)
 	}

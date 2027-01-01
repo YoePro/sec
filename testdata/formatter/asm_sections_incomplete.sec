@@ -1,0 +1,11 @@
+module main
+
+fn F(value: int64) void {
+    unsafe {
+        asm {
+            "nop"
+            inputs:
+            reg(src: value),imm(
+        }
+    }
+}

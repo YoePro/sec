@@ -11,8 +11,13 @@ import (
 // Rules: rules/compiler/semantic_ir.md — resolved call facts;
 // rules/declarations/interfaces.md — §6; compiler_pipeline.md — lowering prerequisites.
 func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, error) {
-	if operation, ok := fb.owner.analyzer.ResolvedTestingOperationOf(call); ok && operation.Kind == sema.TestingOperationRun {
-		return fb.buildTestingRun(call, operation)
+	// Expression arms use the same Sema-owned testing operation and invocation
+	// boundary as statements (testing.md §§ 12–14, 21, 33.2–33.3).
+	if operation, ok := fb.owner.analyzer.ResolvedTestingOperationOf(call); ok {
+		if operation.Kind == sema.TestingOperationRun {
+			return fb.buildTestingRun(call, operation)
+		}
+		return builtValue{}, fb.buildTestingOperation(call, operation)
 	}
 	if boundary, ok := fb.dynamicArrayMemberBoundary(call); ok {
 		return builtValue{}, boundary
@@ -44,6 +49,9 @@ func (fb *functionBuilder) buildCall(call *ast.CallExpression) (builtValue, erro
 		return fb.buildBuildInfoCurrent(call, snapshot)
 	}
 	if value, handled, err := fb.buildAtomicObjectCall(call); handled {
+		return value, err
+	}
+	if value, handled, err := fb.buildAtomicConstructor(call); handled {
 		return value, err
 	}
 	// MD-049: a proven constant conversion into a named decimal type is a

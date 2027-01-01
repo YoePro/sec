@@ -1,0 +1,8 @@
+module main
+
+enum Failure error { No }
+type Wrapped[T] T
+type Job Wrapped[Task[int]]
+
+type GenericJob[T] Task[T]
+fn Run[T](-> work: Task[T]) GenericJob[T] { return GenericJob[T](<-work) }

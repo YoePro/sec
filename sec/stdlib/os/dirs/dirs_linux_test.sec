@@ -1,0 +1,65 @@
+#target(os: "linux")
+module dirs
+
+import "os/env"
+
+fn _With(name: string, value: string, home: string) Result[env.Env, env.EnvError] {
+    let entries: env.EnvEntry[2] := [
+        env.EnvEntry { Name: "HOME", Value: home },
+        env.EnvEntry { Name: name, Value: value },
+    ]
+    return env.Env.FromEntries(ref entries[..])
+}
+
+fn _Text(result: Result[string, DirectoryError]) string {
+    return match result {
+        Ok(path) => path
+        Err(DirectoryError.NotAvailable) => "not available"
+        Err(_) => "failed"
+    }
+}
+
+test "Directories default to locations below the home directory" {
+    let environment := try _With("LANG", "C", "/home/a")
+    testing.ExpectEqual("/home/a", _Text(Home(ref environment)))
+    testing.ExpectEqual("/home/a/.config", _Text(Config(ref environment)))
+    testing.ExpectEqual("/home/a/.cache", _Text(Cache(ref environment)))
+    testing.ExpectEqual("/home/a/.local/share", _Text(Data(ref environment)))
+    testing.ExpectEqual("/tmp", _Text(Temporary(ref environment)))
+}
+
+test "Configured directories replace the defaults" {
+    let config := try _With("XDG_CONFIG_HOME", "/etc/me", "/home/a")
+    testing.ExpectEqual("/etc/me", _Text(Config(ref config)))
+    let cache := try _With("XDG_CACHE_HOME", "/var/me", "/home/a")
+    testing.ExpectEqual("/var/me", _Text(Cache(ref cache)))
+    let data := try _With("XDG_DATA_HOME", "/srv/me", "/home/a")
+    testing.ExpectEqual("/srv/me", _Text(Data(ref data)))
+    let temporary := try _With("TMPDIR", "/scratch", "/home/a")
+    testing.ExpectEqual("/scratch", _Text(Temporary(ref temporary)))
+}
+
+test "Empty and relative values are ignored" {
+    let empty := try _With("XDG_CONFIG_HOME", "", "/home/a")
+    testing.ExpectEqual("/home/a/.config", _Text(Config(ref empty)))
+    let relative := try _With("XDG_CONFIG_HOME", "conf", "/home/a")
+    testing.ExpectEqual("/home/a/.config", _Text(Config(ref relative)))
+    let temporary := try _With("TMPDIR", "tmp", "/home/a")
+    testing.ExpectEqual("/tmp", _Text(Temporary(ref temporary)))
+}
+
+test "A missing or relative home is not available" {
+    let mut environment := try _With("LANG", "C", "")
+    environment.Clear()
+    testing.ExpectEqual("not available", _Text(Home(ref environment)))
+    testing.ExpectEqual("not available", _Text(Data(ref environment)))
+    testing.ExpectEqual("/tmp", _Text(Temporary(ref environment)))
+    let relative := try _With("XDG_CACHE_HOME", "/var/me", "a")
+    testing.ExpectEqual("not available", _Text(Home(ref relative)))
+    testing.ExpectEqual("/var/me", _Text(Cache(ref relative)))
+}
+
+test "A home directory that ends with a slash gets no second slash" {
+    let environment := try _With("LANG", "C", "/")
+    testing.ExpectEqual("/.config", _Text(Config(ref environment)))
+}

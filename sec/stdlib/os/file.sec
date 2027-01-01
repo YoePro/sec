@@ -1,5 +1,7 @@
 module os
 
+import "io"
+
 /**
  * Owns the native operating-system handle used by a File.
  *
@@ -402,7 +404,7 @@ impl File {
         }
     }
 
-    free() {
+    free {
         self.Close()
     }
 }

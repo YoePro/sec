@@ -193,7 +193,7 @@ func TestArenaDemandInterproceduralBoundary(t *testing.T) {
 				t.Fatal(p.Errors())
 			}
 			a := NewAnalyzerWithScalarPlan(plan)
-			a.SetAllocationProfile("hosted")
+			a.AssumeAllocationPolicy("hosted")
 			if errs := a.Analyze(program); len(errs) != 0 {
 				t.Fatal(errs)
 			}

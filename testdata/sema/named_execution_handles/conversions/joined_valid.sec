@@ -1,0 +1,10 @@
+module main
+
+enum Failure error { No }
+type Wrapped[T] T
+type Job Wrapped[Thread[int]]
+
+fn Run(-> work: Thread[int]) void {
+ join work
+ let job := Job(<-work)
+}

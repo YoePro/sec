@@ -68,6 +68,7 @@ func (a *Analyzer) inferNewExpression(expr *ast.NewExpression, handled bool) (Ty
 		ErrorType:   selected.ConstructionError,
 		Call:        call,
 	}
+	a.recordConstrainedConstruction(expr, target)
 	if selected.ConstructionError == nil {
 		return target, result
 	}

@@ -119,8 +119,8 @@ func (plan *ProgramInitializationPlan) StartupFailureCleanup(failed string) (Sta
 // TargetProfile, startup and shutdown dependencies are acyclic and respected
 // by the plan order, demanded deterministic static destruction is
 // supported, and the Target has a supported normal termination policy.
-// Facilities whose profile capability is still unresolved (MD-034) are not
-// rejected here; the requirement stays unproven and linking refuses it. The
+// A facility that no target plan resolves is not rejected here; the
+// requirement stays unproven and linking refuses it. The
 // plans and the profile facts they hold are only read (target_profiles.md § 29).
 // Rules: rules/compiler/initialization.md — §§ 34, 38, 39, 42.
 func VerifyProgramPlans(initialization *ProgramInitializationPlan, shutdown *ProgramShutdownPlan) []Error {

@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-13
-- **Last updated:** 2026-12-23 (§ 12(3): arithmetic failure in `ContractError`); 2026-12-22 (§ 12(4): untried named-string conversion); 2026-11-28 (Amendment MD-150 constrained float getters and constants); 2026-11-19 (`ConversionError.InvalidDomain`, MD-048); 2026-11-18 (MD-131: panicking and fallible assignment forms); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-09
+- **Last updated:** 2027-01-01 (§§ 5(3)–(5), 12, 17 checked partial writes, projected borrows and aggregate membership); 2026-12-23 (§ 12(3): arithmetic failure in `ContractError`); 2026-12-22 (§ 12(4): untried named-string conversion); 2026-11-28 (Amendment MD-150 constrained float getters and constants); 2026-11-19 (`ConversionError.InvalidDomain`, MD-048); 2026-11-18 (MD-131: panicking and fallible assignment forms); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-09
 - **Document revision:** 2.2
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/types/contracts.md`
@@ -158,6 +158,28 @@ known integer ranges and divisibility constraints.
 
 **§ 5(2)** The compiler rejects a contract that does not apply to the named base type.
 
+**§ 5(3)** `in [...]` applies to every named type whose values support compile-time
+equality, including supported structs, fixed arrays and unions with payloads; a
+type is not excluded because its values have parts. It uses the type's existing
+equality: it defines no separate structural equality, synthesizes none and does
+not change nominal compatibility. The constant-evaluation, compatibility,
+uniqueness and composition rules of membership lists are unchanged.
+
+**§ 5(4)** Constructing a constrained named value from runtime-dependent parts is neither
+rejected for that reason nor allowed to publish an unchecked value: its effective
+contracts are validated before the complete value is produced or published. An
+explicit checked conversion reports `ConversionError` with a contract failure
+wrapped in `ConversionError.Contract`; other constrained-value checks use
+`ContractError` in the existing fallible form, and an unhandled violation panics
+with `ContractFailure` (§ 12). Only existing construction and `try` syntax is used.
+
+**§ 5(5)** A partial write into an aggregate with a membership contract validates the
+candidate aggregate against the membership list (§ 17), without requiring a copy
+or allocation of the whole aggregate. Construction, replacement and ownership
+transfer keep the initialization, copy/move and destruction rules: an incomplete
+construction or partially moved aggregate is never exposed as a valid value, and
+the candidate is valid at the publication boundary.
+
 ## § 6 Range
 
 **§ 6(1)** Canonical shape:
@@ -299,8 +321,6 @@ more than one element, `unique` is checked at run time by comparing every
 pair of direct elements in index order with the element type's own `==`
 (2026-12-27). Owning dynamic arrays, slices and elements that need
 destruction are not lowered yet (governance `frontend.type-contracts-v2`).
-A write to one element of a `unique` array is not lowered either; its meaning
-is open (MD-171).
 
 ## § 10 Finite
 
@@ -400,6 +420,8 @@ included. `Name(text)` without `try` is valid and panics with `ContractFailure`
 on violation. In `Name(try number.ToString())` the inner `try` covers only the
 text materialization; the contract check stays untried (owner decision
 2026-12-22, superseding § 7(4) of the MD-093 correction).
+
+**§ 12(5)** A direct write to a part of a constrained value is a checked assignment; its rules are § 17.
 
 ## § 13 Conversion failure layers
 
@@ -539,3 +561,115 @@ contract declaration when practical.
 ## Amendment MD-150 (2026-11-28)
 
 Integrated from `rules/corrections/applied/md150-float-core-members-correction-20261125-20261128.md` § 4. A compiler-known value-producing float getter on a constrained type validates its candidate against every effective contract, inherited ones included, before a successful value exists; where the member can violate a declared contract its public type is `Result[T, ContractError]` with the canonical `ContractError.Violation { Kind, DeclarationIndex }`, and a statically proven failure uses the existing checked-operation and constant-evaluation diagnostics. Associated float constants are validated against the effective contracts and are unavailable, as a compile-time diagnostic, when they fail (`rules/library/core-library.md` § 9.4(4), (6)).
+
+---
+
+## § 17 Partial writes to constrained values
+
+### § 17.1 Checked direct writes
+
+**§ 17.1(1)** A direct assignment to a legally writable Place within a constrained value
+(an element, field or accessible payload that the language otherwise allows to be
+assigned) is permitted and must preserve every effective contract of the value and
+of each enclosing constrained value.
+
+```sec
+type Ids int[3] unique
+```
+
+For a valid mutable `ids`, `ids[0] = 7` is a checked partial write: it fails if it
+would duplicate another element and succeeds if the elements stay distinct.
+
+**§ 17.1(2)** The affected constrained values are determined from the resolved Place and its
+enclosing projections. The candidate state is validated against their effective
+contracts, including inherited ones, before the replacement is published. A
+contract whose truth the operation cannot change need not be checked again.
+
+**§ 17.1(3)** The failure model is that of § 12. An unhandled runtime failure panics with
+`ContractFailure` under the panic-effect and advisory rules. A fallible
+assignment uses the existing `try` form and error-channel selection:
+`ContractError` for ordinary value checks, `ConversionError` with its `Contract`
+variant when a checked conversion's channel is selected. A compound assignment
+has the single `ContractError` channel, where failure of the arithmetic precedes
+contract validation as `ContractError.Arithmetic(ArithmeticError)` under `try`
+and keeps its ordinary panic without it. Compile-time-known invalid candidates
+are diagnosed as usual.
+
+**§ 17.1(4)** A uniqueness violation is the existing
+`ContractError.Violation { Kind: ContractKind.Unique, DeclarationIndex: ... }`,
+with index zero when `unique` is the declaring type's first contract. No new
+error variant exists.
+
+**§ 17.1(5)** A failed check does not commit the write: the destination keeps its previous
+valid value with its ownership and cleanup obligations. Place resolution,
+right-hand evaluation, candidate preparation, checks and commit happen in their
+prescribed order without repeating observable evaluation. The displaced value is
+not destroyed before validation succeeds, a reserved move source stays with its
+owner on the failure edge and temporaries are cleaned up
+(`rules/memory/copy_move.md` § 12.1, `rules/memory/destruction.md` § 13.2).
+Effects already committed while evaluating the right side are not rolled back.
+
+**§ 17.1(6)** These are logical candidate-state semantics. No hidden allocation or implicit
+copy of the whole value is introduced: existing storage and the replacement may be
+inspected, an overlay used or a check discharged by sound proof. For a valid
+`unique` array a single-element write only compares the replacement with the other
+elements using their `==`, and a fixed-array length contract is unaffected by an
+element write. No optimization changes evaluation, failure or ownership.
+
+**§ 17.1(7)** Each assignment is checked on its own. A sequence of writes never publishes an
+invalid value expecting a later statement to repair it; a transformation that
+cannot be written as individually valid writes uses a whole-value replacement.
+
+### § 17.2 Mutable borrows of constrained projections
+
+**§ 17.2(1)** An ordinary mutable reference to a part is rejected when mutation through it
+could affect a contract of an enclosing constrained value, because the reference
+does not carry that obligation. For `Ids`, `ref ids[1]` follows the ordinary
+shared-borrow rules, `ref mut ids[1]` is rejected, and `ref mut ids` is permitted
+because it keeps the constrained type and writes through it stay checked.
+
+**§ 17.2(2)** A projected mutable borrow is not rejected merely because an ancestor has a
+contract: it is permitted when mutation through it provably cannot affect any
+effective contract of any enclosing constrained value, such as an element of an
+array with only a length contract. If preservation cannot be established, it is
+rejected.
+
+**§ 17.2(3)** The rule applies to nested projections, reborrows, mutable receiver access,
+mutable slices, iteration-derived references and every other path that exposes
+ordinary mutable access. A reference to a whole constrained subobject still
+cannot escape an obligation of an enclosing constrained object.
+
+**§ 17.2(4)** A legal direct write is not forbidden because an unrestricted mutable reference
+to the same part would be. Inherited members, property setters and compiler-known
+mutable operations never bypass a contract: where a mutation cannot be
+implemented with a valid checked candidate and the existing operation and error
+model cannot express the failure, the operation is not available on the
+constrained type. This adds no member API, reference kind or unsafe exemption.
+
+### § 17.3 Nested validation order
+
+**§ 17.3(1)** When a write affects several constrained values, the innermost candidate is
+validated first and then the enclosing ones from inner to outer, each in its
+canonical effective-contract order including inherited contracts and source
+ordering.
+
+**§ 17.3(2)** The first failing check determines the failure, and nothing is published until
+all required checks succeed. Intrinsic, Place, bounds, borrowing and arithmetic
+preconditions keep their order and precedence.
+
+**§ 17.3(3)** `DeclarationIndex` stays the zero-based source-order index within the
+declaration that owns the failed contract, never a flattened index across nested
+or inherited types. Compiler facts keep the owning declaration and source
+location for diagnostics; the public `ContractError` payload is unchanged.
+
+### § 17.4 Required tests
+
+**§ 17.4(1)** Tests cover: a valid unique element write and a duplicate failing with `Unique`
+and the right index; a handled failure preserving the destination and ownership,
+and the panic without `try`; arithmetic before contract in compound writes; legal
+shared and whole mutable borrows and rejected contract-affecting projected ones,
+including nested, reborrow, receiver, slice and iteration routes, with length-only
+element borrows allowed; inner-to-outer checking and diagnostic attribution;
+aggregate membership at compile and run time for structs, fixed arrays and payload
+unions, and for partial writes; single evaluation, destruction after validation and
+temporary cleanup; and lowering without hidden allocation or whole-aggregate copy.

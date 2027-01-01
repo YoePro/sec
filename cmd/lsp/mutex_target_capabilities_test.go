@@ -24,7 +24,7 @@ func TestMutexTargetCapabilityLSP(t *testing.T) {
 	if len(p.Errors()) != 0 {
 		t.Fatal(p.Errors())
 	}
-	base := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "no-context-wait", PointerWidthBits: 32, Endianness: layout.LittleEndian}
+	base := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "no-context-wait", Allocation: layout.AssumedAllocation("no-context-wait"), PointerWidthBits: 32, Endianness: layout.LittleEndian}
 	plan, err := base.WithMutexCapabilities([]layout.MutexCapability{{Acquisition: layout.MutexContext, Availability: layout.MutexUnsupported, Provenance: "test contract", Reason: "no conforming context wait"}})
 	if err != nil {
 		t.Fatal(err)

@@ -26,8 +26,8 @@ func TestAllocationCapabilitiesDriveMaterialization(t *testing.T) {
 		t.Run(string(depth), func(t *testing.T) {
 			a := NewAnalyzerWithDepth(depth)
 			for _, profile := range []string{"hosted", "embedded-arena", "noalloc", "freestanding", "", "hosted"} {
-				a.SetAllocationProfile(profile)
-				want := layout.ResolveAllocationCapabilities(profile)
+				a.AssumeAllocationPolicy(profile)
+				want := layout.AssumedAllocation(profile)
 				if a.AllocationCapabilities() != want {
 					t.Fatal("profile facts differ", a.AllocationCapabilities(), want)
 				}
@@ -110,7 +110,7 @@ func TestAllocationProfilesPreserveStaticOperations(t *testing.T) {
 			t.Fatal(p.Errors())
 		}
 		a := NewAnalyzerWithDepth(AnalysisInteractive)
-		a.SetAllocationProfile(profile)
+		a.AssumeAllocationPolicy(profile)
 		if errors := a.Analyze(program); len(errors) != 0 {
 			t.Fatal(profile, errors)
 		}

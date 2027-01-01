@@ -12,15 +12,43 @@ type Ipv6Address register[128] msb-first big-endian {
 }
 
 type Ipv6WireHeader register[320] msb-first big-endian {
-    Version: bit[4],
-    Dscp: bit[6],
-    Ecn: IpEcn,
-    FlowLabel: bit[20],
+    Version:       bit[4],
+    Dscp:          bit[6],
+    Ecn:           IpEcn,
+    FlowLabel:     bit[20],
     PayloadLength: bit[16],
-    NextHeader: IpProtocol,
-    HopLimit: bit[8],
-    SourceIp: Ipv6Address,
+    NextHeader:    IpProtocol,
+    HopLimit:      bit[8],
+    SourceIp:      Ipv6Address,
     DestinationIp: Ipv6Address,
+}
+
+impl Ipv6WireHeader {
+    /**
+     * Decodes the fixed 40-byte header from network byte order.
+     *
+     * Errors:
+     * - NetError.BufferTooSmall: Fewer than 40 bytes are present.
+     *
+     * Standards:
+     * - RFC 8200 section 3.
+     */
+    init(buffer: ref byte[]) NetError {
+        if buffer.Len < 40 {
+            return Err(NetError.BufferTooSmall)
+        }
+
+        let header := _ReadIpv6Header(ref buffer)
+        self.Version = header.Version
+        self.Dscp = header.Dscp
+        self.Ecn = header.Ecn
+        self.FlowLabel = header.FlowLabel
+        self.PayloadLength = header.PayloadLength
+        self.NextHeader = header.NextHeader
+        self.HopLimit = header.HopLimit
+        self.SourceIp = header.SourceIp
+        self.DestinationIp = header.DestinationIp
+    }
 }
 
 impl Ipv6Address {
@@ -50,7 +78,14 @@ impl Ipv6Address {
         segment6: uint16,
         segment7: uint16,
     ) {
-        // TODO: Implement net/ip/ipv6.init
+        self.Segment0 = segment0
+        self.Segment1 = segment1
+        self.Segment2 = segment2
+        self.Segment3 = segment3
+        self.Segment4 = segment4
+        self.Segment5 = segment5
+        self.Segment6 = segment6
+        self.Segment7 = segment7
     }
 
     /**
@@ -83,8 +118,8 @@ impl Ipv6Address {
             return Err(AddressError.Empty)
         }
 
-        let mut sides: string[2] := ["", ""]
-        let mut sideCount: uint := 0
+        let mut sides:     string[2] := ["", ""]
+        let mut sideCount: uint      := 0
 
         for side in text.Split("::") {
             if sideCount >= 2 {
@@ -117,7 +152,7 @@ impl Ipv6Address {
                 return Err(AddressError.InvalidIpv6)
             }
 
-            return Ok(new Ipv6Address(
+            return Ok(_Ipv6FromSegments(
                 left[0],
                 left[1],
                 left[2],
@@ -164,7 +199,7 @@ impl Ipv6Address {
             index += 1
         }
 
-        return Ok(new Ipv6Address(
+        return Ok(_Ipv6FromSegments(
             segments[0],
             segments[1],
             segments[2],
@@ -205,9 +240,9 @@ impl Ipv6Address {
             uint16(self.Segment7),
         ]
 
-        let mut bestStart: uint := 8
+        let mut bestStart:  uint := 8
         let mut bestLength: uint := 0
-        let mut index: uint := 0
+        let mut index:      uint := 0
 
         while index < 8 {
             if segments[index] != 0 {
@@ -218,14 +253,14 @@ impl Ipv6Address {
             let start := index
 
             while index < 8 &&
-            segments[index] == 0 {
+                segments[index] == 0 {
                 index += 1
             }
 
             let length := index - start
 
             if length >= 2 &&
-            length > bestLength {
+                length > bestLength {
                 bestStart = start
                 bestLength = length
             }
@@ -242,11 +277,12 @@ impl Ipv6Address {
             }
 
             if !result.IsEmpty &&
-            !result.EndsWith(":") {
+                !result.EndsWith(":") {
                 result = try result + ":"
             }
 
-            result = try result + _Ipv6SegmentToString(segments[index])
+            let segment := segments[index]
+            result = try result + _Ipv6SegmentToString(segment)
             index += 1
         }
 
@@ -301,13 +337,13 @@ impl Ipv6Address {
     property IsUnspecified: bool {
         get {
             return uint16(self.Segment0) == 0 &&
-            uint16(self.Segment1) == 0 &&
-            uint16(self.Segment2) == 0 &&
-            uint16(self.Segment3) == 0 &&
-            uint16(self.Segment4) == 0 &&
-            uint16(self.Segment5) == 0 &&
-            uint16(self.Segment6) == 0 &&
-            uint16(self.Segment7) == 0
+                uint16(self.Segment1) == 0 &&
+                uint16(self.Segment2) == 0 &&
+                uint16(self.Segment3) == 0 &&
+                uint16(self.Segment4) == 0 &&
+                uint16(self.Segment5) == 0 &&
+                uint16(self.Segment6) == 0 &&
+                uint16(self.Segment7) == 0
         }
     }
 
@@ -323,13 +359,13 @@ impl Ipv6Address {
     property IsLoopback: bool {
         get {
             return uint16(self.Segment0) == 0 &&
-            uint16(self.Segment1) == 0 &&
-            uint16(self.Segment2) == 0 &&
-            uint16(self.Segment3) == 0 &&
-            uint16(self.Segment4) == 0 &&
-            uint16(self.Segment5) == 0 &&
-            uint16(self.Segment6) == 0 &&
-            uint16(self.Segment7) == 1
+                uint16(self.Segment1) == 0 &&
+                uint16(self.Segment2) == 0 &&
+                uint16(self.Segment3) == 0 &&
+                uint16(self.Segment4) == 0 &&
+                uint16(self.Segment5) == 0 &&
+                uint16(self.Segment6) == 0 &&
+                uint16(self.Segment7) == 1
         }
     }
 
@@ -414,7 +450,7 @@ impl Ipv6Address {
      * Errors:
      * - AddressError.InvalidIpv6: The character is not hexadecimal.
      */
-    fn _Ipv6HexDigitValue(value: char) Result[byte, AddressError] {
+    static fn _Ipv6HexDigitValue(value: char) Result[byte, AddressError] {
         if !value.IsHexDigit {
             return Err(AddressError.InvalidIpv6)
         }
@@ -443,7 +479,7 @@ impl Ipv6Address {
      * Standards:
      * - RFC 5952 sections 4.1 and 4.3.
      */
-    fn _Ipv6SegmentToString(value: uint16) Result[string, StringError] {
+    static fn _Ipv6SegmentToString(value: uint16) Result[string, StringError] {
         if value == 0 {
             return Ok("0")
         }
@@ -455,7 +491,7 @@ impl Ipv6Address {
             byte(value & 0x0f),
         ]
 
-        let mut result := ""
+        let mut result  := ""
         let mut started := false
 
         for digit in digits {
@@ -463,7 +499,11 @@ impl Ipv6Address {
                 continue
             }
 
-            result = try result + digit.ToString(byte.ByteStringFormat.Hexadecimal)
+            let mut code := digit + byte('0')
+            if digit > 9 {
+                code = digit - 10 + byte('a')
+            }
+            result = try result + char(code)
             started = true
         }
 
@@ -495,7 +535,7 @@ impl Ipv6Address {
      * Standards:
      * - RFC 4291 section 2.2.
      */
-    fn _ParseIpv6Side(text: string, segments: ref mut uint16[8], allowIpv4: bool) Result[uint, AddressError] {
+    static fn _ParseIpv6Side(text: string, segments: ref mut uint16[8], allowIpv4: bool) Result[uint, AddressError] {
         if text.IsEmpty {
             return Ok(0)
         }
@@ -505,13 +545,13 @@ impl Ipv6Address {
 
         for part in text.Split(":") {
             if parsedIpv4 ||
-            part.IsEmpty {
+                part.IsEmpty {
                 return Err(AddressError.InvalidIpv6)
             }
 
             if part.Contains(".") {
                 if !allowIpv4 ||
-                count > 6 {
+                    count > 6 {
                     return Err(AddressError.InvalidIpv6)
                 }
 
@@ -522,12 +562,12 @@ impl Ipv6Address {
                 let bytes := ipv4.Bytes
 
                 segments[count] =
-                (uint16(bytes[0]) << 8) |
-                uint16(bytes[1])
+                      (uint16(bytes[0]) << 8)
+                    | uint16(bytes[1])
 
                 segments[count + 1] =
-                (uint16(bytes[2]) << 8) |
-                uint16(bytes[3])
+                      (uint16(bytes[2]) << 8)
+                    | uint16(bytes[3])
 
                 count += 2
                 parsedIpv4 = true
@@ -566,14 +606,14 @@ impl Ipv6Address {
      * Standards:
      * - RFC 4291 section 2.2.
      */
-    fn _ParseIpv6Segment(text: string) Result[uint16, AddressError] {
+    static fn _ParseIpv6Segment(text: string) Result[uint16, AddressError] {
         if text.Len == 0 ||
-        text.Len > 4 {
+            text.Len > 4 {
             return Err(AddressError.InvalidIpv6)
         }
 
         let mut value: uint16 := 0
-        let mut index: uint := 0
+        let mut index: uint   := 0
 
         while index < text.Len {
             let digit := try _Ipv6HexDigitValue(text.CharAt(index))
@@ -584,4 +624,70 @@ impl Ipv6Address {
 
         return Ok(value)
     }
+}
+
+/**
+ * Reads 16 bits in network byte order. The caller checks the length.
+ */
+fn _ReadUint16(buffer: ref byte[], offset: uint) uint16 {
+    return (uint16(buffer[offset]) << 8) | uint16(buffer[offset + 1])
+}
+
+/**
+ * Reads an address in network byte order. The caller checks the length.
+ */
+fn _ReadIpv6Address(buffer: ref byte[], offset: uint) Ipv6Address {
+    return _Ipv6FromSegments(
+        _ReadUint16(ref buffer, offset + 0),
+        _ReadUint16(ref buffer, offset + 2),
+        _ReadUint16(ref buffer, offset + 4),
+        _ReadUint16(ref buffer, offset + 6),
+        _ReadUint16(ref buffer, offset + 8),
+        _ReadUint16(ref buffer, offset + 10),
+        _ReadUint16(ref buffer, offset + 12),
+        _ReadUint16(ref buffer, offset + 14),
+    )
+}
+
+/**
+ * Builds an address without calling the initializer, whose register receiver
+ * the native track cannot lower yet.
+ */
+fn _Ipv6FromSegments(
+    segment0: uint16,
+    segment1: uint16,
+    segment2: uint16,
+    segment3: uint16,
+    segment4: uint16,
+    segment5: uint16,
+    segment6: uint16,
+    segment7: uint16,
+) Ipv6Address {
+    let mut address := Ipv6Address(0)
+    address.Segment0 = bit[16](segment0)
+    address.Segment1 = bit[16](segment1)
+    address.Segment2 = bit[16](segment2)
+    address.Segment3 = bit[16](segment3)
+    address.Segment4 = bit[16](segment4)
+    address.Segment5 = bit[16](segment5)
+    address.Segment6 = bit[16](segment6)
+    address.Segment7 = bit[16](segment7)
+    return address
+}
+
+/**
+ * Decodes the fixed 40-byte header. The caller checks the length.
+ */
+fn _ReadIpv6Header(buffer: ref byte[]) Ipv6WireHeader {
+    let mut header := Ipv6WireHeader(0)
+    header.Version = bit[4](buffer[0] >> 4)
+    header.Dscp = bit[6](((buffer[0] & 0x0F) << 2) | (buffer[1] >> 6))
+    header.Ecn = _EcnFromBits((buffer[1] >> 4) & 0x03)
+    header.FlowLabel = bit[20](uint32(buffer[1] & 0x0F) * 65536 + uint32(_ReadUint16(ref buffer, 2)))
+    header.PayloadLength = _ReadUint16(ref buffer, 4)
+    header.NextHeader = IpProtocol(bit[8](buffer[6]))
+    header.HopLimit = buffer[7]
+    header.SourceIp = _ReadIpv6Address(ref buffer, 8)
+    header.DestinationIp = _ReadIpv6Address(ref buffer, 24)
+    return header
 }

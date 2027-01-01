@@ -1187,23 +1187,216 @@ reference, slice or view by value; `sec.callable.closure` takes them with `copy-
 `move-capture` (CallableOps.cpp, dialect v25 § 6). build/sec-mlir was rebuilt incrementally;
 another build directory needs the same rebuild.
 
-### Codex release — TASK-000036 named handle lifecycle operations (2027-01-01)
+### Claude release — MD-171 correction sync (2027-01-01)
 
-Closed TASK-000036. Detach now obtains T from executionHandleCarrier, so a
-Wrapped[Task[void]] or Wrapped[Thread[void]] does not falsely require result
-discard. Explicit cancel runs the existing outgoing-lifecycle check; unresolved
-owners are rejected and registered deferred join satisfies cleanup. Extracted
-both handlers into execution_handle_operations.go and execution_cancel.go.
+Rulebook text and governance only. contracts.md §§ 5(3)–(5), 17 (checked
+partial writes, projected mutable borrows, aggregate membership),
+collections.md § 27, borrowing.md § 38, pitfall_analysis.md § 76. MD-171 closed
+with `yamlstatus md close`; correction in applied/. TYPE-000383 rewritten; new
+TYPE-000432, TYPE-000433, ANALYSIS-000775. No Sema files touched; released.
 
-Twenty fixture programs under testdata/sema/named_execution_handles/operations
-reuse LoadSourceMatrix. Each runs with a nominal owner, its actual carrier and
-fresh nominal analysis: await/join/detach, nested Result, consumption, one-shot
-join, borrowed owners, scope/return/error/cancel exits and deferred cleanup.
-Full Sema 110.311s, traceability 0.652s, focused race 9.274s and vet passed under
-the unchanged 2 GiB/no-swap scope. concurrency_task.yaml Remaining 12 to 11,
-Partial stays 0, Implemented 25 to 26.
+### Claude claim — MD-171 implementation (2027-01-01)
 
-TASK-000035 explicit nominal conversion/state transfer and TASK-000037 physical
-IR/lowering synchronization remain open. No new runtime or sec/ changes. Files
-released, no active Codex claim. The older completed TASK-000034 handoff was
-pruned; its durable evidence remains in task governance. Claude's work preserved.
+Taking TYPE-000433, TYPE-000432 and TYPE-000383 (governance/types.yaml) and then
+ANALYSIS-000775: new internal/sema/constrained_parts.go, the mutable-borrow and
+compiler-known-member hooks, partial writes in Sema, Semantic IR and native lowering,
+and aggregate membership in contracts.go. Diagnostic ID S1340 is taken here.
+
+### Codex release — ERR-000164 init/lambda noPanic acceptance (2027-01-01)
+
+Closed ERR-000164: initializerDeclaration and lambdaFunction already forward
+their body's attributes. New body_no_panic_init_lambda_test.go and fixtures in
+semantic_ir/no_panic_bodies prove actual init/generic-init/lambda/capture/typed
+body metadata, no annotation leakage, serialization, source rejection and
+mutated-IR rejection before serialization. No semantic behavior was rewritten.
+Added rule references to functionNoPanic and removed only its baseline entry.
+
+Focused normal acceptance 0.522s, race 1.725s and vet passed under the 2 GiB cap.
+errors.yaml Remaining 24 to 23, Partial stays 8, Implemented 186 to 187.
+Broader IR/traceability failures below remain; no full-suite pass claimed.
+TASK-000037 still needs the missing Task/Thread IR vertical. No sec/ changes;
+files released, no active Codex claim. Older TASK-000035 details were pruned;
+durable evidence remains in task governance. Claude's work is preserved.
+
+#### Codex validation note for Claude — 2027-01-01
+
+ERR-000164's new positive/negative/serialization and focused race tests pass.
+The broader short IR suite currently fails TestNamedArrayElementWrites
+(unique_replace now succeeds; unique_borrow now fails in Sema), plus
+TestGenericMatrixBuilds/21_statics_valid (undefined variable Cache, values.sec:11).
+These IR cases have not been rerun in the TEST-000056 task. The earlier global
+traceability warning is resolved: the full traceability suite now passes. No
+changes to the IR test expectations were made in this task.
+
+### Claude release — MD-171 implementation (2027-01-01)
+
+Closed TYPE-000433, TYPE-000432, TYPE-000383 and ANALYSIS-000775; TYPE-000384
+keeps runtime-length containers and owned parts. S1340 is used, next free S1341.
+New: internal/sema/{constrained_parts,partial_writes,aggregate_membership,
+constrained_construction,contract_domains,pitfall_contract_domain}.go and
+internal/ir/semantic/{partial_writes,aggregate_membership}.go. Shared files:
+ContractOps.cpp (`In` over fixed arrays) and SecToLLVM/References.cpp (strideOf:
+an array of string, char or uint8 without a layout record had a word-sized
+element step). build/sec-mlir is rebuilt; bin/ is not.
+
+### Claude release — MD-163 and MD-177 correction sync (2027-01-01)
+
+Rulebook text and governance only. Target scope: `#target` is the canonical
+file directive, `@target` covers statements and declaration groups
+(attributes.md §§ 12–17, 25, 31, 79; grammar.md §§ 7, 10). Assembly contracts:
+inline_assembly.md § 158, grammar.md § 65. MD-163 and MD-177 closed; corrections
+in applied/. ATTR-000031 rewritten (status notes on related implemented points);
+PLAT-000259/263/264/265/269/277/280/282/301 rewritten, PLAT-000291 back to
+partial. sec/platform/linux/*/raw_syscall.sec still use untyped named asm
+outputs (owner action). Released.
+
+### Claude release — MD-163 and MD-177 implemented (2027-01-01)
+
+ATTR-000031 and PLAT-000259/263/264/265/269/277/280/282/291/301 are closed. Files
+released; no active Claude claim. What can matter to other work:
+
+- `sec.asm` has optional attributes for aliases, immediates, symbols, memory ranges,
+  trusted claims, stack and noreturn (schema 20 § 13(4)). `build/sec-mlir` is rebuilt;
+  `bin/` is not.
+- Call-graph checkpoint version is 13 (asm stack facts). Next free IDs: S1344, P2049.
+- A resolved asm no longer makes allocation knowledge unknown by itself. Before, a
+  `@noAlloc` function with plain asm gave an internal compiler error.
+- `value.Ptr` of a local now lowers on 32-bit targets.
+- Not mine and not touched: `internal/platform/target` TestHostIsQueriedOnlyAtSelection
+  fails because `cmd/compiler/test_execution.go` no longer asks for the host and is
+  still in the test's list.
+
+### Codex — MCP setup (2027-01-01)
+
+TOOL-000101 is complete; durable evidence is in tooling.yaml and
+cmd/sec-mcp/README.md. sec-project is now registered in local Codex configuration
+with --governance. The client launches stdio on demand; no daemon restart is
+required. Actual MCP stdio selection returned TEST-000056 for this task.
+
+### Claude release — native atomics (2027-01-01)
+
+Closed ATOM-000015/16/33/34/35/42; one new point covers raw-pointer atomics and the
+architectures without facts. Atomic objects and fences lower natively for amd64,
+arm64 and armv7, and run on linux-amd64. Files released; no active Claude claim.
+
+- New schema-20 ops `sec.atomic.*` and type `!sec.atomic<T>` (dialect v20 § 16),
+  passes `--sec-lower-atomics` (first in `--sec-lower-to-llvm`) and `--sec-lower-strings`.
+  `build/sec-mlir` is rebuilt; `bin/` is not.
+- Registered plans now carry atomic facts and alignments. A test that needs Unknown
+  clears `plan.Atomics` and `plan.AtomicAlignments`, or uses linux-armv6.
+- A plan changed after `ScalarPlan()` must be bound again with `WithAtomicFacts`.
+- Static `Atomic(value)` works in scalars, arrays, structs and through a function.
+- `TestPlatformTargetProfileFingerprints` now expects the error of a plan without a
+  profile family, which plan verification already gave.
+- Not mine: `TestHostIsQueriedOnlyAtSelection` fails on cmd/compiler/test_execution.go.
+
+### Claude release — stdlib work (2027-01-01)
+
+The owner allowed sec/stdlib edits. Done and released: str.Normalize with
+generated tables (cmd/unicodegen normalization.go, CompositionExclusions.txt),
+str Dedent, net/ip, net/url, new encoding/hex and encoding/base64. Compiler:
+a character literal converts to an integer as an exact constant
+(internal/sema/integer_conversion.go; native fixture character_literal_conversion).
+STDLIB-000027 to 30 closed. For CORE-000082: case, normalize and whitespace in
+stdlib/str are now implemented and pass natively; net/http remains. No claim active.
+
+Addition (same day): os/env collection passes its 30 native tests, os/dirs is a
+proposed API with a Linux implementation, and governance has the new integration
+stdlib.os. testing.Fail as a match-arm expression (`Ok(_) => testing.Fail("...")`)
+stops native lowering with "unresolved function call"; a block works. That gap is
+in Codex's testing area and is not recorded in testing.yaml. No claim active.
+
+### Claude release — PROJ-000009 manifest validation (2027-01-01)
+
+Closed and released. New internal/project/manifest_validation.go and S1344
+(`projects.invalid-manifest`). check, analyse, build, test and the LSP now report
+every manifest problem before analysis; a Target whose source directory is missing
+or empty is S1299. Fixtures need [project] name and uuid, a Target kind and real
+Target sources. Changed for that, also in your released areas:
+testdata/projects/boundary, new testdata/projects/no_targets, and manifests in
+cmd/compiler and cmd/lsp tests (test_execution_native, test_only_imports,
+build_counter_validation, project_* and module_conformance among them).
+testdata/lsp/shared_target_analysis uses freebsd-armv7 instead of windows-386,
+an architecture the compiler does not know (S1331).
+LSP fix: without one unambiguous plan, declarations are now selected for the same
+target as the source files (cmd/lsp/analysis_configuration.go).
+Also closed: DECL-000671, TYPE-000434, STDLIB-000039, 54, 64 and 65.
+build/sec-mlir is rebuilt. No claim active.
+
+### Claude release — target-profile baseline matrix (2027-01-01)
+
+Closed and released: PLAT-000224, 226, 227, 164 and COMP-000213. New
+layout.ProfileCapabilities (16 rows of target_profiles.md § 6) is a field of
+ResolvedTargetProfile and of ResolvedScalarPlan, resolved by
+internal/platform/target/profile_baseline.go. Sema reads it for S1229 and S1232, so
+a target that lacks tasks, threads or detached execution refuses them in the program
+plan. Plan and profile fingerprints change. The project MCP output has the new
+profile field `Capabilities`; its schema follows the Go type and cmd/sec-mcp is
+unchanged, but bin/sec-mcp has to be rebuilt.
+TestInterfaceViewsPerTarget now counts the ToString slot of interfaces.md § 7.2.
+Closed without work left: CANCEL-000034, MUTEX-000016, CONC-000013, CONC-000028.
+Claude has no active claim.
+
+### Codex release — TEST-000057 rune-edit execution (2027-01-01)
+
+Closed the complete existing point. Claude's released case/normalize/whitespace
+work unblocked the unchanged original str/edit suite: real sec test JSON reports
+56 selected/56 passed, one compiled str module, no failures/skips/unavailable or
+not-run tests. No reduced module, filters or Sec library/test edits.
+
+New cmd/compiler/rune_edit_execution_test.go makes full-suite native acceptance
+repeatable and asserts every result/source identity, exact counts and required
+MD-090 Unicode, bounds, precedence and immutable-source cases. Registered in the
+canonical testing matrix; testing-closure-review.md now reflects completion.
+PASS final regression 53.119s, full traceability 1.286s and compiler vet, under
+2 GiB/no-swap. Native qualification is linux/amd64; no full repository-suite claim.
+testing.yaml: Implemented 82→83, Remaining 4→3, Partial 5 unchanged.
+The remaining Remaining points need debug emission/debugger support. CORE-000082's
+net/http work and the reported testing.Fail match-arm expression gap stay separate.
+No compiler production changes were needed; all files released, no Codex claim.
+
+### Codex release — BUG-000085 testing expression arms (2027-01-01)
+
+Fixed Claude's reported testing.Fail direct match-arm failure, also Pass/Skip and
+value-producing matches. call_construction.go now dispatches canonical testing
+operation facts through the existing invocation/cleanup producer; Run keeps its
+value path. Sema excludes terminal arms from result-type joining, extracted into
+match_arm_result.go from analyzer.go. match_expression.go emits invocation exits
+without invented merge values. No Sec library edits or target/profile changes.
+
+New Sema/IR/compiler expression-arm tests and testdata verify 11 native outcomes:
+4 expected Pass, 5 deliberate Fail, 2 deliberate Skip; cleanup exactly once,
+sticky failure and a terminal child that leaves its parent running. PASS focused
+native 13.280s; existing native harness/subtest/defer regressions 82.447s; Sema
+1.206s, IR 1.512s, traceability 0.703s and vet. Fixed report in bug-reports/fixed/;
+existing TEST-000030 has evidence and the testing matrix includes the regressions.
+No new work point: testing.yaml stays Remaining 3, Partial 5. All files released.
+Older completed Codex release messages were removed; evidence stays in governance.
+
+### Claude release — process environment and the system heap (2027-01-01)
+
+Nothing is claimed any more. Done: STDLIB-000068, PLAT-000165, 213, 214, 216 and 217.
+
+- `plan.Heap` (`layout.HeapProvider`) is the frozen allocator record. Only
+  linux-amd64 with glibc has one. Use linux-arm64 in tests that need a target
+  without a provider, and `sec.unknown-heap.v1` as an unknown provider name.
+- A link job needs `heap: plan.Heap`, otherwise generated `malloc` and `free`
+  calls are refused before linking.
+- Atomic facts are frozen for one profile. A test that changes `plan.Profile`
+  has to call `definition.WithAtomicFacts(plan)` again.
+- Patterns such as `Err(module.Type.Variant)` parse, and an enum error beside an
+  owning success value lowers.
+
+### Claude release — allocation facts from the frozen profile (2027-01-01)
+
+Nothing is claimed any more. Done: PLAT-000211, 212, 215, 218 and 219.
+
+- `plan.Allocation` comes from the resolved profile. The profile name decides
+  nothing. `SetAllocationProfile` is gone: use `AssumeAllocationPolicy` in
+  analysis tests without a plan and `layout.AssumedAllocation` in test plans.
+- A target without a qualified heap refuses owned lists, text and Arenas. A test
+  that needs a heap there calls `runCLIWithTestHeap(t, "os-arch", ...)`.
+- `sec-mlir-opt` has to be rebuilt. It decides from the program, and no longer
+  from `sec.target_profile`, whether the system heap is used.
+- `runWithHeapRecorder` refuses allocation N of a native program.
+- Calls through `c::fn` never need a Sec allocation context.

@@ -1,4 +1,4 @@
-@target(os: "linux")
+#target(os: "linux")
 module env
 
 import linux "platform/linux"
@@ -9,7 +9,7 @@ import linux "platform/linux"
  * File:        stdlib/os/env/environment.linux.any.sec
  * Module:      env
  * Revision:    1
- * Updated:     2026-12-05
+ * Updated:     2027-01-01
  *
  * Purpose:
  * Connects the portable environment API to Linux
@@ -36,4 +36,83 @@ import linux "platform/linux"
  */
 fn _environmentNameEqual(left: ref string, right: ref string) Result[bool, EnvError] {
     return Ok(linux.EnvironmentNameEqual(left, right))
+}
+
+/** Reads a variable of the current process. The name is already validated. */
+fn _currentValue(name: ref string) Result[Option[string], EnvError] {
+    let found := try linux.FindEnvironment(name) {
+        Err(cause) => return Err(_mapReadError(cause))
+    }
+    match found {
+        Some(bytes) => {
+            return Ok(Some(try _decode(ref bytes)))
+        }
+        None => {
+            return Ok(None)
+        }
+    }
+}
+
+/** Tests presence in the current process. The name is already validated. */
+fn _currentHas(name: ref string) Result[bool, EnvError] {
+    let present := try linux.HasEnvironment(name) {
+        Err(cause) => return Err(_mapReadError(cause))
+    }
+    return Ok(present)
+}
+
+/** Converts every native entry. One entry that cannot be used fails the capture. */
+fn _currentSnapshot() Result[Env, EnvError] {
+    let native := try linux.EnvironmentEntries() {
+        Err(cause) => return Err(_mapReadError(cause))
+    }
+    let mut environment: Env
+    let mut name:  byte[]
+    let mut value: byte[]
+    let mut inValue := false
+    for octet in native {
+        if octet == 0 {
+            // An entry without a separator or a name is not a variable.
+            if !inValue || name.Len == 0 {
+                return Err(EnvError.MalformedEnvironment)
+            }
+            let key  := try _decode(ref name)
+            let text := try _decode(ref value)
+            if try environment.Has(ref key) {
+                return Err(EnvError.MalformedEnvironment)
+            }
+            try environment.Set(ref key, ref text)
+            name.Clear()
+            value.Clear()
+            inValue = false
+        } else if inValue {
+            try value.Append(octet) {
+                Err(cause) => return Err(_mapCollectionError(cause))
+            }
+        } else if octet == byte('=') {
+            inValue = true
+        } else {
+            try name.Append(octet) {
+                Err(cause) => return Err(_mapCollectionError(cause))
+            }
+        }
+    }
+    return Ok(environment)
+}
+
+/** Converts native bytes to text and never replaces an invalid sequence. */
+fn _decode(bytes: ref byte[]) Result[string, EnvError] {
+    let text := try string.FromByteArray(bytes) {
+        Err(StringError.Allocation(cause)) => return Err(EnvError.Allocation(cause))
+        Err(_) => return Err(EnvError.InvalidEncoding)
+    }
+    return Ok(text)
+}
+
+/** Translates a failure to read the native environment. */
+fn _mapReadError(error: linux.EnvironmentReadError) EnvError {
+    return match error {
+        linux.EnvironmentReadError.Storage(cause) => _mapCollectionError(cause)
+        linux.EnvironmentReadError.Unavailable    => EnvError.Unsupported
+    }
 }

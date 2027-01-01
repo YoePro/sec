@@ -1,0 +1,177 @@
+module hex
+
+import "str"
+
+/*
+ * Sec Standard Library - encoding/hex - Hexadecimal text
+ *
+ * File:        stdlib/encoding/hex/hex.sec
+ * Module:      hex
+ * Revision:    1
+ * Updated:     2027-01-01
+ * Author:      Jonas Engström
+ *
+ * Purpose:
+ * Converts bytes to hexadecimal text and back.
+ *
+ * Allocation:
+ * Encoding and decoding allocate only their result.
+ *
+ * Standards:
+ * - RFC 4648 section 8 - Base 16 Encoding
+ *     https://www.rfc-editor.org/rfc/rfc4648#section-8
+ *
+ * Rulebook:
+ * rules/library/stdlib.md
+ */
+
+/*
+ * Representation rationale: a union carries the byte offset of the failing
+ * character, which an enum cannot.
+ */
+type HexError union error {
+    /** The text has an odd number of digits. */
+    InvalidLength(uint),
+
+    /** The byte at this offset is not a hexadecimal digit. */
+    InvalidDigit(uint),
+
+    /** The result could not be allocated. */
+    Allocation(CollectionError),
+}
+
+/**
+ * Encodes bytes as lowercase hexadecimal text.
+ *
+ * Parameters:
+ * - data: Borrowed bytes in output order.
+ *
+ * Returns:
+ * Two digits for each byte, most significant first.
+ *
+ * Errors:
+ * - HexError.Allocation: The text could not be allocated.
+ *
+ * Allocation:
+ * Allocates the returned text.
+ */
+fn Encode(data: ref byte[]) Result[string, HexError] {
+    return _EncodeWith(ref data, byte('a'))
+}
+
+/**
+ * Encodes bytes as uppercase hexadecimal text, the form of RFC 4648.
+ *
+ * Parameters:
+ * - data: Borrowed bytes in output order.
+ *
+ * Returns:
+ * Two digits for each byte, most significant first.
+ *
+ * Errors:
+ * - HexError.Allocation: The text could not be allocated.
+ *
+ * Allocation:
+ * Allocates the returned text.
+ */
+fn EncodeUpper(data: ref byte[]) Result[string, HexError] {
+    return _EncodeWith(ref data, byte('A'))
+}
+
+/**
+ * Decodes hexadecimal text.
+ *
+ * Description:
+ * Accepts uppercase and lowercase digits. Separators, prefixes and white
+ * space are rejected.
+ *
+ * Parameters:
+ * - text: The hexadecimal digits.
+ *
+ * Returns:
+ * One byte for each pair of digits.
+ *
+ * Errors:
+ * - HexError.InvalidDigit: A byte is not a hexadecimal digit.
+ * - HexError.InvalidLength: Every digit is valid, but their number is odd.
+ * - HexError.Allocation: The bytes could not be allocated.
+ *
+ * Allocation:
+ * Allocates the returned array.
+ */
+fn Decode(text: string) Result[byte[], HexError] {
+    let mut result: byte[]
+    let mut index:  uint := 0
+    let mut high:   byte := 0
+
+    while index < text.SizeOf {
+        let digit := _DigitValue(text.ByteAt(index))
+        if digit > 15 {
+            return Err(HexError.InvalidDigit(index))
+        }
+        if index % 2 == 0 {
+            high = digit
+        } else {
+            let value := (high << 4) | digit
+            try result.Append(value) {
+                Err(cause) => return Err(HexError.Allocation(cause))
+            }
+        }
+        index += 1
+    }
+
+    if text.SizeOf % 2 != 0 {
+        return Err(HexError.InvalidLength(text.SizeOf))
+    }
+    return Ok(result)
+}
+
+fn _EncodeWith(data: ref byte[], letter: byte) Result[string, HexError] {
+    let mut result := try new str.Builder(0) {
+        Err(cause) => return Err(HexError.Allocation(cause))
+    }
+    let mut index: uint := 0
+
+    while index < data.Len {
+        let high := rune(_Digit(data[index] >> 4, letter))
+        let low  := rune(_Digit(data[index] & 0x0F, letter))
+        try result.Append(high) {
+            Err(cause) => return Err(HexError.Allocation(cause))
+        }
+        try result.Append(low) {
+            Err(cause) => return Err(HexError.Allocation(cause))
+        }
+        index += 1
+    }
+
+    let text := try result.Finish() {
+        Err(cause) => return Err(HexError.Allocation(cause))
+    }
+    return Ok(text)
+}
+
+/**
+ * Returns the ASCII digit of a value in 0..15.
+ */
+fn _Digit(value: byte, letter: byte) byte {
+    if value < 10 {
+        return value + byte('0')
+    }
+    return value - 10 + letter
+}
+
+/**
+ * Returns the value of an ASCII digit, or 255 for any other byte.
+ */
+fn _DigitValue(digit: byte) byte {
+    if digit in byte('0')..byte('9') {
+        return digit - byte('0')
+    }
+    if digit in byte('a')..byte('f') {
+        return digit - byte('a') + 10
+    }
+    if digit in byte('A')..byte('F') {
+        return digit - byte('A') + 10
+    }
+    return 255
+}

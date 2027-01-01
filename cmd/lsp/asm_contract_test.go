@@ -17,15 +17,15 @@ func TestAsmContractLSP(t *testing.T) {
 	}
 	path := filepath.Join(root, "main.sec")
 	uri := uriFromPath(path)
-	const text = "module main\n\nfn main() int {\n    unsafe {\n        asm {\n            \"nop; ret\"\n            inputs: x1(int64(1i))\n            outputs: x0(result)\n            clobbers: memory\n        }\n    }\n    return 0\n}\n"
+	const text = "module main\n\nfn main() int {\n    unsafe {\n        asm {\n            \"nop; ret\"\n            inputs: x1(int64(1i))\n            outputs: x0(result: int64)\n            clobbers: memory\n        }\n    }\n    return 0\n}\n"
 	for _, test := range []struct {
 		arch, source string
 		codes        string
 		hover        []string
 	}{
-		{"arm64", strings.Replace(strings.Replace(text, "; ret", "", 1), "x0(result)", "x0", 1), "", []string{"Target: linux/arm64", "Dialect: GNU AArch64", "Contract: valid", "checked by the target's assembler", "x1: int64", "x0 (not used)", "any memory"}},
-		{"arm64", strings.Replace(text, "x0(result)", "x0", 1), "S1334", []string{"Contract: has errors"}},
-		{"amd64", strings.Replace(strings.Replace(text, "; ret", "", 1), "x0(result)", "x0", 1), "S1332 S1332", []string{"Contract: has errors"}},
+		{"arm64", strings.Replace(strings.Replace(text, "; ret", "", 1), "x0(result: int64)", "x0", 1), "", []string{"Target: linux/arm64", "Dialect: GNU AArch64", "Contract: valid", "checked by the target's assembler", "x1: int64", "x0 (not used)", "any memory"}},
+		{"arm64", strings.Replace(text, "x0(result: int64)", "x0", 1), "S1334", []string{"Contract: has errors"}},
+		{"amd64", strings.Replace(strings.Replace(text, "; ret", "", 1), "x0(result: int64)", "x0", 1), "S1332 S1332", []string{"Contract: has errors"}},
 	} {
 		manifest := "[variant.default]\nos = \"linux\"\narch = \"" + test.arch + "\"\n\n[target.app]\nsource = \".\"\nvariants = [\"default\"]\n"
 		if err := os.WriteFile(filepath.Join(root, ".sec", "sec.toml"), []byte(manifest), 0o644); err != nil {

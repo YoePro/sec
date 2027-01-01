@@ -25,17 +25,24 @@ type UserInfo string
 impl UserInfo {
     /** Parses and validates encoded RFC 3986 userinfo. */
     static fn Parse(value: string) Result[UserInfo, ParseError] {
-        return Err(ParseError.EmptyInput)
+        let invalid := _FirstInvalidByte(value, Component.UserInfo, 0, value.SizeOf)
+        if invalid < value.SizeOf {
+            if value.ByteAt(invalid) == byte('%') {
+                return Err(ParseError.InvalidPercentEncoding(invalid))
+            }
+            return Err(ParseError.InvalidUserInfo(invalid))
+        }
+        return Ok(UserInfo(value))
     }
 
     /** Percent-encodes decoded UTF-8 userinfo text. */
     static fn FromDecoded(value: string) UserInfo {
-        return UserInfo("")
+        return UserInfo(_EncodeOrPanic(value, Component.UserInfo))
     }
 
     /** Decodes percent escapes and validates UTF-8. */
     fn Decode() Result[string, PercentError] {
-        return Err(PercentError.InvalidEscape(0))
+        return PercentDecode(string(self))
     }
 }
 
@@ -44,20 +51,27 @@ type Port string
 impl Port {
     /** Parses RFC 3986 generic port syntax, including the empty port spelling. */
     static fn Parse(value: string) Result[Port, ParseError] {
-        return Err(ParseError.EmptyInput)
+        let invalid := _FirstNonDigit(value, 0, value.SizeOf)
+        if invalid < value.SizeOf {
+            return Err(ParseError.InvalidPort(invalid))
+        }
+        return Ok(Port(value))
     }
 
     /** Creates a decimal port spelling from a network-compatible 16-bit port. */
     static fn FromNumber(value: uint16) Port {
-        // Todo: Implement net/url/authority.sec/Port.FromNumber
-        return ""
+        let text := try value.ToString() {
+            Err(_) => {
+                panic "net/url: allocation failed"
+            }
+        }
+        return Port(text)
     }
 
     /** Returns true when an explicit colon was followed by no port digits. */
     property IsEmpty: bool {
         get {
-            // Todo: Implement net/url/authority.sec/Port.IsEmpty
-            return string(self) == ""
+            return string(self).SizeOf == 0
         }
     }
 
@@ -72,8 +86,29 @@ impl Port {
      * - PortError.OutOfRange: The value is empty or exceeds 65535.
      */
     fn Number() Result[uint16, PortError] {
-        // Todo: Implement net/url/authority.sec/Port.Number
-        return Err(PortError.OutOfRange("1"))
+        let text    := string(self)
+        let invalid := _FirstNonDigit(text, 0, text.SizeOf)
+        if invalid < text.SizeOf {
+            return Err(PortError.InvalidDigit(invalid))
+        }
+        if text.SizeOf == 0 {
+            return Err(PortError.OutOfRange(text))
+        }
+
+        let mut number: uint32 := 0
+        let mut index:  uint   := 0
+        while index < text.SizeOf {
+            number = number * 10 + uint32(text.ByteAt(index) - byte('0'))
+            if number > 65535 {
+                return Err(PortError.OutOfRange(text))
+            }
+            index += 1
+        }
+
+        let port := try uint16(number) {
+            Err(_) => return Err(PortError.OutOfRange(text))
+        }
+        return Ok(port)
     }
 }
 
@@ -84,23 +119,35 @@ type Authority struct {
 }
 
 impl Authority {
+    /** Creates an authority with only a host. */
     init(host: Host) {
+        self.UserInfo = None
+        self.Host = host
+        self.Port = None
     }
 
+    /** Creates an authority with a host and a port. */
     init(host: Host, port: Port) {
+        self.UserInfo = None
+        self.Host = host
+        self.Port = Some(port)
     }
 
+    /** Creates an authority with user information. */
     init(userInfo: UserInfo, host: Host, port: Option[Port]) {
+        self.UserInfo = Some(userInfo)
+        self.Host = host
+        self.Port = port
     }
 
     /** Parses an authority without the leading `//`. */
     static fn Parse(value: string) Result[Authority, ParseError] {
-        return Err(ParseError.EmptyInput)
+        return _ParseAuthority(value, 0, value.SizeOf)
     }
 
     /** Serializes userinfo, host, and optional port without leading `//`. */
     fn ToString() Result[string, StringError] {
-        return Ok("")
+        return _AuthorityText(ref self, false)
     }
 
     /**
@@ -111,6 +158,143 @@ impl Authority {
      * literal `REDACTED` before the `@` delimiter.
      */
     fn Redacted() string {
-        return ""
+        return try _AuthorityText(ref self, true) {
+            Err(_) => {
+                panic "net/url: allocation failed"
+            }
+        }
     }
+}
+
+/**
+ * Returns the first byte in start..<end that is not a decimal digit, or end.
+ */
+fn _FirstNonDigit(value: string, start: uint, end: uint) uint {
+    let mut index := start
+    while index < end {
+        if value.ByteAt(index) not in byte('0')..byte('9') {
+            return index
+        }
+        index += 1
+    }
+    return end
+}
+
+/**
+ * Parses the authority in start..<end. Error offsets refer to value.
+ */
+fn _ParseAuthority(value: string, start: uint, end: uint) Result[Authority, ParseError] {
+    let mut userInfo: Option[UserInfo] := None
+    let mut hostStart := start
+    let mut index     := start
+
+    // The last '@' ends the user information.
+    while index < end {
+        if value.ByteAt(index) == byte('@') {
+            hostStart = index + 1
+        }
+        index += 1
+    }
+    if hostStart > start {
+        let invalid := _FirstInvalidByte(value, Component.UserInfo, start, hostStart - 1)
+        if invalid < hostStart - 1 {
+            if value.ByteAt(invalid) == byte('%') {
+                return Err(ParseError.InvalidPercentEncoding(invalid))
+            }
+            return Err(ParseError.InvalidUserInfo(invalid))
+        }
+        let userInfoEnd := hostStart - 1
+        let text := try _Slice(value, start, userInfoEnd) {
+            Err(cause) => return Err(ParseError.Allocation(cause))
+        }
+        userInfo = Some(UserInfo(text))
+    }
+
+    // In an IP literal only a colon after the closing bracket starts a port.
+    let mut hostEnd := hostStart
+    if hostStart < end && value.ByteAt(hostStart) == byte('[') {
+        while hostEnd < end && value.ByteAt(hostEnd) != byte(']') {
+            hostEnd += 1
+        }
+        if hostEnd == end {
+            return Err(ParseError.InvalidHost(hostStart))
+        }
+        hostEnd += 1
+        if hostEnd < end && value.ByteAt(hostEnd) != byte(':') {
+            return Err(ParseError.InvalidAuthority(hostEnd))
+        }
+    } else {
+        while hostEnd < end && value.ByteAt(hostEnd) != byte(':') {
+            hostEnd += 1
+        }
+    }
+
+    let mut port: Option[Port] := None
+    if hostEnd < end {
+        let invalid := _FirstNonDigit(value, hostEnd + 1, end)
+        if invalid < end {
+            return Err(ParseError.InvalidPort(invalid))
+        }
+        let portStart := hostEnd + 1
+        let digits := try _Slice(value, portStart, end) {
+            Err(cause) => return Err(ParseError.Allocation(cause))
+        }
+        port = Some(Port(digits))
+    }
+
+    let hostText := try _Slice(value, hostStart, hostEnd) {
+        Err(cause) => return Err(ParseError.Allocation(cause))
+    }
+    let host := try Host.Parse(hostText) {
+        Err(failure) => {
+            match failure {
+                ParseError.InvalidHost(offset) => {
+                    return Err(ParseError.InvalidHost(hostStart + offset))
+                }
+                ParseError.InvalidPercentEncoding(offset) => {
+                    return Err(ParseError.InvalidPercentEncoding(hostStart + offset))
+                }
+                _ => {
+                    return Err(failure)
+                }
+            }
+        }
+    }
+
+    return Ok(Authority {
+        UserInfo: userInfo,
+        Host: host,
+        Port: port,
+    })
+}
+
+/**
+ * Serializes an authority and optionally replaces its user information.
+ */
+fn _AuthorityText(authority: ref Authority, redact: bool) Result[string, StringError] {
+    let mut result := ""
+    match authority.UserInfo {
+        Some(userInfo) => {
+            if redact {
+                result = "REDACTED@"
+            } else {
+                result = try string(userInfo) + "@"
+            }
+        }
+        None => {
+        }
+    }
+
+    let hostValue := authority.Host
+    let host      := try hostValue.ToString()
+    result = try result + host
+
+    match authority.Port {
+        Some(port) => {
+            result = try result + ":" + string(port)
+        }
+        None => {
+        }
+    }
+    return Ok(result)
 }

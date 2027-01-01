@@ -20,7 +20,7 @@ func TestBuildTargetKindComesFromTheManifest(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, ".sec"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	manifest := "[project]\nname = \"board\"\n\n[target.board]\nkind = \"firmware\"\nsource = \"cmd/board\"\n"
+	manifest := "[project]\nname = \"board\"\nuuid = '550e8400-e29b-41d4-a716-446655440000'\n\n[target.board]\nkind = \"firmware\"\nsource = \"cmd/board\"\n"
 	if err := os.WriteFile(filepath.Join(root, ".sec", "sec.toml"), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
 	}

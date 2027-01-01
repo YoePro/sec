@@ -22,7 +22,7 @@ func TestExecutionRequirementRootThreadProof(t *testing.T) {
 	}
 	for _, depth := range []AnalysisDepth{AnalysisInteractive, AnalysisStandard, AnalysisDeep} {
 		for _, state := range []layout.PhysicalThreadAvailability{layout.PhysicalThreadSupported, layout.PhysicalThreadUnknown, layout.PhysicalThreadUnsupported} {
-			plan, err := (layout.ResolvedScalarPlan{TargetOS: "test-os", TargetArch: "test-arch", Profile: "selected-profile", PointerWidthBits: 64, Endianness: layout.LittleEndian}).WithPhysicalThreadCapability(layout.PhysicalThreadCapability{Availability: state, Provenance: "target contract", Reason: "physical identity unavailable"})
+			plan, err := (layout.ResolvedScalarPlan{TargetOS: "test-os", TargetArch: "test-arch", Profile: "selected-profile", Allocation: layout.AssumedAllocation("selected-profile"), PointerWidthBits: 64, Endianness: layout.LittleEndian}).WithPhysicalThreadCapability(layout.PhysicalThreadCapability{Availability: state, Provenance: "target contract", Reason: "physical identity unavailable"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -64,7 +64,7 @@ func TestExecutionRequirementRootConformance(t *testing.T) {
 			if len(p.Errors()) != 0 {
 				t.Fatal(p.Errors())
 			}
-			plan, err := (layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: "amd64", Profile: "hosted", PointerWidthBits: 64, Endianness: layout.LittleEndian}).WithPhysicalThreadCapability(layout.PhysicalThreadCapability{Availability: layout.PhysicalThreadSupported, Provenance: "target contract"})
+			plan, err := (layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: "amd64", Profile: "hosted", Allocation: layout.AssumedAllocation("hosted"), PointerWidthBits: 64, Endianness: layout.LittleEndian}).WithPhysicalThreadCapability(layout.PhysicalThreadCapability{Availability: layout.PhysicalThreadSupported, Provenance: "target contract"})
 			if err != nil {
 				t.Fatal(err)
 			}

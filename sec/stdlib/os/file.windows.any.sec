@@ -1,4 +1,4 @@
-#target(os: "windows", arch: "any")
+#target(os: "windows")
 module os
 
 import "io"

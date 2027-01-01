@@ -47,8 +47,10 @@ func (p *Parser) parseAsmStatement() ast.Statement {
 	}
 }
 
-// parseAsmBlock retains the template and explicit operand/clobber sections.
-// Rules: rules/platform/inline_assembly.md — §§15,17–18,30,35–37.
+// parseAsmBlock retains the template and the sections, which stand in any
+// order. A repeated list section continues the list; stack and noreturn say one
+// thing and stand once.
+// Rules: rules/platform/inline_assembly.md — §§15,17–18,30,35–37,158.
 // Recovery audit: A failed section invalidates the enclosing asm statement; the
 // statement owner retains its source as invalid. Partial operands must not
 // be published as valid executable assembly after dropping a bad section.
@@ -77,28 +79,42 @@ func (p *Parser) parseAsmBlock() *ast.AsmBlock {
 			return nil
 		}
 
-		switch p.curToken.Lexeme {
+		section := p.curToken
+		ok := false
+		switch section.Lexeme {
 		case contextualInputs:
-			inputs, ok := p.parseAsmInputs()
-			if !ok {
-				return nil
-			}
-			block.Inputs = inputs
+			ok = p.parseAsmSection("input", func() bool { return p.parseAsmInput(block) })
 		case contextualOutputs:
-			outputs, ok := p.parseAsmOutputs()
-			if !ok {
-				return nil
-			}
-			block.Outputs = outputs
+			ok = p.parseAsmSection("output", func() bool { return p.parseAsmOutput(block) })
 		case contextualClobbers:
-			clobbers, tokens, ok := p.parseAsmClobbers()
-			if !ok {
+			ok = p.parseAsmSection("clobber", func() bool {
+				block.Clobbers = append(block.Clobbers, p.curToken.Lexeme)
+				block.ClobberTokens = append(block.ClobberTokens, p.curToken)
+				return true
+			})
+		case contextualSymbols:
+			ok = p.parseAsmSection("symbol", func() bool { return p.parseAsmSymbol(block) })
+		case contextualMemory:
+			ok = p.parseAsmSection("memory access", func() bool { return p.parseAsmFootprint(block) })
+		case contextualStack:
+			if block.Stack != nil {
+				p.addError("asm declares stack twice at %d:%d; the first is at %d:%d", section.Line, section.Column, block.Stack.Token.Line, block.Stack.Token.Column)
 				return nil
 			}
-			block.Clobbers, block.ClobberTokens = clobbers, tokens
+			ok = p.parseAsmStack(block)
+		case contextualNoReturn:
+			if block.NoReturn != nil {
+				p.addError("asm declares noreturn twice at %d:%d; the first is at %d:%d", section.Line, section.Column, block.NoReturn.Line, block.NoReturn.Column)
+				return nil
+			}
+			block.NoReturn, ok = &section, true
+			p.nextToken()
 		default:
 			p.addError("unknown asm section %q at %d:%d", p.curToken.Lexeme, p.curToken.Line, p.curToken.Column)
 			p.skipCurrentBlock()
+			return nil
+		}
+		if !ok {
 			return nil
 		}
 	}
@@ -106,115 +122,154 @@ func (p *Parser) parseAsmBlock() *ast.AsmBlock {
 	return block
 }
 
-// parseAsmInputs parses register-bound Sec input expressions.
-// Rules: rules/platform/inline_assembly.md — §§15,17–18,30,35–37.
-func (p *Parser) parseAsmInputs() ([]ast.AsmOperand, bool) {
+// parseAsmSection parses the entries of one list section. The next section, or
+// the noreturn marker, ends the list.
+// Rules: rules/platform/inline_assembly.md — §§15,158; rules/foundations/grammar.md — § 65.
+func (p *Parser) parseAsmSection(entry string, parse func() bool) bool {
 	defer p.withRecoveryContext(RecoveryContextAsm)()
 	if !p.expectPeek(lexer.COLON) {
-		return nil, false
+		return false
 	}
-
-	inputs := []ast.AsmOperand{}
 	p.nextToken()
 	for p.curToken.Type != lexer.RBRACE && p.curToken.Type != lexer.EOF {
 		if p.curToken.Type == lexer.COMMENT || p.curToken.Type == lexer.COMMA {
 			p.nextToken()
 			continue
 		}
-		if p.curToken.Type == lexer.IDENT && p.peekToken.Type == lexer.COLON {
-			return inputs, true
+		if p.atAsmSection() {
+			return true
 		}
 		if p.curToken.Type != lexer.IDENT {
-			p.addError("expected asm input at %d:%d", p.curToken.Line, p.curToken.Column)
-			return nil, false
+			p.addError("expected asm %s at %d:%d", entry, p.curToken.Line, p.curToken.Column)
+			return false
 		}
-		register := p.curToken
-		if !p.expectPeek(lexer.LPAREN) {
-			return nil, false
+		if !parse() {
+			return false
 		}
 		p.nextToken()
-		value := p.parseExpression(LOWEST)
-		if value == nil {
-			return nil, false
+	}
+	return true
+}
+
+// atAsmSection says whether the current token starts a section.
+// Rules: rules/platform/inline_assembly.md — §158.4; rules/foundations/grammar.md — § 65.
+func (p *Parser) atAsmSection() bool {
+	return p.curToken.Type == lexer.IDENT &&
+		(p.peekToken.Type == lexer.COLON || p.curToken.Lexeme == contextualNoReturn && p.peekToken.Type != lexer.LPAREN)
+}
+
+// parseAsmInput parses rax(value), or rax(name: value) with a template alias.
+// Rules: rules/platform/inline_assembly.md — §§17–18,158.7.
+func (p *Parser) parseAsmInput(block *ast.AsmBlock) bool {
+	input := ast.AsmOperand{Register: p.curToken.Lexeme, RegisterToken: p.curToken}
+	if !p.expectPeek(lexer.LPAREN) {
+		return false
+	}
+	p.nextToken()
+	if p.curToken.Type == lexer.IDENT && p.peekToken.Type == lexer.COLON {
+		input.Name, input.NameToken = p.curToken.Lexeme, p.curToken
+		p.nextToken()
+		p.nextToken()
+	}
+	if input.Value = p.parseExpression(LOWEST); input.Value == nil {
+		return false
+	}
+	if !p.expectPeek(lexer.RPAREN) {
+		return false
+	}
+	block.Inputs = append(block.Inputs, input)
+	return true
+}
+
+// parseAsmOutput parses rax(name: Type), or a bare register whose value the
+// program does not see. Sema reports a name without a type.
+// Rules: rules/platform/inline_assembly.md — §§30,158.1.
+func (p *Parser) parseAsmOutput(block *ast.AsmBlock) bool {
+	output := ast.AsmOutput{Register: p.curToken.Lexeme, RegisterToken: p.curToken}
+	if p.peekToken.Type == lexer.LPAREN {
+		p.nextToken()
+		if !p.expectPeek(lexer.IDENT) {
+			return false
+		}
+		output.Name, output.Token = p.curToken.Lexeme, p.curToken
+		if p.peekToken.Type == lexer.COLON {
+			p.nextToken()
+			p.nextToken()
+			if output.Type = p.parseTypeReference(); output.Type == nil {
+				return false
+			}
 		}
 		if !p.expectPeek(lexer.RPAREN) {
-			return nil, false
+			return false
 		}
-		inputs = append(inputs, ast.AsmOperand{Register: register.Lexeme, RegisterToken: register, Value: value})
-		p.nextToken()
 	}
-	return inputs, true
+	block.Outputs = append(block.Outputs, output)
+	return true
 }
 
-// parseAsmOutputs retains register outputs and optional source bindings.
-// Rules: rules/platform/inline_assembly.md — §§15,17–18,30,35–37.
-func (p *Parser) parseAsmOutputs() ([]ast.AsmOutput, bool) {
-	defer p.withRecoveryContext(RecoveryContextAsm)()
-	if !p.expectPeek(lexer.COLON) {
-		return nil, false
+// parseAsmSymbol parses alias(Declaration).
+// Rules: rules/platform/inline_assembly.md — §158.2.
+func (p *Parser) parseAsmSymbol(block *ast.AsmBlock) bool {
+	symbol := ast.AsmSymbol{Name: p.curToken.Lexeme, Token: p.curToken}
+	if !p.expectPeek(lexer.LPAREN) {
+		return false
 	}
-
-	outputs := []ast.AsmOutput{}
 	p.nextToken()
-	for p.curToken.Type != lexer.RBRACE && p.curToken.Type != lexer.EOF {
-		if p.curToken.Type == lexer.COMMENT || p.curToken.Type == lexer.COMMA {
-			p.nextToken()
-			continue
-		}
-		if p.curToken.Type == lexer.IDENT && p.peekToken.Type == lexer.COLON {
-			return outputs, true
-		}
-		if p.curToken.Type != lexer.IDENT {
-			p.addError("expected asm output at %d:%d", p.curToken.Line, p.curToken.Column)
-			return nil, false
-		}
-		output := ast.AsmOutput{Register: p.curToken.Lexeme, RegisterToken: p.curToken}
-		if p.peekToken.Type == lexer.LPAREN {
-			p.nextToken()
-			if !p.expectPeek(lexer.IDENT) {
-				return nil, false
-			}
-			output.Name = p.curToken.Lexeme
-			output.Token = p.curToken
-			if !p.expectPeek(lexer.RPAREN) {
-				return nil, false
-			}
-		}
-		outputs = append(outputs, output)
-
-		p.nextToken()
+	if symbol.Reference = p.parseExpression(LOWEST); symbol.Reference == nil {
+		return false
 	}
-	return outputs, true
+	if !p.expectPeek(lexer.RPAREN) {
+		return false
+	}
+	block.Symbols = append(block.Symbols, symbol)
+	return true
 }
 
-// parseAsmClobbers retains explicitly declared destroyed machine resources.
-// Rules: rules/platform/inline_assembly.md — §§15,17–18,30,35–37.
-func (p *Parser) parseAsmClobbers() ([]string, []lexer.Token, bool) {
-	defer p.withRecoveryContext(RecoveryContextAsm)()
-	if !p.expectPeek(lexer.COLON) {
-		return nil, nil, false
+// parseAsmFootprint parses read(address, bytes), write or readwrite.
+// Rules: rules/platform/inline_assembly.md — §158.6.
+func (p *Parser) parseAsmFootprint(block *ast.AsmBlock) bool {
+	footprint := ast.AsmFootprint{Access: p.curToken.Lexeme, Token: p.curToken}
+	switch footprint.Access {
+	case "read", "write", "readwrite":
+	default:
+		p.addError("asm memory access %q at %d:%d is not read, write or readwrite", footprint.Access, p.curToken.Line, p.curToken.Column)
+		return false
 	}
-
-	clobbers := []string{}
-	var tokens []lexer.Token
+	if !p.expectPeek(lexer.LPAREN) {
+		return false
+	}
 	p.nextToken()
-	for p.curToken.Type != lexer.RBRACE && p.curToken.Type != lexer.EOF {
-		if p.curToken.Type == lexer.COMMENT || p.curToken.Type == lexer.COMMA {
-			p.nextToken()
-			continue
-		}
-		if p.curToken.Type == lexer.IDENT && p.peekToken.Type == lexer.COLON {
-			return clobbers, tokens, true
-		}
-		if p.curToken.Type != lexer.IDENT {
-			p.addError("expected asm clobber at %d:%d", p.curToken.Line, p.curToken.Column)
-			return nil, nil, false
-		}
-		clobbers = append(clobbers, p.curToken.Lexeme)
-		tokens = append(tokens, p.curToken)
-		p.nextToken()
+	if footprint.Address = p.parseExpression(LOWEST); footprint.Address == nil {
+		return false
 	}
-	return clobbers, tokens, true
+	if !p.expectPeek(lexer.COMMA) {
+		return false
+	}
+	p.nextToken()
+	if footprint.Size = p.parseExpression(LOWEST); footprint.Size == nil {
+		return false
+	}
+	if !p.expectPeek(lexer.RPAREN) {
+		return false
+	}
+	block.Memory = append(block.Memory, footprint)
+	return true
+}
+
+// parseAsmStack parses the one value of the stack section.
+// Rules: rules/platform/inline_assembly.md — §158.3.
+func (p *Parser) parseAsmStack(block *ast.AsmBlock) bool {
+	stack := &ast.AsmStack{Token: p.curToken}
+	if !p.expectPeek(lexer.COLON) {
+		return false
+	}
+	p.nextToken()
+	if stack.Bytes = p.parseExpression(LOWEST); stack.Bytes == nil {
+		return false
+	}
+	block.Stack = stack
+	p.nextToken()
+	return true
 }
 
 // parseUnsupportedVolatileAsm diagnoses C-style modifiers without reserving

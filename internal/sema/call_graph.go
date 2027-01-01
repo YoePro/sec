@@ -276,6 +276,7 @@ type CallGraph struct {
 	rootOrder            []CallRootID
 	arenaEffects         map[CallableID][]ArenaEffectSite
 	effects              map[CallableID][]EffectSite
+	asmStack             map[CallableID][]AsmStackSite
 	blockEffects         map[CallableID][]BlockEffectSite
 }
 
@@ -504,6 +505,11 @@ func (g *CallGraph) clone() *CallGraph {
 	}
 	for id, effects := range g.blockEffects {
 		copyGraph.blockEffects[id] = append([]BlockEffectSite(nil), effects...)
+	}
+	for id, sites := range g.asmStack {
+		for _, site := range sites {
+			copyGraph.addAsmStack(id, site)
+		}
 	}
 	return copyGraph
 }

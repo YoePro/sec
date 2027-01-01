@@ -11,7 +11,8 @@ import (
 
 // cteFactRequest identifies the type fact a deferred required position
 // establishes: a range bound of a named type's contract, at its zero-based
-// source-order contract index, or the type's explicit default.
+// source-order contract index, a value of its membership list, or the type's
+// explicit default.
 type cteFactRequest struct {
 	TypeIdentity  string
 	TypeName      string
@@ -28,6 +29,56 @@ func (x *cteExecutor) factRequest(identity, fact string, index int) (ctePendingR
 		}
 	}
 	return ctePendingRequest{}, false
+}
+
+// membershipFact names the fact of one value of a membership list.
+const membershipFact = "membership value"
+
+// establishMembership returns typ with every membership value that is still
+// being established by semantic CTE, including those of the types it names.
+// Rules: rules/types/contracts.md — §§ 5(3), 11(2); rules/compiler/compile_time_evaluation.md — §§ 38, 41.
+func (x *cteExecutor) establishMembership(typ Type, at lexer.Token) (Type, bool) {
+	identities := map[string]bool{}
+	for current := &typ; current != nil; current = current.NamedBase {
+		identities[canonicalTypeIdentity(*current)] = true
+	}
+	contracts := typ.Contracts
+	for _, request := range x.a.ctePending {
+		if request.Fact == nil || request.Fact.Fact != membershipFact || !identities[request.Fact.TypeIdentity] || request.Fact.ContractIndex >= len(contracts) {
+			continue
+		}
+		membership, ok := contracts[request.Fact.ContractIndex].(MembershipContract)
+		if !ok {
+			continue
+		}
+		value, ok := x.establishFact(request, at)
+		if !ok {
+			return typ, false
+		}
+		membership.Values = append(append([]DefaultConstant(nil), membership.Values...), value)
+		contracts = append([]Contract(nil), contracts...)
+		contracts[request.Fact.ContractIndex] = membership
+	}
+	typ.Contracts = contracts
+	return typ, true
+}
+
+// brokenContract returns the first contract of typ that an aggregate value
+// breaks, with its effective index. Its caller stops when x has failed.
+// Rules: rules/types/contracts.md — §§ 5(3)–(4), 9, 17.3; rules/compiler/compile_time_evaluation.md — § 38.
+func (x *cteExecutor) brokenContract(typ Type, value DefaultConstant, at lexer.Token) (int, bool) {
+	established, ok := x.establishMembership(typ, at)
+	if !ok {
+		return 0, false
+	}
+	for index, contract := range established.Contracts {
+		single := established
+		single.Contracts = []Contract{contract}
+		if !defaultConstantSatisfies(single, value) {
+			return index, true
+		}
+	}
+	return 0, false
 }
 
 // establishFact returns the value of a type fact required while executing,
@@ -120,6 +171,15 @@ func (x *cteExecutor) checkedConversion(call *ast.CallExpression, target Type) (
 func (x *cteExecutor) checkConversion(call *ast.CallExpression, target Type, value DefaultConstant) (DefaultConstant, *DefaultConstant, bool) {
 	x.dependOnType(target)
 	if value.Integer == nil {
+		if hasContracts(target) && value.Aggregate != nil && (target.Kind == ArrayType || aggregateMembershipType(target)) {
+			// An aggregate keeps its value; only its name and its contracts change.
+			if index, broken := x.brokenContract(target, value, call.Token); broken {
+				violation := x.contractViolation(contractProofKind(target.Contracts[index]), contractDeclarationIndex(target, index))
+				failure := x.conversionError("Contract", &violation)
+				return DefaultConstant{}, &failure, true
+			}
+			return renamedAggregate(value, target), nil, x.failure == nil
+		}
 		if hasContracts(target) {
 			x.fail(cteImplementationGap, call.Token, "checked conversion of a non-integer value into constrained type %s is not executed by the compile-time evaluator yet", typeDisplayName(target))
 			return DefaultConstant{}, nil, false
@@ -180,7 +240,7 @@ func (x *cteExecutor) checkConversion(call *ast.CallExpression, target Type, val
 			// The one public channel of a checked conversion is
 			// ConversionError; the violated contract is its Contract payload
 			// (contracts.md § 13.1, MD-012), exactly as at run time.
-			violation := x.contractViolation(kind, index)
+			violation := x.contractViolation(kind, contractDeclarationIndex(target, index))
 			failure := x.conversionError("Contract", &violation)
 			return DefaultConstant{}, &failure, true
 		}
@@ -208,6 +268,16 @@ func (x *cteExecutor) convertValue(call *ast.CallExpression, target Type, value 
 // Rules: rules/types/contracts.md — § 13.1.
 func (x *cteExecutor) conversionError(variant string, payload *DefaultConstant) DefaultConstant {
 	return variantValue(x.a.types["ConversionError"], variant, payload)
+}
+
+// contractDeclarationIndex is the position of an effective contract within the
+// declaration that wrote it, which the public failure payload carries.
+// Rules: rules/types/contracts.md — §§ 13.1, 17.3(3).
+func contractDeclarationIndex(typ Type, effective int) int {
+	if origin, known := ResolvedContractOriginOf(typ, effective); known {
+		return origin.DeclarationIndex
+	}
+	return effective
 }
 
 // contractViolation builds ContractError.Violation { Kind, DeclarationIndex }.

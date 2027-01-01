@@ -1,0 +1,14 @@
+module main
+// want: could break the contract unique of Ids
+
+type Ids int[3] unique
+type Pair int[2] notEmpty
+type Box struct {
+    Items: Ids,
+    Count: int,
+}
+
+fn Use(ids: ref mut Ids) void {
+    let part := ref mut ids[0..<2]
+    part[0] = 4
+}

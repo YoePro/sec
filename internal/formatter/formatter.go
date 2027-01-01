@@ -255,7 +255,7 @@ func format(text string, options Options) string {
 			normal = fixRedundantControlConditionParentheses(normal)
 			normal = fixStateTestBadPractice(normal)
 			normal = fixLegacyAssignedNamedType(normal)
-			normal = fixLegacyTargetDirective(normal)
+			normal = fixFormerFileTarget(normal)
 			normal = fixForeignFunctionKeyword(normal)
 			normal = fixForeignAggregateKeyword(normal)
 			normal = fixReversedTypeDeclarationOrder(normal)

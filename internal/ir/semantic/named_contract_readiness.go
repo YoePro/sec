@@ -127,7 +127,7 @@ func namedContractReadiness(types *TypeTable, carrier TypeID, plan sema.Resolved
 		return "contract carrier is not represented"
 	}
 	for _, predicate := range plan.Predicates {
-		if typ.Kind == TypeUnion && predicate.Kind == "In" && len(predicate.Variants) != 0 {
+		if predicate.Kind == "In" && (typ.Kind == TypeUnion && len(predicate.Variants) != 0 || len(predicate.Members) != 0 && predicate.Equality != nil) {
 			continue
 		}
 		var capability *ContractCapability

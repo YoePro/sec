@@ -33,7 +33,7 @@ func TestFillCountMustBeUnsignedOrNonNegativeConstant(t *testing.T) {
 	analyze := func(body string) ([]Error, bool) {
 		parsed := parser.New(lexer.NewWithFile("module main\n\n"+body+"\nfn main() int {\n    return 0\n}\n", "sample.sec")).Parse()
 		a := NewAnalyzer()
-		a.SetAllocationProfile("hosted")
+		a.AssumeAllocationPolicy("hosted")
 		return a.Analyze(parsed.Program), parsed.HasErrors
 	}
 	for _, body := range valid {

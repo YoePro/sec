@@ -17,7 +17,7 @@ func TestStaticDestructionFollowsTheProfile(t *testing.T) {
 		{"hosted", "supported"}, {"freestanding", ""}, {"embedded", ""}, {"", "unresolved"},
 	} {
 		a := NewAnalyzer()
-		a.SetAllocationProfile(test.profile)
+		a.AssumeAllocationPolicy(test.profile)
 		if errors := a.Analyze(parseTestingRunProgram(t, source)); len(errors) != 0 {
 			t.Fatal(errors)
 		}

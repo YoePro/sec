@@ -364,6 +364,14 @@ integrations:
         description: 'compile-time register values (2026-12-25): T(x), integer readings, field reads and writes and nested registers execute in the CTE executor on the N bits; static initializers of a register and of aggregates and variants that hold one carry the stored bytes (dialect v21 § 21); a field of a static register is written through its static, also as Type.Static.Field (register_constants.sec, TestCompileTimeRegisterValues, TestAssociatedStaticRegisters)'
       - id: DECL-000072
         description: 'MD-110 § 11(5) byte-order contract (2026-12-25): the pattern 0x1234 of a big-endian register[16] is stored as 12 34 and read back from it on a little-endian and a big-endian target, for values and static initializers; a register without a byte order follows the target (register-byte-order.mlir, TestRegisterStaticBytes)'
+      - id: DECL-000671
+        description: 'Native lowering of register construction and field writes found by sec/stdlib/net/ip (2027-01-01): a user init on a register type stops in Semantic IR ("init of a type without resolved stored fields"); a field assignment that widens byte to bit[8] emits a conversion proof the MLIR verifier does not know; and a field write of bit[4](value >> 4) is rejected with "register write proof is not established by replacement SSA evidence". packet_test.sec in net/ip has five tests waiting for this.'
+        created: "2027-01-01"
+        verifications:
+          - command: sec test sec/stdlib/net/ip/packet_test.sec; go test ./cmd/compiler -run 'TestNativeTrackBuildsAndRuns/^(registers|register_init)$'; sec-mlir-opt register-write-evidence.mlir and invalid-register-write-evidence.mlir
+            result: 'PASS: 5/5 packet tests and both native fixtures; register init lowers, byte to bit[8] uses the value-interval basis, and shifts, divisions, remainders and masks by a constant establish a field write'
+            date: "2027-01-01"
+        completed: "2027-01-01"
     remaining:
       - id: DECL-000073
         description: carry ordinary, the complete write-one/write-zero clear/set/toggle family, canonical read-clear, and canonical read-set field operations through Semantic IR and semantics-preserving lowering without unsafe read-modify-write, duplication, reordering, or speculation

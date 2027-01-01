@@ -1,4 +1,4 @@
-#target(os: "macos", arch: "any")
+#target(os: "macos")
 module os
 
 import "io"

@@ -238,7 +238,11 @@ func (a *Analyzer) allocationCoverageUnknownsForProgram(program *ast.Program) ma
 			case *ast.RuntimeCallExpression:
 				add(value.Token, "runtime call has no complete allocation-effect coverage")
 			case *ast.AsmStatement:
-				add(value.Token, "assembly has no complete allocation-effect coverage")
+				// What a resolved asm may allocate is an effect of the graph
+				// already (inline_assembly.md §§ 157(7), 158.5).
+				if _, resolved := a.ResolvedInlineAsmOf(value); !resolved {
+					add(value.Token, "assembly has no complete allocation-effect coverage")
+				}
 			case *ast.NewExpression:
 				add(value.Token, "construction has no complete allocation-effect coverage")
 			case *ast.AwaitExpression:
@@ -351,30 +355,41 @@ func allocationCleanupCovered(typ Type) bool {
 	return typ.Kind != GenericType && typ.Kind != InterfaceType && len(typ.GenericParameters) == 0 && TriviallyDestructible(typ)
 }
 
-// AllocationCapabilities returns compiler-owned allocation profile facts.
-// Unbound analysis retains its existing hosted source-analysis default; an
-// explicitly supplied empty/unknown profile does not inherit that default.
+// AllocationCapabilities returns the allocation of the plan's resolved profile.
+// Source analysis without a plan assumes a hosted policy; a plan whose profile
+// is unresolved does not.
 // Rules: rules/memory/allocation.md — §§22,24(4),29(1);
-// rules/platform/target_profiles.md — §§3,31.
+// rules/platform/target_profiles.md — §§3,31,41A(10).
 func (a *Analyzer) AllocationCapabilities() layout.AllocationCapabilities {
-	profile := a.targetProfile
-	if !a.allocationProfileSelected {
-		profile = "hosted"
+	if !a.allocationSelected {
+		return layout.AssumedAllocation("hosted")
 	}
-	return layout.ResolveAllocationCapabilities(profile)
+	return a.allocation
 }
 
-// SetAllocationProfile supplies an independently resolved allocation profile
-// when scalar representation is target-independent (e.g. same allocation
-// profile across distinct width variants). Empty means explicitly unresolved.
-// Callers must resolve current canonical plan inputs before analysis.
+// SetAllocationCapabilities supplies resolved allocation facts when the scalar
+// representation is independent of the target, for example when several
+// variants of different width allocate alike. It is called before analysis.
 // Rules: rules/platform/target_profiles.md — §§2,23,31-32;
-// rules/memory/allocation.md — §§22,29(1),(5).
-func (a *Analyzer) SetAllocationProfile(profile string) {
-	a.recordConfiguration(func(b *Analyzer) { b.SetAllocationProfile(profile) })
-	a.targetProfile = profile
-	a.allocationProfileSelected = true
+// rules/memory/allocation.md — §29(1).
+func (a *Analyzer) SetAllocationCapabilities(facts layout.AllocationCapabilities) {
+	a.recordConfiguration(func(b *Analyzer) { b.SetAllocationCapabilities(facts) })
+	a.allocation, a.allocationSelected = facts, true
+	if a.targetProfile == "" {
+		a.targetProfile = facts.Profile
+	}
 }
+
+// AssumeAllocationPolicy analyzes source as if the target had a provider for
+// the policy. It is for analysis without a target plan.
+// Rules: rules/platform/target_profiles.md — §§ 31, 41A(10).
+func (a *Analyzer) AssumeAllocationPolicy(policy string) {
+	a.SetAllocationCapabilities(layout.AssumedAllocation(policy))
+}
+
+// allocationPolicy is the selected policy, empty without a selection.
+// Rules: rules/platform/target_profiles.md — § 31.
+func (a *Analyzer) allocationPolicy() string { return a.allocation.Profile }
 
 // AllocationFacts exposes detached canonical summaries carried by a compiler
 // graph snapshot. A graph without coverage evidence cannot prove freedom.

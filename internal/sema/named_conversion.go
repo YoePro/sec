@@ -7,14 +7,19 @@ import "sec/internal/ast"
 // carrier (`Meters(1)`, `int(distance)`). The value is unchanged; only its
 // nominal identity changes, so lowering needs no runtime check. Conversions
 // that change the carrier, involve units or validate contracts keep their own
-// plans.
+// plans. Owning execution-handle conversions additionally retain the ordinary
+// transfer and lifecycle facts (types.md §22.1); their physical lowering has a
+// separate unsupported boundary until TASK-000037 is implemented.
 //
 // Rules:
 //   - rules/types/types.md — Named types, "Explicit conversions"
 //   - rules/compiler/semantic_ir.md — §§ 7(4), 59(2)–(3)
 type ResolvedNamedConversion struct {
-	SourceType Type
-	TargetType Type
+	// handleLifecycle is the existing compile-time lifecycle fact at an owning
+	// execution-handle conversion, not new runtime bookkeeping (MD-166 §3(2)).
+	handleLifecycle resourceLifecycleState
+	SourceType      Type
+	TargetType      Type
 }
 
 // recordNamedConversion publishes the plan for an accepted explicit conversion

@@ -42,7 +42,7 @@ func TestNativeDefaultArenaWithoutContext(t *testing.T) {
 		t.Run(profile, func(t *testing.T) {
 			parsed := parser.New(lexer.NewWithFile(nativeDefaultArenaSource, "default.sec")).Parse()
 			a := sema.NewAnalyzerWithScalarPlan(plan)
-			a.SetAllocationProfile(profile)
+			a.AssumeAllocationPolicy(profile)
 			if errs := a.Analyze(parsed.Program); len(errs) != 0 {
 				t.Fatal(errs)
 			}
@@ -92,7 +92,7 @@ fn main() int {
 // TestNativeReceivedArena: an Arena received by value (call result, moved
 // parameter) lowers its HasResetHeadroom, Reset and Release natively with
 // the received backing kind, an owning relation and the provider its backing
-// may return through: the interim hosted mapping, or absent where no owned
+// may return through: the system heap, or absent where no owned
 // backing can exist (arena.md §§ 35, 43-46, 131(7)).
 // Rules: rules/memory/arena.md — §§ 35, 43-46, 132; rules/mlir/packages/sec-mlir-dialect_package19.md — § 121.
 func TestNativeReceivedArena(t *testing.T) {
@@ -101,11 +101,11 @@ func TestNativeReceivedArena(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for profile, provider := range map[string]string{"hosted": "interim-hosted-profile (pending MD-151)", "noalloc": "absent"} {
+	for profile, provider := range map[string]string{"hosted": "sec.system-heap.v1", "noalloc": "absent"} {
 		t.Run(profile, func(t *testing.T) {
 			parsed := parser.New(lexer.NewWithFile(nativeReceivedArenaSource, "received.sec")).Parse()
 			a := sema.NewAnalyzerWithScalarPlan(plan)
-			a.SetAllocationProfile(profile)
+			a.AssumeAllocationPolicy(profile)
 			if errs := a.Analyze(parsed.Program); len(errs) != 0 {
 				t.Fatal(errs)
 			}
@@ -169,7 +169,7 @@ func TestNativeArenaReference(t *testing.T) {
 	build := func(source string) (*Module, error) {
 		parsed := parser.New(lexer.NewWithFile(source, "refs.sec")).Parse()
 		a := sema.NewAnalyzerWithScalarPlan(plan)
-		a.SetAllocationProfile("hosted")
+		a.AssumeAllocationPolicy("hosted")
 		if errs := a.Analyze(parsed.Program); len(errs) != 0 {
 			t.Fatal(errs)
 		}
@@ -242,7 +242,7 @@ func TestNativeArenaNew(t *testing.T) {
 	build := func(source string) (*Module, error) {
 		parsed := parser.New(lexer.NewWithFile(source, "new.sec")).Parse()
 		a := sema.NewAnalyzerWithScalarPlan(plan)
-		a.SetAllocationProfile("hosted")
+		a.AssumeAllocationPolicy("hosted")
 		if errs := a.Analyze(parsed.Program); len(errs) != 0 {
 			t.Fatal(errs)
 		}

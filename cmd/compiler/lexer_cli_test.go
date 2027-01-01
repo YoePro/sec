@@ -11,6 +11,7 @@ import (
 
 	"sec/internal/diagnostics"
 	"sec/internal/lexer"
+	platformtarget "sec/internal/platform/target"
 )
 
 func TestLexerCLICommandsRejectRetainedTokenDiagnostics(t *testing.T) {
@@ -248,6 +249,11 @@ func TestLexerCLIProcess(t *testing.T) {
 	}
 	if schema, err := strconv.ParseUint(os.Getenv("SEC_TEST_DIALECT_SCHEMA"), 10, 32); err == nil {
 		explicitDialectSchema = uint32(schema)
+	}
+	if heap := strings.SplitN(os.Getenv("SEC_TEST_HEAP_TARGET"), "-", 2); len(heap) == 2 {
+		if _, err := platformtarget.BindTestHeap(platformtarget.Target{OS: heap[0], Arch: heap[1]}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	os.Args = append(os.Args[:1], os.Args[3:]...)
 	flag.CommandLine = flag.NewFlagSet("sec", flag.ExitOnError)

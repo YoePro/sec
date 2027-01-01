@@ -58,6 +58,36 @@ func TestInitializerSetsEveryFieldWithoutADefault(t *testing.T) {
 	}
 }
 
+// A register is initialized like a struct: a field whose type has a default
+// starts with it, a field without one must be set, reserved bits need nothing.
+// Rules: rules/declarations/impl.md — §§ 15.5, 18; rules/declarations/registers.md — § 5.
+func TestRegisterInitializerSetsEveryFieldWithoutADefault(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		rejected   int
+	}{
+		{"all set", "init(x: byte) { self.X = x % 8\n self.N = Inner(3) }", 0},
+		{"implicit members", "init() { X = 1\n N = Inner(3) }", 0},
+		{"only defaulted field left out", "init() { self.N = Inner(3) }", 0},
+		{"nested register never set", "init() { self.X = 1 }", 1},
+		{"nested register on one branch", "init(b: bool) { if b { self.N = Inner(3) } }", 1},
+		{"nested register read first", "init() { let n := self.N\n discard n\n self.N = Inner(3) }", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, errs := analyzeSourceWithAnalyzerRaw(t, "module main\ntype Inner register[4] {\n A: bit[4],\n}\n"+
+				"type T register[8] {\n X: bit[3],\n _: bit,\n N: Inner,\n}\nimpl T { "+tc.body+" }\n")
+			if len(errs) != tc.rejected {
+				t.Fatalf("errors = %v, want %d", errs, tc.rejected)
+			}
+			for _, err := range errs {
+				if err.ID != diagnostics.InitializerFieldNotSet {
+					t.Fatalf("error = %v, want %s", err, diagnostics.InitializerFieldNotSet)
+				}
+			}
+		})
+	}
+}
+
 // destruction.md § 13.3: an assignment in a loop to a Place that held nothing
 // on entry meets the value of an earlier iteration, so what it replaces is
 // decided at runtime; before the loop it is known to be empty.

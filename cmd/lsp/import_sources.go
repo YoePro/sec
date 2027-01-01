@@ -18,7 +18,7 @@ import (
 // rules/tooling/lsp.md — "Snapshots"; rules/tooling/testing.md — §§8.1,25.2.
 func resolveSourceImportsForTarget(program *ast.Program, sourceFile string, target platformtarget.Target, overlay sourceOverlay) []sema.Error {
 	imports := planning.Imports{
-		Target: target, Sources: []string{sourceFile}, Document: sourceFile,
+		Target: target, Selection: lspSourceSelection(sourceFile, overlay, target), Sources: []string{sourceFile}, Document: sourceFile,
 		Read:    overlayReader(overlay),
 		Parse:   func(path string) (*ast.Program, bool) { return parseSourceInclude(path, overlay) },
 		Unsaved: func(files []string) []string { return unsavedModuleSources(files, overlay) },

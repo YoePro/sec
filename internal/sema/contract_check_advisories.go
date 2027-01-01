@@ -35,6 +35,13 @@ func (a *Analyzer) noteUncheckedContract(source lexer.Token, what string, typ Ty
 //   - rules/types/contracts.md — § 12(2)–(3)
 //   - rules/errors/panic.md — ContractFailure, § 21 "@noPanic"
 func (a *Analyzer) recordCompoundContractEffect(source lexer.Token, target string, typ Type) {
+	a.recordContractCheckEffect(source, "compound update of "+target, typ)
+}
+
+// recordContractCheckEffect publishes one run-time contract check without try
+// and what it checks.
+// Rules: rules/types/contracts.md — §§ 12, 17.1(3); rules/errors/panic.md — ContractFailure.
+func (a *Analyzer) recordContractCheckEffect(source lexer.Token, what string, typ Type) {
 	if a.summaryPass {
 		return
 	}
@@ -43,7 +50,7 @@ func (a *Analyzer) recordCompoundContractEffect(source lexer.Token, target strin
 		return
 	}
 	a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: EffectMayPanicContract, Source: source, PanicReasonIDs: []diagnostics.PanicReasonID{diagnostics.PanicReasonContractFailure}})
-	a.noteUncheckedContract(source, "compound update of "+target, typ)
+	a.noteUncheckedContract(source, what, typ)
 }
 
 // emitUncheckedContractAdvisories reports A2011 once per remaining

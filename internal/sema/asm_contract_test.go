@@ -93,11 +93,11 @@ func TestAsmContract(t *testing.T) {
 // One register may give a value to asm and take another one from it.
 // Rules: rules/platform/inline_assembly.md — §§ 30, 35–39, 137.
 func TestAsmSharedRegister(t *testing.T) {
-	const source = "module main\nfn F(value: int64) int64 {\n  unsafe {\n    asm { \"incq %%rax\" inputs: rax(value), rcx(value) outputs: rax(result) clobbers: rcx, rax }\n    return result - value\n  }\n}\n"
+	const source = "module main\nfn F(value: int64) int64 {\n  unsafe {\n    asm { \"incq %%rax\" inputs: rax(value), rcx(value) outputs: rax(result: int64) clobbers: rcx, rax }\n    return result - value\n  }\n}\n"
 	if _, _, errs := analyzeAsmFor(t, "linux-amd64", strings.ReplaceAll(source, "%%", "%"), target.CPUSelection{}); len(errs) != 0 {
 		t.Fatal(errs)
 	}
-	_, _, errs := analyzeAsmFor(t, "linux-amd64", "module main\nfn F() int64 {\n  unsafe {\n    let early := result\n    asm { \"nop\" outputs: rax(result) }\n    return result + early\n  }\n}\n", target.CPUSelection{})
+	_, _, errs := analyzeAsmFor(t, "linux-amd64", "module main\nfn F() int64 {\n  unsafe {\n    let early := result\n    asm { \"nop\" outputs: rax(result: int64) }\n    return result + early\n  }\n}\n", target.CPUSelection{})
 	if len(errs) == 0 {
 		t.Fatal("an output is visible before its asm")
 	}

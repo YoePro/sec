@@ -35,7 +35,7 @@ func buildPackage19TargetSource(t *testing.T, source, os, arch string) (*semanti
 		t.Fatal(parsed.Diagnostics)
 	}
 	analyzer := sema.NewAnalyzerWithScalarPlan(plan)
-	analyzer.SetAllocationProfile("hosted")
+	analyzer.AssumeAllocationPolicy("hosted")
 	if errors := analyzer.Analyze(parsed.Program); len(errors) != 0 {
 		t.Fatal(errors)
 	}
@@ -146,7 +146,7 @@ fn main() int {
 		t.Fatalf("want two default creations:\n%s", text)
 	}
 	for _, want := range []string{
-		`backing_kind = "none"`, `capacity_plan = "empty-default"`, `provider_plan = "interim-hosted-profile (pending MD-151)"`,
+		`backing_kind = "none"`, `capacity_plan = "empty-default"`, `provider_plan = "sec.system-heap.v1"`,
 		`growth_kind = "growable-nonrelocating"`, `"sec.arena.reset"`, `state_before = 1 : i32, state_after = 2 : i32`,
 		`relation = "Owned"`, `kind = "compiler-known-resource"`,
 	} {

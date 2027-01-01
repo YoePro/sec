@@ -138,7 +138,7 @@ func TestClosureEnvironmentEscapeAllocates(t *testing.T) {
 	}
 
 	result := parser.New(lexer.NewWithFile(plain, "closures.sec")).Parse()
-	bare := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: "freestanding", PointerWidthBits: 32})
+	bare := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: "freestanding", Allocation: layout.AssumedAllocation("freestanding"), PointerWidthBits: 32})
 	missing := 0
 	for _, err := range bare.Analyze(result.Program) {
 		if err.ID != diagnostics.CollectionGrowthWithoutAllocationContext {

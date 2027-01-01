@@ -236,6 +236,11 @@ type Program struct {
 	// It is syntax provenance, never permission to evaluate the retained node.
 	// Rules: rules/compiler/parser_recovery.md §§11,14–15,76.2–76.4.
 	RecoveredSyntax []Node
+	// ExcludedSources holds the statements of sibling sources whose #target
+	// selects other targets. They are parsed but never active; source selection
+	// reads them only to explain why a declaration is missing.
+	// Rules: rules/foundations/attributes.md §§ 13, 24, 31.
+	ExcludedSources []Statement
 }
 
 // CommentPlacement identifies the parser-established relationship between a
@@ -296,17 +301,44 @@ func (p *Program) TokenLiteral() string {
 // Type declarations
 // --------------------------------------------------------------------
 
+// TargetDirective is a file's `#target(...)` selection. Selectors holds every
+// selector in source order, OS and Arch included, and Attribute the written
+// argument list with its `#` marker (attributes.md §§ 15, 17, 25).
 type TargetDirective struct {
 	Token lexer.Token
 	OS    string
 	Arch  string
-	// Canonical marks the file-level `@target(...)` form; the legacy
-	// `#target(os:, arch:)` compatibility form leaves it false. Selectors
-	// holds every selector in source order, OS and Arch included
-	// (attributes.md §§ 15, 17, 25).
-	Canonical bool
+	// Former marks an old file-level `@target(...)` before the module
+	// declaration. The parser rejects it and keeps its selection for recovery
+	// and for the correction into `#target` (formatter.md § 27(38)).
+	Former    bool
 	Attribute *Attribute
 	Selectors []TargetSelector
+}
+
+// TargetGroup marks a braced declaration group `@target(...) { ... }`. Its
+// members follow it in Program.Statements as ordinary statements, since a
+// group adds a selection condition but no scope; a statement belongs to the
+// group when its source lies between Open and Close (attributes.md § 16.1).
+type TargetGroup struct {
+	Token     lexer.Token
+	Attribute *Attribute
+	Open      lexer.Token
+	Close     lexer.Token
+}
+
+func (g *TargetGroup) statementNode() {}
+
+// TokenLiteral returns the spelling of the group's first token.
+func (g *TargetGroup) TokenLiteral() string {
+	return g.Token.Lexeme
+}
+
+// Contains reports whether token lies between the braces of the group.
+// Rules: rules/foundations/attributes.md — § 16.1(2).
+func (g *TargetGroup) Contains(token lexer.Token) bool {
+	return g != nil && token.File == g.Open.File && token.ByteStart > g.Open.ByteStart &&
+		(g.Close.Type != lexer.RBRACE || token.ByteStart < g.Close.ByteStart)
 }
 
 // TargetSelector is one `name: "value"` selector of a target selection.
@@ -1627,9 +1659,12 @@ func (us *UnsafeStatement) TokenLiteral() string {
 }
 
 type AsmStatement struct {
-	Token    lexer.Token
-	Block    *AsmBlock
-	Template *StringLiteral
+	Token lexer.Token
+	// Attributes are the trusted effect claims @noBlock, @noAlloc and @noPanic
+	// about this operation (inline_assembly.md § 158.5).
+	Attributes []*Attribute
+	Block      *AsmBlock
+	Template   *StringLiteral
 }
 
 func (as *AsmStatement) statementNode() {}
@@ -1646,20 +1681,55 @@ type AsmBlock struct {
 	Clobbers []string
 	// ClobberTokens are the source places of Clobbers.
 	ClobberTokens []lexer.Token
+	Symbols       []AsmSymbol
+	// Stack is nil without a stack section.
+	Stack  *AsmStack
+	Memory []AsmFootprint
+	// NoReturn is the noreturn marker, or nil.
+	NoReturn *lexer.Token
 }
 
+// AsmOperand is one input. Register is a fixed register or an operand class
+// such as reg. Name is the alias {Name} of the template, or "".
 type AsmOperand struct {
 	Register      string
 	RegisterToken lexer.Token
+	Name          string
+	NameToken     lexer.Token
 	Value         Expression
 }
 
+// AsmOutput is one output. A named output is a new Sec value of Type; Type is
+// nil when the source omits it.
 type AsmOutput struct {
 	Register      string
 	RegisterToken lexer.Token
 	Name          string
 	// Token is the place of Name.
 	Token lexer.Token
+	Type  *TypeReference
+}
+
+// AsmSymbol gives a declaration the template alias {Name}.
+type AsmSymbol struct {
+	Name      string
+	Token     lexer.Token
+	Reference Expression
+}
+
+// AsmStack is the largest extra stack that an asm uses.
+type AsmStack struct {
+	Token lexer.Token
+	Bytes Expression
+}
+
+// AsmFootprint is one range of memory that an asm may access. Access is read,
+// write or readwrite.
+type AsmFootprint struct {
+	Access  string
+	Token   lexer.Token
+	Address Expression
+	Size    Expression
 }
 
 type StructStatement struct {

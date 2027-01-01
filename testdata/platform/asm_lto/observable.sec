@@ -1,0 +1,64 @@
+// inline_assembly.md §§ 113–117: no-output writes, repeated identical asm,
+// unused outputs, clobbers and local labels must survive inlining and LTO.
+module main
+
+fn __Record(pointer: RawPtr[int64], digit: int64) void {
+    unsafe {
+        @noAlloc
+        @noPanic
+        asm {
+            "movq (%rdi), %rax\nimulq $10, %rax\naddq %rsi, %rax\nmovq %rax, (%rdi)"
+            inputs: rdi(pointer), rsi(digit)
+            clobbers: rax, flags
+            memory: readwrite(pointer, 8)
+        }
+    }
+}
+
+fn __UnusedOutput(pointer: RawPtr[int64]) int32 {
+    unsafe {
+        asm {
+            "addq $1, (%rdi)\nmovl $19, %eax"
+            inputs: rdi(pointer)
+            outputs: eax(value: int32)
+            clobbers: flags, memory
+        }
+        return value
+    }
+}
+
+fn __LocalLabels(value: int64) int64 {
+    unsafe {
+        asm {
+            "movq %rdi, %rax\n.Lagain:\ntestq %rax, %rax\njz .Ldone\ndecq %rax\njmp .Lagain\n.Ldone:"
+            inputs: rdi(value)
+            outputs: rax(result: int64)
+            clobbers: flags
+        }
+        return result
+    }
+}
+
+// Observable asm in a private function creates no implicit link root.
+fn __Dead() void {
+    unsafe { asm "ud2" }
+}
+
+// This public source declaration is not exported by the closed executable.
+fn UnusedContainer() void { __Dead() }
+
+fn main() int {
+    let mut trace: int64 := 0
+    unsafe {
+        __Record(trace.Ptr, 1)
+        __Record(trace.Ptr, 2)
+        __Record(trace.Ptr, 2)
+        __Record(trace.Ptr, 3)
+        if trace != 1223 { return 1 }
+        __UnusedOutput(trace.Ptr)
+    }
+    if trace != 1224 { return 2 }
+    if __LocalLabels(2) != 0 { return 3 }
+    if __LocalLabels(3) != 0 { return 4 }
+    return 42
+}

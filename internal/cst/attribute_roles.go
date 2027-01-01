@@ -36,7 +36,12 @@ func (d *Document) applyAttributeRoles(node any, indexes map[concreteTokenKey]in
 			attributes = append(append([]*ast.Attribute(nil), attributes...), lambda.Attributes...)
 		}
 	case *ast.TargetDirective:
-		if n.Canonical && n.Attribute != nil {
+		if n.Attribute != nil {
+			attributes = []*ast.Attribute{n.Attribute}
+			standalone = true
+		}
+	case *ast.TargetGroup:
+		if n.Attribute != nil {
 			attributes = []*ast.Attribute{n.Attribute}
 			standalone = true
 		}

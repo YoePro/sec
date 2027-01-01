@@ -13,7 +13,7 @@ func TestCLIProjectRootModule(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, ".sec"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	fixture, err := os.ReadFile("../../testdata/projects/model/sec.toml")
+	fixture, err := os.ReadFile("../../testdata/projects/no_targets/sec.toml")
 	if err != nil {
 		t.Fatal(err)
 	}

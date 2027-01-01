@@ -4,17 +4,16 @@ import (
 	"fmt"
 
 	"sec/internal/ast"
-	"sec/internal/sema"
 )
 
-// TypeAtomic is the compiler-owned `Atomic[T]` object type; Element is T. It
-// is only ever reached through a reference operand: an atomic object is
+// TypeAtomic is the compiler-owned `Atomic[T]` object type; Element is T. An
+// operation reaches it through a reference or a Place: an atomic object is
 // identified by its storage, never copied as a value.
 // Rules: rules/concurrency/atomics.md — §§ 4, 7; rules/compiler/semantic_ir.md — §§ 122, 123A.
 const TypeAtomic TypeKind = "atomic"
 
 // Atomic object operations (semantic_ir.md § 123A). Operand 0 is always a
-// reference to the Atomic[T] object, which carries its storage identity.
+// reference to or a Place of the Atomic[T] object, which names its storage.
 const (
 	OpAtomicLoad            OpKind = "atomic.load"
 	OpAtomicStore           OpKind = "atomic.store"
@@ -69,9 +68,7 @@ func atomicOrderAllowed(category, order string) bool {
 }
 
 // buildAtomicObjectCall builds an Atomic[T] object operation from Sema's
-// validated memory-operation plan. The receiver must already be a reference
-// to the object; borrowing a static or local atomic object for the call is
-// not represented yet and fails closed.
+// validated memory-operation plan.
 // Rules: rules/compiler/semantic_ir.md — §§ 122, 123A; rules/concurrency/atomics.md — §§ 12-25.
 func (fb *functionBuilder) buildAtomicObjectCall(call *ast.CallExpression) (builtValue, bool, error) {
 	plan, ok := fb.owner.analyzer.ResolvedAtomicMemoryOperationOf(call)
@@ -86,25 +83,13 @@ func (fb *functionBuilder) buildAtomicObjectCall(call *ast.CallExpression) (buil
 	if fb.owner.maxPackage < 15 {
 		return builtValue{}, true, fb.unsupported("atomic object operations need package-15 references", site)
 	}
-	receiverType, typed := fb.owner.analyzer.ResolvedTypeOf(member.Object)
-	if !typed || receiverType.Kind != sema.ReferenceType || receiverType.Element == nil {
-		return builtValue{}, true, fb.unsupported("atomic object operation on a receiver that is not a reference to its Atomic[T] object", site)
+	receiver, err := fb.atomicReceiver(member.Object, plan, site)
+	if err != nil {
+		return builtValue{}, true, err
 	}
-	elementType, isAtomic := sema.AtomicElementType(*receiverType.Element)
+	element, isAtomic := atomicOperandElement(fb.owner.module.Types, receiver.typ)
 	if !isAtomic {
 		return builtValue{}, true, fb.unsupported("atomic object operation on a non-atomic receiver", site)
-	}
-	receiverID, err := fb.owner.internType(receiverType)
-	if err != nil {
-		return builtValue{}, true, err
-	}
-	element, err := fb.owner.internType(elementType)
-	if err != nil {
-		return builtValue{}, true, err
-	}
-	receiver, err := fb.buildExpr(member.Object, receiverID)
-	if err != nil {
-		return builtValue{}, true, err
 	}
 	facts := &AtomicObjectFacts{Operation: plan.Operation, Element: element, StorageResolved: plan.StorageResolved}
 	for _, path := range plan.Paths {
@@ -169,11 +154,11 @@ func (fb *functionBuilder) buildAtomicObjectCall(call *ast.CallExpression) (buil
 	return builtValue{}, true, fb.unsupported("atomic object operation "+plan.Operation, site)
 }
 
-// atomicReferenceElement returns T when id is a reference to Atomic[T].
+// atomicOperandElement returns T when id is a reference to or a Place of Atomic[T].
 // Rules: rules/compiler/semantic_ir.md — § 123A(2).
-func atomicReferenceElement(types *TypeTable, id TypeID) (TypeID, bool) {
+func atomicOperandElement(types *TypeTable, id TypeID) (TypeID, bool) {
 	reference, ok := types.Lookup(id)
-	if !ok || reference.Kind != TypeReference {
+	if !ok || reference.Kind != TypeReference && reference.Kind != TypePlace {
 		return 0, false
 	}
 	object, ok := types.Lookup(reference.Element)
@@ -193,9 +178,9 @@ func verifyAtomicObjectOperation(module *Module, op Operation, values map[ValueI
 	if facts == nil || len(op.Successors) != 0 || len(op.Operands) == 0 {
 		return fmt.Errorf("invalid %s: missing atomic facts or receiver", op.Kind)
 	}
-	element, ok := atomicReferenceElement(module.Types, values[op.Operands[0]].Type)
+	element, ok := atomicOperandElement(module.Types, values[op.Operands[0]].Type)
 	if !ok || element != facts.Element {
-		return fmt.Errorf("invalid %s: operand 0 is not a reference to Atomic[!%d]", op.Kind, facts.Element)
+		return fmt.Errorf("invalid %s: operand 0 is not a reference to or a Place of Atomic[!%d]", op.Kind, facts.Element)
 	}
 	for _, operand := range op.Operands[1:] {
 		if values[operand].Type != element {

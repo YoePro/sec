@@ -31,7 +31,7 @@ func ValidateProjectRootModules(program *ast.Program, manifestPath, text string)
 		// Explicitly malformed overrides are owned by this feature. Legacy partial
 		// manifests expose no resolved project, and retain their existing behavior.
 		for _, failure := range failures {
-			if strings.HasPrefix(failure.Message, "project.module") || failure.Message == "duplicate project field module" {
+			if strings.Contains(failure.Message, "project.module") || failure.Message == "duplicate project field module" {
 				message = failure.Message
 				break
 			}

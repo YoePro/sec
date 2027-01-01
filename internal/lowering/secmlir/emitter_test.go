@@ -1072,7 +1072,7 @@ func testPlan(width uint16) layout.ResolvedScalarPlan {
 	}
 	plan := layout.ResolvedScalarPlan{
 		TargetOS: "linux", TargetArch: arch, LLVMTriple: triple,
-		ABI: "gnu", Profile: "hosted", PointerWidthBits: width,
+		ABI: "gnu", Profile: "hosted", Allocation: layout.AssumedAllocation("hosted"), PointerWidthBits: width,
 		Endianness: layout.LittleEndian,
 	}
 	// The maintained data layout of the triple, which native tagged-union

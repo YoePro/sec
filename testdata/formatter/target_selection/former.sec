@@ -1,0 +1,3 @@
+// selected file
+@target(os: "linux", arch: "amd64") // preserve selection
+module main

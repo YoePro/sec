@@ -465,17 +465,7 @@ func formatOperation(out *strings.Builder, op Operation) {
 			fmt.Fprintf(out, " start=%%%d", op.Operands[2])
 		}
 	case OpInlineAsm:
-		fmt.Fprintf(out, " %q", op.InlineAsm.Template)
-		for i, operand := range op.Operands {
-			fmt.Fprintf(out, " %s(%%%d)", op.InlineAsm.Inputs[i], operand)
-		}
-		fmt.Fprintf(out, " outputs=%v clobbers=%v", op.InlineAsm.Outputs, op.InlineAsm.Clobbers)
-		if op.InlineAsm.Dialect != "" {
-			fmt.Fprintf(out, " dialect=%q", op.InlineAsm.Dialect)
-		}
-		if op.InlineAsm.Calls || op.InlineAsm.RawEncoding {
-			fmt.Fprintf(out, " opaque")
-		}
+		formatInlineAsm(out, op)
 	case OpStringDataPointer, OpRawPointerToUint:
 		fmt.Fprintf(out, " %%%d", op.Operands[0])
 	case OpRawPointerRead, OpRawPointerWrite, OpRawPointerOffset, OpRawPointerAddBytes, OpRawPointerDifference, OpRawPointerFromUint, OpRawPointerNull:

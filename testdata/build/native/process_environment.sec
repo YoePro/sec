@@ -1,0 +1,112 @@
+module main
+
+import "os/env"
+import "os/dirs"
+
+// The process environment as a child sees it (std-os-env.md §§ 6, 9). The test
+// prepares the variables and selects a case with CASE; an unset CASE means an
+// empty environment.
+
+fn Found(name: string) Result[string, env.EnvError] {
+    let fallback := "(absent)"
+    return env.Get(ref name, ref fallback)
+}
+
+fn Plain() int {
+    match Found("TEXT") {
+        Ok(text) => {
+            if text != "å=ä b" { return 1 }
+        }
+        Err(_) => return 2
+    }
+    match Found("EMPTY") {
+        Ok(text) => {
+            if text != "" { return 3 }
+        }
+        Err(_) => return 4
+    }
+    match Found("text") {
+        Ok(text) => {
+            if text != "(absent)" { return 5 }
+        }
+        Err(_) => return 6
+    }
+    match env.Snapshot() {
+        Ok(all) => {
+            if all.Count != 4 { return 7 }
+            let name     := "TEXT"
+            let fallback := "(absent)"
+            match all.Get(ref name, ref fallback) {
+                Ok(text) => {
+                    if text != "å=ä b" { return 8 }
+                }
+                Err(_) => return 9
+            }
+        }
+        Err(_) => return 10
+    }
+    match dirs.Config() {
+        Ok(path) => {
+            if path != "/home/a/.config" { return 11 }
+        }
+        Err(_) => return 12
+    }
+    return 0
+}
+
+// A value that is not UTF-8 is present but cannot be read or captured.
+fn Undecodable() int {
+    let name := "RAW"
+    match env.Has(ref name) {
+        Ok(present) => {
+            if !present { return 20 }
+        }
+        Err(_) => return 21
+    }
+    match env.Get(ref name) {
+        Err(env.EnvError.InvalidEncoding) => {}
+        Err(env.EnvError.Allocation(_)) => return 26
+        Err(_) => return 22
+        Ok(_) => return 23
+    }
+    match env.Snapshot() {
+        Err(env.EnvError.InvalidEncoding) => {}
+        Err(_) => return 24
+        Ok(_) => return 25
+    }
+    return 0
+}
+
+fn Malformed() int {
+    match env.Snapshot() {
+        Err(env.EnvError.MalformedEnvironment) => return 0
+        Err(_) => return 30
+        Ok(_) => return 31
+    }
+}
+
+fn Empty() int {
+    match env.Snapshot() {
+        Ok(all) => {
+            if all.Count != 0 { return 40 }
+        }
+        Err(_) => return 41
+    }
+    match dirs.Home() {
+        Err(dirs.DirectoryError.NotAvailable) => return 0
+        Err(_) => return 42
+        Ok(_) => return 43
+    }
+}
+
+fn main() int {
+    match Found("CASE") {
+        Ok(name) => {
+            if name == "plain" { return Plain() }
+            if name == "undecodable" { return Undecodable() }
+            if name == "malformed" { return Malformed() }
+            return Empty()
+        }
+        Err(_) => return 50
+    }
+}

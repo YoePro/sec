@@ -1,0 +1,255 @@
+// Values of constrained structs, fixed arrays and unions with payloads: literals,
+// conversions, variants, fills, init and defaults, and writes to their parts
+// through locals, receivers, references and statics. Every failure leaves the
+// previous value. main returns 42; another status names the failing case. The
+// test also runs it with a value outside the list in Panics, where the
+// unhandled violation traps.
+// Rules: rules/types/contracts.md — §§ 5(3)-(5), 7(4), 12, 17.1, 17.4.
+module main
+
+type Point struct {
+    X: int,
+    Y: int,
+}
+type Corner Point in [Point { X: 0, Y: 0 }, Point { X: 1, Y: 1 }, Point { X: 1, Y: 0 }]
+type Pair int[2] in [[3, 4], [1, 2], [3, 2]]
+type Shade enum {
+    Light,
+    Dark,
+}
+type Tag struct {
+    Name: string,
+    Tone: Shade,
+    Size: float,
+    Marks: int[2],
+    At: Point,
+}
+type Known Tag in [
+    Tag { Name: "a", Tone: Shade.Light, Size: 1.5, Marks: [1, 2], At: Point { X: 1, Y: 2 } },
+    Tag { Name: "b", Tone: Shade.Dark, Size: 2.5, Marks: [3, 2], At: Point { X: 1, Y: 5 } },
+    Tag { Name: "b", Tone: Shade.Dark, Size: 2.5, Marks: [1, 2], At: Point { X: 1, Y: 5 } }
+]
+type Row struct {
+    At: Corner,
+    Two: Pair,
+    Count: int,
+}
+type Grid Point[2] in [[Point { X: 1, Y: 1 }, Point { X: 2, Y: 2 }], [Point { X: 1, Y: 3 }, Point { X: 2, Y: 2 }]]
+type Maybe union {
+    None2,
+    At(Point),
+    Two(int[2]),
+}
+type Found Maybe in [Maybe.At(Point { X: 1, Y: 1 }), Maybe.Two([4, 5])]
+
+type Figure union {
+    Dot,
+    Circle(int),
+    Box { W: int, H: int },
+}
+type Shape2 Figure in [Figure.Dot, Figure.Circle(3), Figure.Box { W: 1, H: 2 }]
+type Ids int[3] unique
+
+static let Away := Row { Count: 2 }
+
+impl Corner {
+    init(x: int, y: int) {
+        X = x
+        self.Y = y
+    }
+    fn Up(x: int) void {
+        X = x
+    }
+    fn Down(y: int) int {
+        try self.Y = y {
+            Err(_) => { return -1 }
+        }
+        return self.Y
+    }
+}
+
+static let mut Home: Corner := Corner { X: 1, Y: 0 }
+
+fn Defaults() int {
+    let mut c: Corner
+    let mut p: Pair
+    let mut r := Row { Count: 5 }
+    let mut f: Found
+    let hit := match f {
+        At(at) => at.X + at.Y
+        _ => 100
+    }
+    return c.X + p[0] * 10 + r.Two[1] * 100 + r.Count * 1000 + hit * 10000
+}
+fn Tags(name: string, tone: Shade, mark: int, y: int) int {
+    let mut t := Known(Tag { Name: "b", Tone: Shade.Dark, Size: 2.5, Marks: [3, 2], At: Point { X: 1, Y: 5 } })
+    try t.Name = name {
+        Err(_) => { return 1 }
+    }
+    try t.Tone = tone {
+        Err(_) => { return 2 }
+    }
+    try t.Marks[0] = mark {
+        Err(_) => { return 3 }
+    }
+    try t.At.Y = y {
+        Err(_) => { return 4 }
+    }
+    return t.Marks[0] * 10
+}
+fn MakeTag(size: float) int {
+    let t := try (Known { Name: "a", Tone: Shade.Light, Size: size, Marks: [1, 2], At: Point { X: 1, Y: 2 } }) {
+        Err(_) => { return 1 }
+    }
+    return t.Marks[0] - 1
+}
+fn Grids(i: int, v: int) int {
+    let mut g: Grid := [Point { X: 1, Y: 1 }, Point { X: 2, Y: 2 }]
+    try g[i].Y = v {
+        Err(_) => { return -1 }
+    }
+    return g[0].Y * 10 + g[1].Y
+}
+fn Inner(v: int) int {
+    let mut r := Row { Count: 1 }
+    try r.At.X = v {
+        Err(_) => { return -1 }
+    }
+    return r.At.X
+}
+fn Founds(x: int) Result[Found, ContractError] {
+    return Ok(try Found.Two([x, 5]))
+}
+fn FoundOf(x: int) int {
+    return match Founds(x) {
+        Ok(_) => 1
+        Err(_) => 0
+    }
+}
+fn Homes(y: int) int {
+    try Home.Y = y {
+        Err(_) => { return -1 }
+    }
+    return Home.Y
+}
+fn Borrow(c: ref mut Corner, x: int) bool {
+    try c.X = x {
+        Err(_) => { return false }
+    }
+    return true
+}
+fn Filled(x: int) int {
+    let g: Pair := try fill(x) {
+        Err(_) => { return -1 }
+    }
+    return g[0]
+}
+fn S1(x: int) int {
+    let c := try (Corner { X: x, Y: 0 }) {
+        Err(_) => { return -1 }
+    }
+    return c.X
+}
+fn S2(p: Point) int {
+    let c := try Corner(p) {
+        Err(_) => { return -1 }
+    }
+    return c.X + c.Y
+}
+fn A1(x: int) int {
+    let p: Pair := try [x, 2] {
+        Err(_) => { return -1 }
+    }
+    return p[0]
+}
+fn U1(x: int) int {
+    let k := try Shape2.Circle(x) {
+        Err(_) => { return -1 }
+    }
+    return match k {
+        Dot => 0
+        Circle(r) => r
+        Box { W: w, H: h } => w + h
+    }
+}
+fn I1(x: int) int {
+    let p: Ids := try [x, 2, 3] {
+        Err(_) => { return -1 }
+    }
+    return p[0]
+}
+fn P1(x: int) int {
+    let mut p: Pair := [3, 4]
+    try p[1] = x {
+        Err(_) => { return -p[1] }
+    }
+    return p[1]
+}
+fn Made(x: int) int {
+    let c := try new Corner(x, 1) {
+        Err(_) => { return -1 }
+    }
+    return c.X
+}
+// Panics traps when the value it builds is not in the list.
+fn Panics(x: int) int {
+    let c := Corner { X: x, Y: 0 }
+    return c.X
+}
+// An init that can fail by itself has its own failure point before the list's.
+type Negative union error { Found, }
+type Checked Point in [Point { X: 0, Y: 0 }, Point { X: 1, Y: 1 }]
+impl Checked {
+    init(x: int) Negative {
+        if x < 0 { return Err(Negative.Found) }
+        X = x
+        Y = 1
+    }
+}
+fn Fallible(x: int) int {
+    let c := try new Checked(x) { Err(_) => { return -1 } }
+    return c.X
+}
+fn Widened(x: int) Result[Checked, error] {
+    return Ok(try new Checked(x))
+}
+fn Which(x: int) int {
+    match Widened(x) {
+        Ok(c) => { return c.X }
+        Err(_) => { return 5 }
+    }
+}
+fn main() int {
+    if Defaults() != 0 + 30 + 400 + 5000 + 20000 { return 1 }
+    if Tags("b", Shade.Dark, 1, 5) != 10 { return 2 }
+    if Tags("a", Shade.Dark, 1, 5) != 1 { return 3 }
+    if Tags("b", Shade.Light, 1, 5) != 2 { return 4 }
+    if Tags("b", Shade.Dark, 2, 5) != 3 { return 5 }
+    if Tags("b", Shade.Dark, 1, 2) != 4 { return 6 }
+    if MakeTag(1.5) != 0 || MakeTag(1.25) != 1 { return 7 }
+    if Grids(0, 3) != 32 || Grids(1, 3) != -1 { return 8 }
+    if Inner(0) != 0 || Inner(4) != -1 { return 9 }
+    if FoundOf(4) != 1 || FoundOf(5) != 0 { return 10 }
+    if Homes(1) != 1 || Homes(4) != -1 || Home.Y != 1 { return 11 }
+    let mut c := Corner { X: 1, Y: 1 }
+    if Borrow(ref mut c, 0) || c.X != 1 || !Borrow(ref mut c, 1) { return 12 }
+    if Filled(3) != -1 { return 13 }
+
+    if Away.Two[0] != 3 || Away.At.X != 0 { return 14 }
+    if S1(0) != 0 || S1(1) != 1 || S1(2) != -1 { return 15 }
+    if S2(Point { X: 1, Y: 1 }) != 2 || S2(Point { X: 0, Y: 1 }) != -1 { return 16 }
+    if A1(1) != 1 || A1(3) != 3 || A1(4) != -1 { return 17 }
+    if U1(3) != 3 || U1(4) != -1 { return 18 }
+    if I1(1) != 1 || I1(3) != -1 { return 19 }
+    if P1(2) != 2 || P1(5) != -4 { return 20 }
+    let mut d := Corner { X: 1, Y: 0 }
+    if d.Down(1) != 1 || d.Down(7) != -1 || d.Y != 1 { return 21 }
+    let mut e := Corner { X: 1, Y: 0 }
+    e.Up(0)
+    if e.X != 0 { return 22 }
+    if Made(1) != 1 || Made(0) != -1 { return 23 }
+    if Panics(1) != 1 { return 24 }
+    if Fallible(1) != 1 || Fallible(0) != -1 || Fallible(-3) != -1 { return 25 }
+    if Which(1) != 1 || Which(0) != 5 || Which(-1) != 5 { return 26 }
+    return 42
+}

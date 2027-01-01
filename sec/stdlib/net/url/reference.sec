@@ -36,72 +36,108 @@ impl Reference {
         query:     Option[Query],
         fragment:  Option[Fragment],
     ) BuildError {
+        match scheme {
+            Some(name) => {
+                if !name.IsValid() {
+                    return Err(BuildError.InvalidScheme)
+                }
+            }
+            None => {
+            }
+        }
+        try _CheckComponents(ref authority, path, query, fragment)
+
+        self._scheme = scheme
+        self._authority = authority
+        self._path = path
+        self._query = query
+        self._fragment = fragment
     }
 
     /** Returns the optional scheme component. */
     property Scheme: Option[Scheme] {
         get {
-            return None
+            return self._scheme
         }
     }
 
     /** Returns the optional authority component. */
     property Authority: Option[Authority] {
         get {
-            return None
+            return self._authority
         }
     }
 
     /** Returns the encoded path component. */
     property Path: Path {
         get {
-            return new Path()
+            return self._path
         }
     }
 
     /** Returns None for no `?`, or Some including the present-empty query. */
     property Query: Option[Query] {
         get {
-            return None
+            return self._query
         }
     }
 
     /** Returns None for no `#`, or Some including the present-empty fragment. */
     property Fragment: Option[Fragment] {
         get {
-            return None
+            return self._fragment
         }
     }
 
     /** Returns true when the reference contains a scheme. */
     property IsAbsolute: bool {
         get {
-            return false
+            return match self._scheme {
+                Some(_) => true
+                None    => false
+            }
         }
     }
 
     /** Returns true when the reference has no scheme. */
     property IsRelative: bool {
         get {
-            return false
+            return match self._scheme {
+                Some(_) => false
+                None    => true
+            }
         }
     }
 
     /** Returns true when an authority component is present. */
     property HasAuthority: bool {
         get {
-            return false
+            return match self._authority {
+                Some(_) => true
+                None    => false
+            }
+        }
+    }
+
+    fn _HasQuery() bool {
+        return match self._query {
+            Some(_) => true
+            None    => false
         }
     }
 
     /** Serializes the reference according to RFC 3986 component recomposition. */
     fn ToString() Result[string, StringError] {
-        return Ok("")
+        return _Recompose(self._scheme, ref self._authority, self._path, self._query, self._fragment, false)
     }
 
     /** Serializes the reference while redacting any authority userinfo. */
     fn Redacted() string {
-        return ""
+        return try _Recompose(self._scheme, ref self._authority, self._path, self._query, self._fragment, true) {
+            Err(_) => {
+                panic "net/url: allocation failed"
+            }
+        }
     }
 
     /**
@@ -111,25 +147,47 @@ impl Reference {
      * - ParseError.RelativeReference: The reference has no scheme.
      */
     fn ToURL() Result[URL, ParseError] {
-        return Err(ParseError.EmptyInput)
+        match self._scheme {
+            Some(scheme) => {
+                // The components were validated when this reference was made.
+                let url := try new URL(scheme, self._authority, self._path, self._query, self._fragment) {
+                    Err(_) => return Err(ParseError.InvalidScheme(0))
+                }
+                return Ok(url)
+            }
+            None => {
+                return Err(ParseError.RelativeReference)
+            }
+        }
     }
 
     /** Returns a syntactically normalized reference. */
     fn Normalize() Result[Reference, BuildError] {
-        let rv := try new Reference(None, None, new Path(), None, None)
-        return Ok(rv)
+        // Only an absolute reference has a base for its dot segments.
+        let mut path := Path(_NormalizeOrPanic(string(self._path)))
+        if self.IsAbsolute {
+            path = path.RemoveDotSegments()
+        }
+        let result := try new Reference(
+            self._scheme,
+            _NormalizeAuthority(ref self._authority),
+            path,
+            _NormalizeQuery(self._query),
+            _NormalizeFragment(self._fragment),
+        )
+        return Ok(result)
     }
 
     /** Returns a copy with the supplied fragment. */
     fn WithFragment(fragment: Option[Fragment]) Result[Reference, BuildError] {
-        let rv := try new Reference(None, None, new Path(), None, None)
-        return Ok(rv)
+        let result := try new Reference(self._scheme, self._authority, self._path, self._query, fragment)
+        return Ok(result)
     }
 
     /** Returns a copy with no fragment delimiter. */
     fn WithoutFragment() Result[Reference, BuildError] {
-        let rv := try new Reference(None, None, new Path(), None, None)
-        return Ok(rv)
+        let result := try new Reference(self._scheme, self._authority, self._path, self._query, None)
+        return Ok(result)
     }
 }
 
@@ -160,5 +218,246 @@ impl Reference {
  * - RFC 3986 sections 4 and 5.
  */
 fn ParseReference(value: string) Result[Reference, ParseError] {
-    return Err(ParseError.EmptyInput)
+    let end := value.SizeOf
+    let mut scheme:    Option[Scheme]    := None
+    let mut authority: Option[Authority] := None
+    let mut query:     Option[Query]     := None
+    let mut fragment:  Option[Fragment]  := None
+
+    // A colon in the first segment can only end a scheme.
+    let mut cursor: uint := 0
+    let colon := _FindDelimiter(value, 0, ":/?#")
+    if colon < end && value.ByteAt(colon) == byte(':') {
+        let name := try _Slice(value, 0, colon) {
+            Err(cause) => return Err(ParseError.Allocation(cause))
+        }
+        let parsed := try Scheme.Parse(name)
+        scheme = Some(parsed)
+        cursor = colon + 1
+    }
+
+    if _MatchesAt(value, cursor, "//") {
+        cursor += 2
+        let authorityEnd := _FindDelimiter(value, cursor, "/?#")
+        let parsed       := try _ParseAuthority(value, cursor, authorityEnd)
+        authority = Some(parsed)
+        cursor = authorityEnd
+    }
+
+    let pathEnd     := _FindDelimiter(value, cursor, "?#")
+    let mut invalid := _FirstInvalidByte(value, Component.Path, cursor, pathEnd)
+    if invalid < pathEnd {
+        if value.ByteAt(invalid) == byte('%') {
+            return Err(ParseError.InvalidPercentEncoding(invalid))
+        }
+        return Err(ParseError.InvalidPath(invalid))
+    }
+    let path := try _Slice(value, cursor, pathEnd) {
+        Err(cause) => return Err(ParseError.Allocation(cause))
+    }
+    cursor = pathEnd
+
+    if cursor < end && value.ByteAt(cursor) == byte('?') {
+        cursor += 1
+        let queryEnd := _FindDelimiter(value, cursor, "#")
+        invalid = _FirstInvalidByte(value, Component.Query, cursor, queryEnd)
+        if invalid < queryEnd {
+            if value.ByteAt(invalid) == byte('%') {
+                return Err(ParseError.InvalidPercentEncoding(invalid))
+            }
+            return Err(ParseError.InvalidQuery(invalid))
+        }
+        let text := try _Slice(value, cursor, queryEnd) {
+            Err(cause) => return Err(ParseError.Allocation(cause))
+        }
+        query = Some(Query(text))
+        cursor = queryEnd
+    }
+
+    if cursor < end {
+        cursor += 1
+        invalid = _FirstInvalidByte(value, Component.Fragment, cursor, end)
+        if invalid < end {
+            if value.ByteAt(invalid) == byte('%') {
+                return Err(ParseError.InvalidPercentEncoding(invalid))
+            }
+            return Err(ParseError.InvalidFragment(invalid))
+        }
+        let text := try _Slice(value, cursor, end) {
+            Err(cause) => return Err(ParseError.Allocation(cause))
+        }
+        fragment = Some(Fragment(text))
+    }
+
+    // Splitting at the delimiters already guarantees the path invariants.
+    let reference := try new Reference(scheme, authority, Path(path), query, fragment) {
+        Err(_) => return Err(ParseError.InvalidPath(0))
+    }
+    return Ok(reference)
+}
+
+/**
+ * Returns the first offset from start that holds one of the delimiters, or the
+ * length of the value.
+ */
+fn _FindDelimiter(value: string, start: uint, delimiters: string) uint {
+    let mut index := start
+    while index < value.SizeOf {
+        let mut candidate: uint := 0
+        while candidate < delimiters.SizeOf {
+            if value.ByteAt(index) == delimiters.ByteAt(candidate) {
+                return index
+            }
+            candidate += 1
+        }
+        index += 1
+    }
+    return value.SizeOf
+}
+
+/**
+ * Checks component syntax and the rules between authority and path.
+ *
+ * Standards:
+ * - RFC 3986 section 3.3.
+ */
+fn _CheckComponents(
+    authority: ref Option[Authority],
+    path:      Path,
+    query:     Option[Query],
+    fragment:  Option[Fragment],
+) Result[void, BuildError] {
+    let text := string(path)
+    if _FirstInvalidByte(text, Component.Path, 0, text.SizeOf) < text.SizeOf {
+        return Err(BuildError.InvalidPath)
+    }
+    if !_HasAuthorityValue(ref authority) {
+        if _MatchesAt(text, 0, "//") {
+            return Err(BuildError.PathWithoutAuthorityCannotStartWithDoubleSlash)
+        }
+    } else if !path.IsEmpty && !path.IsAbsolute {
+        return Err(BuildError.AuthorityPathMustBeAbsoluteOrEmpty)
+    }
+
+    match query {
+        Some(value) => {
+            let encoded := string(value)
+            if _FirstInvalidByte(encoded, Component.Query, 0, encoded.SizeOf) < encoded.SizeOf {
+                return Err(BuildError.InvalidQuery)
+            }
+        }
+        None => {
+        }
+    }
+    match fragment {
+        Some(value) => {
+            let encoded := string(value)
+            if _FirstInvalidByte(encoded, Component.Fragment, 0, encoded.SizeOf) < encoded.SizeOf {
+                return Err(BuildError.InvalidFragment)
+            }
+        }
+        None => {
+        }
+    }
+    return Ok()
+}
+
+fn _HasAuthorityValue(authority: ref Option[Authority]) bool {
+    return match authority {
+        Some(_) => true
+        None    => false
+    }
+}
+
+/**
+ * Serializes components in the order of RFC 3986 section 5.3.
+ */
+fn _Recompose(
+    scheme:    Option[Scheme],
+    authority: ref Option[Authority],
+    path:      Path,
+    query:     Option[Query],
+    fragment:  Option[Fragment],
+    redact:    bool,
+) Result[string, StringError] {
+    let mut result := ""
+    match scheme {
+        Some(value) => {
+            result = try string(value) + ":"
+        }
+        None => {
+        }
+    }
+    match authority {
+        Some(value) => {
+            let text := try _AuthorityText(ref value, redact)
+            result = try result + "//" + text
+        }
+        None => {
+        }
+    }
+    result = try result + string(path)
+    match query {
+        Some(value) => {
+            result = try result + "?" + string(value)
+        }
+        None => {
+        }
+    }
+    match fragment {
+        Some(value) => {
+            result = try result + "#" + string(value)
+        }
+        None => {
+        }
+    }
+    return Ok(result)
+}
+
+/**
+ * Normalizes user information. Host values are canonical once parsed.
+ */
+fn _NormalizeAuthority(authority: ref Option[Authority]) Option[Authority] {
+    match authority {
+        Some(value) => {
+            let mut userInfo: Option[UserInfo] := None
+            match value.UserInfo {
+                Some(text) => {
+                    userInfo = Some(UserInfo(_NormalizeOrPanic(string(text))))
+                }
+                None => {
+                }
+            }
+            return Some(Authority {
+                UserInfo: userInfo,
+                Host: value.Host,
+                Port: value.Port,
+            })
+        }
+        None => {
+            return None
+        }
+    }
+}
+
+fn _NormalizeQuery(query: Option[Query]) Option[Query] {
+    match query {
+        Some(value) => {
+            return Some(value.Normalize())
+        }
+        None => {
+            return None
+        }
+    }
+}
+
+fn _NormalizeFragment(fragment: Option[Fragment]) Option[Fragment] {
+    match fragment {
+        Some(value) => {
+            return Some(value.Normalize())
+        }
+        None => {
+            return None
+        }
+    }
 }

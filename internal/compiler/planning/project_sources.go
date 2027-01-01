@@ -105,9 +105,10 @@ func (request Request) ProjectSourceRegistry() (*selection.Registry, error) {
 		identities = append(identities, identity)
 	}
 	sort.Slice(identities, func(i, j int) bool { return identities[i].String() < identities[j].String() })
+	sources, _ := request.SourceSelection()
 	entries := make([]selection.Module, 0, len(identities))
 	for _, identity := range identities {
-		files := sourceimports.TargetSources(byModule[identity], request.Platform, os.ReadFile)
+		files, _ := sourceimports.TargetSources(byModule[identity], request.Platform, os.ReadFile, sources.FileActive)
 		if err := graph.AddModule(identity, files); err != nil {
 			return nil, err
 		}

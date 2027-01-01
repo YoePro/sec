@@ -1,0 +1,12 @@
+module main
+
+enum Failure error { No }
+type Wrapped[T] T
+type Job Wrapped[Task[int]]
+
+fn Work() int { return 7 }
+fn Run() void {
+ let work := try spawn Work() { Err(_) => { return } }
+ let job := Job(<-work)
+ discard await job
+}

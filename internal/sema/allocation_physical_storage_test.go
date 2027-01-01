@@ -37,7 +37,7 @@ func TestAllocationPhysicalStorageSeparation(t *testing.T) {
 				if len(p.Errors()) != 0 {
 					t.Fatal(p.Errors())
 				}
-				a := NewAnalyzerWithScalarPlanAndDepth(layout.ResolvedScalarPlan{Profile: profile, PointerWidthBits: 32}, depth)
+				a := NewAnalyzerWithScalarPlanAndDepth(layout.ResolvedScalarPlan{Profile: profile, Allocation: layout.AssumedAllocation(profile), PointerWidthBits: 32}, depth)
 				if errors := analyzeWithHardwareTestTarget(a, program); len(withoutOwnedArenaProviderErrors(errors)) != 0 || (len(errors) != 0) != (profile == "embedded-arena") {
 					t.Fatal(errors)
 				}

@@ -164,7 +164,7 @@ func TestCompilerKnownAllocatingMembers(t *testing.T) {
 	}
 
 	result := parser.New(lexer.NewWithFile(plain, "known.sec")).Parse()
-	bare := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: "freestanding", PointerWidthBits: 32})
+	bare := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: "freestanding", Allocation: layout.AssumedAllocation("freestanding"), PointerWidthBits: 32})
 	ids := map[string]int{}
 	for _, err := range bare.Analyze(result.Program) {
 		ids[err.ID]++

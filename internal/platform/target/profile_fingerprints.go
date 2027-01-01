@@ -14,6 +14,7 @@ import (
 type ProfileFingerprints struct {
 	Identity            string            `json:"identity"`
 	Allocation          string            `json:"allocation"`
+	Capabilities        string            `json:"capabilities"`
 	Safety              string            `json:"safety"`
 	Resources           string            `json:"resources"`
 	ResourceConstraints map[string]string `json:"resource_constraints"`
@@ -26,9 +27,10 @@ type ProfileFingerprints struct {
 // includes bounded-memory provenance explicitly.
 // Resource queries provide canonical units, bound states and runtime contracts;
 // no configuration or host facts are resolved again by the fingerprint encoder.
+// A system-heap record enters through its identity, which includes its digest.
 // Future capability/provider fields must extend this projection before use.
 // Rules: rules/platform/target_profiles.md §§12,21,23,28,33-34;
-// rules/platform/platform_model.md §23; MD-151 §9 (future provider facts).
+// rules/platform/platform_model.md §23; § 41A(9).
 func (definition Definition) ProfileFingerprints(profile ResolvedTargetProfile) (ProfileFingerprints, error) {
 	if err := ValidateTargetProfile(definition, profile); err != nil {
 		return ProfileFingerprints{}, err
@@ -38,10 +40,11 @@ func (definition Definition) ProfileFingerprints(profile ResolvedTargetProfile) 
 		return ProfileFingerprints{}, err
 	}
 	fingerprints := ProfileFingerprints{
-		Identity: profileFactDigest("identity", profile.TargetProfileIdentity, profile.BaseProfileFamily, profile.BoundedMemory, profile.OwnershipBookkeeping),
-		Safety:   profileFactDigest("safety", safety),
+		Identity:     profileFactDigest("identity", profile.TargetProfileIdentity, profile.BaseProfileFamily, profile.BoundedMemory, profile.OwnershipBookkeeping),
+		Capabilities: profileFactDigest("capabilities", profile.Capabilities),
+		Safety:       profileFactDigest("safety", safety),
 		Allocation: profileFactDigest("allocation", profile.AllocationPolicy, profile.AllocationAvailability,
-			profile.AllocationActivation, profile.AllocationContextKind, profile.ProviderIdentity, profile.BoundedMemory),
+			profile.AllocationActivation, profile.AllocationContextKind, profile.ProviderIdentity, profile.Heap.Identity(), profile.BoundedMemory),
 		ResourceConstraints: make(map[string]string),
 	}
 	for _, resource := range []CountResource{
@@ -65,7 +68,7 @@ func (definition Definition) ProfileFingerprints(profile ResolvedTargetProfile) 
 	// encoding/json sorts string map keys; producer enumeration order cannot
 	// change the resource aggregate or composite profile identity.
 	fingerprints.Resources = profileFactDigest("resources", fingerprints.ResourceConstraints)
-	fingerprints.Profile = profileFactDigest("profile", fingerprints.Identity, fingerprints.Allocation, fingerprints.Safety, fingerprints.Resources)
+	fingerprints.Profile = profileFactDigest("profile", fingerprints.Identity, fingerprints.Allocation, fingerprints.Capabilities, fingerprints.Safety, fingerprints.Resources)
 	return fingerprints, nil
 }
 

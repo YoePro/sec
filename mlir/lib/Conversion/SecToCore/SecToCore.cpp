@@ -742,7 +742,7 @@ public:
         sec::ResultIsErrOp, sec::ResultUnwrapOkOp, sec::ResultUnwrapErrOp,
         sec::UnitDimensionAxisCountOp, sec::StringSubrangeUncheckedOp, sec::StringByteLenOp, sec::StringRuneLenOp,
         sec::StringCompareOp, sec::StringIndexOfOp, sec::StringLastIndexOfOp,
-        sec::StringByteAtOp, sec::StringDecodeNextOp, sec::StringMaterializeOp, sec::RawPtrToUIntOp, sec::AsmOp, sec::RawPtrReadOp, sec::RawPtrWriteOp, sec::VolatileReadOp, sec::VolatileWriteOp,
+        sec::StringByteAtOp, sec::StringDecodeNextOp, sec::StringMaterializeOp, sec::RawPtrToUIntOp, sec::AsmOp, sec::RawPtrReadOp, sec::RawPtrWriteOp, sec::VolatileReadOp, sec::VolatileWriteOp, sec::LoweredAtomicOp,
         sec::RawPtrOffsetOp, sec::RawPtrAddBytesOp, sec::RawPtrDifferenceOp,
         sec::RawPtrFromUIntOp, sec::StorageAddressOp, sec::StorageInitEmptyOp, sec::StorageIsEmptyOp, sec::RawPtrFromPlaceOp, sec::RawPtrViewOp, sec::RawPtrFieldOp,
         sec::RawPtrElementOp, sec::LoweredIntCarrierOp, sec::ArenaCreateOwnedFixedOp, sec::ArenaCreateGrowableOp, sec::ArenaNewOp>(
@@ -858,6 +858,7 @@ public:
              sec::RawPtrWriteOp::getOperationName(),
              sec::VolatileReadOp::getOperationName(),
              sec::VolatileWriteOp::getOperationName(),
+             sec::LoweredAtomicOp::getOperationName(),
              sec::RawPtrOffsetOp::getOperationName(),
              sec::RawPtrAddBytesOp::getOperationName(),
              sec::RawPtrDifferenceOp::getOperationName(),

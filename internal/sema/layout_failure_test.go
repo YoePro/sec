@@ -37,6 +37,10 @@ func TestArenaLayoutFailurePresentation(t *testing.T) {
 			case "invalid":
 				plan.Alignments[layout.StorageRepresentation{Class: layout.IntegerStorage, WidthBits: 128}] = 3
 			}
+			// Atomic facts are bound to the plan they were resolved for.
+			if plan, err = definition.WithAtomicFacts(plan); err != nil {
+				t.Fatal(err)
+			}
 			p := parser.New(lexer.NewWithFile(string(data), "layout_failure_context.sec"))
 			program := p.ParseProgram()
 			if len(p.Errors()) != 0 {

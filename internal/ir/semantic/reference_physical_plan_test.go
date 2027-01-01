@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"sec/internal/layout"
 	"sec/internal/lexer"
 	"sec/internal/parser"
 	"sec/internal/platform/target"
@@ -44,6 +45,7 @@ func buildArchModule(t *testing.T, source, arch string) *Module {
 	if err != nil {
 		t.Fatal(err)
 	}
+	plan.Allocation = layout.AssumedAllocation("hosted") // armv7 has no qualified heap
 	a := sema.NewAnalyzerWithScalarPlan(plan)
 	if errors := a.Analyze(program); len(errors) != 0 {
 		t.Fatal(errors)

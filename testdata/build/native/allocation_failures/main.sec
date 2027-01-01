@@ -1,0 +1,168 @@
+module main
+
+// Every kind of operation that allocates, each with a block of its own. The
+// test refuses one allocation at a time (target_profiles.md § 41A(6)-(7),
+// (10)). Whatever was made before the refusal is given back exactly once.
+// Status 0: nothing was refused. Status 100: a refusal arrived as an error and
+// every Ticket was ended. Another status names the failure.
+
+let mut Live := 0
+
+type Ticket struct {
+    Number: int,
+}
+
+impl Ticket {
+    free {
+        Live -= 1
+    }
+}
+
+type Line struct minAlign(4096) {
+    Value: int,
+}
+
+type Labelled struct {
+    Ticket: Ticket,
+    Name: string,
+}
+
+type Failure union error {
+    Text(StringError),
+    List(CollectionError),
+    Storage(AllocationError),
+}
+
+fn Issue(number: int) Ticket {
+    Live += 1
+    return Ticket { Number: number }
+}
+
+// Longer than the block that a context asks for, so each text needs its own.
+fn Long() Result[string, CollectionError] {
+    return Ok(try fill("0123456789", 7000))
+}
+
+fn Texts(long: string) Result[int, StringError] {
+    let first := Issue(1)
+    let joined := try long + "!"
+    let second := Issue(2)
+    let inserted := try $"<{joined}>"
+    let mut appended := inserted
+    try appended += long
+    if appended.SizeOf != 140003 {
+        return Ok(1)
+    }
+    return Ok(0)
+}
+
+fn Name(long: string) Result[Labelled, StringError] {
+    return Ok(Labelled { Ticket: Issue(3), Name: try long + "?" })
+}
+
+fn Lists() Result[int, CollectionError] {
+    let guard := Issue(4)
+    let mut numbers: int128[]
+    for index in 0..10000 {
+        try numbers.Append(int128(index))
+    }
+    let mut tickets: Ticket[]
+    for index in 0..3000 {
+        try tickets.Append(Issue(index))
+    }
+    let mut lines: Line[]
+    for index in 0..20 {
+        try lines.Append(Line { Value: index })
+    }
+    if numbers[9999] != 9999 || tickets[2999].Number != 2999 || lines[19].Value != 19 {
+        return Ok(2)
+    }
+    return Ok(0)
+}
+
+fn Arenas() Result[int, AllocationError] {
+    let guard := Issue(5)
+    let mut fixed := try Arena.WithCapacity(64)
+    let number := try fixed.New[int]()
+    *number = 1
+    let mut growing := try Arena.Growable(16)
+    let mut total := 0
+    for index in 0..4 {
+        let line := try growing.New[Line]()
+        line.Value = index
+        total += line.Value
+    }
+    let mut empty: Arena
+    let late := try empty.New[int]()
+    *late = 1
+    if total + *number + *late != 12 {
+        return Ok(3)
+    }
+    return Ok(0)
+}
+
+fn Run() Result[int, Failure] {
+    let long := try Long() {
+        Err(cause) => return Err(Failure.List(cause))
+    }
+    let texts := try Texts(long) {
+        Err(cause) => return Err(Failure.Text(cause))
+    }
+    let named := try Name(long) {
+        Err(cause) => return Err(Failure.Text(cause))
+    }
+    let lists := try Lists() {
+        Err(cause) => return Err(Failure.List(cause))
+    }
+    let arenas := try Arenas() {
+        Err(cause) => return Err(Failure.Storage(cause))
+    }
+    if named.Name.SizeOf != 70001 {
+        return Ok(4)
+    }
+    return Ok(texts + lists + arenas)
+}
+
+fn TextStatus(cause: StringError) int {
+    match cause {
+        StringError.Allocation(reason) => return StorageStatus(reason)
+        _ => return 7
+    }
+}
+
+fn StorageStatus(cause: AllocationError) int {
+    if cause == AllocationError.OutOfMemory {
+        return 100
+    }
+    return 9
+}
+
+fn ListStatus(cause: CollectionError) int {
+    if cause == CollectionError.AllocationFailed {
+        return 100
+    }
+    return 8
+}
+
+fn FailureStatus(failure: Failure) int {
+    match failure {
+        Failure.Text(cause) => return TextStatus(cause)
+        Failure.List(cause) => return ListStatus(cause)
+        Failure.Storage(cause) => return StorageStatus(cause)
+    }
+}
+
+fn Status() int {
+    match Run() {
+        Ok(status) => return status
+        Err(failure) => return FailureStatus(failure)
+    }
+}
+
+fn main() int {
+    let status := Status()
+    if Live != 0 {
+        return 6
+    }
+    return status
+}

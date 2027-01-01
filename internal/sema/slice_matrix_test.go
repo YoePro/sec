@@ -27,7 +27,7 @@ func readSliceMatrixInput(t *testing.T, file string, width uint16) (*ast.Program
 	}
 	// MD-136: these fixtures grow a default Arena, which needs the
 	// (interim) hosted allocation capability.
-	a := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{PointerWidthBits: width, Profile: "hosted"})
+	a := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{PointerWidthBits: width, Profile: "hosted", Allocation: layout.AssumedAllocation("hosted")})
 	errs := a.Analyze(program)
 	return program, a, errs
 }

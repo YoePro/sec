@@ -55,9 +55,9 @@ func TestPlatformTargetProfileFingerprints(t *testing.T) {
 	}
 	selected, _ := parseCompilerTarget("linux-amd64")
 	definition, _ := platformtarget.Find(selected)
-	definition.Profile = "" // A registry with no resolved family supplies no profile key.
+	definition.Profile = "" // A registry with no resolved family has no valid plan, and so no profile key.
 	info, err := platformTargetInfoOf(definition)
-	if err != nil || info.ProfileFingerprints != nil || info.SafetyPolicy != "" {
+	if err == nil || !strings.Contains(err.Error(), "without a target-profile family") || info.ProfileFingerprints != nil || info.SafetyPolicy != "" {
 		t.Fatalf("unresolved family acquired a positive profile fingerprint: %+v, %v", info.ProfileFingerprints, err)
 	}
 }

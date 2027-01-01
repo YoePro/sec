@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"sec/internal/ast"
+	"sec/internal/diagnostics"
 	"sec/internal/lexer"
 	"sec/internal/parser"
 )
@@ -97,7 +98,9 @@ func ParseManifestIdentity(text string) (Identity, []ManifestError) {
 	skipped := ""
 	scanner := bufio.NewScanner(strings.NewReader(text))
 	lineNumber := 0
-	add := func(message string) { errors = append(errors, ManifestError{Line: lineNumber, Message: message}) }
+	add := func(message string) {
+		errors = append(errors, ManifestError{Line: lineNumber, ID: diagnostics.ProjectInvalidManifest, Message: message})
+	}
 	for scanner.Scan() {
 		lineNumber++
 		if skipped != "" {
@@ -189,11 +192,11 @@ func ParseManifestIdentity(text string) (Identity, []ManifestError) {
 		add("cannot read project section: " + err.Error())
 	}
 	if projectLine == 0 {
-		errors = append(errors, ManifestError{Message: "the manifest must contain exactly one [project] table"})
+		errors = append(errors, ManifestError{ID: diagnostics.ProjectInvalidManifest, Message: "the manifest must contain exactly one [project] table"})
 	} else {
 		for _, field := range []string{"name", "uuid"} {
 			if !fields[field] {
-				errors = append(errors, ManifestError{Line: projectLine, Message: "[project] is missing the required field " + field})
+				errors = append(errors, ManifestError{Line: projectLine, ID: diagnostics.ProjectInvalidManifest, Message: "[project] is missing the required field " + field})
 			}
 		}
 	}

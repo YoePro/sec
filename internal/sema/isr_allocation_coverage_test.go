@@ -30,7 +30,7 @@ func TestISRAllocationCoverage(t *testing.T) {
 				t.Fatal(p.Errors())
 			}
 			a := NewAnalyzerWithDepth(depth)
-			a.SetAllocationProfile(profile)
+			a.AssumeAllocationPolicy(profile)
 			errors := a.Analyze(program)
 			want := map[string]int{"DirectClosure": 1, "BoundRoot": 3, "RecursiveRoot": 4, "DeferredRoot": 4, "CleanupRoot": 2, "UnsafeRoot": 3, "SpawnRoot": 1, "MixedRoot": 2, "Service.Check": 3}
 			unsupported := 0

@@ -1,2 +1,2 @@
-#target(os: "linux", arch: "any")
+#target(os: "linux")
 module linux

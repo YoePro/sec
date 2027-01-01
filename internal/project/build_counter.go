@@ -5,6 +5,8 @@ import (
 	"math"
 	"sort"
 	"strings"
+
+	"sec/internal/diagnostics"
 )
 
 // CounterScope identifies the visible authoritative build field.
@@ -109,7 +111,7 @@ func resolveBuildCounters(text string, targets []Target, versions ManifestVersio
 			if key == "" {
 				location = path
 			}
-			failures = append(failures, ManifestError{Line: manifestKeyLine(text, location), Message: strings.Join(location, ".") + ": " + message})
+			failures = append(failures, ManifestError{Line: manifestKeyLine(text, location), ID: diagnostics.ProjectInvalidVersion, Message: strings.Join(location, ".") + ": " + message})
 		}
 		if err != nil {
 			report("", "must be a TOML table")

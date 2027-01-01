@@ -52,6 +52,13 @@ func calleesOf(blocks []*Block) []FunctionID {
 			if op.Callee != "" {
 				ids = append(ids, op.Callee)
 			}
+			if op.InlineAsm != nil {
+				for _, symbol := range op.InlineAsm.Symbols {
+					if symbol.Function != "" {
+						ids = append(ids, symbol.Function)
+					}
+				}
+			}
 			if op.Region != nil {
 				ids = append(ids, calleesOf(op.Region.Blocks)...)
 			}

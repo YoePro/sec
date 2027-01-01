@@ -21,7 +21,7 @@ func analyzeOnPlan(t *testing.T, width uint16, body string) []Error {
 	if width == 0 {
 		analyzer = NewAnalyzer()
 	} else {
-		analyzer = NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: map[uint16]string{32: "386", 64: "amd64"}[width], Profile: "hosted", PointerWidthBits: width})
+		analyzer = NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: map[uint16]string{32: "386", 64: "amd64"}[width], Profile: "hosted", Allocation: layout.AssumedAllocation("hosted"), PointerWidthBits: width})
 	}
 	return analyzer.Analyze(parsed.Program)
 }

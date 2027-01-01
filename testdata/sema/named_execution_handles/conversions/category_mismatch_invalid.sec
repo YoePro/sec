@@ -1,0 +1,11 @@
+module main
+// want: cannot convert
+
+enum Failure error { No }
+type Wrapped[T] T
+type Job Wrapped[Thread[int]]
+
+fn Run(-> work: Task[int]) void {
+ let job := Job(<-work)
+ join work
+}

@@ -157,7 +157,7 @@ func TestSourceIncludePathsLoadsProjectImportsFromSecProjectRoot(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, ".sec"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, ".sec", "sec.toml"), []byte("[project]\nname = \"sample\"\n"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".sec", "sec.toml"), []byte("[project]\nname = \"sample\"\nuuid = '550e8400-e29b-41d4-a716-446655440000'\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	sourceFile := filepath.Join(dir, "cmd", "sec", "main.sec")
@@ -799,35 +799,24 @@ func TestNormalizeCompilerTarget(t *testing.T) {
 	}
 }
 
+// A requested source whose #target excludes the plan is an error that shows
+// the directive; the wildcard and omitted selectors restrict nothing.
+// Rules: rules/foundations/attributes.md — §§ 15, 17, 31.
 func TestValidateProgramTarget(t *testing.T) {
-	program := &ast.Program{
-		Statements: []ast.Statement{
-			&ast.TargetDirective{OS: "linux", Arch: "amd64"},
-		},
-	}
-
-	if err := validateProgramTarget(program, CompilerTarget{OS: "linux", Arch: "amd64"}); err != nil {
-		t.Fatalf("validateProgramTarget matching target returned error: %v", err)
-	}
-
-	err := validateProgramTarget(program, CompilerTarget{OS: "linux", Arch: "arm64"})
-	if err == nil {
-		t.Fatal("validateProgramTarget mismatch returned nil error")
-	}
-	want := "file target linux-amd64 does not match current target linux-arm64"
-	if err.Error() != want {
-		t.Fatalf("wrong error. got=%q want=%q", err.Error(), want)
-	}
-}
-
-func TestValidateProgramTargetAnyArch(t *testing.T) {
-	program := &ast.Program{
-		Statements: []ast.Statement{
-			&ast.TargetDirective{OS: "linux", Arch: "any"},
-		},
-	}
-
-	if err := validateProgramTarget(program, CompilerTarget{OS: "linux", Arch: "amd64"}); err != nil {
-		t.Fatalf("validateProgramTarget any arch returned error: %v", err)
+	for source, want := range map[string]string{
+		"#target(os: \"linux\", arch: \"arm64\")\nmodule main\n": "",
+		"#target(os: \"linux\", arch: \"any\")\nmodule main\n":   "",
+		"#target(arch: \"arm64\")\nmodule main\n":                "",
+		"#target(os: \"linux\", arch: \"amd64\")\nmodule main\n": `#target(os: "linux", arch: "amd64") does not match current target linux-arm64`,
+		"#target(board: \"rev-b\")\nmodule main\n":               `#target(board: "rev-b") does not match current target linux-arm64`,
+	} {
+		err := validateProgramTarget(parser.New(lexer.New(source)).Parse().Program, CompilerTarget{OS: "linux", Arch: "arm64"})
+		got := ""
+		if err != nil {
+			got = err.Error()
+		}
+		if got != want {
+			t.Errorf("%q: error %q, want %q", source, got, want)
+		}
 	}
 }

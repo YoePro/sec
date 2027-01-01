@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"sec/internal/layout"
 	"sec/internal/platform/cbindingplan"
 	"sec/internal/platform/cbindings"
 	"sec/internal/platform/projectconfig"
@@ -113,7 +114,7 @@ func TestHarnessCLIMCPAcceptance(t *testing.T) {
 	sameJSON(t, canonical, resolution.Binding)
 	bindingCLI := cli(0, "platform", "c-bindings", "resolve", "--variant", "linux-amd64", "--json").(map[string]any)
 	sameJSON(t, bindingCLI["binding"], resolution.Binding.Resolution)
-	if resolution.Selection.Facts == nil || resolution.Selection.Facts.Profile.ProviderIdentity != "" || resolution.Binding.Resolution.Fingerprint == "" || len(resolution.Binding.Files) != 2 {
+	if resolution.Selection.Facts == nil || resolution.Selection.Facts.Profile.ProviderIdentity != layout.SystemHeapContract || resolution.Binding.Resolution.Fingerprint == "" || len(resolution.Binding.Files) != 2 {
 		t.Fatal(resolution)
 	}
 	mode, profile := "noalloc", "hosted"
@@ -131,7 +132,7 @@ func TestHarnessCLIMCPAcceptance(t *testing.T) {
 		`{"variant":"unknown","mode":"noalloc"}`,
 		`{"variant":"../outside","mode":"noalloc"}`,
 		`{"variant":"linux-amd64","profile":"baremetal"}`,
-		`{"variant":"linux-amd64","mode":"hosted","provider":"sec.system-heap.v1"}`,
+		`{"variant":"linux-amd64","mode":"hosted","provider":"sec.unknown-heap.v1"}`,
 	} {
 		var operation projectconfig.Operation
 		json.Unmarshal([]byte(invalid), &operation)

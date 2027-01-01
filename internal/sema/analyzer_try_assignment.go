@@ -110,6 +110,11 @@ func (a *Analyzer) analyzeTryAssignmentStatement(stmt *ast.TryAssignmentStatemen
 		entry := a.tryAssignmentFailureEntry(stmt.Assignment.Target, before, success)
 		if sequenceElement {
 			entry = a.sequenceElementFailureEntry(stmt.Assignment, before, entry)
+		} else if _, partial := a.partialWrites[stmt.Assignment]; partial {
+			// The contracts of the enclosing values are checked before the
+			// commit, so a reserved source stays with its owner
+			// (contracts.md § 17.1(5)).
+			entry = a.mapUpsertFailureEntry(stmt.Assignment, before, entry)
 		} else if index, indexed := stmt.Assignment.Target.(*ast.IndexExpression); indexed {
 			if plan, mapped := a.resolvedMapIndexPlans[index]; mapped && plan.Upsert {
 				entry = a.mapUpsertFailureEntry(stmt.Assignment, before, entry)

@@ -115,7 +115,10 @@ func buildSemanticUnit(analyzed analyzedProgram, inputFile string, maxPackage ui
 	return module
 }
 
-// emitSecDialectModule emits verified Sec dialect MLIR for a built module.
+// emitSecDialectModule emits verified Sec dialect MLIR for a built module,
+// retaining the analyzed processor instead of replacing it by target defaults.
+// Rules: rules/platform/platform_model.md — §§ 6, 8–9;
+// rules/platform/inline_assembly.md — §§ 110–111, 115.
 func emitSecDialectModule(module *semantic.Module, analyzed analyzedProgram, target CompilerTarget, export bool) []byte {
 	targetDefinition, ok := findTargetDefinition(target)
 	if !ok {
@@ -123,6 +126,14 @@ func emitSecDialectModule(module *semantic.Module, analyzed analyzedProgram, tar
 		exitCLI(1)
 	}
 	scalarPlan, err := targetDefinition.scalarPlan()
+	if err != nil {
+		reportToolError("target", "%v", err)
+		exitCLI(1)
+	}
+	scalarPlan.CPU = analyzed.Analyzer.PlanCPU()
+	// Atomic capability identities include the selected CPU. Rebind the
+	// registry facts after restoring it, as in planning.Request.ScalarPlan.
+	scalarPlan, err = targetDefinition.WithAtomicFacts(scalarPlan)
 	if err != nil {
 		reportToolError("target", "%v", err)
 		exitCLI(1)

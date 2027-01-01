@@ -30,6 +30,9 @@ func TestLSPProjectVersionPublicationAndClearing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, target := range []string{"cmd/sec", "cmd/lsp", "compiler/library"} {
+		writeWorkspaceSource(t, root, target+"/main.sec", string(source))
+	}
 	sourcePath := filepath.Join(root, "cmd", "sec", "main.sec")
 	uri := uriFromPath(sourcePath)
 	manifestURI := uriFromPath(path)

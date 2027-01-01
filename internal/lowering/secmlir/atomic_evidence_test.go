@@ -74,13 +74,13 @@ func atomicEvidenceOps(module *semantic.Module) []semantic.Operation {
 }
 
 // TestAtomicEmissionGate: Semantic IR carries Sema's capability result on
-// every atomic operation (semantic_ir.md § 123B). On a registered target
-// without atomic facts every request is an open obligation and emission
-// fails closed with the missing-evidence error, not as a source error or a
-// proven unsupported capability (T52). With synthetic supported facts the
-// evidence of the fence is retained and emission stops at the missing lowering as
-// an implementation limitation, never a weakened or volatile substitute
-// (T48, T55, T58, T59).
+// every atomic operation (semantic_ir.md § 123B). On a target without atomic
+// facts every request is an open obligation and emission fails closed with
+// the missing-evidence error, not as a source error or a proven unsupported
+// capability (T52). With supported facts the evidence of the fence is
+// retained and schema 20 emits it with its source order; an older schema is an
+// implementation limitation, never a weakened or volatile substitute (T48,
+// T55, T58, T59).
 // Rules: rules/concurrency/atomics.md — §§ 37A(12)-(13), 47(9)-(10); rules/compiler/semantic_ir.md — § 123B.
 func TestAtomicEmissionGate(t *testing.T) {
 	definition, _ := target.Find(target.Target{OS: "linux", Arch: "amd64"})
@@ -88,6 +88,7 @@ func TestAtomicEmissionGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	plan.Atomics, plan.AtomicAlignments = layout.AtomicCapabilities{}, nil
 	module, _ := buildAtomicEvidence(t, atomicEvidenceSource, plan)
 	ops := atomicEvidenceOps(module)
 	if len(ops) != 2 {
@@ -97,7 +98,7 @@ func TestAtomicEmissionGate(t *testing.T) {
 	for _, op := range ops {
 		for _, e := range op.AtomicEvidence {
 			if e.Availability != "unknown" || e.Missing == "" {
-				t.Fatalf("registered target must leave an open obligation: %+v", e)
+				t.Fatalf("a target without facts must leave an open obligation: %+v", e)
 			}
 			missing[e.Operation] = e.Missing
 		}
@@ -172,6 +173,10 @@ func TestAtomicEmissionGate(t *testing.T) {
 	_, err = EmitWithOptions(module, supportedPlan, EmitOptions{DialectVersion: 15})
 	var limitation *UnsupportedLoweringError
 	if !errors.As(err, &limitation) || errors.As(err, &gate) {
-		t.Fatalf("supported atomics stop at the missing lowering: %v", err)
+		t.Fatalf("schema 15 has no atomic fence: %v", err)
+	}
+	text, err := EmitWithOptions(module, supportedPlan, EmitOptions{DialectVersion: 20})
+	if err != nil || !strings.Contains(string(text), `"sec.atomic.fence"() {order = "Release"}`) {
+		t.Fatalf("schema 20 fence: %v\n%s", err, text)
 	}
 }

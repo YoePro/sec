@@ -59,10 +59,10 @@ impl Endpoint {
     property Port: Port {
         get {
             match self {
-                V4(ref v4) => {
+                V4(v4) => {
                     return v4.Port
                 }
-                V6(ref v6) => {
+                V6(v6) => {
                     return v6.Port
                 }
             }
@@ -71,11 +71,11 @@ impl Endpoint {
     property Address: Address {
         get {
             match self {
-                V4(ref v4) => {
-                    return v4.Address
+                V4(v4) => {
+                    return Address.V4(v4.Address)
                 }
-                V6(ref v6) => {
-                    return v6.Address
+                V6(v6) => {
+                    return Address.V6(v6.Address)
                 }
             }
         }
@@ -83,10 +83,10 @@ impl Endpoint {
 
     fn ToString() Result[string, StringError] {
         match self {
-            V4(ref v4) => {
+            V4(v4) => {
                 return v4.ToString()
             }
-            V6(ref v6) => {
+            V6(v6) => {
                 return v6.ToString()
             }
         }

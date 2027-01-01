@@ -8,7 +8,6 @@ import (
 	lspserver "sec/internal/lsp/server"
 	"sec/internal/parser"
 	"sec/internal/project"
-	"sec/internal/sourceimports"
 	"sort"
 	"strings"
 )
@@ -153,6 +152,7 @@ func unitImportCodeActions(uri, text string, reported []diagnostic, overlay sour
 	libraryRoot := filepath.Join(project.CompilerSourceRootFor(sourcePath), "sec", "stdlib", "unit")
 	paths = append(paths, workspaceSourcePaths([]string{libraryRoot}, overlay)...)
 	sort.Strings(paths)
+	fileActive := lspSourceSelection(sourcePath, overlay, lspActiveTarget(parsed.Program, sourcePath, overlay)).FileActive
 	for _, file := range paths {
 		normalized := normalizedSourcePath(file)
 		if normalized == normalizedSourcePath(sourcePath) {
@@ -166,7 +166,7 @@ func unitImportCodeActions(uri, text string, reported []diagnostic, overlay sour
 			continue
 		}
 		program, ok := lspserver.ParseSource(file, overlay.Sources)
-		if !ok || !sourceimports.ProgramMatchesTarget(program, lspActiveTarget(parsed.Program, sourcePath, overlay)) {
+		if !ok || !fileActive(program) {
 			continue
 		}
 		module := lspserver.ProgramModule(program)

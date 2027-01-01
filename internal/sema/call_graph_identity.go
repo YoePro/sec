@@ -351,6 +351,11 @@ func (g *CallGraph) ForCompilationPlan(scope CallGraphScope) (*CallGraph, error)
 	for id, facts := range g.blockEffects {
 		result.blockEffects[callable(id)] = append([]BlockEffectSite(nil), facts...)
 	}
+	for id, sites := range g.asmStack {
+		for _, site := range sites {
+			result.addAsmStack(callable(id), site)
+		}
+	}
 	return result, nil
 }
 

@@ -1,0 +1,51 @@
+module url
+
+fn _WithoutDots(text: string) string {
+    let path := Path(text)
+    return string(path.RemoveDotSegments())
+}
+
+fn _Appended(text: string, segment: string) string {
+    let path := Path(text)
+    return string(path.AppendSegment(segment))
+}
+
+test "Path.RemoveDotSegments follows RFC 3986" {
+    testing.ExpectEqual("/a/g", _WithoutDots("/a/b/c/./../../g"))
+    testing.ExpectEqual("mid/6", _WithoutDots("mid/content=5/../6"))
+    testing.ExpectEqual("/a/b/", _WithoutDots("/a/b/c/.."))
+    testing.ExpectEqual("/a/b/", _WithoutDots("/a/b/."))
+    testing.ExpectEqual("/g", _WithoutDots("/../../g"))
+    testing.ExpectEqual("g", _WithoutDots("../../g"))
+    testing.ExpectEqual("", _WithoutDots(".."))
+    testing.ExpectEqual("/a//b", _WithoutDots("/a//b"))
+}
+
+test "Path properties describe the encoded text" {
+    let path1 := Path("/a/")
+    testing.ExpectEqual(true, path1.IsAbsolute)
+    let path2 := Path("/a/")
+    testing.ExpectEqual(true, path2.HasTrailingSlash)
+    let path3 := Path("a")
+    testing.ExpectEqual(false, path3.IsAbsolute)
+    let path4 := Path("")
+    testing.ExpectEqual(true, path4.IsEmpty)
+    let path5 := Path("")
+    testing.ExpectEqual(false, path5.HasTrailingSlash)
+}
+
+test "Path.Segments keeps an encoded slash inside its segment" {
+    let path     := Path("a%2Fb/c//")
+    let segments := try path.Segments()
+    testing.ExpectEqual(4u, segments.Len)
+    testing.ExpectEqual("a/b", segments[0])
+    testing.ExpectEqual("c", segments[1])
+    testing.ExpectEqual("", segments[2])
+    testing.ExpectEqual("", segments[3])
+}
+
+test "Path.AppendSegment encodes exactly one segment" {
+    testing.ExpectEqual("/a/b%2Fc", _Appended("/a", "b/c"))
+    testing.ExpectEqual("/a/b", _Appended("/a/", "b"))
+    testing.ExpectEqual("b", _Appended("", "b"))
+}

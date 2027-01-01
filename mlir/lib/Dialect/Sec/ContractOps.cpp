@@ -21,7 +21,7 @@ using namespace sec::detail;
 namespace {
 
 // The value families a ContractKind applies to, after the named chain.
-enum class ContractFamily { Numeric, Scalar, Integer, String, Text, Array, Float, Unknown };
+enum class ContractFamily { Numeric, Member, Integer, String, Text, Array, Float, Unknown };
 
 // The core ContractKind case names (sec/core/error.sec) the schema admits.
 // Regex has no resolved semantics before MD-010 and is never admitted.
@@ -29,7 +29,7 @@ enum class ContractFamily { Numeric, Scalar, Integer, String, Text, Array, Float
 ContractFamily contractFamily(StringRef kind) {
   return llvm::StringSwitch<ContractFamily>(kind)
       .Case("Range", ContractFamily::Numeric)
-      .Case("In", ContractFamily::Scalar)
+      .Case("In", ContractFamily::Member)
       .Cases({"Odd", "Even", "MultipleOf"}, ContractFamily::Integer)
       .Cases({"MinByteLen", "MaxByteLen", "ExactByteLen"}, ContractFamily::String)
       .Cases({"MinLen", "MaxLen", "ExactLen", "NotEmpty"}, ContractFamily::Text)
@@ -54,8 +54,10 @@ bool contractAppliesTo(StringRef kind, Type carrier) {
   switch (contractFamily(kind)) {
   case ContractFamily::Numeric:
     return isBuiltinIntegerSemanticType(carrier) || isFloatCarrier(carrier) || isDecimalCarrier(carrier);
-  case ContractFamily::Scalar:
-    return !isa<ArrayType>(carrier);
+  case ContractFamily::Member:
+    // Membership uses the equality of the carrier, a fixed array included
+    // (contracts.md § 5(3)).
+    return true;
   case ContractFamily::Integer:
     return isBuiltinIntegerSemanticType(carrier);
   case ContractFamily::String:

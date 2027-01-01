@@ -22,7 +22,7 @@ func TestReservedDeclarationNamesAcrossNamespaces(t *testing.T) {
 		{"field", "module main\ntype Holder struct { process: int, }\n"},
 		{"enum member", "module main\nenum State { finite, }\n"},
 		{"loop binding", "module main\nfn Use(values: int[]) void { for thread in values {} }\n"},
-		{"assembly output", "module main\nunsafe fn Use() int { asm { \"nop\" outputs: rax(map) } return map }\n"},
+		{"assembly output", "module main\nunsafe fn Use() int { asm { \"nop\" outputs: rax(map: int64) } return map }\n"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

@@ -40,8 +40,8 @@ func TestSchema14DynamicArrayOwnership(t *testing.T) {
 			if parsed.HasErrors {
 				t.Fatal(parsed.Diagnostics)
 			}
-			analyzer := sema.NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: target.arch, Profile: "hosted", PointerWidthBits: target.width})
-			analyzer.SetAllocationProfile("hosted")
+			analyzer := sema.NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: target.arch, Profile: "hosted", Allocation: layout.AssumedAllocation("hosted"), PointerWidthBits: target.width})
+			analyzer.AssumeAllocationPolicy("hosted")
 			if errors := analyzer.Analyze(parsed.Program); len(errors) != 0 {
 				t.Fatal(errors)
 			}

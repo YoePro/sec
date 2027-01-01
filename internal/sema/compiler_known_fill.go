@@ -46,6 +46,9 @@ func (a *Analyzer) inferCompilerKnownFill(expr *ast.CallExpression, expected Typ
 				}
 				a.fixedArrayFillCalls[expr] = true
 			}
+			if a.recordConstrainedConstruction(expr, expected) {
+				return Type{Kind: InvalidType}, result, true
+			}
 			return expected, result, true
 		}
 		if !a.checkCompilerKnownCallArity(expr, "fill", 2, 2) {

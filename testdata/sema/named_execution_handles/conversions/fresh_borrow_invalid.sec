@@ -1,0 +1,13 @@
+module main
+// want: while it is shared borrowed
+
+type Job Task[int32]
+type Box struct { v: int32 }
+fn Read(b: ref Box) int32 { return b.v }
+
+fn Run() void {
+ let mut value := Box { v: 1 }
+ let job := Job(try spawn Read(ref value) { Err(_) => { return } })
+ value.v = 2
+ discard await job
+}

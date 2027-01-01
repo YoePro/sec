@@ -110,9 +110,14 @@ integrations:
             result: 'PASS 2026-12-30: sec init, manifest validation, CLI and LSP diagnostics use the same schema'
             date: "2026-12-30"
         completed: "2026-12-30"
-    partial:
       - id: PROJ-000009
         description: 'Started (moved to partial 2026-11-20; the text records the done part and what remains): complete remaining project validation of § 48 with registered diagnostics for manifest/schema constraints; discovered nested-manifest validation is implemented and owned by tooling.project-nested-manifest-discovery; the compiler-option and output-path checks are the MD164 items below'
+        verifications:
+          - command: go test ./internal/project/... ./internal/diagnostics/... ./internal/traceability; go test ./cmd/compiler ./cmd/lsp, limited to the tests in files that use a project manifest
+            result: 'PASS: sec check, analyse, build, test and the LSP report manifest syntax, unknown tables, project identity, versions, Targets and their source directories, Variants, parameters and build counters as registered diagnostics (S1344, S1299, S1150) before analysis (2027-01-01)'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+    partial: []
     remaining: []
     specification:
       required_tests:

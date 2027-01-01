@@ -115,7 +115,7 @@ impl Host {
         // through and become a registered name. This rejects shortened,
         // one-integer, octal-like, and otherwise malformed numeric IPv4 forms.
         let mut numericOnly := true
-        let mut hasDigit := false
+        let mut hasDigit    := false
         let mut index: uint := 0
 
         while index < value.Len {
@@ -146,7 +146,7 @@ impl Host {
         // 0x7f.0.0.1
         // 127.0x0.0.1
         let mut legacyHexLike := true
-        let mut hasHexPrefix := false
+        let mut hasHexPrefix  := false
         index = 0
 
         while index < value.Len {
@@ -159,8 +159,8 @@ impl Host {
 
             if current == 'x' || current == 'X' {
                 if index > 0 && value.CharAt(index - 1) == '0' &&
-                (index == 1 ||
-                    value.CharAt(index - 2) == '.') {
+                    (index == 1 ||
+                        value.CharAt(index - 2) == '.') {
                     hasHexPrefix = true
                     index += 1
                     continue
@@ -196,7 +196,7 @@ impl Host {
                 let currentByte := byte(current)
 
                 if !_IsUnreserved(currentByte) &&
-                !_IsSubDelimiter(currentByte) {
+                    !_IsSubDelimiter(currentByte) {
                     return Err(ParseError.InvalidHost(index))
                 }
 
@@ -210,7 +210,7 @@ impl Host {
             }
 
             let highChar := value.CharAt(index + 1)
-            let lowChar := value.CharAt(index + 2)
+            let lowChar  := value.CharAt(index + 2)
 
             if !highChar.IsHexDigit || !lowChar.IsHexDigit {
                 return Err(ParseError.InvalidPercentEncoding(index))
@@ -218,12 +218,12 @@ impl Host {
 
             let high := match _HexDigitValue(byte(highChar)) {
                 Some(digit) => digit
-                None => return Err(ParseError.InvalidPercentEncoding(index))
+                None        => return Err(ParseError.InvalidPercentEncoding(index))
             }
 
             let low := match _HexDigitValue(byte(lowChar)) {
                 Some(digit) => digit
-                None => return Err(ParseError.InvalidPercentEncoding(index))
+                None        => return Err(ParseError.InvalidPercentEncoding(index))
             }
 
             let decoded := try byte(uint(high) * 16 + uint(low)) {
@@ -271,7 +271,7 @@ impl Host {
     property IsEmpty: bool {
         get {
             return _kind == HostKind.RegisteredName &&
-            _value.SizeOf == 0
+                _value.SizeOf == 0
         }
     }
 
@@ -330,7 +330,7 @@ impl Host {
      * Standards:
      * - RFC 3986 section 3.2.2.
      */
-    fn _IsIpvFuture(value: string) bool {
+    static fn _IsIpvFuture(value: string) bool {
         if value.Len < 4 {
             return false
         }
@@ -339,7 +339,7 @@ impl Host {
             return false
         }
 
-        let mut index: uint := 1
+        let mut index:         uint := 1
         let mut versionDigits: uint := 0
 
         while index < value.Len && value.CharAt(index).IsHexDigit {
@@ -387,7 +387,7 @@ impl Host {
      * - RFC 4291 section 2.2.
      * - RFC 5952.
      */
-    fn _ParseIpLiteral(value: string) Result[Host, ParseError] {
+    static fn _ParseIpLiteral(value: string) Result[Host, ParseError] {
         if value.Len < 2 || value.CharAt(0) != '[' || value.CharAt(value.Len - 1) != ']' {
             return Err(ParseError.InvalidHost(0))
         }
@@ -409,7 +409,7 @@ impl Host {
                 return Err(ParseError.InvalidHost(1))
             }
 
-            return Ok(Host{
+            return Ok(Host {
                 _value: literal,
                 _kind: HostKind.IPvFuture,
             })
@@ -421,7 +421,7 @@ impl Host {
                     Err(_) => return Err(ParseError.Allocation(CollectionError.AllocationFailed))
                 }
 
-                return Ok(Host{
+                return Ok(Host {
                     _value: canonical,
                     _kind: HostKind.IPv6,
                 })

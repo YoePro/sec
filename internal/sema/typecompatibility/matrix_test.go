@@ -190,8 +190,9 @@ func TestParameterizedAndAggregateMatrix(t *testing.T) {
 						action = "unsafe { discard CastTarget(value) }"
 						allowed = c.convert
 						if strings.HasPrefix(c.source, "Task[") || strings.HasPrefix(c.source, "Thread[") {
-							// The conversion leaves the source handle to resolve (open: MD-166).
-							action += " detach value discard"
+							// MD-166: conversion transfers the one owner. Resolve the
+							// converted destination, never the now-unavailable source.
+							action = "let converted := CastTarget(<-value)\n detach converted discard"
 						}
 					}
 					// A Task or Thread must be resolved, never discarded

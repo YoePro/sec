@@ -1,0 +1,83 @@
+module base64
+
+let _letters: byte[6] := [0x66, 0x6F, 0x6F, 0x62, 0x61, 0x72]
+
+fn _Encoded(length: uint, padding: Padding) string {
+    return try Encode(ref _letters[0..<length], Alphabet.Standard, padding) {
+        Err(_) => "failed"
+    }
+}
+
+fn _DecodeOutcome(text: string, alphabet: Alphabet, padding: Padding) string {
+    match Decode(text, alphabet, padding) {
+        Ok(data) => {
+            return try Encode(ref data[..], alphabet, padding) {
+                Err(_) => "failed"
+            }
+        }
+        Err(failure) => {
+            return match failure {
+                Base64Error.InvalidLength(_)    => "length"
+                Base64Error.InvalidCharacter(_) => "character"
+                Base64Error.InvalidPadding(_)   => "padding"
+                Base64Error.NonCanonical(_)     => "canonical"
+                Base64Error.Allocation(_)       => "allocation"
+            }
+        }
+    }
+}
+
+test "Encode matches the RFC 4648 test vectors" {
+    testing.ExpectEqual("", _Encoded(0, Padding.Required))
+    testing.ExpectEqual("Zg==", _Encoded(1, Padding.Required))
+    testing.ExpectEqual("Zm8=", _Encoded(2, Padding.Required))
+    testing.ExpectEqual("Zm9v", _Encoded(3, Padding.Required))
+    testing.ExpectEqual("Zm9vYg==", _Encoded(4, Padding.Required))
+    testing.ExpectEqual("Zm9vYmE=", _Encoded(5, Padding.Required))
+    testing.ExpectEqual("Zm9vYmFy", _Encoded(6, Padding.Required))
+    testing.ExpectEqual("Zm9vYg", _Encoded(4, Padding.None))
+}
+
+test "Encode selects the alphabet" {
+    let data: byte[3] := [0xFB, 0xFF, 0xFE]
+    testing.ExpectEqual("+//+", try Encode(ref data[..], Alphabet.Standard, Padding.Required))
+    testing.ExpectEqual("-__-", try Encode(ref data[..], Alphabet.Url, Padding.Required))
+}
+
+test "Decode restores every byte value" {
+    let mut data:  byte[]
+    let mut value: uint := 0
+    while value < 256 {
+        let next := byte(value & 0xFF)
+        try data.Append(next)
+        value += 1
+    }
+    let text    := try Encode(ref data[..], Alphabet.Url, Padding.None)
+    let decoded := try Decode(text, Alphabet.Url, Padding.None)
+    testing.ExpectEqual(256u, decoded.Len)
+    let mut index:   uint := 0
+    let mut matches: uint := 0
+    while index < decoded.Len {
+        if decoded[index] == data[index] {
+            matches += 1
+        }
+        index += 1
+    }
+    testing.ExpectEqual(256u, matches)
+}
+
+test "Decode is strict" {
+    testing.ExpectEqual("Zm9vYg==", _DecodeOutcome("Zm9vYg==", Alphabet.Standard, Padding.Required))
+    testing.ExpectEqual("Zm9vYg", _DecodeOutcome("Zm9vYg", Alphabet.Standard, Padding.None))
+    testing.ExpectEqual("padding", _DecodeOutcome("Zm9vYg", Alphabet.Standard, Padding.Required))
+    testing.ExpectEqual("padding", _DecodeOutcome("Zm9vYg=", Alphabet.Standard, Padding.Required))
+    testing.ExpectEqual("padding", _DecodeOutcome("Zm9vYg==", Alphabet.Standard, Padding.None))
+    testing.ExpectEqual("padding", _DecodeOutcome("Zg==Zg==", Alphabet.Standard, Padding.Required))
+    testing.ExpectEqual("padding", _DecodeOutcome("Zm9v====", Alphabet.Standard, Padding.Required))
+    testing.ExpectEqual("length", _DecodeOutcome("Zm9vY", Alphabet.Standard, Padding.None))
+    testing.ExpectEqual("character", _DecodeOutcome("Zm9v\n", Alphabet.Standard, Padding.Required))
+    testing.ExpectEqual("character", _DecodeOutcome("-__-", Alphabet.Standard, Padding.Required))
+    testing.ExpectEqual("character", _DecodeOutcome("+//+", Alphabet.Url, Padding.Required))
+    testing.ExpectEqual("canonical", _DecodeOutcome("Zh==", Alphabet.Standard, Padding.Required))
+    testing.ExpectEqual("canonical", _DecodeOutcome("Zm9=", Alphabet.Standard, Padding.Required))
+}

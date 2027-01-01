@@ -12,7 +12,7 @@ import (
 // which plan it holds for.
 // Rules: rules/projects/modules.md — § 21.
 func TestImportDiagnosticsCarryImportFacts(t *testing.T) {
-	const manifest = "[project]\nname = \"facts\"\n[version]\nmajor = 0\nminor = 1\nrevision = 0\nbuild = 0\nformat = \"[major].[minor].[revision].[build]\"\n"
+	const manifest = "[project]\nname = \"facts\"\nuuid = '550e8400-e29b-41d4-a716-446655440000'\n[target.root]\nkind = 'command'\nsource = '.'\nvariants = ['linux']\n[variant.linux]\nos = 'linux'\narch = 'amd64'\n[version]\nmajor = 0\nminor = 1\nrevision = 0\nbuild = 0\nformat = \"[major].[minor].[revision].[build]\"\n"
 	module := func(name, imports string) string {
 		return "module " + name + "\n\n" + imports + "\nfn Value() int {\n    return 1\n}\n"
 	}

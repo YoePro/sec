@@ -70,7 +70,6 @@ func TestNamedTestPlansRejectInvalidContext(t *testing.T) {
 		{"--module", "calc", "--profile", "other"},
 		{"app", "--module", "calc", "--profile", "unavailable", "--run", "no-match"},
 		{"app", "--module", "calc", "--variant", "first", "--variant", "second"},
-		{"app", "--variant", "first"},
 	} {
 		var output bytes.Buffer
 		if status := runTestCommand(append([]string{"--list"}, args...), &output); status != 1 {

@@ -1087,5 +1087,21 @@
       "P2047"
     ],
     "since": "Sec 0.1"
+  },
+  "P2048": {
+    "description": "An old file-level `@target` stands before the module declaration.",
+    "explanation": "`#target` selects a whole file. `@target` attaches to the next top-level statement or to a braced declaration group, and never to a module declaration. Rules: rules/foundations/attributes.md §§15, 16.",
+    "common_causes": [
+      "Source written when a leading `@target` selected the file."
+    ],
+    "valid_alternatives": [
+      "Write `#target` with the same selectors; `sec fmt --fix` makes this change."
+    ],
+    "example": "Scenario: `@target(os: \"linux\")` on the first line is followed by `module main`.",
+    "related": [
+      "S1115",
+      "S1341"
+    ],
+    "since": "Sec 0.1.1"
   }
 }

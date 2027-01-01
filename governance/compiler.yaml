@@ -10,22 +10,43 @@ integrations:
     implemented:
       - id: COMP-000001
         description: 'legacy file-level #target(os, arch) parsing/validation exists'
+        notes:
+          - kind: status
+            text: 'Target selection scope decided 2027-01-01 (attributes.md §§ 15-17): #target takes all five selectors and is canonical. The earlier evidence stands for the behavior it verified; the new behavior is tracked by ATTR-000031.'
       - id: COMP-000002
         description: target-aware platform file filtering exists in current frontend/LSP bootstrap paths
+        notes:
+          - kind: status
+            text: 'Target selection scope decided 2027-01-01 (attributes.md §§ 15-17): the separate early file skipping is to be replaced by the canonical selection engine. The earlier evidence stands for the behavior it verified; the new behavior is tracked by ATTR-000031.'
       - id: COMP-000003
         description: project/platform imports and target-aware source assembly exist in partial bootstrap form
+        notes:
+          - kind: status
+            text: 'Target selection scope decided 2027-01-01 (attributes.md §§ 15-17): source assembly must use the canonical selection engine. The earlier evidence stands for the behavior it verified; the new behavior is tracked by ATTR-000031.'
       - id: COMP-000004
         description: '2026-11-12: canonical @target forms with os, arch, cpu, device and board selectors: a @target that is the file''s first source-bearing line becomes the file''s canonical target selection (ast.TargetDirective with Canonical and ordered Selectors; it cannot be accompanied by other attributes and never attaches to the module declaration), and a later @target or @when attaches to the next top-level statement of every kind, including imports, impl blocks, interfaces, units, structs, let groups, tests and hardware declarations (ast.StatementAttributes). Sema applies them through SetSourceSelection: all supplied selectors must match the plan (logical AND, os/arch normalized), a selector the plan does not define never matches, and a matching file''s or declaration''s variants coexist (internal/parser/attributes.go, internal/sema/source_selection.go; TestCanonicalTargetForms, TestSourceSelectionActivatesMatchingSource).'
+        notes:
+          - kind: status
+            text: 'Target selection scope decided 2027-01-01 (attributes.md §§ 15-17): the canonical @target file form is withdrawn and declaration groups are added. The earlier evidence stands for the behavior it verified; the new behavior is tracked by ATTR-000031.'
       - id: COMP-000005
         description: '2026-11-12: target variants are validated per plan: two variants of one symbol active together are S1237 attribute.overlapping-target-variants naming the plan, never resolved by specificity, and mutually exclusive @target variants must keep one public shape (functions: generic arity, parameter types, result; variables: declared type and mutability; types by declaration kind), else S1235 attribute.incompatible-variant-shape with the other variant as related location (TestSourceSelectionVariantDiagnostics).'
       - id: COMP-000006
         description: '2026-11-12: @when reads typed compile-time parameters: project [parameters] (bool, integer, float, string) with [target.<name>.parameters] overrides that keep the type and add no parameter (project.ParseManifestParameters), evaluated by the restricted condition language config.<name>, true, false, !, &&, ||, ==, != at plan time without calling user code; an undeclared or non-boolean condition is S1236 attribute.unknown-config-parameter. The CLI and the LSP derive the selection from the plan target and the manifest (TestParseManifestParameters, TestSourceSelectionVariantDiagnostics, TestCLISourceSelection).'
       - id: COMP-000007
         description: '2026-11-12: excluded source stays parsed and tool-visible but is absent from active symbols, Sema, CTE and Semantic IR: selection runs at the start of Analyzer.Analyze (and in the CTE probe through the recorded configuration), Analyzer.ActiveProgram feeds emit-ir and the native track, ExcludedDeclarations lists what was removed, and the formatter never merges or reorders an import that carries @target/@when. A linux-amd64 build of a module with linux/windows variants, a windows-only sibling file and @when-selected functions runs the selected code (TestCLISourceSelection, TestFormatterKeepsSelectedImports).'
+        notes:
+          - kind: status
+            text: 'Target selection scope decided 2027-01-01 (attributes.md §§ 15-17): excluded declaration groups and files stay parsed and tool-visible. The earlier evidence stands for the behavior it verified; the new behavior is tracked by ATTR-000031.'
       - id: COMP-000008
         description: '2026-11-12: a use of a symbol whose every variant source selection excluded is S1238 attribute.no-active-variant naming the plan and the available variants (`Linux` is unavailable for this compilation plan (os = windows, arch = amd64); available variants: os = linux, arch = amd64), built from the excluded declarations'' file-level @target, @target selectors and @when conditions (TestSourceSelectionActivatesMatchingSource).'
+        notes:
+          - kind: status
+            text: 'Target selection scope decided 2027-01-01 (attributes.md §§ 15-17): the available-variant text must include #target and group selectors. The earlier evidence stands for the behavior it verified; the new behavior is tracked by ATTR-000031.'
       - id: COMP-000009
         description: '2026-11-12: legacy selection paths are compatibility-only: no #if directive and no compiler.target_os/compiler.target_arch source facility exist, and #target stays the file-level os+arch compatibility form (rejected after code, no other selectors, @target selectors contradicting it are rejected); the opt-in Language Corrections (`sec fmt --fix`) migrate it to the canonical file-level @target with the same selection, omitting `arch: "any"`, while ordinary formatting never rewrites it (attributes.md § 25(5); TestFormatterMigratesLegacyTargetOnlyWithFix).'
+        notes:
+          - kind: status
+            text: 'Target selection scope decided 2027-01-01 (attributes.md §§ 15-17): #target is no longer compatibility-only and the forward migration is to be removed. The earlier evidence stands for the behavior it verified; the new behavior is tracked by ATTR-000031.'
       - id: COMP-000011
         description: route platform source selection from canonical CompilationPlan identities rather than directory heuristics
         verifications:
@@ -85,6 +106,9 @@ integrations:
         description: project/target-aware source assembly exists for current CLI/LSP paths
       - id: COMP-000013
         description: target filtering occurs before target-aware Sema for represented platform sources
+        notes:
+          - kind: status
+            text: 'Target selection scope decided 2027-01-01 (attributes.md §§ 15-17): early target filtering is replaced by the canonical selection engine. The earlier evidence stands for the behavior it verified; the new behavior is tracked by ATTR-000031.'
       - id: COMP-000014
         description: frontend parsing/Sema stop lowering on mandatory semantic failures
       - id: COMP-000015
@@ -1191,9 +1215,14 @@ integrations:
             result: PASS TestPlannedRuntimeFacilitiesAreLinkRequirements (2026-12-30)
             date: "2026-12-30"
         completed: "2026-12-30"
-    remaining:
       - id: COMP-000213
         description: resolve the TargetProfile capability of every runtime facility (native threads, tasks/scheduler, detached execution, process support, static destruction) once profile families are resolved (MD-034); runtime requirements are already derived from the semantic program before lowering and heap allocation is resolved against the allocation profile
+        verifications:
+          - command: go test ./internal/layout ./internal/platform/target ./internal/compiler/planning; go test ./internal/sema -run 'ProgramPlan|StaticDestruction|Runtime|Capab'
+            result: 'PASS 2027-01-01: runtimeCapability answers native threads, task scheduler, process support and detached execution from the profile capabilities of the plan, and static destruction uses the same source; a missing or disabled facility is S1229 or S1232 with its platform cause. Without a target plan the requirement stays unproven'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+    remaining:
       - id: COMP-000214
         description: transfer legal detached execution to program shutdown ownership and cancel or clean it before dependent runtime teardown
     verifications:

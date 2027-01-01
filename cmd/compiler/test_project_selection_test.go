@@ -79,6 +79,10 @@ func TestProjectTestSelectorsCLI(t *testing.T) {
 		file.Modules[0].ModuleIdentity == nil || file.Modules[0].ModuleIdentity.CanonicalImportPath != "calc" {
 		t.Fatal(file)
 	}
+	implicit := projectTestReport(t, 0, "calc", "--list")
+	if implicit.Summary.Selected != 3 || len(implicit.Plans) != 1 || implicit.Plans[0].Target != "calc" || len(implicit.Modules) != 1 {
+		t.Fatal("named Target fell back to the same-spelled legacy directory", implicit)
+	}
 	module := projectTestReport(t, 0, "--list", "--module", "calc", "--module", "calc", "--file", "calc/cases_test.sec")
 	if module.Summary.Selected != 3 || len(module.Modules) != 1 {
 		t.Fatal(module)
@@ -107,7 +111,6 @@ func TestProjectTestSelectorsRejectInvalidScope(t *testing.T) {
 	root := selectorProject(t)
 	t.Chdir(root)
 	for _, args := range [][]string{
-		{"calc"},
 		{"--module"}, {"--file"}, {"--module", ""}, {"--file", "--json"},
 		{"--module", "Calc"}, {"--module", "calc*"}, {"--module", "calc/../tests/calc"},
 		{"--file", "../outside_test.sec"}, {"--file", "calc/calc.sec"},
@@ -194,7 +197,7 @@ func TestProjectTestSelectorsHelp(t *testing.T) {
 		t.Fatal("missing test help")
 	}
 	text := strings.Join(command.Synopsis, "\n") + command.Details
-	for _, required := range []string{"--module", "--file", "project root", "--run", "Named Target/Variant/Profile"} {
+	for _, required := range []string{"--module", "--file", "project root", "--run", "production-graph project white-box tests"} {
 		if !strings.Contains(text, required) {
 			t.Fatalf("help missing %q", required)
 		}

@@ -183,7 +183,8 @@ func (a *Analyzer) checkCallReceiver(function Function, call *ast.CallExpression
 		return true
 	}
 	if function.ReceiverMutable {
-		if a.checkBorrowedMutationPlaceForAction(place, token, "call the mutating method "+function.Name+" on") {
+		action := "call the mutating method " + function.Name + " on"
+		if a.rejectConstrainedPartAccess(place, token, action) || a.checkBorrowedMutationPlaceForAction(place, token, action) {
 			return false
 		}
 	} else if a.checkBorrowedReadPlaceForAction(place, token, "call "+function.Name+" on") {

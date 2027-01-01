@@ -7,17 +7,19 @@ go run ./cmd/unicodegen
 go run ./cmd/unicodegen -check
 ```
 
-Generation is offline. The seven checked-in Unicode 18.0.0 inputs are validated
+Generation is offline. The eight checked-in Unicode 18.0.0 inputs are validated
 against SHA-256 pins before any output is produced. Updating a Unicode version
 requires reviewing the inputs and updating both the version and the pins.
 `-input` selects the input directory. `-output` sets the Unicode module file
-and places `word_break_generated.sec` next to it. `-core-output` selects the
+and places `word_break_generated.sec` next to it and
+`normalize_generated.sec` in the sibling `str` module. `-core-output` selects the
 directory for the generated core files. `-check` reports every missing or
 stale artifact without writing.
 
 ## Sources
 
 - [UnicodeData.txt](https://www.unicode.org/Public/18.0.0/ucd/UnicodeData.txt)
+- [CompositionExclusions.txt](https://www.unicode.org/Public/18.0.0/ucd/CompositionExclusions.txt)
 - [DerivedCoreProperties.txt](https://www.unicode.org/Public/18.0.0/ucd/DerivedCoreProperties.txt)
 - [PropList.txt](https://www.unicode.org/Public/18.0.0/ucd/PropList.txt)
 - [emoji-data.txt](https://www.unicode.org/Public/18.0.0/ucd/emoji/emoji-data.txt)

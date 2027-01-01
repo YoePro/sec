@@ -37,6 +37,17 @@ func (x *cteExecutor) tryOperand(expr ast.Expression) (DefaultConstant, bool) {
 		}
 		return variantValue(x.a.intrinsicGenericType("Result", value.Aggregate.Type, failureType), "Ok", &value), true
 	}
+	if x.a.checkedConstruction(expr) {
+		// The construction fails with the plain ContractError of a value check.
+		value, ok := x.evalUnchecked(expr)
+		if !ok {
+			return DefaultConstant{}, false
+		}
+		if failure := x.constructionFailure(expr, value); failure != nil {
+			return variantValue(Type{Kind: ResultType}, "Err", failure), true
+		}
+		return variantValue(Type{Kind: ResultType}, "Ok", &value), x.failure == nil
+	}
 	if call, target, ok := x.conversionTarget(expr); ok {
 		value, failure, ok := x.checkedConversion(call, target)
 		if !ok {

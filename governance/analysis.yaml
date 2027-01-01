@@ -37,6 +37,8 @@ integrations:
       - rules/errors/errorhandling.md
       - rules/declarations/unions.md
       - rules/memory/copy_move.md
+      - rules/corrections/applied/MD-171-partial-writes-and-aggregate-contracts-correction-20270101-20270101.md
+      - rules/types/contracts.md
     code:
       - cmd/compiler/analyse_diagnostics.go
       - cmd/compiler/analyse_cli.go
@@ -83,6 +85,8 @@ integrations:
       - internal/sema/pitfall_zero_element_flow.go
       - internal/sema/pitfall_last_use_move.go
       - internal/sema/call_ownership.go
+      - internal/sema/contract_domains.go
+      - internal/sema/pitfall_contract_domain.go
     tests:
       - testdata/tooling/analyse_cli/mixed_families.sec
       - cmd/compiler/analyse_individual_families_test.go
@@ -170,6 +174,7 @@ integrations:
       - cmd/compiler/analyse_facts_test.go
       - cmd/compiler/ownership_mentor_test.go
       - cmd/lsp/ownership_mentor_test.go
+      - internal/sema/contract_domains_test.go
     implemented:
       - id: ANALYSIS-000001
         description: canonical idiom suggestions are a shared value-only action contract distinguishing range membership with in and half-open traversal with ..<; publication prefers supported canonical replacements over explanation-only actions without changing confidence, severity, validity, analysis depth or automatic-fix proof requirements, and suppressed findings carry no preferred idiom
@@ -353,6 +358,15 @@ integrations:
         description: 'predecessor access (2026-11-09, pitfall_predecessor.go, TestPitfallPredecessorNeedsPositiveIndex): values[i - 1] without a proof that i >= 1 reports pitfall.bounds.predecessor-needs-positive-index; dominating guards (i > 0, i >= 1, i != 0 for uint), else branches, early exits, range loops starting at 1 or more, constants and contract minimums suppress it, a write to i ends the proof, and the proven lower-neighbor finding keeps zero-based loop neighbors without an overlapping report; findings and the final-element finding explain checked unsigned underflow versus a signed bounds violation (§ 25.7(5))'
       - id: ANALYSIS-000091
         description: 'predecessor access in reverse and stepped loops (2026-11-09, TestPitfallPredecessorInReverseAndSteppedLoops): a descending `start..end step -k` range proves its binding >= 1 when end >= 1 (exclusive `..<end` when end >= 0), an ascending stepped range from its start, and a while condition at every body entry; a descending range reaching 0 keeps the finding'
+      - id: ANALYSIS-000775
+        description: "Contract-domain incompatibility detector pitfall.contract.disjoint-domains (pitfall_analysis.md § 76; MD-171 § 6). relateContractDomains compares the image of the source domain with the target domain and answers subset, partial overlap, disjoint or unknown for ranges, odd/even, multipleOf, ordered memberships (numbers, strings, enums, unions without payloads) and their conjunctions; an undecided contract can only widen a domain. A checked conversion no source value can pass is an advisory finding, handled or not; a rejected assignment keeps its one error, explained with the two contracts. Known values, intrinsic failures, unit-bearing types and values with parts are not reported. No check, plan or edit changes."
+        created: "2027-01-01"
+        expectation: 'T11: Domain analysis distinguishes subset, partial overlap, proven disjointness and unknown; include ranges, parity, membership, inherited conjunctions and boundary cases. T12: Invalid nominal assignment keeps its owning diagnostic; legal explicit conversions use their actual mapping, unit/representation semantics and intrinsic failure precedence; no duplicate advisory or unsupported proof. T13: Handled failure is not newly invalidated; ordinary runtime validation remains correct with pitfall analysis disabled, and unknown or intentionally suppressed findings remain conservative. T14: Domain comparison does not remove checks or change behavior when analysis is budget-limited, stale, unavailable or unsupported; test cold/warm diagnostic consistency as applicable.'
+        verifications:
+          - command: go test ./internal/sema -run 'ContractDomain'
+            result: PASS on 2027-01-01 (T11 relations, T12 findings and mismatch ownership, T13 handled failures, T14 zero budget and cold/warm cache)
+            date: "2027-01-01"
+        completed: "2027-01-01"
     partial:
       - id: ANALYSIS-000092
         description: length-versus-capacity analysis has dominating equality flow, direct manual-index while traversals, expression-local strict-Len guards and short-circuit equality proofs for while and direct Capacity-offset accesses; local-bound snapshots, contract-backed equality proofs and additional normalized while domains remain unimplemented

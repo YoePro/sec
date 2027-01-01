@@ -1,7 +1,6 @@
 package formatter
 
 import (
-	"strconv"
 	"strings"
 
 	"sec/internal/ast"
@@ -205,51 +204,4 @@ func missingListSeparatorEdits(text string, parsed cst.ParsedDocument) []formatt
 		edits = append(edits, formatterReplacement{start: offset, end: offset, text: ","})
 	}
 	return edits
-}
-
-// fixLegacyTargetDirective migrates the file-level `#target(os:, arch:)`
-// compatibility form to the canonical file-level `@target(...)` with the
-// same meaning: both select the whole file for matching plans, and the
-// compatibility form's `arch: "any"` is no arch restriction, so it is
-// omitted. Ordinary formatting never performs it (attributes.md § 25(5)).
-//
-// This is an opt-in Language Correction and must never run during ordinary
-// formatting.
-//
-// Rules:
-//   - rules/foundations/attributes.md — § 25 "#target compatibility form"
-//   - rules/tooling/formatter.md — § 26 "Language Corrections model"
-func fixLegacyTargetDirective(text string) string {
-	return runFormatPass(text, legacyTargetDirectiveEdits)
-}
-
-// legacyTargetDirectiveEdits rewrites the first file-level `#target` form of
-// one snapshot.
-// Rules: rules/foundations/attributes.md — § 25; rules/tooling/formatter.md — § 26.
-func legacyTargetDirectiveEdits(text string, parsed cst.ParsedDocument) []formatterReplacement {
-	program := parsed.Program
-	if program == nil || parsed.Parse.HasErrors {
-		return nil
-	}
-	for _, statement := range program.Statements {
-		directive, ok := statement.(*ast.TargetDirective)
-		if !ok || directive.Canonical || directive.OS == "" || directive.Arch == "" {
-			continue
-		}
-		start := directive.Token.ByteStart
-		if start < 0 || start >= len(text) || text[start] != '#' {
-			return nil
-		}
-		end := strings.IndexByte(text[start:], ')')
-		if end < 0 || strings.Contains(text[start:start+end], "\n") {
-			return nil
-		}
-		replacement := "@target(os: " + strconv.Quote(directive.OS)
-		if directive.Arch != "any" {
-			replacement += ", arch: " + strconv.Quote(directive.Arch)
-		}
-		replacement += ")"
-		return []formatterReplacement{{start: start, end: start + end + 1, text: replacement}}
-	}
-	return nil
 }

@@ -4396,7 +4396,7 @@ unsafe fn _rawSyscall3(number: uint, arg1: uint, arg2: uint, arg3: uint) int {
 			rdx(arg3)
 
 		outputs:
-			rax(result)
+			rax(result: int)
 
 		clobbers:
 			rcx
@@ -6919,7 +6919,7 @@ impl Reader {
 	for source, want := range map[string]string{
 		"@noAlloc\n@noAlloc\nfn F() void {}\n": "duplicate attribute @noAlloc",
 		"@noAlloc(fast)\nfn F() void {}\n":     "@noAlloc does not take arguments",
-		"@noAlloc\nlet value := 1\n":           "@noAlloc may only annotate a function, method or interface method requirement",
+		"@noAlloc\nlet value := 1\n":           "@noAlloc may only annotate a function, method, interface method requirement or asm statement",
 	} {
 		parser := New(lexer.New("module main\n" + source))
 		parser.ParseProgram()

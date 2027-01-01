@@ -1,0 +1,95 @@
+module url
+
+fn _Resolved(reference: string) string {
+    let base := try Parse("http://a/b/c/d;p?q") {
+        Err(_) => return "base"
+    }
+    let parsed := try ParseReference(reference) {
+        Err(_) => return "reference"
+    }
+    let resolved := base.Resolve(ref parsed)
+    return try resolved.ToString() {
+        Err(_) => "allocation"
+    }
+}
+
+fn _RoundTrip(value: string) string {
+    let parsed := try Parse(value) {
+        Err(_) => return "invalid"
+    }
+    return try parsed.ToString() {
+        Err(_) => "allocation"
+    }
+}
+
+test "URL.Resolve handles the normal RFC 3986 examples" {
+    testing.ExpectEqual("g:h", _Resolved("g:h"))
+    testing.ExpectEqual("http://a/b/c/g", _Resolved("g"))
+    testing.ExpectEqual("http://a/b/c/g", _Resolved("./g"))
+    testing.ExpectEqual("http://a/b/c/g/", _Resolved("g/"))
+    testing.ExpectEqual("http://a/g", _Resolved("/g"))
+    testing.ExpectEqual("http://g", _Resolved("//g"))
+    testing.ExpectEqual("http://a/b/c/d;p?y", _Resolved("?y"))
+    testing.ExpectEqual("http://a/b/c/g?y", _Resolved("g?y"))
+    testing.ExpectEqual("http://a/b/c/d;p?q#s", _Resolved("#s"))
+    testing.ExpectEqual("http://a/b/c/g#s", _Resolved("g#s"))
+    testing.ExpectEqual("http://a/b/c/g?y#s", _Resolved("g?y#s"))
+    testing.ExpectEqual("http://a/b/c/;x", _Resolved(";x"))
+    testing.ExpectEqual("http://a/b/c/g;x", _Resolved("g;x"))
+    testing.ExpectEqual("http://a/b/c/g;x?y#s", _Resolved("g;x?y#s"))
+    testing.ExpectEqual("http://a/b/c/d;p?q", _Resolved(""))
+    testing.ExpectEqual("http://a/b/c/", _Resolved("."))
+    testing.ExpectEqual("http://a/b/c/", _Resolved("./"))
+    testing.ExpectEqual("http://a/b/", _Resolved(".."))
+    testing.ExpectEqual("http://a/b/", _Resolved("../"))
+    testing.ExpectEqual("http://a/b/g", _Resolved("../g"))
+    testing.ExpectEqual("http://a/", _Resolved("../.."))
+    testing.ExpectEqual("http://a/", _Resolved("../../"))
+    testing.ExpectEqual("http://a/g", _Resolved("../../g"))
+}
+
+test "URL.Resolve handles the abnormal RFC 3986 examples" {
+    testing.ExpectEqual("http://a/g", _Resolved("../../../g"))
+    testing.ExpectEqual("http://a/g", _Resolved("../../../../g"))
+    testing.ExpectEqual("http://a/g", _Resolved("/./g"))
+    testing.ExpectEqual("http://a/g", _Resolved("/../g"))
+    testing.ExpectEqual("http://a/b/c/g.", _Resolved("g."))
+    testing.ExpectEqual("http://a/b/c/.g", _Resolved(".g"))
+    testing.ExpectEqual("http://a/b/c/g..", _Resolved("g.."))
+    testing.ExpectEqual("http://a/b/c/..g", _Resolved("..g"))
+    testing.ExpectEqual("http://a/b/g", _Resolved("./../g"))
+    testing.ExpectEqual("http://a/b/c/g/", _Resolved("./g/."))
+    testing.ExpectEqual("http://a/b/c/g/h", _Resolved("g/./h"))
+    testing.ExpectEqual("http://a/b/c/h", _Resolved("g/../h"))
+    testing.ExpectEqual("http://a/b/c/g;x=1/y", _Resolved("g;x=1/./y"))
+    testing.ExpectEqual("http://a/b/c/y", _Resolved("g;x=1/../y"))
+    testing.ExpectEqual("http://a/b/c/g?y/./x", _Resolved("g?y/./x"))
+    testing.ExpectEqual("http://a/b/c/g?y/../x", _Resolved("g?y/../x"))
+    testing.ExpectEqual("http://a/b/c/g#s/./x", _Resolved("g#s/./x"))
+    testing.ExpectEqual("http://a/b/c/g#s/../x", _Resolved("g#s/../x"))
+    testing.ExpectEqual("http:g", _Resolved("http:g"))
+}
+
+test "Parse keeps absent and empty components apart" {
+    for text in ["x:a", "x:a?", "x:a#", "x:a?#", "file:///etc/hosts", "http://u:p@h:80/p?q#f", "http://h:/", "http://[::1]:80/"] {
+        testing.ExpectEqual(text, _RoundTrip(text))
+    }
+}
+
+test "Parse rejects malformed text" {
+    for text in ["", "a/b", "1x:a", "http://h:8a/", "http://a b/", "http://h/%2", "http://h/%GG", "http://[::1", "http://h/\\"] {
+        testing.ExpectEqual("invalid", _RoundTrip(text))
+    }
+}
+
+test "URL.Redacted hides user information" {
+    let parsed := try Parse("http://user:secret@h/p")
+    testing.ExpectEqual("http://REDACTED@h/p", parsed.Redacted())
+}
+
+test "URL.Normalize uses only generic rules" {
+    let parsed     := try Parse("HTTP://EXAMPLE.com:80/a/./b/../%7e%2f")
+    let normalized := parsed.Normalize()
+    testing.ExpectEqual("http://example.com:80/a/~%2F", try normalized.ToString())
+    testing.ExpectEqual(true, parsed.Equivalent(ref normalized))
+}

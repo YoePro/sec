@@ -6,20 +6,20 @@ import (
 
 	"sec/internal/ast"
 	"sec/internal/diagnostics"
-	"sec/internal/layout"
 	"sec/internal/lexer"
 )
 
 // validateNoAllocTargetRoots enforces a positively resolved disabled-allocation
 // policy over complete reachable root graphs, including spawned execution and
 // deferred work. Unknown operation/body/callee coverage cannot prove freedom.
+// A policy that only comes from the target's family provides no allocator, and
+// each operation that needs one reports that itself.
 // Unreachable declarations create no root obligations; invalid source retains
 // its prior owning errors instead of acquiring speculative policy cascades.
 // Rules: rules/memory/allocation.md — §§6(8),22,24(2),(6),28(4);
 // rules/analysis/call_graph.md — "Roots", "Execution relations".
 func (a *Analyzer) validateNoAllocTargetRoots(program *ast.Program) {
-	capabilities := a.AllocationCapabilities()
-	if !capabilities.ProfileKnown || capabilities.DynamicAllocation.Activation != layout.AllocationDisabled || len(a.errors) != 0 {
+	if !a.AllocationCapabilities().ForbidsAllocation() || len(a.errors) != 0 {
 		return
 	}
 	unknown := a.allocationCoverageUnknownsForProgram(program)

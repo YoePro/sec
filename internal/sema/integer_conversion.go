@@ -87,6 +87,9 @@ func (a *Analyzer) recordIntegerConversion(call *ast.CallExpression, target, sou
 	var constant *big.Int
 	if value, ok := a.integerConstantValue(call.Arguments[0]); ok {
 		constant = value
+	} else if value, ok := characterLiteralValue(call.Arguments[0]); ok {
+		// A character literal is its scalar value (types.md § 25(7)).
+		constant = value
 	}
 	proof := a.integerConversionProof(target, source, constant)
 	if !proof.Proven() {

@@ -1,6 +1,7 @@
 package sema
 
 import (
+	"sec/internal/layout"
 	"strings"
 	"testing"
 
@@ -16,7 +17,7 @@ func analyzeArenaDefaults(t *testing.T, profile, source string) (*Analyzer, []st
 		t.Fatal(p.Errors())
 	}
 	a := NewAnalyzer()
-	a.SetAllocationProfile(profile)
+	a.AssumeAllocationPolicy(profile)
 	var messages []string
 	for _, err := range a.Analyze(program) {
 		messages = append(messages, err.Error())
@@ -29,7 +30,7 @@ func analyzeArenaDefaults(t *testing.T, profile, source string) (*Analyzer, []st
 // each; they are legal under noalloc and in @noAlloc code; Reset and a
 // zero-element Alloc need no backing; positive-storage New/Alloc on the
 // default is a compile-time error where the frozen plan cannot grow it
-// (noalloc, freestanding); under the interim hosted mapping the default
+// (noalloc, freestanding); under a hosted policy the default
 // freezes a growable policy pending MD-151; `Arena {}` takes no fields.
 func TestArenaDefaultConstruction(t *testing.T) {
 	valid := `module main
@@ -60,7 +61,7 @@ fn main() int {
 		domains := map[InvalidationDomainID]bool{}
 		growth, provider := "fixed", "absent"
 		if profile == "hosted" {
-			growth, provider = "growable-nonrelocating", defaultArenaInterimProvider
+			growth, provider = "growable-nonrelocating", layout.SystemHeapContract
 		}
 		for _, plan := range a.arenaDefaultPlans {
 			if plan.Constructor != ArenaDefaultConstructor || plan.BackingKind != "none" || plan.GrowthKind != growth ||

@@ -299,7 +299,6 @@ internal/ir/semantic:formatTypePackFacts
 internal/ir/semantic:formatUnitDimension
 internal/ir/semantic:formatUnitMetadata
 internal/ir/semantic:formatWidths
-internal/ir/semantic:functionNoPanic
 internal/ir/semantic:genericTemplateKey
 internal/ir/semantic:guardFailsToGenerationEndpoint
 internal/ir/semantic:hardwareIdentity
@@ -825,7 +824,6 @@ internal/sema:(*Analyzer).allocateHolderReadIdentities
 internal/sema:(*Analyzer).analyzeAddressedLetStatement
 internal/sema:(*Analyzer).analyzeBranchBlock
 internal/sema:(*Analyzer).analyzeBranchBlockWithCallGraphReachability
-internal/sema:(*Analyzer).analyzeCancelStatement
 internal/sema:(*Analyzer).analyzeDereferenceAssignmentStatement
 internal/sema:(*Analyzer).analyzeEarlyEnumDeclarations
 internal/sema:(*Analyzer).analyzeEnumDeclarations
@@ -1107,7 +1105,6 @@ internal/sema:(*Analyzer).recordLifetimeBinding
 internal/sema:(*Analyzer).recordMoveSource
 internal/sema:(*Analyzer).recordNamedConversion
 internal/sema:(*Analyzer).recordOuterPlaceEscapeFact
-internal/sema:(*Analyzer).recordOwnedCleanupParameters
 internal/sema:(*Analyzer).recordPathConditionFact
 internal/sema:(*Analyzer).recordQuantityBindingConstant
 internal/sema:(*Analyzer).recordReceiverFacts
@@ -1176,7 +1173,6 @@ internal/sema:(*Analyzer).resolveContractFailureEffect
 internal/sema:(*Analyzer).resolveDereferencePlace
 internal/sema:(*Analyzer).resolveErrorSelection
 internal/sema:(*Analyzer).resolveFunctionType
-internal/sema:(*Analyzer).resolveFunctionValueInitializer
 internal/sema:(*Analyzer).resolveRegisterHardwareRequests
 internal/sema:(*Analyzer).resolveRegisterWidth
 internal/sema:(*Analyzer).resolveType
@@ -1582,7 +1578,6 @@ internal/sema:arraySpreadTransferAction
 internal/sema:asMember
 internal/sema:assignmentVerb
 internal/sema:attachPrevious
-internal/sema:attributeSelectors
 internal/sema:availabilityReasonPhrase
 internal/sema:bestOverloadMatches
 internal/sema:binaryFloatAtOrAbove
@@ -1725,7 +1720,6 @@ internal/sema:eventTypeFromStorage
 internal/sema:exactFixedArrayLength
 internal/sema:exactImplicitUnitConversion
 internal/sema:exactNumericConstant
-internal/sema:exclusiveTargets
 internal/sema:explicitInterfaceComparableParameters
 internal/sema:explicitUnitConversionProven
 internal/sema:expressionEndToken
@@ -1872,7 +1866,6 @@ internal/sema:isSupportedExternABI
 internal/sema:isTargetSizedInteger
 internal/sema:isTestSourceFile
 internal/sema:isTextConcatKind
-internal/sema:isToStringResultType
 internal/sema:isTypePackElement
 internal/sema:isUnitIdentifierContinue
 internal/sema:isUnitIdentifierStart

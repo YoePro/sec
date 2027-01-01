@@ -27,8 +27,21 @@ module str
  * stdlib/str/stdlib_str.md
  */
 
-// TODO: Implement stdlib/str/normalize.sec
+// Hangul syllables are composed and decomposed algorithmically
+// (The Unicode Standard, section 3.12).
+let _hangulSyllableBase:  uint32 := 0xAC00
+let _hangulLeadBase:      uint32 := 0x1100
+let _hangulVowelBase:     uint32 := 0x1161
+let _hangulTrailBase:     uint32 := 0x11A7
+let _hangulLeadCount:     uint32 := 19
+let _hangulVowelCount:    uint32 := 21
+let _hangulTrailCount:    uint32 := 28
+let _hangulBlockCount:    uint32 := 588
+let _hangulSyllableCount: uint32 := 11172
 
+/**
+ * Selects a Unicode normalization form.
+ */
 enum NormalizationForm {
     /**
      * Canonical decomposition followed by canonical composition.
@@ -51,8 +64,64 @@ enum NormalizationForm {
     NFKD
 }
 
+/**
+ * Normalizes a string to the selected Unicode normalization form.
+ *
+ * Description:
+ * Decomposes every scalar fully, sorts each sequence of combining
+ * characters by combining class, and composes the result for NFC
+ * and NFKC.
+ *
+ * Time is proportional to the length of the decomposed text. Long
+ * sequences of combining characters do not cost quadratic time.
+ *
+ * Parameters:
+ * - value: The string to normalize.
+ * - form: The requested normalization form.
+ *
+ * Returns:
+ * The normalized string.
+ *
+ * Errors:
+ * - CollectionError: Allocation or capacity failure.
+ *
+ * Allocation:
+ * Returns an ASCII string unchanged without allocating. Otherwise
+ * allocates working storage and the result.
+ *
+ * Standards:
+ * - Unicode 18.0.0, UAX #15.
+ */
 fn Normalize(value: string, form: NormalizationForm) Result[string, CollectionError] {
-    return Err(CollectionError.AllocationFailed)
+    // One byte per scalar means ASCII, which is stable in every form.
+    if value.SizeOf == value.Len {
+        return Ok(value)
+    }
+
+    let compatibility := form == NormalizationForm.NFKC || form == NormalizationForm.NFKD
+    let mut scalars: list[rune]
+    let mut classes: list[byte]
+
+    for character in value {
+        try _AppendDecomposition(ref mut scalars, ref mut classes, character, compatibility)
+    }
+
+    try _OrderCombiningMarks(ref mut scalars, ref mut classes)
+
+    let mut count := scalars.Len
+    if form == NormalizationForm.NFC || form == NormalizationForm.NFKC {
+        count = _Compose(ref mut scalars, ref classes)
+    }
+
+    let mut builder := try new Builder(value.SizeOf)
+    let mut index: uint := 0
+    while index < count {
+        let scalar := scalars[index]
+        try builder.Append(scalar)
+        index += 1
+    }
+
+    return builder.Finish()
 }
 
 /**
@@ -159,4 +228,271 @@ fn NormalizeNFKC(value: string) Result[string, CollectionError] {
  */
 fn NormalizeNFKD(value: string) Result[string, CollectionError] {
     return Normalize(value, NormalizationForm.NFKD)
+}
+
+/**
+ * Appends the full decomposition of one scalar and its combining classes.
+ */
+fn _AppendDecomposition(
+    scalars:       ref mut list[rune],
+    classes:       ref mut list[byte],
+    value:         rune,
+    compatibility: bool,
+) Result[void, CollectionError] {
+    let scalar := uint32(value)
+
+    if scalar >= _hangulSyllableBase && scalar - _hangulSyllableBase < _hangulSyllableCount {
+        let syllable := scalar - _hangulSyllableBase
+        let lead     := _ScalarAt(_hangulLeadBase + syllable / _hangulBlockCount)
+        let vowel    := _ScalarAt(_hangulVowelBase + syllable % _hangulBlockCount / _hangulTrailCount)
+        let trail    := syllable % _hangulTrailCount
+
+        try _AppendScalar(ref mut scalars, ref mut classes, lead)
+        try _AppendScalar(ref mut scalars, ref mut classes, vowel)
+        if trail != 0 {
+            try _AppendScalar(ref mut scalars, ref mut classes, _ScalarAt(_hangulTrailBase + trail))
+        }
+        return Ok()
+    }
+
+    if compatibility {
+        // The table holds only mappings that differ from the canonical ones.
+        let entry := _FindScalar(ref _compatibilityKeys[..], value)
+        if entry < _compatibilityKeys.Len {
+            let mut index := uint(_compatibilityOffsets[entry])
+            let end       := uint(_compatibilityOffsets[entry + 1])
+            while index < end {
+                let part := _compatibilityPool[index]
+                try _AppendScalar(ref mut scalars, ref mut classes, part)
+                index += 1
+            }
+            return Ok()
+        }
+    }
+
+    let entry := _FindScalar(ref _canonicalKeys[..], value)
+    if entry < _canonicalKeys.Len {
+        let mut index := uint(_canonicalOffsets[entry])
+        let end       := uint(_canonicalOffsets[entry + 1])
+        while index < end {
+            let part := _canonicalPool[index]
+            try _AppendScalar(ref mut scalars, ref mut classes, part)
+            index += 1
+        }
+        return Ok()
+    }
+
+    return _AppendScalar(ref mut scalars, ref mut classes, value)
+}
+
+fn _AppendScalar(scalars: ref mut list[rune], classes: ref mut list[byte], value: rune) Result[void, CollectionError] {
+    try scalars.Append(value)
+    try classes.Append(_CombiningClass(value))
+    return Ok()
+}
+
+/**
+ * Converts an arithmetically derived Hangul scalar.
+ */
+fn _ScalarAt(value: uint32) rune {
+    // Every caller stays inside the Hangul blocks, which hold only scalars.
+    return try rune(value) {
+        Err(_) => '\u{FFFD}'
+    }
+}
+
+/**
+ * Finds a scalar in ascending keys and returns the length when absent.
+ */
+fn _FindScalar(keys: ref rune[], value: rune) uint {
+    let mut low: uint := 0
+    let mut high := keys.Len
+
+    while low < high {
+        let middle := low + (high - low) / 2
+        if keys[middle] < value {
+            low = middle + 1
+        } else {
+            high = middle
+        }
+    }
+
+    if low < keys.Len && keys[low] == value {
+        return low
+    }
+    return keys.Len
+}
+
+/**
+ * Returns Canonical_Combining_Class, which is zero for a starter.
+ */
+fn _CombiningClass(value: rune) byte {
+    let mut low: uint := 0
+    let mut high := _combiningClasses.Len
+
+    while low < high {
+        let middle := low + (high - low) / 2
+        if value < _combiningRanges[2 * middle] {
+            high = middle
+        } else if value > _combiningRanges[2 * middle + 1] {
+            low = middle + 1
+        } else {
+            return _combiningClasses[middle]
+        }
+    }
+    return 0
+}
+
+/**
+ * Sorts each sequence of combining characters stably by combining class.
+ */
+fn _OrderCombiningMarks(scalars: ref mut list[rune], classes: ref mut list[byte]) Result[void, CollectionError] {
+    let mut index: uint := 0
+
+    while index < scalars.Len {
+        if classes[index] == 0 {
+            index += 1
+            continue
+        }
+
+        let start       := index
+        let mut ordered := true
+        index += 1
+        while index < scalars.Len && classes[index] != 0 {
+            if classes[index] < classes[index - 1] {
+                ordered = false
+            }
+            index += 1
+        }
+        if !ordered {
+            try _OrderRun(ref mut scalars, ref mut classes, start, index)
+        }
+    }
+    return Ok()
+}
+
+/**
+ * Sorts one sequence with one pass for each distinct combining class.
+ */
+fn _OrderRun(
+    scalars: ref mut list[rune],
+    classes: ref mut list[byte],
+    start:   uint,
+    end:     uint,
+) Result[void, CollectionError] {
+    let mut sorted:        list[rune]
+    let mut sortedClasses: list[byte]
+    let mut previous:      byte := 0
+
+    while sorted.Len < end - start {
+        // The smallest class that has not been written yet.
+        let mut next: byte := 255
+        let mut index := start
+        while index < end {
+            if classes[index] > previous && classes[index] < next {
+                next = classes[index]
+            }
+            index += 1
+        }
+
+        index = start
+        while index < end {
+            if classes[index] == next {
+                let scalar := scalars[index]
+                try sorted.Append(scalar)
+                try sortedClasses.Append(next)
+            }
+            index += 1
+        }
+        previous = next
+    }
+
+    let mut offset: uint := 0
+    while offset < sorted.Len {
+        scalars[start + offset] = sorted[offset]
+        classes[start + offset] = sortedClasses[offset]
+        offset += 1
+    }
+    return Ok()
+}
+
+/**
+ * Composes canonically ordered scalars in place and returns the new length.
+ */
+fn _Compose(scalars: ref mut list[rune], classes: ref list[byte]) uint {
+    let mut count:   uint := 0
+    let mut starter: uint := 0
+    let mut hasStarter := false
+    let mut lastClass: byte := 0
+    let mut index:     uint := 0
+
+    while index < scalars.Len {
+        let current := scalars[index]
+        let class   := classes[index]
+        index += 1
+
+        // A kept scalar with the same or a higher class blocks composition.
+        // Class zero means that the starter itself was kept last.
+        if hasStarter && (lastClass == 0 || lastClass < class) {
+            match _ComposePair(scalars[starter], current) {
+                Some(composite) => {
+                    scalars[starter] = composite
+                    continue
+                }
+                None => {
+                }
+            }
+        }
+
+        if class == 0 {
+            starter = count
+            hasStarter = true
+        }
+        lastClass = class
+        scalars[count] = current
+        count += 1
+    }
+    return count
+}
+
+/**
+ * Returns the primary composite of two scalars.
+ */
+fn _ComposePair(first: rune, second: rune) Option[rune] {
+    let left  := uint32(first)
+    let right := uint32(second)
+
+    if left >= _hangulLeadBase && left - _hangulLeadBase < _hangulLeadCount {
+        if right < _hangulVowelBase || right - _hangulVowelBase >= _hangulVowelCount {
+            return None
+        }
+        let block := (left - _hangulLeadBase) * _hangulVowelCount + (right - _hangulVowelBase)
+        return Some(_ScalarAt(_hangulSyllableBase + block * _hangulTrailCount))
+    }
+
+    if left >= _hangulSyllableBase && left - _hangulSyllableBase < _hangulSyllableCount {
+        // Only a syllable without a trailing consonant can take one.
+        if (left - _hangulSyllableBase) % _hangulTrailCount != 0 ||
+            right <= _hangulTrailBase || right - _hangulTrailBase >= _hangulTrailCount {
+            return None
+        }
+        return Some(_ScalarAt(left + (right - _hangulTrailBase)))
+    }
+
+    let mut low: uint := 0
+    let mut high := _compositionFirst.Len
+    while low < high {
+        let middle := low + (high - low) / 2
+        let key    := _compositionFirst[middle]
+        if key < first || (key == first && _compositionSecond[middle] < second) {
+            low = middle + 1
+        } else {
+            high = middle
+        }
+    }
+
+    if low < _compositionFirst.Len && _compositionFirst[low] == first && _compositionSecond[low] == second {
+        return Some(_compositionResult[low])
+    }
+    return None
 }

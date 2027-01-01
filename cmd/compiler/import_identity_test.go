@@ -79,7 +79,7 @@ func TestCLIEnforcesInternalImportAccess(t *testing.T) {
 		"internal/shared/shared.sec":                "module shared\n\nfn Value() int {\n    return 2\n}\n",
 		"services/api/api.sec":                      "module api\n\nimport \"services/internal/transport\"\nimport \"internal/shared\"\n\nfn Call() int {\n    return transport.Send() + shared.Value()\n}\n",
 		"other/other.sec":                           "module other\n\nimport \"services/internal/transport\"\n\nfn Call() int {\n    return transport.Send()\n}\n",
-		".sec/sec.toml":                             "[project]\nname = \"internal-access\"\n[version]\nmajor = 0\nminor = 1\nrevision = 0\nbuild = 0\nformat = \"[major].[minor].[revision].[build]\"\n",
+		".sec/sec.toml":                             "[project]\nname = \"internal-access\"\nuuid = '550e8400-e29b-41d4-a716-446655440000'\n[version]\nmajor = 0\nminor = 1\nrevision = 0\nbuild = 0\nformat = \"[major].[minor].[revision].[build]\"\n",
 	}
 	for path, source := range files {
 		full := filepath.Join(dir, path)

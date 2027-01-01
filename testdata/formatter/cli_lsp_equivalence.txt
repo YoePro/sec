@@ -39,3 +39,7 @@ mlir_bodies.sec mlir_bodies.expected.sec
 expression_continuations.sec expression_continuations.indent6.expected.sec indentation_width = 6
 destruction_syntax.sec destruction_syntax.compact2.expected.sec vertical_style = "compact";indentation_width = 2
 bulk_fix_input.sec bulk_fix_input.corrected.expected.sec language_corrections = true
+# MD-163: corrections preserve #target and only migrate unambiguous old file attributes.
+target_selection/former.sec target_selection/canonical.sec language_corrections = true
+target_selection/groups.sec target_selection/groups.sec
+target_selection/canonical.sec target_selection/canonical.sec language_corrections = true

@@ -34,7 +34,7 @@ func TestAnalyseWaitExecution(t *testing.T) {
 	if len(p.Errors()) != 0 {
 		t.Fatal(p.Errors())
 	}
-	base := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "test", PointerWidthBits: 64, Endianness: layout.LittleEndian}
+	base := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "test", Allocation: layout.AssumedAllocation("test"), PointerWidthBits: 64, Endianness: layout.LittleEndian}
 	plan, err := base.WithSchedulingCapabilities([]layout.SchedulingCapability{{Feature: layout.SchedulingTaskSuspension, Availability: layout.CapabilitySupported, Provenance: "synthetic"}}, nil)
 	if err != nil {
 		t.Fatal(err)

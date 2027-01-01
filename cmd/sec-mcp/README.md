@@ -1,7 +1,8 @@
 # Sec MCP adapter
 
 `sec-mcp` is an optional local stdio adapter for Sec's project tooling,
-including C bindings and MD-139 profile/allocation selections.
+including C bindings, MD-139 profile/allocation selections, and optional
+read-only governance work selection through yamlstatus's shared Go engine.
 It uses the official [MCP Go SDK](https://github.com/modelcontextprotocol/go-sdk/tree/v1.8.0)
 and the shared project-confined C-binding workspace service. It never shells out
 to `sec` and adds no AI runtime or provider dependency.
@@ -50,6 +51,10 @@ By default the server exposes these read-only tools:
 | `project.resolve` | Resolve one Target–Variant profile and C-binding plan/fingerprint. |
 | `project.plan` | Prepare a typed profile/allocation manifest proposal. |
 | `project.diff` | Review the intact manifest proposal. |
+
+With the optional `--governance DIR` launch argument, it also exposes
+`governance.select` for implementation work. This tool is always read-only,
+including when project write approvals are supplied. See the workflow below.
 
 Planning accepts one existing typed operation, for example:
 
@@ -106,6 +111,57 @@ The executable name is `sec-mcp`; the reusable workspace service retains its own
 identity. These are the initial implementation choices from harness notes §8.
 Profile/provider configuration tooling and CLI/MCP acceptance are implemented.
 Provider qualification and backend support retain their separate governance owners.
+
+## Governance work selection (preliminary)
+
+Build the adapter and launch it with the ledger directory, for example:
+
+```sh
+bin/sec-mcp --project "$SEC_PROJECT_ROOT" --governance "$SEC_CHECKOUT/governance"
+```
+
+Add the same `--governance` pair to the MCP client's server arguments. The
+client launches the stdio process when it connects; no background daemon needs
+to be started manually. A fresh launch uses the rebuilt binary. Without it, the existing eight read-only project
+tools remain unchanged and `governance.select` is not advertised.
+
+Example `governance.select` arguments:
+
+```json
+{"file":"types.yaml","target_version":"0.1.1","sequential":true}
+```
+
+```json
+{"integration":"frontend.attributes-v2","through_version":"0.1.1"}
+```
+
+All fields are optional. `file` is an exact registered fragment filename;
+`integration` is an exact integration ID. `target_version` and `through_version`
+are mutually exclusive. **Omitting both includes all target versions**; supply
+the current product version when choosing work for that release. `scope` is
+`compiler` by default, or explicitly `library` or `all`. Selection is random
+unless `sequential: true` requests the engine's deterministic version/priority/ID
+ordering. Ready Partial points and ready Remaining points are both eligible.
+
+`structuredContent` is the canonical `governance.WorkSelection` JSON model:
+schema and coverage, observation time, normalized filters/scope, eligible count,
+and a point with ID, description, file, integration, state, target and readiness
+facts. No match returns `empty: true`, `eligible: 0`, `point: null` successfully.
+Unknown filters, invalid live data and unresolved validation failures are errors.
+Completed, blocked and actively reserved points are never fallback candidates.
+
+This is the engine behind `yamlstatus select` / `yamlstatus select -sequential`,
+called directly;
+the adapter launches no yamlstatus subprocess and parses no CLI output. Selection
+does not reserve work and may return the same point again. Inspect the owning
+rulebooks and coordinate through handoff/claims before implementing. This initial
+bridge exposes no governance edits, completion attestations or claim writes.
+
+Governance is a separate, explicitly launch-selected scope. Its engine reads
+the registered fragments in that ledger, the decision registers in its parent,
+and the local operational claims. It uses the same reader leases and global
+validation as yamlstatus. Reads can create the engine's lock artifacts but do
+not edit ledger points, decision registers or claims.
 
 ## Profile/allocation workflow
 

@@ -87,6 +87,9 @@ type UnsafeOperationSite struct {
 	Token       lexer.Token
 	Authorized  bool
 	Obligations []string
+	// TrustedClaims are the effect attributes that an asm asserts about itself.
+	// Nothing verifies them (inline_assembly.md § 158.5).
+	TrustedClaims []string
 	// Callable is the callable whose body contains the site; it is the
 	// introducing fact of that callable's trust provenance (unsafe.md § 14).
 	Callable CallableID

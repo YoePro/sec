@@ -1,0 +1,39 @@
+module main
+
+type Counter struct { Value: bool }
+impl Counter {
+    @noPanic
+    init(value: bool) { self.Value = value }
+
+    init() { self.Value = false }
+}
+
+type Holder[T] struct { Value: T }
+impl Holder[T] {
+    @noPanic
+    init(-> value: T) { self.Value <- value }
+}
+
+fn Use(value: bool) bool {
+    let counter := new Counter(value)
+    let plain := new Counter()
+    let holder := new Holder[bool](true)
+
+    @noPanic
+    let identity := fn(item: bool) bool { return item }
+
+    @noPanic
+    let captured := capture(value) fn(item: bool) bool { return item != value }
+
+    @noPanic
+    let typed: fn(bool) bool := fn(item: bool) bool { return item }
+
+    let unmarked := fn(item: bool) bool { return item }
+    let different := counter.Value != plain.Value
+    return unmarked(typed(captured(identity(different != holder.Value))))
+}
+
+@noPanic
+fn MakePlain() fn(bool) bool {
+    return fn(item: bool) bool { return item }
+}

@@ -97,3 +97,24 @@ module attributes {sec.dialect_version = 18 : i32, sec.semantic_ir_version = 1 :
     return %constant, %default, %widened : !sec.named<"main::Q", !sec.int>, !sec.named<"main::Q", !sec.int>, !sec.named<"main::Q", !sec.int>
   }
 }
+
+// -----
+
+// Membership compares the whole value, so it applies to a fixed array too
+// (contracts.md § 5(3)).
+// CHECK-LABEL: func.func @array_member
+// CHECK: contract_kind = "In"
+// LOWER-LABEL: func.func @array_member
+// LOWER-NOT: sec.contract.
+// LOWER: "sec.named.convert"
+module attributes {sec.dialect_version = 18 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.source_files = ["main.sec"], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>, sec.named_contracts = {"main::Pair" = [{declaration_index = 0 : i64, kind = "In", origin = "main::Pair"}]}} {
+  func.func @array_member(%x: !sec.array<!sec.int, "2">, %ok: i1) -> !sec.named<"main::Pair", !sec.array<!sec.int, "2">> {
+    %c = "sec.contract.check"(%x, %ok) <{contract_declaration_index = 0 : i64, contract_kind = "In", contract_origin_type = "main::Pair", contract_predicate_plan_id = 0 : i64, contract_proof = "runtime-check", contract_target = !sec.named<"main::Pair", !sec.array<!sec.int, "2">>}> : (!sec.array<!sec.int, "2">, i1) -> i1
+    cf.cond_br %c, ^passed, ^failed
+  ^failed:
+    "sec.fail.panic"() <{reason = "ContractFailure"}> : () -> ()
+  ^passed:
+    %q = "sec.contract.validated_named"(%x, %c) <{contract_sequence = [{index = 0 : i64, kind = "In", proof = "runtime-check"}]}> : (!sec.array<!sec.int, "2">, i1) -> !sec.named<"main::Pair", !sec.array<!sec.int, "2">>
+    return %q : !sec.named<"main::Pair", !sec.array<!sec.int, "2">>
+  }
+}

@@ -5,6 +5,7 @@ import (
 
 	"sec/internal/ast"
 	"sec/internal/compiler/planning"
+	"sec/internal/modules"
 	"sec/internal/project"
 	"sec/internal/sema"
 )
@@ -18,12 +19,20 @@ var cliCompilationMode = sema.CompilationProduction
 // ends the command at the first import that cannot be used.
 // Rules: rules/projects/modules.md — §§3,8–14,21.
 func resolveStdlibImportsWithSources(program *ast.Program, target CompilerTarget, sourceFiles []string) {
+	resolveStdlibImportsWithObserver(program, target, sourceFiles, nil)
+}
+
+// resolveStdlibImportsWithObserver exposes the ordinary resolved production
+// import graph to default test selection, retaining the same source loader.
+// Rules: rules/projects/modules.md — §§9–14; rules/tooling/cli.md — §12.3.2.
+func resolveStdlibImportsWithObserver(program *ast.Program, target CompilerTarget, sourceFiles []string, observe func(modules.ModuleIdentity)) {
 	// TODO: Replace this source-level stdlib inclusion with compiled library metadata/artifacts.
 	imports := planning.Imports{
-		Target: target, Sources: sourceFiles, StopAtFirst: true, Read: os.ReadFile,
-		Parse:  func(path string) (*ast.Program, bool) { return parseSourceInclude(path, target), true },
-		Layout: func(program *ast.Program, _ []string) []sema.Error { return cliProjectModuleErrors(program) },
-		Mode:   func(string) sema.CompilationMode { return cliCompilationMode },
+		Target: target, Selection: cliSourceSelection(program, target), Sources: sourceFiles, StopAtFirst: true, Read: os.ReadFile,
+		Parse:    func(path string) (*ast.Program, bool) { return parseSourceInclude(path, target), true },
+		Layout:   func(program *ast.Program, _ []string) []sema.Error { return cliProjectModuleErrors(program) },
+		Mode:     func(string) sema.CompilationMode { return cliCompilationMode },
+		Resolved: observe,
 		Take: func(files []string, removed map[ast.Statement]bool) {
 			dropImportedInputFiles(program, files, removed)
 		},

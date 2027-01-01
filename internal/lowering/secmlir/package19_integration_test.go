@@ -129,7 +129,7 @@ fn main() int {
 		t.Fatal(parsed.Diagnostics)
 	}
 	analyzer := sema.NewAnalyzerWithScalarPlan(plan)
-	analyzer.SetAllocationProfile("hosted")
+	analyzer.AssumeAllocationPolicy("hosted")
 	errors := analyzer.Analyze(parsed.Program)
 	if len(errors) != 1 || !strings.Contains(errors[0].Message, "reset") {
 		t.Fatalf("a use after Reset must be a Sema error: %v", errors)

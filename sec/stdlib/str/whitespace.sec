@@ -184,7 +184,8 @@ fn Indent(value: string, prefix: string) Result[string, CollectionError] {
  * with it.
  *
  * Empty and indentation-only lines do not participate
- * in determining the common indentation.
+ * in determining the common indentation. Indentation-only
+ * lines become empty.
  *
  * Lines containing insufficient or different indentation
  * are preserved when the common prefix does not match.
@@ -204,7 +205,7 @@ fn Indent(value: string, prefix: string) Result[string, CollectionError] {
  * - CollectionError: Allocation or capacity failure.
  *
  * Allocation:
- * Allocates a result when indentation is removed.
+ * Allocates the result.
  * Does not require a temporary array of lines.
  */
 fn Dedent(value: string) Result[string, CollectionError] {
@@ -233,15 +234,11 @@ fn Dedent(value: string) Result[string, CollectionError] {
         common = _UpdateDedentPrefix(common, line)
     }
 
+    // Without a common indentation the second pass still clears the
+    // indentation-only lines.
     let indentation := match common {
-        None => {
-            return Ok(value)
-        }
+        None         => value[0..<0]
         Some(prefix) => prefix
-    }
-
-    if indentation.Len == 0 {
-        return Ok(value)
     }
 
     // Second pass: construct the dedented text.
@@ -386,7 +383,7 @@ fn PadLeft(value: string, targetRuneCount: uint) Result[string, CollectionError]
 fn PadRight(value: string, targetLength: uint, padding: rune) Result[string, CollectionError] {
     let mut runeCount: uint := 0
 
-    for character in value {
+    for _ in value {
         runeCount += 1
     }
 
@@ -474,7 +471,7 @@ fn PadRight(value: string, targetRuneCount: uint) Result[string, CollectionError
 fn Center(value: string, targetRuneCount: uint, padding: rune) Result[string, CollectionError] {
     let mut runeCount: uint := 0
 
-    for character in value {
+    for _ in value {
         runeCount += 1
     }
 

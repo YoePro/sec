@@ -1,0 +1,19 @@
+module main
+
+type Point struct {
+    X: int,
+    Y: int,
+}
+type Corner Point in [Point { X: 0, Y: 0 }, Point { X: 1, Y: 1 }]
+type Pair int[2] in [[1, 2], [3, 4]]
+type Figure union {
+    Dot,
+    Circle(int),
+    Box { W: int, H: int },
+}
+type Known Figure in [Figure.Dot, Figure.Circle(3), Figure.Box { W: 1, H: 2 }]
+
+type Inner Corner
+fn Build() Inner {
+    return Inner { X: 1, Y: 1 }
+}

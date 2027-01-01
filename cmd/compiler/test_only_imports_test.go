@@ -14,7 +14,7 @@ func writeTestTreeProject(t *testing.T, app string) string {
 	t.Helper()
 	root := t.TempDir()
 	files := map[string]string{
-		".sec/sec.toml":             "[project]\nname='demo'\nuuid='550e8400-e29b-41d4-a716-446655440000'\n[version]\nmajor=1\nminor=0\nrevision=0\nbuild=0\nformat='[major].[minor].[revision]'\n[target.app]\nkind='command'\nsource='cmd/app'\n",
+		".sec/sec.toml":             "[project]\nname='demo'\nuuid='550e8400-e29b-41d4-a716-446655440000'\n[version]\nmajor=1\nminor=0\nrevision=0\nbuild=0\nformat='[major].[minor].[revision]'\n[target.app]\nkind='command'\nsource='cmd/app'\nvariants=['linux']\n[variant.linux]\nos='linux'\narch='amd64'\n",
 		"calc/calc.sec":             "module calc\n\nfn Add(a: int, b: int) int {\n    return a + b\n}\n",
 		"tests/helpers/helpers.sec": "module helpers\n\nfn Two() int {\n    return 2\n}\n",
 		"tests/calc/calc_test.sec":  "module calc\n\nimport \"calc\"\nimport \"tests/helpers\"\n\ntest \"adds\" {\n    testing.ExpectEqual(4, calc.Add(helpers.Two(), 2))\n}\n",

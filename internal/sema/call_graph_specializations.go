@@ -176,6 +176,9 @@ func (a *Analyzer) linkGenericSpecializations() {
 				graph.addBlockEffect(specID, effect)
 			}
 		}
+		for _, site := range graph.asmStack[templateID] {
+			graph.addAsmStack(specID, site)
+		}
 		// A forwarded pack selects its concrete callee per specialization.
 		// Growing recursive forwards are reported by typePackInstances.
 		selected := map[sourceTokenKey]Function{}

@@ -19,7 +19,7 @@ func buildNative(t *testing.T, source string, arrays bool) (*Module, error) {
 		t.Fatalf("parse errors: %v", p.Errors())
 	}
 	a := sema.NewAnalyzer()
-	a.SetAllocationProfile("hosted")
+	a.AssumeAllocationPolicy("hosted")
 	if errs := a.Analyze(parsed.Program); len(errs) != 0 {
 		t.Fatalf("sema errors: %v", errs)
 	}

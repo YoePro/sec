@@ -92,7 +92,7 @@ func (a *Analyzer) ResolvedArenaAt(file string, line, column int) (ResolvedArena
 	if !ok {
 		return ResolvedArenaFact{}, false
 	}
-	fact := ResolvedArenaFact{Source: use.source, Name: use.name, Domain: use.domain, Epoch: use.epoch, Profile: a.targetProfile}
+	fact := ResolvedArenaFact{Source: use.source, Name: use.name, Domain: use.domain, Epoch: use.epoch, Profile: a.allocationPolicy()}
 	if creation, created := a.arenaCreations[use.domain]; created {
 		fact.Creation = &creation
 	}

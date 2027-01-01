@@ -233,7 +233,7 @@ func moduleTargets(path string, module string, text string, overlay sourceOverla
 	for _, option := range options {
 		_, _ = hash.Write([]byte("\x00" + option.diagnosticName()))
 	}
-	if target, directed := lspserver.ProgramTarget(active); directed {
+	if target, directed := lspserver.ProgramTarget(active, lspPlanTarget(path, overlay)); directed {
 		return []platformtarget.Target{target}, strconv.FormatUint(hash.Sum64(), 16)
 	}
 	matches, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "*.sec"))
@@ -260,7 +260,7 @@ func moduleTargets(path string, module string, text string, overlay sourceOverla
 			_, _ = hash.Write([]byte(normalized + "\x00"))
 			_, _ = hash.Write(data)
 		}
-		if target, directed := lspserver.ProgramTarget(program); directed && !seen[target.String()] {
+		if target, directed := lspserver.ProgramTarget(program, lspPlanTarget(path, overlay)); directed && !seen[target.String()] {
 			seen[target.String()] = true
 			targets = append(targets, target)
 		}

@@ -144,7 +144,9 @@ func topLevelItems(document Document, program *ast.Program) ([]topLevelItem, boo
 		}
 		if len(items) > 0 {
 			previousSpan, _ := document.SyntaxSpan(program.Statements[i-1])
-			if previousSpan == span {
+			// The members of a declaration group belong to the group's item.
+			group, grouped := program.Statements[items[len(items)-1].first].(*ast.TargetGroup)
+			if previousSpan == span || grouped && group.Contains(document.Elements[firstElementAt(document, span.Start)].Token) {
 				items[len(items)-1].last = i
 				continue
 			}
@@ -152,6 +154,12 @@ func topLevelItems(document Document, program *ast.Program) ([]topLevelItem, boo
 		items = append(items, topLevelItem{first: i, last: i, end: span.End})
 	}
 	return items, true
+}
+
+// firstElementAt returns the index of the element that starts at offset or
+// the next one after it.
+func firstElementAt(document Document, offset int) int {
+	return min(sort.Search(len(document.Elements), func(i int) bool { return document.Elements[i].Span.Start >= offset }), len(document.Elements)-1)
 }
 
 // reparsableItem reports statements whose reparse cannot change the file

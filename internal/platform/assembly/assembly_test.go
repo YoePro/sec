@@ -1,6 +1,7 @@
 package assembly
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -211,7 +212,7 @@ func TestFeaturesFollowThePlan(t *testing.T) {
 // Rules: rules/platform/inline_assembly.md — §§ 81, 89–90, 105.
 func TestFacts(t *testing.T) {
 	for text, want := range map[string]Facts{"nop": {}, "call *%rax": {Calls: true}, ".byte 0x90": {RawEncoding: true}, ".p2align 4": {}} {
-		if facts, _ := linuxAMD64.Check(text); facts != want {
+		if facts, _ := linuxAMD64.Check(text); !reflect.DeepEqual(facts, want) {
 			t.Errorf("%q: %+v", text, facts)
 		}
 	}

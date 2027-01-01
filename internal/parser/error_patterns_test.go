@@ -97,3 +97,44 @@ fn ViaTry(flag: bool) int {
 		}
 	}
 }
+
+// The owner of an error variant is a QualifiedIdentifier, so the type may come
+// from an imported module, with and without a payload pattern.
+// Rules: rules/foundations/grammar.md — § 88 "Try expression" (ErrPattern).
+func TestErrorPatternsNameImportedTypes(t *testing.T) {
+	p := New(lexer.New(`module main
+
+fn Run() int {
+    match Open() {
+        Ok(_) => return 0
+        Err(files.FileError.Missing) => return 1
+        Err(files.FileError.Denied(code)) => return 2
+        Err(files.FileError.Broken { Path: path }) => return 3
+    }
+}
+
+fn Try() int {
+    return try Open() {
+        Err(files.FileError.Missing) => 1
+        Err(files.FileError.Denied(code)) => 2
+        Err(files.FileError.Broken { Path }) => 3
+        Err(_) => 4
+    }
+}
+`))
+	program := p.ParseProgram()
+	if errs := p.Errors(); len(errs) != 0 {
+		t.Fatalf("parse errors: %v", errs)
+	}
+	run := program.Statements[len(program.Statements)-2].(*ast.FunctionDeclaration)
+	arms := run.Body.Statements[0].(*ast.MatchStatement).Match.Arms
+	for index, want := range []string{"files.FileError.Missing", "files.FileError.Denied", "files.FileError.Broken"} {
+		pattern := arms[index+1].Pattern
+		if pattern.ErrorVariant == nil || pattern.ErrorVariant.String() != want {
+			t.Errorf("arm %d selects %v, want %s", index+1, pattern.ErrorVariant, want)
+		}
+		if (pattern.ErrorPayload != nil) != (index > 0) {
+			t.Errorf("arm %d payload = %v", index+1, pattern.ErrorPayload)
+		}
+	}
+}

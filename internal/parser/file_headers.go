@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"sec/internal/ast"
+	compilerdiagnostics "sec/internal/diagnostics"
 	"sec/internal/lexer"
 )
 
@@ -55,103 +56,103 @@ func (p *Parser) parseCompilerDirective() ast.Statement {
 	}
 }
 
+// parseTargetDirective parses the file directive `#target(...)` with the
+// argument list of `@target(...)`: the same selectors and the same checks.
 // Recovery audit: Failure propagates to the enclosing statement recovery, which
 // records the complete directive/attribute/asm source as invalid. Invalid
 // syntax is never committed as target selection or executable assembly.
-// Rules: rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
+// Rules: rules/foundations/attributes.md §§15,17(7),25;
+// rules/compiler/parser_recovery.md §§7,11,14,24–27,33–34,55–56.
 func (p *Parser) parseTargetDirective(hashToken lexer.Token) ast.Statement {
 	defer p.withRecoveryContext(RecoveryContextDirective)()
-	stmt := &ast.TargetDirective{Token: hashToken}
-
-	if !p.expectPeek(lexer.LPAREN) {
+	attribute := &ast.Attribute{Token: hashToken, Name: &ast.Identifier{Token: p.curToken, Value: p.curToken.Lexeme}}
+	if p.peekToken.Type != lexer.LPAREN {
+		p.expectPeek(lexer.LPAREN)
 		return nil
 	}
-
-	seen := map[string]bool{}
-	for p.peekToken.Type != lexer.RPAREN && p.peekToken.Type != lexer.EOF {
-		if !p.expectPeek(lexer.IDENT) {
-			p.skipCompilerDirective()
-			return nil
-		}
-		name := p.curToken.Lexeme
-		if name != "os" && name != "arch" {
-			p.addError("unknown #target argument %q at %d:%d", name, p.curToken.Line, p.curToken.Column)
-			p.skipCompilerDirective()
-			return nil
-		}
-		if seen[name] {
-			p.addError("duplicate #target argument %q at %d:%d", name, p.curToken.Line, p.curToken.Column)
-			p.skipCompilerDirective()
-			return nil
-		}
-		seen[name] = true
-
-		if !p.expectPeek(lexer.COLON) {
-			p.skipCompilerDirective()
-			return nil
-		}
-		if p.peekToken.Type != lexer.STRING {
-			p.addError("#target arguments must be compile-time string literals at %d:%d", p.peekToken.Line, p.peekToken.Column)
-			p.skipCompilerDirective()
-			return nil
-		}
-		p.nextToken()
-
-		value := trimStringQuotes(p.curToken.Lexeme)
-		switch name {
-		case "os":
-			stmt.OS = value
-		case "arch":
-			stmt.Arch = value
-		}
-
-		switch p.peekToken.Type {
-		case lexer.COMMA:
-			p.nextToken()
-		case lexer.RPAREN:
-		default:
-			p.addError("expected ',' or ')' in #target directive at %d:%d", p.peekToken.Line, p.peekToken.Column)
-			p.skipCompilerDirective()
-			return nil
-		}
-	}
-
-	if !p.expectPeek(lexer.RPAREN) {
+	p.parseKnownAttributeArguments(attribute, compilerKnownAttributes[contextualTarget])
+	if attribute.ArgumentsClose.Type != lexer.RPAREN {
 		return nil
 	}
-	if stmt.OS == "" || stmt.Arch == "" {
-		p.addError("#target requires os and arch arguments at %d:%d", hashToken.Line, hashToken.Column)
-		return nil
-	}
-
-	// `arch: "any"` in the compatibility form places no arch restriction.
-	stmt.Selectors = []ast.TargetSelector{{Token: hashToken, Name: "os", Value: stmt.OS}}
-	if stmt.Arch != "any" {
-		stmt.Selectors = append(stmt.Selectors, ast.TargetSelector{Token: hashToken, Name: "arch", Value: stmt.Arch})
-	}
-	p.fileTarget = stmt
-	return stmt
+	return p.targetDirective(attribute)
 }
 
-// skipCompilerDirective stops at a reliable following declaration even if the
-// compatibility directive omitted its closing parenthesis.
-// Rules: rules/compiler/parser_recovery.md §§7.2,27(5).
-func (p *Parser) skipCompilerDirective() RecoveryEvent {
-	start, end, skipped := p.curToken, p.curToken, 1
-	delimiters := newDelimiterStack(lexer.RPAREN)
-	for p.peekToken.Type != lexer.EOF && !delimiters.empty() {
-		if p.peekStartsEnclosingDeclaration(start) {
-			break
+// targetDirective makes the file selection that attribute writes, and the one
+// that later statements of the file are checked against.
+// Rules: rules/foundations/attributes.md — §§ 15, 17.
+func (p *Parser) targetDirective(attribute *ast.Attribute) *ast.TargetDirective {
+	directive := &ast.TargetDirective{Token: attribute.Token, Attribute: attribute}
+	for _, argument := range attribute.Arguments {
+		if argument == nil || argument.Name == nil {
+			continue
 		}
-		if !delimiters.canConsume(p.peekToken.Type) {
-			break
+		literal, ok := argument.Value.(*ast.StringLiteral)
+		if !ok {
+			p.addDiagnostic(compilerdiagnostics.AttributeInvalidArgument, argument.Token, nil, nil,
+				"%s selector values must be string literals at %d:%d", attributeSpelling(attribute), argument.Token.Line, argument.Token.Column)
+			continue
 		}
-		p.nextToken()
-		end = p.curToken
-		skipped++
-		delimiters.consume(p.curToken.Type)
+		directive.Selectors = append(directive.Selectors, ast.TargetSelector{Token: argument.Token, Name: argument.Name.Value, Value: literal.Value})
+		switch argument.Name.Value {
+		case "os":
+			directive.OS = literal.Value
+		case "arch":
+			directive.Arch = literal.Value
+		}
 	}
-	return p.recordSkippedRecovery(start, end, skipped, RecoveryProbable)
+	p.fileTarget = directive
+	return directive
+}
+
+// formerFileTarget rejects the old file-level `@target` before a module
+// declaration and keeps the selection it meant, so that analysis of the file
+// does not change with the spelling. The current token stays on the end of the
+// attribute set, and the module declaration parses next.
+// Rules: rules/foundations/attributes.md — § 16(4); rules/tooling/formatter.md — § 27(38).
+func (p *Parser) formerFileTarget(target *ast.Attribute, attributes []*ast.Attribute) ast.Statement {
+	for _, attribute := range attributes {
+		if attribute == target {
+			p.addDiagnostic(compilerdiagnostics.ParserFormerFileTarget, target.Token, nil, nil,
+				"@target does not attach to a module declaration; write #target to select the whole file at %d:%d", target.Token.Line, target.Token.Column)
+			continue
+		}
+		p.addDiagnostic(compilerdiagnostics.AttributeNotAllowedOnTarget, attribute.Token, nil, nil,
+			"@%s does not attach to a module declaration at %d:%d", attribute.Name.Value, attribute.Token.Line, attribute.Token.Column)
+	}
+	directive := p.targetDirective(target)
+	directive.Former = true
+	return directive
+}
+
+// parseTargetGroup parses the braced declarations after `@target(...)` with
+// the current token on the end of the attribute set, and leaves it on the
+// closing brace. The members become ordinary statements after the group.
+// Rules: rules/foundations/attributes.md — § 16.1; rules/foundations/grammar.md — § 10(7);
+// rules/compiler/parser_recovery.md — § 27(5).
+func (p *Parser) parseTargetGroup(target *ast.Attribute, attributes []*ast.Attribute) ast.Statement {
+	for _, attribute := range attributes {
+		if attribute != target {
+			p.addDiagnostic(compilerdiagnostics.AttributeNotAllowedOnTarget, attribute.Token, nil, nil,
+				"@%s cannot annotate a declaration group; only @target selects a group at %d:%d", attribute.Name.Value, attribute.Token.Line, attribute.Token.Column)
+		}
+	}
+	p.checkTargetAgainstEnclosing(target)
+	p.nextToken()
+	group := &ast.TargetGroup{Token: target.Token, Attribute: target, Open: p.curToken}
+	p.targetGroups = append(p.targetGroups, group)
+	p.nextToken()
+	members := &ast.Program{}
+	for p.parseTopLevelItem(members, true, false) {
+	}
+	p.targetGroups = p.targetGroups[:len(p.targetGroups)-1]
+	if p.curToken.Type == lexer.RBRACE {
+		group.Close = p.curToken
+	} else {
+		p.addDiagnostic(compilerdiagnostics.ParserUnterminatedDelimiter, group.Open, []lexer.TokenType{lexer.RBRACE}, &p.curToken,
+			"declaration group is missing '}' at %d:%d", group.Open.Line, group.Open.Column)
+	}
+	p.groupMembers = members.Statements
+	return group
 }
 
 // Recovery audit: Failure is delegated to the enclosing statement owner: ParseProgram or

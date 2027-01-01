@@ -148,7 +148,9 @@ func (d Document) VerticalBoundaries(program *ast.Program) []VerticalBoundary {
 		}
 		return result
 	}
-	group(nodes(program.Statements))
+	for _, siblings := range siblingStatements(program) {
+		group(nodes(siblings))
+	}
 	visitProgramNodes(program, func(node any) {
 		switch node := node.(type) {
 		case *ast.BlockStatement:
@@ -245,13 +247,42 @@ func verticalHeader(node ast.Node) bool {
 	return false
 }
 
+// siblingStatements divides the flat statement list of a file into the
+// top-level statements and the members of each declaration group.
+// Rules: rules/foundations/attributes.md — § 16.1(2); rules/tooling/formatter.md — §7.
+func siblingStatements(program *ast.Program) [][]ast.Statement {
+	lists := [][]ast.Statement{nil}
+	var groups []*ast.TargetGroup
+	var owners []int // the list of each open group's members
+	for _, statement := range program.Statements {
+		start := lexer.Token{ByteStart: verticalNodeStart(reflect.ValueOf(statement))}
+		for len(groups) > 0 {
+			start.File = groups[len(groups)-1].Open.File
+			if groups[len(groups)-1].Contains(start) {
+				break
+			}
+			groups, owners = groups[:len(groups)-1], owners[:len(owners)-1]
+		}
+		list := 0
+		if len(owners) > 0 {
+			list = owners[len(owners)-1]
+		}
+		lists[list] = append(lists[list], statement)
+		if group, ok := statement.(*ast.TargetGroup); ok {
+			groups, owners = append(groups, group), append(owners, len(lists))
+			lists = append(lists, nil)
+		}
+	}
+	return lists
+}
+
 // verticalAggregate identifies grammar-owned aggregate and group declarations.
 // Rules: rules/tooling/formatter.md — §7(5–6),§15.
 func verticalAggregate(node ast.Node) bool {
 	switch node := node.(type) {
 	case *ast.TypeDeclStatement:
 		return node.StructType != nil && !node.StructType.Bodyless || node.RegisterType != nil || node.Union || len(node.Variants) > 0
-	case *ast.EnumDeclaration, *ast.InterfaceDeclaration, *ast.ImplStatement:
+	case *ast.EnumDeclaration, *ast.InterfaceDeclaration, *ast.ImplStatement, *ast.TargetGroup:
 		return true
 	}
 	return false

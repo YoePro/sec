@@ -1,0 +1,33 @@
+module dirs
+
+import "os/env"
+
+/*
+ * Sec Standard Library - os/dirs
+ *
+ * File:        stdlib/os/dirs/error.sec
+ * Module:      dirs
+ * Revision:    1
+ * Updated:     2027-01-01
+ *
+ * Purpose:
+ * Defines the errors of directory lookup.
+ *
+ * Rulebook:
+ * stdlib/os/dirs/std-os-dirs.md § 4.1
+ */
+
+/*
+ * Representation rationale: a union retains the failure of the environment
+ * lookup, which an enum cannot.
+ */
+type DirectoryError union error {
+    /** The system does not define this location for the process. */
+    NotAvailable,
+
+    /** The environment could not be read. */
+    Environment(env.EnvError),
+
+    /** The path could not be allocated. */
+    Allocation(StringError),
+}

@@ -112,7 +112,7 @@ fn BoolOutput() bool {
     unsafe {
         asm {
             "nop"
-            outputs: rax(result)
+            outputs: rax(result: bool)
         }
         return result
     }
@@ -122,7 +122,7 @@ fn NominalOutput() Count {
     unsafe {
         asm {
             "nop"
-            outputs: rax(result)
+            outputs: rax(result: Count)
         }
         return result
     }

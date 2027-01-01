@@ -1,4 +1,4 @@
-#target(os: "netbsd", arch: "any")
+#target(os: "netbsd")
 module os
 
 import "io"

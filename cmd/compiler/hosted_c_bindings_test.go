@@ -40,7 +40,7 @@ func hostedCAliases(t *testing.T, environment cbindings.Environment) map[string]
 	if environment.CRuntimeVersions != "" {
 		version = "c_runtime_version = \"" + strings.TrimPrefix(environment.CRuntimeVersions, ">=") + "\"\n"
 	}
-	manifest := fmt.Sprintf("[project]\nname = \"demo\"\n\n[variant.it]\nos = %q\narch = %q\nabi = %q\nc_runtime = %q\n%sc_bindings = { id = \"sec.hosted-c\" }\n",
+	manifest := fmt.Sprintf("[project]\nname = \"demo\"\nuuid = '550e8400-e29b-41d4-a716-446655440000'\n\n[variant.it]\nos = %q\narch = %q\nabi = %q\nc_runtime = %q\n%sc_bindings = { id = \"sec.hosted-c\" }\n",
 		environment.OS, environment.Arch, environment.ABI, environment.CRuntime, version)
 	if err := os.MkdirAll(filepath.Join(root, ".sec"), 0o755); err != nil {
 		t.Fatal(err)

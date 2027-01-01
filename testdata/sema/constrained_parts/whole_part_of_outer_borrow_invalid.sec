@@ -1,0 +1,19 @@
+module main
+// want: could break the contract unique of Rows
+
+type Ids int[3] unique
+type Pair int[2] notEmpty
+type Box struct {
+    Items: Ids,
+    Count: int,
+}
+
+type Rows Ids[2] unique
+
+fn Change(ids: ref mut Ids) void {
+    ids[0] = 7
+}
+
+fn Use(rows: ref mut Rows) void {
+    Change(ref mut rows[0])
+}

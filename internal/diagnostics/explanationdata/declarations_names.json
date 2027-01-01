@@ -1304,6 +1304,28 @@
     ],
     "since": "Sec 0.1.1"
   },
+  "S1344": {
+    "description": "The Project manifest is not valid TOML, has an unknown top-level table, no valid [project] identity, or a compile-time parameter of a wrong type.",
+    "explanation": "The Project manifest .sec/sec.toml is not valid TOML, has a top-level table that no rulebook defines, or has no valid [project] identity. rules/projects/projects.md §§ 5, 7, 48. A manifest has exactly one [project] table with a non-empty name and a non-nil RFC 9562 uuid in lowercase hyphenated form. An unknown top-level table is rejected instead of ignored, so a misspelled table never silently loses its settings. Every command that reads the project reports it before analysis.",
+    "common_causes": [
+      "A table header without its closing bracket, or a table written twice.",
+      "A misspelled table such as [varient.linux].",
+      "An empty project name, or a uuid that was copied incompletely.",
+      "A Target or Variant overrides a parameter that [parameters] does not declare, or with another type."
+    ],
+    "valid_alternatives": [
+      "Correct the TOML at the reported line.",
+      "Use the tables project, version, build, analysis, format, profile, target, variant, parameters, diagnostics and hardware.",
+      "Let sec init write the manifest with a generated uuid."
+    ],
+    "example": "Scenario: [projekt] is written instead of [project], so the manifest has no Project identity.",
+    "related": [
+      "S1150",
+      "S1154",
+      "S1299"
+    ],
+    "since": "Sec 0.1.1"
+  },
   "S1301": {
     "description": "A struct layout modifier has a missing or invalid argument.",
     "explanation": "pack(N) and minAlign(N) take a compile-time integer that is a positive power of two; byteOffset(N) takes a compile-time nonnegative integer. The argument is a compile-time required context: it is evaluated by the compiler for the CompilationPlan and never at run time. Rules: rules/declarations/struct.md § 15A; rules/foundations/grammar.md § 19(1); rules/memory/layout.md §§ 27–29.",
@@ -1357,6 +1379,22 @@
     "related": [
       "S1301",
       "S1302"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1341": {
+    "description": "A target selection names the deprecated architecture wildcard.",
+    "explanation": "`arch: \"any\"` restricts nothing, exactly as an omitted `arch`. It is still accepted in `#target` and `@target`. Rules: rules/foundations/attributes.md §17(8).",
+    "common_causes": [
+      "Writing every selector although the source applies to every architecture."
+    ],
+    "valid_alternatives": [
+      "Omit `arch` and keep the other selectors."
+    ],
+    "example": "Scenario: a file for one operating system begins with `#target(os: \"linux\", arch: \"any\")`.",
+    "related": [
+      "P2048",
+      "S1238"
     ],
     "since": "Sec 0.1.1"
   }

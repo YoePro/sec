@@ -36,7 +36,7 @@ fn LocalLoop(value: uint64) uint64 {
         asm {
             "movq %rdi, %rax\n1:\ntestq %rax, %rax\njz 2f\ndecq %rax\njmp 1b\n.p2align 2\n2:"
             inputs: rdi(value)
-            outputs: rax(result)
+            outputs: rax(result: uint64)
             clobbers: flags
         }
         return result

@@ -469,7 +469,7 @@ func (s *server) handleAnalysisContext(ctx context.Context, message rpcMessage) 
 				"callHierarchyProvider": true,
 				"codeActionProvider":    true,
 				"completionProvider": map[string]any{
-					"triggerCharacters": []string{".", "@"},
+					"triggerCharacters": []string{".", "@", "#"},
 				},
 				"signatureHelpProvider": map[string]any{
 					"triggerCharacters":   []string{"(", ","},
@@ -3010,7 +3010,7 @@ func prepareProgramForLSP(program *ast.Program, sourceFile string, overlay sourc
 		return nil
 	}
 	target := lspActiveTarget(program, sourceFile, overlay)
-	lspserver.AssembleModuleForTarget(program, sourceFile, overlay.Sources, target)
+	lspserver.AssembleModuleForTarget(program, sourceFile, overlay.Sources, lspSourceSelection(sourceFile, overlay, target).FileActive)
 	rootErrors := lspProjectRootModuleErrors(program, sourceFile, overlay)
 	for _, issue := range rootErrors {
 		if issue.ID == diagnostics.ProjectSourceLayout {

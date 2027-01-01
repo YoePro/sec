@@ -1,0 +1,285 @@
+module dirs
+
+import "os/env"
+
+/*
+ * Sec Standard Library - os/dirs
+ *
+ * File:        stdlib/os/dirs/dirs.sec
+ * Module:      dirs
+ * Revision:    1
+ * Updated:     2027-01-01
+ *
+ * Purpose:
+ * Returns the locations that the operating system defines for applications.
+ *
+ * Rulebook:
+ * stdlib/os/dirs/std-os-dirs.md § 4
+ */
+
+/**
+ * Returns the home directory of the current user.
+ *
+ * Description:
+ * Applications should store their files under Config, Cache or Data instead.
+ * The directory is not created, and its existence is not checked.
+ *
+ * Returns:
+ * An absolute path.
+ *
+ * Errors:
+ * - DirectoryError.NotAvailable: The location is not defined.
+ * - DirectoryError.Environment: The environment could not be read.
+ * - DirectoryError.Allocation: The path could not be allocated.
+ *
+ * Allocation:
+ * May allocate the returned path.
+ */
+fn Home() Result[string, DirectoryError] {
+    let home := try _FromProcess(_homeVariable)
+    return _HomePath(home)
+}
+
+/**
+ * Returns the home directory of the current user as described by an environment.
+ *
+ * Description:
+ * Applications should store their files under Config, Cache or Data instead.
+ * The directory is not created, and its existence is not checked.
+ *
+ * Parameters:
+ * - environment: Borrowed variables to use instead of the process environment.
+ *
+ * Returns:
+ * An absolute path.
+ *
+ * Errors:
+ * - DirectoryError.NotAvailable: The location is not defined.
+ * - DirectoryError.Environment: The environment could not be read.
+ * - DirectoryError.Allocation: The path could not be allocated.
+ *
+ * Allocation:
+ * May allocate the returned path.
+ */
+fn Home(environment: ref env.Env) Result[string, DirectoryError] {
+    let home := try _FromCollection(ref environment, _homeVariable)
+    return _HomePath(home)
+}
+
+/**
+ * Returns the base directory for configuration files of the user.
+ *
+ * Description:
+ * Append a directory for the application.
+ * The directory is not created, and its existence is not checked.
+ *
+ * Returns:
+ * An absolute path.
+ *
+ * Errors:
+ * - DirectoryError.NotAvailable: The location is not defined.
+ * - DirectoryError.Environment: The environment could not be read.
+ * - DirectoryError.Allocation: The path could not be allocated.
+ *
+ * Allocation:
+ * May allocate the returned path.
+ */
+fn Config() Result[string, DirectoryError] {
+    let configured := try _FromProcess(_configVariable)
+    let home       := try _FromProcess(_homeVariable)
+    return _BasePath(configured, home, _configSuffix)
+}
+
+/**
+ * Returns the base directory for configuration files of the user as described by an environment.
+ *
+ * Description:
+ * Append a directory for the application.
+ * The directory is not created, and its existence is not checked.
+ *
+ * Parameters:
+ * - environment: Borrowed variables to use instead of the process environment.
+ *
+ * Returns:
+ * An absolute path.
+ *
+ * Errors:
+ * - DirectoryError.NotAvailable: The location is not defined.
+ * - DirectoryError.Environment: The environment could not be read.
+ * - DirectoryError.Allocation: The path could not be allocated.
+ *
+ * Allocation:
+ * May allocate the returned path.
+ */
+fn Config(environment: ref env.Env) Result[string, DirectoryError] {
+    let configured := try _FromCollection(ref environment, _configVariable)
+    let home       := try _FromCollection(ref environment, _homeVariable)
+    return _BasePath(configured, home, _configSuffix)
+}
+
+/**
+ * Returns the base directory for files that can be created again.
+ *
+ * Description:
+ * Append a directory for the application. Its files may be removed at any time.
+ * The directory is not created, and its existence is not checked.
+ *
+ * Returns:
+ * An absolute path.
+ *
+ * Errors:
+ * - DirectoryError.NotAvailable: The location is not defined.
+ * - DirectoryError.Environment: The environment could not be read.
+ * - DirectoryError.Allocation: The path could not be allocated.
+ *
+ * Allocation:
+ * May allocate the returned path.
+ */
+fn Cache() Result[string, DirectoryError] {
+    let configured := try _FromProcess(_cacheVariable)
+    let home       := try _FromProcess(_homeVariable)
+    return _BasePath(configured, home, _cacheSuffix)
+}
+
+/**
+ * Returns the base directory for files that can be created again as described by an environment.
+ *
+ * Description:
+ * Append a directory for the application. Its files may be removed at any time.
+ * The directory is not created, and its existence is not checked.
+ *
+ * Parameters:
+ * - environment: Borrowed variables to use instead of the process environment.
+ *
+ * Returns:
+ * An absolute path.
+ *
+ * Errors:
+ * - DirectoryError.NotAvailable: The location is not defined.
+ * - DirectoryError.Environment: The environment could not be read.
+ * - DirectoryError.Allocation: The path could not be allocated.
+ *
+ * Allocation:
+ * May allocate the returned path.
+ */
+fn Cache(environment: ref env.Env) Result[string, DirectoryError] {
+    let configured := try _FromCollection(ref environment, _cacheVariable)
+    let home       := try _FromCollection(ref environment, _homeVariable)
+    return _BasePath(configured, home, _cacheSuffix)
+}
+
+/**
+ * Returns the base directory for persistent application data of the user.
+ *
+ * Description:
+ * Append a directory for the application.
+ * The directory is not created, and its existence is not checked.
+ *
+ * Returns:
+ * An absolute path.
+ *
+ * Errors:
+ * - DirectoryError.NotAvailable: The location is not defined.
+ * - DirectoryError.Environment: The environment could not be read.
+ * - DirectoryError.Allocation: The path could not be allocated.
+ *
+ * Allocation:
+ * May allocate the returned path.
+ */
+fn Data() Result[string, DirectoryError] {
+    let configured := try _FromProcess(_dataVariable)
+    let home       := try _FromProcess(_homeVariable)
+    return _BasePath(configured, home, _dataSuffix)
+}
+
+/**
+ * Returns the base directory for persistent application data of the user as described by an environment.
+ *
+ * Description:
+ * Append a directory for the application.
+ * The directory is not created, and its existence is not checked.
+ *
+ * Parameters:
+ * - environment: Borrowed variables to use instead of the process environment.
+ *
+ * Returns:
+ * An absolute path.
+ *
+ * Errors:
+ * - DirectoryError.NotAvailable: The location is not defined.
+ * - DirectoryError.Environment: The environment could not be read.
+ * - DirectoryError.Allocation: The path could not be allocated.
+ *
+ * Allocation:
+ * May allocate the returned path.
+ */
+fn Data(environment: ref env.Env) Result[string, DirectoryError] {
+    let configured := try _FromCollection(ref environment, _dataVariable)
+    let home       := try _FromCollection(ref environment, _homeVariable)
+    return _BasePath(configured, home, _dataSuffix)
+}
+
+/**
+ * Returns the directory for temporary files.
+ *
+ * Description:
+ * The directory is usually shared with other users. Create files in it only with
+ * names that do not exist already.
+ * The directory is not created, and its existence is not checked.
+ *
+ * Returns:
+ * An absolute path.
+ *
+ * Errors:
+ * - DirectoryError.Environment: The environment could not be read.
+ * - DirectoryError.Allocation: The path could not be allocated.
+ *
+ * Allocation:
+ * May allocate the returned path.
+ */
+fn Temporary() Result[string, DirectoryError] {
+    let configured := try _FromProcess(_temporaryVariable)
+    return _TemporaryPath(configured)
+}
+
+/**
+ * Returns the directory for temporary files as described by an environment.
+ *
+ * Description:
+ * The directory is usually shared with other users. Create files in it only with
+ * names that do not exist already.
+ * The directory is not created, and its existence is not checked.
+ *
+ * Parameters:
+ * - environment: Borrowed variables to use instead of the process environment.
+ *
+ * Returns:
+ * An absolute path.
+ *
+ * Errors:
+ * - DirectoryError.Environment: The environment could not be read.
+ * - DirectoryError.Allocation: The path could not be allocated.
+ *
+ * Allocation:
+ * May allocate the returned path.
+ */
+fn Temporary(environment: ref env.Env) Result[string, DirectoryError] {
+    let configured := try _FromCollection(ref environment, _temporaryVariable)
+    return _TemporaryPath(configured)
+}
+
+/** Reads a variable of the current process. */
+fn _FromProcess(name: string) Result[Option[string], DirectoryError] {
+    let value := try env.Get(ref name) {
+        Err(cause) => return Err(DirectoryError.Environment(cause))
+    }
+    return Ok(value)
+}
+
+/** Reads a variable of an owned collection. */
+fn _FromCollection(environment: ref env.Env, name: string) Result[Option[string], DirectoryError] {
+    let value := try environment.Get(ref name) {
+        Err(cause) => return Err(DirectoryError.Environment(cause))
+    }
+    return Ok(value)
+}

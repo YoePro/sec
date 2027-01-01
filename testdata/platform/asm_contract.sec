@@ -8,7 +8,7 @@ fn Shared(value: uint64) uint64 {
         asm {
             "jmp .Lend\n.byte 0x90\n.Lend: addq $1, %rax\nmovq $0, %rcx"
             inputs: rax(value), rcx(value)
-            outputs: rax(result)
+            outputs: rax(result: uint64)
             clobbers: rcx, flags
         }
         return result + value
@@ -20,7 +20,7 @@ fn CountDown(start: uint32) uint32 {
         asm {
             "xorl %eax, %eax\n1: incl %eax\nsubl $1, %ecx\njnz 1b"
             inputs: ecx(start)
-            outputs: eax(steps)
+            outputs: eax(steps: uint32)
             clobbers: ecx, flags
         }
         return steps
@@ -32,7 +32,7 @@ fn LowByte(value: uint8) uint8 {
         asm {
             "notb %al"
             inputs: al(value)
-            outputs: al(result)
+            outputs: al(result: uint8)
         }
         return result
     }

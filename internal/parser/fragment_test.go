@@ -178,12 +178,12 @@ func TestTopLevelFragmentsEqualWholeFileParse(t *testing.T) {
 	t.Logf("%d fixture versions, %d fragments", checked, items)
 }
 
-// The file context reaches a fragment: a leading `@target` is the file's
-// target only at file start, a statement selector that contradicts the file
+// The file context reaches a fragment: a `@target` before the module is
+// the former file form only at file start, a statement selector that contradicts the file
 // target is diagnosed from the carried FileTarget, and a `#target` after a
 // statement is misplaced. Each file gives the whole-file parse's statements
 // and diagnostics, and dropping the context changes them.
-// Rules: rules/foundations/attributes.md — "#target compatibility form", "Conflicting attributes"; rules/tooling/formatter.md — § 5(1)–(5).
+// Rules: rules/foundations/attributes.md — "`#target` file directive", "Conflicting attributes"; rules/tooling/formatter.md — § 5(1)–(5).
 func TestTopLevelFragmentsUseFileContext(t *testing.T) {
 	diagnostics := func(fragments []Fragment) []string {
 		var result []string
@@ -195,10 +195,11 @@ func TestTopLevelFragmentsUseFileContext(t *testing.T) {
 		return result
 	}
 	for name, source := range map[string]string{
-		"leading @target":         "@target(os: \"linux\")\nmodule main\n\nfn F() void {\n}\n",
+		"former @target":          "@target(os: \"linux\")\nmodule main\n\nfn F() void {\n}\n",
 		"contradicting selector":  "#target(os: \"linux\", arch: \"amd64\")\nmodule main\n\n@target(os: \"windows\")\nfn F() void {\n}\n",
+		"group":                   "#target(os: \"linux\")\nmodule main\n\n@target(arch: \"amd64\") {\n    fn F() void {\n    }\n\n    @target(os: \"windows\") {\n        fn G() void {\n        }\n        // end\n    }\n}\n\nfn H() void {\n}\n",
 		"misplaced #target":       "module main\n\n#target(os: \"linux\", arch: \"amd64\")\nfn F() void {\n}\n",
-		"canonical file selector": "@target(os: \"linux\")\nmodule main\n\n@target(os: \"macos\")\nfn F() void {\n}\n",
+		"canonical file selector": "#target(os: \"linux\")\nmodule main\n\n@target(os: \"macos\")\nfn F() void {\n}\n",
 	} {
 		fragments, err := parseFragments(source)
 		if err != nil {

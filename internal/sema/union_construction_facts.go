@@ -109,6 +109,7 @@ func (a *Analyzer) recordUnionConstruction(expr ast.Expression, typ Type, varian
 	}
 	a.resolvedUnionConstructions[expr] = cloneUnionConstruction(plan)
 	a.recordUnionReferenceOrigins(expr, plan)
+	a.recordConstrainedConstruction(expr, typ)
 }
 
 // freezeUnionConstructionPreparations consumes accepted ownership transfers

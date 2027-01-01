@@ -1,4 +1,4 @@
-#target(os: "windows", arch: "386")
+#target(os: "freebsd", arch: "armv7")
 module storage
 
 type Handle struct {}

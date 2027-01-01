@@ -69,13 +69,14 @@ func assembleCLIModuleSources(program *ast.Program, target CompilerTarget) diagn
 			if programModulePath(source.Program) != modules[dir] {
 				continue
 			}
-			if validateProgramTarget(source.Program, target) != nil {
-				continue
-			}
 			summary.Errors += counts.Errors
 			summary.Warnings += counts.Warnings
 			printParserWarningsForFile(file, source.Warnings)
 			cliDiagnostics.parserDiagnostics(file, source.Diagnostics, source.Errors)
+			if validateProgramTarget(source.Program, target) != nil {
+				program.ExcludedSources = append(program.ExcludedSources, source.Program.Statements...)
+				continue
+			}
 			recordInputStatements(file, source.Program.Statements)
 			program.Statements = append(program.Statements, source.Program.Statements...)
 			program.RecoveredSyntax = append(program.RecoveredSyntax, source.Program.RecoveredSyntax...)

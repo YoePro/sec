@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -74,7 +75,18 @@ type LinkPlanRequest struct {
 	Output          string
 	Objects         []SecObject
 	Requirements    []LinkRequirement
-	Strip           bool
+	// Allocator is the plan's binding for the calls that generated code makes
+	// to a C allocator. Without it such a call is an error.
+	Allocator AllocatorBinding
+	Strip     bool
+}
+
+// AllocatorBinding is how generated code reaches the allocator of a plan's
+// provider: the record, its two symbols and the library that has both, so an
+// allocation and its release always use one allocator.
+// Rules: rules/platform/target_profiles.md — § 41A(1), (4), (9).
+type AllocatorBinding struct {
+	Identity, Allocate, Release, Library string
 }
 
 // LinkInput is one typed input in link order.
@@ -402,6 +414,9 @@ func (b *planBuilder) readObjects() error {
 				unit.Linkage[symbol] = LinkageForeignImport
 				if _, declared := b.declared[name]; !declared {
 					unit.Linkage[symbol] = LinkageGeneratedRuntime
+					if err := b.checkAllocator(object, name); err != nil {
+						return err
+					}
 				}
 			}
 		}
@@ -417,6 +432,32 @@ func (b *planBuilder) readObjects() error {
 	}
 	return nil
 }
+
+// checkAllocator refuses a generated call to a C allocator that the plan has not
+// bound. The linker would otherwise take whatever allocator it finds. Calls that
+// the program declares itself are its own.
+// Rules: rules/platform/target_profiles.md — § 41A(4), (9); rules/compiler/linking.md — §§ 17, 64.
+func (b *planBuilder) checkAllocator(object SecObject, name string) error {
+	if !slices.Contains(cAllocatorSymbols, name) {
+		return nil
+	}
+	binding := b.request.Allocator
+	if binding.Identity == "" {
+		return b.resolutionFailure(fmt.Sprintf("%s allocates memory, but the plan has no qualified allocation provider for %s", object.Origin, b.request.Environment.Triple))
+	}
+	if name != binding.Allocate && name != binding.Release {
+		return b.artifactFailure(fmt.Sprintf("%s calls the allocator function %q, which the provider %s does not bind", object.Origin, name, binding.Identity))
+	}
+	library, _ := b.request.Environment.facility(b.request.Environment.CLibrary)
+	if binding.Library != library.File {
+		return b.resolutionFailure(fmt.Sprintf("the provider %s is bound to %s, but the program is linked with %s", binding.Identity, binding.Library, library.File))
+	}
+	return nil
+}
+
+// cAllocatorSymbols are the C functions that take or give back heap storage.
+// Rules: rules/platform/target_profiles.md — § 41A(4), (6).
+var cAllocatorSymbols = []string{"malloc", "free", "calloc", "realloc", "aligned_alloc", "posix_memalign", "reallocarray", "memalign", "valloc"}
 
 // addEdges joins the dependencies the compiler states with the references the
 // object really holds. Data without a symbol belongs to the program's entry.

@@ -38,7 +38,7 @@ func TestAssembleModuleUsesSameModuleOverlay(t *testing.T) {
 		NormalizeSourcePath(newSiblingPath): "module sample\n\nfn Unsaved() int { return 5 }\n",
 	}
 
-	AssembleModuleForTarget(active, activePath, overlay, platformtarget.Target{OS: "linux", Arch: "amd64"})
+	AssembleModuleForTarget(active, activePath, overlay, selectionFor(t, platformtarget.Target{OS: "linux", Arch: "amd64"}).FileActive)
 	functions := map[string]bool{}
 	for _, statement := range active.Statements {
 		if function, ok := statement.(*ast.FunctionDeclaration); ok && function.Name != nil {
@@ -66,7 +66,7 @@ func TestAssembleModuleRetainsTypesInIncompleteSibling(t *testing.T) {
 	siblingText := strings.Replace(string(siblingData), "{ return Status(200) }", "", 1)
 	overlay := SourceOverlay{NormalizeSourcePath(filepath.Join(filepath.Dir(activePath), "sibling.sec")): siblingText}
 	active := parser.New(lexer.NewWithFile(string(activeData), activePath)).Parse().Program
-	AssembleModuleForTarget(active, activePath, overlay, platformtarget.Target{OS: "linux", Arch: "amd64"})
+	AssembleModuleForTarget(active, activePath, overlay, selectionFor(t, platformtarget.Target{OS: "linux", Arch: "amd64"}).FileActive)
 	a := sema.NewAnalyzer()
 	for _, err := range a.Analyze(active) {
 		if err.File == activePath {

@@ -49,6 +49,18 @@ func (a *Analyzer) publishNamedContractProofs(call *ast.CallExpression, plan Res
 		constant, _ = a.integerConstantValue(call.Arguments[0])
 	}
 	plan.ContractProofs = namedContractProofs(plan, constant)
+	if plan.Unavailable == "" && len(call.Arguments) == 1 {
+		if value, known := a.constantAggregateConversion(plan.TargetType, call.Arguments[0]); known {
+			for index, contract := range plan.TargetType.Contracts {
+				single := plan.TargetType
+				single.Contracts = []Contract{contract}
+				plan.ContractProofs[index].Class, plan.ContractProofs[index].Unavailable = ContractProvenFalse, ""
+				if aggregateDefaultSatisfies(single, value) {
+					plan.ContractProofs[index].Class = ContractProvenTrue
+				}
+			}
+		}
+	}
 	for _, proof := range plan.ContractProofs {
 		if proof.Class != ContractProvenFalse {
 			continue
@@ -97,6 +109,8 @@ func namedContractProofs(plan ResolvedNamedContractConversion, constant *big.Int
 				} else {
 					proof.Class = ContractProvenFalse
 				}
+			case MembershipContract:
+				proof.Class = ContractRuntimeCheck
 			case MarkerContract:
 				switch c.Name {
 				case "notEmpty":
@@ -160,6 +174,10 @@ func contractProofKind(contract Contract) string {
 	}
 	return "Unknown"
 }
+
+// ContractKindName is the canonical family name of a contract.
+// Rules: rules/types/contracts.md — §§ 4–10, 13.1.
+func ContractKindName(contract Contract) string { return contractProofKind(contract) }
 
 // integerContractProof uses canonical satisfaction only when the resolved
 // contract's complete operands exist; ignored/unknown clauses are not proofs.

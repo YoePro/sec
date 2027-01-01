@@ -19,7 +19,7 @@ const arenaEpochLimitFixture = "../../testdata/build/native/arena_epoch_limit.se
 func emitArenaEpochLimit(t *testing.T, fixture, target string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "limit.ll")
-	if _, stderr, code := runCLIForDiagnostics(t, "emit-llvm", fixture, "--target", target, "-o", path); code != 0 {
+	if _, stderr, code := runCLIWithTestHeap(t, target, "emit-llvm", fixture, "--target", target, "-o", path); code != 0 {
 		t.Fatalf("emit-llvm: %d %s", code, stderr)
 	}
 	text, err := os.ReadFile(path)

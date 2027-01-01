@@ -168,7 +168,7 @@ func TestAllocationSelectionScope(t *testing.T) {
 func TestAllocationSelectionFolded(t *testing.T) {
 	for _, profile := range []string{"hosted", "noalloc", "freestanding"} {
 		program, a := selectionFixture(t, "folded", "x86_64-pc-linux-gnu")
-		a.SetAllocationProfile(profile)
+		a.AssumeAllocationPolicy(profile)
 		if errs := a.Analyze(program); len(errs) != 0 {
 			t.Fatal(profile, errs)
 		}

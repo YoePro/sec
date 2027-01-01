@@ -37,7 +37,7 @@ func TestNamedContractConversionRuns(t *testing.T) {
 	if _, err := exec.LookPath("clang"); err != nil {
 		t.Skip("clang unavailable")
 	}
-	for _, fixture := range []string{"named_contract_conversion", "named_contract_float", "named_contract_decimal_membership", "decimal_fixed_scale_origins"} {
+	for _, fixture := range []string{"named_contract_conversion", "named_contract_named_source", "named_contract_float", "named_contract_decimal_membership", "decimal_fixed_scale_origins"} {
 		err := runNativeProgram(t, "../../testdata/build/native/"+fixture+".sec")
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) || exit.ExitCode() != 42 {

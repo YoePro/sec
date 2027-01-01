@@ -55,7 +55,7 @@ func withProviders(t *testing.T, triple string, providers []AllocationProvider) 
 
 // MD-139 § 8 conformance matrix, rows that need no real provider data.
 func TestResolveTargetProfileBaselines(t *testing.T) {
-	linux := targetByOSArch(t, "linux", "amd64")
+	linux := targetByOSArch(t, "linux", "arm64")
 	hosted, err := ResolveTargetProfile(linux, "", "", "")
 	if err != nil || hosted.BaseProfileFamily != FamilyHosted || !hosted.PolicyFromBaseline ||
 		hosted.AllocationAvailability != layout.AllocationAvailabilityUnknown || hosted.AllocationActivation != layout.AllocationDisabled || hosted.ProviderIdentity != "" {

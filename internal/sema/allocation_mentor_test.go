@@ -34,12 +34,15 @@ func TestAllocationMentorContract(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				profile, err := target.ResolveTargetProfile(definition, "", "", "")
+				if err != nil {
+					t.Fatal(err)
+				}
 				parsed := parser.New(lexer.NewWithFile(fixture.Source, fixture.File)).Parse()
 				if parsed.HasErrors {
 					t.Fatal(parsed.Diagnostics)
 				}
-				a := NewAnalyzerWithScalarPlanAndDepth(plan, depth)
-				a.SetAllocationProfile(definition.Profile)
+				a := NewAnalyzerWithScalarPlanAndDepth(definition.WithProfile(plan, profile), depth)
 				errors := a.Analyze(parsed.Program)
 				found := false
 				for _, e := range errors {

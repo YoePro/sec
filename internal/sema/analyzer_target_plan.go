@@ -24,7 +24,8 @@ func NewAnalyzerWithScalarPlanAndDepth(plan layout.ResolvedScalarPlan, depth Ana
 	analyzer := NewAnalyzerWithDepth(depth)
 	analyzer.targetCapabilityPlan = plan
 	analyzer.rebuildBase = func() *Analyzer { return NewAnalyzerWithScalarPlanAndDepth(plan, depth) }
-	analyzer.SetAllocationProfile(plan.Profile)
+	analyzer.targetProfile = plan.Profile
+	analyzer.SetAllocationCapabilities(plan.AllocationCapabilities())
 	analyzer.planTargetOS, analyzer.planTargetArch = plan.TargetOS, plan.TargetArch
 	analyzer.planFingerprints = plan.Fingerprints()
 	analyzer.referencePolicy = plan.References
@@ -87,6 +88,16 @@ func (a *Analyzer) PlanCPU() layout.CPUModel {
 		return layout.CPUModel{}
 	}
 	return a.targetCapabilityPlan.CPU
+}
+
+// PlanHeap is the allocation provider of the selected CompilationPlan, zero
+// when the plan has none.
+// Rules: rules/platform/target_profiles.md — §§ 31, 41(7), 41A(4).
+func (a *Analyzer) PlanHeap() layout.HeapProvider {
+	if a == nil {
+		return layout.HeapProvider{}
+	}
+	return a.targetCapabilityPlan.Heap
 }
 
 // PlanTarget is the selected CompilationPlan's os and arch identity, empty

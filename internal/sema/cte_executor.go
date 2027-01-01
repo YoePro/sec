@@ -323,6 +323,38 @@ func (x *cteExecutor) evaluate(root ast.Expression) (result cteResult) {
 // with executor-owned identifier and expression resolvers.
 // Rules: rules/compiler/compile_time_evaluation.md — §§11,24,48–49,51(3).
 func (x *cteExecutor) eval(expr ast.Expression) (DefaultConstant, bool) {
+	value, ok := x.evalUnchecked(expr)
+	if !ok {
+		return DefaultConstant{}, false
+	}
+	if failure := x.constructionFailure(expr, value); failure != nil {
+		x.fail(cteSemanticOperationFailed, expressionToken(expr), "construction %s failed with ContractError.%s", expr.String(), renderCompileTimeValue(*failure))
+		return DefaultConstant{}, false
+	}
+	return value, x.failure == nil
+}
+
+// constructionFailure checks a value built from parts against the contracts of
+// its type, in declaration order, and returns the ContractError of the first
+// broken one.
+// Rules: rules/types/contracts.md — §§ 5(4), 13.1; rules/compiler/compile_time_evaluation.md — § 38.
+func (x *cteExecutor) constructionFailure(expr ast.Expression, value DefaultConstant) *DefaultConstant {
+	plan := x.a.constrainedConstructions[expr]
+	if len(plan.Predicates) == 0 || value.Aggregate == nil {
+		return nil
+	}
+	index, broken := x.brokenContract(plan.TargetType, value, expressionToken(expr))
+	if !broken {
+		return nil
+	}
+	failure := x.contractViolation(contractProofKind(plan.TargetType.Contracts[index]), contractDeclarationIndex(plan.TargetType, index))
+	return &failure
+}
+
+// evalUnchecked evaluates one expression without the contract check of a
+// constrained construction, which the caller performs.
+// Rules: rules/types/contracts.md — § 5(4); rules/compiler/compile_time_evaluation.md — § 38.
+func (x *cteExecutor) evalUnchecked(expr ast.Expression) (DefaultConstant, bool) {
 	if expr == nil || !x.step(expressionToken(expr)) {
 		return DefaultConstant{}, false
 	}
@@ -461,7 +493,10 @@ func (x *cteExecutor) expression(expr ast.Expression) (DefaultConstant, compileT
 		if value, outcome, handled := x.a.buildInfoCurrentConstant(expr); handled {
 			return value, outcome, true
 		}
-		value, ok := x.call(expr)
+		value, ok, atomic := x.atomicInitializer(expr)
+		if !atomic {
+			value, ok = x.call(expr)
+		}
 		if !ok {
 			return DefaultConstant{}, compileTimeNotConstant, true
 		}
@@ -1180,7 +1215,36 @@ func (x *cteExecutor) assign(statement *ast.AssignmentStatement) {
 			return
 		}
 	}
-	x.store(statement.Target, value, statement.Token)
+	if x.store(statement.Target, value, statement.Token) {
+		x.checkPartialWrite(statement)
+	}
+}
+
+// checkPartialWrite validates every constrained value around a written part,
+// from the inside out. A violation ends the evaluation, so the written state is
+// never observed.
+// Rules: rules/types/contracts.md — §§ 17.1, 17.3; rules/compiler/compile_time_evaluation.md — § 38.
+func (x *cteExecutor) checkPartialWrite(statement *ast.AssignmentStatement) {
+	plan, partial := x.a.ResolvedPartialWriteOf(statement)
+	if !partial {
+		return
+	}
+	for _, container := range plan.Containers {
+		place := container.Container
+		if place == nil {
+			// A field named without `self.` is a part of the receiver.
+			place = &ast.Identifier{Token: statement.Token, Value: "self"}
+		}
+		value, ok := x.placeValue(place)
+		if !ok {
+			x.fail(cteImplementationGap, statement.Token, "the contracts around %s are not checked by the compile-time evaluator yet", statement.Target.String())
+			return
+		}
+		if index, broken := x.brokenContract(container.Type, value, statement.Token); broken {
+			x.fail(cteSemanticOperationFailed, statement.Token, "the write to %s breaks the %s contract of %s", statement.Target.String(), contractProofKind(container.Type.Contracts[index]), typeDisplayName(container.Type))
+			return
+		}
+	}
 }
 
 // store writes a value to a local binding, a field path of a local struct

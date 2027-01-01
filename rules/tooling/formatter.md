@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-31
-- **Last updated:** 2026-12-29 (MLIR body preservation); 2026-12-04 (owner decision: §§ 15(9)–15(11) examples use the `impl` header, § 20(1) examples are one-level payload patterns, §§ 20(7)–20(8) await `let` destructuring; owner decisions: no `mut` modifier column § 9(4), match `=>` alignment § 18(3), compact one-statement case bodies § 18(10); § 16(2)/§ 16(18) examples show aligned parameters); 2026-11-30 (Amendment block expressions); 2026-11-09 (borrow keyword spacing, § 21(12)); 2026-11-04 (owner clarifications: preserve authored declaration blank lines in compact style, § 7(4), and mandatory function/comment separation, § 7(7a)); 2026-10-28 (MD-029/MD-042 error-pattern and inactive-arm preservation §§ 20(11)–20(12); MD-062 metadata spacing and preservation policy §§ 22(11)–22(13)); 2026-10-27 (MD-099 comment-column cap §§ 9(10a), 12(6a); MD-100 enum-only exemption § 15(4a); MD-037 `sec fmt` path selection §§ 28(9)–28(14)); 2026-10-18 (trailing single-line block comments, MD-097; direct unsafe call, MD-079)
+- **Last updated:** 2027-01-01 (§ 27 target selection preservation and correction; § 34 structured inline assembly); 2026-12-29 (MLIR body preservation); 2026-12-04 (owner decision: §§ 15(9)–15(11) examples use the `impl` header, § 20(1) examples are one-level payload patterns, §§ 20(7)–20(8) await `let` destructuring; owner decisions: no `mut` modifier column § 9(4), match `=>` alignment § 18(3), compact one-statement case bodies § 18(10); § 16(2)/§ 16(18) examples show aligned parameters); 2026-11-30 (Amendment block expressions); 2026-11-09 (borrow keyword spacing, § 21(12)); 2026-11-04 (owner clarifications: preserve authored declaration blank lines in compact style, § 7(4), and mandatory function/comment separation, § 7(7a)); 2026-10-28 (MD-029/MD-042 error-pattern and inactive-arm preservation §§ 20(11)–20(12); MD-062 metadata spacing and preservation policy §§ 22(11)–22(13)); 2026-10-27 (MD-099 comment-column cap §§ 9(10a), 12(6a); MD-100 enum-only exemption § 15(4a); MD-037 `sec fmt` path selection §§ 28(9)–28(14)); 2026-10-18 (trailing single-line block comments, MD-097; direct unsafe call, MD-079)
 - **Document revision:** 2.3
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/tooling/formatter.md`
@@ -1848,6 +1848,14 @@ type Point struct {
 
 § 27(36) The redundant state-test comparison `(state is Idle) == true` is corrected to `state is Idle`, and the negated state test `!(state is Idle)` is corrected to `state is not Idle`, only where the parent expression binds more loosely than the equality/state-test level so the rewrite preserves grouping. `option is not Some(value)` and `!(option is Some(value))` are never corrected by deleting the binding, and the null test has no negated correction (MD-006; `rules/corrections/applied/missing-decisions-md001-md009-correction-20261003.md` §§ 7.9, 7.15, 7.25).
 
+§ 27(38) Target selection. Ordinary formatting preserves the written selector form,
+attachment and declaration-group boundaries, through the shared parser and CST
+roles. No correction rewrites `#target` into `@target`. A correction may rewrite an
+isolated `@target` immediately before a module declaration, an old file-level
+selection, into `#target` when it introduces no conflict; first-line position alone
+is not evidence, and a valid statement or group attribute is never widened. CLI and
+LSP share the behavior, keep comments and malformed regions and stay idempotent.
+
 ---
 
 ## § 28. CLI, LSP, and diagnostics
@@ -2086,3 +2094,28 @@ payload on standard input and writes the new payload to standard output. The Sec
 formatter adds nothing to it and has no MLIR layout of its own. A program that
 fails, or whose output is not the payload of one MLIR body, leaves the file
 unchanged and is reported. Without the option no payload changes.
+
+---
+
+## § 34. Structured inline assembly
+
+§ 34(1) The template is an ordinary string literal and its text is never changed.
+
+§ 34(2) `asm` and `{` are separated by one space. A section label stands one level
+inside the block. Entries on the lines after the label stand one level inside the
+label. `stack: N` and `noreturn` are at the level of a label.
+
+```sec
+asm {
+    "movq {src}, {dst}"
+    inputs:
+        reg(src: value)
+    outputs:
+        reg(dst: int64)
+    clobbers: flags, memory
+    stack: 16
+}
+```
+
+§ 34(3) Entries on one line are separated by a comma and one space. Whether entries
+share a line, or start on the line of the label, is the choice of the author.

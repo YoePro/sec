@@ -38,6 +38,10 @@ func (a *approvals) Set(value string) error {
 // approvals are copied so later caller mutation cannot change server policy.
 // Rules: harness design notes §§2(1)–(4),3(2),5(1),5(5)–(7).
 func newServer(opts options, stderr io.Writer) (*mcp.Server, func() error, error) {
+	ledger, err := governanceDirectory(opts.governance)
+	if err != nil {
+		return nil, nil, err
+	}
 	allowed := approvals{}
 	for digest, yes := range opts.approved {
 		if yes {
@@ -60,10 +64,13 @@ func newServer(opts options, stderr io.Writer) (*mcp.Server, func() error, error
 
 	server := mcp.NewServer(&mcp.Implementation{Name: "sec-mcp", Version: "0.1.1"}, &mcp.ServerOptions{
 		Logger:       slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),
-		Instructions: "Inspect, resolve and plan C-binding and project profile/allocation selections within the launch-selected Sec project. Structural validation alone is not proof of target capability; project.resolve returns canonical selected facts. Apply is available only for exact plans preapproved by the trusted launcher.",
+		Instructions: "Inspect, resolve and plan C-binding and project profile/allocation selections within the launch-selected Sec project. Structural validation alone is not proof of target capability; project.resolve returns canonical selected facts. Apply is available only for exact plans preapproved by the trusted launcher. If governance.select is advertised, use it for read-only implementation-work selection from the launch-selected ledger; pass the intended target version and inspect the owning rules before implementing. Selection does not reserve work.",
 	})
 	registerTools(server, workspace, len(allowed) > 0)
 	registerProjectTools(server, projectWorkspace, len(allowed) > 0)
+	if ledger != "" {
+		registerGovernanceTools(server, ledger)
+	}
 	return server, func() error { return errors.Join(workspace.Close(), projectWorkspace.Close()) }, nil
 }
 

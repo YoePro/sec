@@ -28,6 +28,11 @@ func TestProductionTestTargetLSP(t *testing.T) {
 	if err := os.WriteFile(path, data, 0644); err != nil {
 		t.Fatal(err)
 	}
+	source, err := os.ReadFile("../../testdata/projects/production_test_target/tests/product/product.sec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeWorkspaceSource(t, root, "tests/product/product.sec", string(source))
 	uri := uriFromPath(path)
 	items := analyze(uri, string(data))
 	if len(items) != 1 || items[0].Code != "S1145" || items[0].Range.Start.Line != 13 || items[0].Range.Start.Character != 0 {
@@ -36,10 +41,6 @@ func TestProductionTestTargetLSP(t *testing.T) {
 	var out bytes.Buffer
 	s := &server{out: &out, documentSnapshots: lspserver.NewDocuments(), diagnosticDelay: time.Hour}
 	defer s.stopDiagnosticTimers()
-	source, err := os.ReadFile("../../testdata/projects/production_test_target/tests/product/product.sec")
-	if err != nil {
-		t.Fatal(err)
-	}
 	sourceURI := uriFromPath(filepath.Join(root, "tests", "product", "product.sec"))
 	s.documentSnapshots.Open(sourceURI, 1, string(source))
 	if err := s.publishModuleDiagnostics(sourceURI); err != nil {

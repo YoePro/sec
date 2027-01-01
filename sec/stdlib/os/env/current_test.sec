@@ -1,1 +1,81 @@
+#target(os: "linux")
 module env
+
+/*
+ * Sec Standard Library - os/env - Current process environment tests
+ *
+ * File:        stdlib/os/env/current_test.sec
+ * Module:      env
+ * Revision:    1
+ * Updated:     2027-01-01
+ *
+ * Purpose:
+ * Verify reads of the process environment without assuming which variables the
+ * test runner passes on. Native text that is not UTF-8 or not a variable needs
+ * a prepared child process and is covered by cmd/compiler.
+ *
+ * Rulebook:
+ * stdlib/os/env/std-os-env.md § 6, § 9
+ */
+
+let _absentName: string := "SEC_TEST_VARIABLE_THAT_IS_NOT_SET"
+
+test "An absent variable is None and not an error" {
+    testing.ExpectEqual(false, try Has(ref _absentName))
+    match try Get(ref _absentName) {
+        Some(_) => {
+            testing.Fail("expected an absent variable")
+        }
+        None => {
+        }
+    }
+}
+
+test "The fallback replaces only an absent variable" {
+    let fallback := "default"
+    testing.ExpectEqual(fallback, try Get(ref _absentName, ref fallback))
+}
+
+test "Names that no variable can have are refused" {
+    let names: string[3] := ["", "A=B", "A\0B"]
+    for name in names {
+        match Has(ref name) {
+            Err(EnvError.InvalidName) => {
+            }
+            Err(_) => {
+                testing.Fail("expected InvalidName")
+            }
+            Ok(_) => {
+                testing.Fail("expected InvalidName")
+            }
+        }
+        match Get(ref name) {
+            Err(EnvError.InvalidName) => {
+            }
+            Err(_) => {
+                testing.Fail("expected InvalidName")
+            }
+            Ok(_) => {
+                testing.Fail("expected InvalidName")
+            }
+        }
+    }
+}
+
+test "A snapshot agrees with single reads" {
+    let environment := try Snapshot()
+    let entries     := try environment.Entries()
+    testing.ExpectEqual(environment.Count, entries.Len)
+    for entry in entries {
+        testing.ExpectEqual(true, try Has(ref entry.Name))
+        testing.ExpectEqual(entry.Value, try Get(ref entry.Name, ref _absentName))
+    }
+}
+
+test "Changes to a snapshot stay in the snapshot" {
+    let mut environment := try Snapshot()
+    let value           := "x"
+    try environment.Set(ref _absentName, ref value)
+    testing.ExpectEqual(true, try environment.Has(ref _absentName))
+    testing.ExpectEqual(false, try Has(ref _absentName))
+}

@@ -81,6 +81,7 @@ func (f PlanFingerprints) WithBindings(bindings string) PlanFingerprints {
 // rules/concurrency/channels.md — §56 (channel combinations and sender bounds).
 // rules/concurrency/scheduling.md — §47 (scheduler declarations and resource bounds).
 // rules/concurrency/atomics.md — § 37A(14) (atomic capability meaning and key schema).
+// rules/platform/target_profiles.md — § 41A(9) (heap provider record).
 // rules/mlir/packages/sec-mlir-dialect_package20.md — §83 (binary float contract).
 func (p ResolvedScalarPlan) Fingerprints() PlanFingerprints {
 	digest := func(domain string, facts ...any) string {
@@ -94,11 +95,11 @@ func (p ResolvedScalarPlan) Fingerprints() PlanFingerprints {
 	fingerprints := PlanFingerprints{
 		Architecture: digest("architecture", p.TargetArch, p.PointerWidthBits, p.Endianness, p.Atomics.semanticFacts(), floats, p.CPU.Name, p.CPU.Features),
 		Layout:       digest("layout", p.PointerWidthBits, p.Endianness, cabi, references, p.Alignments.canonical(), p.AtomicAlignments.canonical()),
-		Memory:       digest("memory", p.Profile, p.BoundedMemory.WithDefault(), p.Ownership.WithDefault(), canonicalAddressDomains(p.AddressDomains), references, p.PointerWidthBits, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), p.Channels.semanticFacts(), p.Scheduling.semanticFacts()),
-		Runtime:      digest("runtime", p.TargetOS, p.Profile, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), p.Channels.semanticFacts(), p.Scheduling.semanticFacts(), floats),
-		Execution:    digest("execution", p.TargetOS, p.TargetArch, p.Profile, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), p.Channels.semanticFacts(), p.Scheduling.semanticFacts()),
+		Memory:       digest("memory", p.Profile, p.Heap.Identity(), p.AllocationCapabilities().semanticFacts(), p.BoundedMemory.WithDefault(), p.Ownership.WithDefault(), canonicalAddressDomains(p.AddressDomains), references, p.PointerWidthBits, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), p.Channels.semanticFacts(), p.Scheduling.semanticFacts()),
+		Runtime:      digest("runtime", p.TargetOS, p.Profile, p.Heap.Identity(), p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), p.Channels.semanticFacts(), p.Scheduling.semanticFacts(), p.Capabilities, floats),
+		Execution:    digest("execution", p.TargetOS, p.TargetArch, p.Profile, p.IPC.semanticFacts(), p.Mutex.semanticFacts(), p.PhysicalThreads.semanticFact(), p.Channels.semanticFacts(), p.Scheduling.semanticFacts(), p.Capabilities),
 		ABI:          digest("abi", p.TargetOS, p.TargetArch, p.ABI, cabi),
-		Link:         digest("link", p.TargetOS, p.TargetArch, p.LLVMTriple, p.ABI),
+		Link:         digest("link", p.TargetOS, p.TargetArch, p.LLVMTriple, p.ABI, p.Heap.Identity()),
 		Optimization: digest("optimization", p.CPU.Tune),
 	}
 	fingerprints.Plan = digest("plan", fingerprints.Architecture, fingerprints.Layout, fingerprints.Memory,

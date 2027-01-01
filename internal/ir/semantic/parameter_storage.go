@@ -80,7 +80,8 @@ func (fb *functionBuilder) storeChangedParameters(decl *ast.FunctionDeclaration)
 		if changed == nil {
 			changed = fb.changedBindings(decl.Body)
 		}
-		if !changed[fact.ID] && !fb.addressedBindings[fact.ID] {
+		atomic := holdsAtomicObject(fb.owner.module, bound.typ)
+		if !changed[fact.ID] && !fb.addressedBindings[fact.ID] && !atomic {
 			continue
 		}
 		if !fb.owner.triviallyDestructible(parameter.Type) {
@@ -90,7 +91,7 @@ func (fb *functionBuilder) storeChangedParameters(decl *ast.FunctionDeclaration)
 			fb.partialRoots[fact.ID] = true
 			continue
 		}
-		if !fb.storageAllowed(bound.typ) {
+		if !fb.storageAllowed(bound.typ) && !atomic {
 			continue
 		}
 		loc := location(parameter.Token)

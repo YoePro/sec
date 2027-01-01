@@ -257,11 +257,12 @@ type Analyzer struct {
 	subtestBorrowCaptureFacts  map[sourceTokenKey]ReferenceFacts
 	resolvedInterpolationPlans map[*ast.InterpolatedStringLiteral]ResolvedInterpolationPlan
 	stringConcatPlans          map[ast.Expression]StringConcatPlan
-	// targetProfile records the explicitly selected allocation profile. The
-	// selection flag distinguishes unresolved input from the unbound source-
-	// analysis hosted default; scalar width does not select a profile.
-	targetProfile             string
-	allocationProfileSelected bool
+	// targetProfile is the name of the plan's profile. allocation is what the
+	// resolved profile says; the flag separates an unresolved profile from
+	// source analysis without a plan, which assumes a hosted one.
+	targetProfile      string
+	allocation         layout.AllocationCapabilities
+	allocationSelected bool
 	// stringMaterializationSites and protectedStringMaterializations track
 	// runtime string materializations and the try that protects each (MD-004).
 	stringMaterializationSites      map[ast.Expression]stringMaterializationSite
@@ -439,6 +440,7 @@ type Analyzer struct {
 	resolvedAssertions           map[*ast.AssertStatement]ResolvedAssertion
 	resolvedExplicitPanics       map[*ast.PanicStatement]ResolvedExplicitPanic
 	resolvedInlineAsm            map[*ast.AsmStatement]ResolvedInlineAsm
+	asmClaims                    []asmClaim
 	resolvedConditionFacts       map[ast.Expression]ResolvedConditionFact
 	resolvedTries                map[*ast.TryExpression]ResolvedTry
 	resolvedTryPlans             map[*ast.TryExpression]ResolvedTryPlan
@@ -596,6 +598,7 @@ type Analyzer struct {
 	pitfallAnalysis           *PitfallAnalysis
 	resolvedStateRequirements map[ast.Expression]ResolvedStateRequirement
 	pitfallDiagnosticOwners   map[pitfallRootCause]int
+	contractTypeMismatches    map[ast.Expression]contractTypeMismatch
 	boundsDiagnostics         map[sourceTokenKey]int
 	boundsFindings            map[sourceTokenKey][]PitfallFinding
 	boundsIncomplete          map[sourceTokenKey]bool
@@ -858,6 +861,12 @@ type Analyzer struct {
 	// property target has a constrained named type, so the statement's
 	// error channel is ContractError (contracts.md § 12).
 	contractedMemberTryTargets map[*ast.AssignmentStatement]bool
+	// partialWrites are the checks of assignments to parts of constrained
+	// values (contracts.md § 17.1).
+	partialWrites map[*ast.AssignmentStatement]ResolvedPartialWrite
+	// constrainedConstructions are the run-time checks of literals, variants
+	// and fills that build a constrained value from its parts.
+	constrainedConstructions map[ast.Expression]ResolvedNamedContractConversion
 	// uncheckedContractSites describes may-panic contract effect sites for
 	// the A2011 advisory, keyed by source location.
 	uncheckedContractSites map[sourceTokenKey]uncheckedContractSite
@@ -961,8 +970,9 @@ type Analyzer struct {
 	fixedArrayFillCalls map[*ast.CallExpression]bool
 	// sizeOfTypeSubjects are the resolved type receivers of `T.SizeOf`.
 	sizeOfTypeSubjects map[sourceTokenKey]Type
-	// fileTargets are the canonical file-level selections by file.
-	fileTargets map[string][]ast.TargetSelector
+	// sourceActivity holds the #target directives and declaration groups that
+	// selected this analysis's source.
+	sourceActivity sourceActivity
 	// selectBranchFacts contains accepted ordinary branch contracts, never
 	// runtime readiness/commit proofs (select.md §§54,58–59).
 	selectBranchFacts   map[*ast.SelectBranch]SelectBranchInfo
@@ -1178,6 +1188,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.selectBranchFacts = nil
 	a.resolvedSelectPlans = nil
 	a.classifyCompileTimeContexts(program)
+	completeProgram := program
 	program, selectionErrors := a.selectActiveSource(program)
 	a.activeProgram = program
 	a.prepareCompileTimeEvaluation(program)
@@ -1283,6 +1294,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.errorKeys = map[string]bool{}
 	a.errors = append(a.errors, selectionErrors...)
 	a.warnings = nil
+	a.reportDeprecatedTargetSelectors(completeProgram)
 	a.explicitDiscardAdvisories = map[*ast.DiscardStatement]Error{}
 	a.discardConvergence = map[*ast.DiscardStatement]ResolvedDiscardConvergence{}
 	a.implStorageConflicts = nil
@@ -1414,6 +1426,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.resolvedAssertions = map[*ast.AssertStatement]ResolvedAssertion{}
 	a.resolvedExplicitPanics = map[*ast.PanicStatement]ResolvedExplicitPanic{}
 	a.resolvedInlineAsm = map[*ast.AsmStatement]ResolvedInlineAsm{}
+	a.asmClaims = nil
 	a.resolvedConditionFacts = map[ast.Expression]ResolvedConditionFact{}
 	a.placeRootIDs = map[sourceTokenKey]PlaceRootID{}
 	a.synchronizationResources = map[ast.Expression]SynchronizationResourceFact{}
@@ -1509,6 +1522,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.pitfallAnalysis = newPitfallAnalysis()
 	a.resolvedStateRequirements = map[ast.Expression]ResolvedStateRequirement{}
 	a.pitfallDiagnosticOwners = map[pitfallRootCause]int{}
+	a.contractTypeMismatches = map[ast.Expression]contractTypeMismatch{}
 	a.boundsDiagnostics = map[sourceTokenKey]int{}
 	a.boundsFindings = map[sourceTokenKey][]PitfallFinding{}
 	a.boundsIncomplete = map[sourceTokenKey]bool{}
@@ -2123,6 +2137,7 @@ func (a *Analyzer) validateModuleDeclaration(program *ast.Program) {
 func isAllowedModuleStatement(stmt ast.Statement) bool {
 	switch stmt.(type) {
 	case *ast.TargetDirective,
+		*ast.TargetGroup,
 		*ast.ModuleStatement,
 		*ast.ImportStatement,
 		*ast.MLIRImportStatement,
@@ -2151,6 +2166,8 @@ func isNilStatement(stmt ast.Statement) bool {
 	}
 	switch stmt := stmt.(type) {
 	case *ast.TargetDirective:
+		return stmt == nil
+	case *ast.TargetGroup:
 		return stmt == nil
 	case *ast.ModuleStatement:
 		return stmt == nil
@@ -7505,6 +7522,7 @@ func (a *Analyzer) analyzeAssignmentStatement(stmt *ast.AssignmentStatement, all
 		a.arrayIndexMutationEpoch++
 		a.invalidateAssignmentProofFacts(stmt)
 		if len(a.errors) == errorsBefore {
+			a.recordPartialWrite(stmt, allowFallible)
 			a.recordAssignedVariant(stmt)
 			a.storeCallables(stmt)
 			// lambda-functions.md § 25: storing a closure into a place that
@@ -7618,6 +7636,7 @@ func (a *Analyzer) analyzeAssignmentStatement(stmt *ast.AssignmentStatement, all
 	if field, implicit := a.implicitRegisterFieldOf(target, symbol); implicit && stmt.Operator == "=" {
 		if a.checkImplicitRegisterFieldWrite(stmt, field, exprType) {
 			a.recordRegisterWriteTarget(target, stmt)
+			a.commitInitializerField(stmt)
 			a.assigned[symbol.Name] = true
 			delete(a.constInts, symbol.Name)
 		}
@@ -7705,6 +7724,7 @@ func (a *Analyzer) applyLetOwnership(stmt *ast.LetStatement) {
 	if stmt == nil {
 		return
 	}
+	a.bindExecutionHandleConversion(stmt.Name.Value, stmt.Value, false)
 	a.bindMutexAcquisition(stmt.Name.Value, stmt.Value)
 	a.bindArenaDomainFromExpression(stmt.Name.Value, stmt.Value)
 	a.holdMovedArenas(stmt.Name.Value, stmt.Value, true)
@@ -7751,6 +7771,9 @@ func (a *Analyzer) applyAssignmentOwnership(stmt *ast.AssignmentStatement) {
 	a.noteReplacedValue(stmt)
 	if place, ok := a.resolvePlace(stmt.Target); ok {
 		a.noteLambdaEnvironmentWrite(place, expressionToken(stmt.Target))
+	}
+	if place, ok := a.resolvePlace(stmt.Target); ok {
+		a.bindExecutionHandleConversion(place.String(), stmt.Value, true)
 	}
 	if target, ok := stmt.Target.(*ast.Identifier); ok {
 		a.bindMutexAcquisition(target.Value, stmt.Value)
@@ -8061,7 +8084,7 @@ func (a *Analyzer) analyzeMemberAssignmentStatement(stmt *ast.AssignmentStatemen
 				receiver, ok = a.rootPlace(place.Root)
 			}
 			receiver = appendPlaceProjection(receiver, PlaceProjection{Kind: PlaceProperty, Name: property.Name, Overlapping: a.overlappingReceiver(member.Object), touched: touchedFields(property), Token: member.Property.Token})
-			if ok && a.checkBorrowedMutationPlace(receiver, member.Property.Token) {
+			if ok && (a.rejectConstrainedPartAccess(receiver, member.Property.Token, "assign through the setter of") || a.checkBorrowedMutationPlace(receiver, member.Property.Token)) {
 				return
 			}
 		}
@@ -10265,10 +10288,21 @@ func formatFunctionArities(functions []Function) string {
 //   - rules/types/types.md — "Explicit conversions"
 //   - rules/types/types.md — "int and uint"
 func (a *Analyzer) validateConstantIntegerConversion(target Type, source Type, expression ast.Expression) bool {
-	if !isIntegerType(target) || !isIntegerType(source) {
+	value, known := characterLiteralValue(expression)
+	if known && target.Kind == CharType {
+		if value.Cmp(charLiteralMaximum) <= 0 {
+			return true
+		}
+		// Contextual shaping owns the diagnostic of a literal outside char.
+		a.shapeCharacterLiteral(expression, Type{Name: "char", Kind: CharType})
+		return false
+	}
+	if !isIntegerType(target) || !known && !isIntegerType(source) {
 		return true
 	}
-	value, known := a.integerConstantValue(expression)
+	if !known {
+		value, known = a.integerConstantValue(expression)
+	}
 	if !known {
 		return true
 	}
@@ -10845,27 +10879,8 @@ func (a *Analyzer) analyzeMatch(expr *ast.MatchExpression, valueContext bool) Ty
 		provenVariant = provenActive.Variant
 	}
 	addArmResult := func(arm *ast.MatchArm, armType Type) {
-		if !valueContext || armType.Kind == InvalidType {
-			return
-		}
-		body := arm.Body
-		if body == nil {
-			// A value-producing arm block yields its final expression (§ 21).
-			if final, ok := tryHandlerBlockValue(arm.BlockBody); ok {
-				body = final
-			}
-		}
-		if !hasResultType {
-			resultType = armType
-			hasResultType = true
-			return
-		}
-		if joined, callable := joinedCallableType(resultType, armType); callable {
-			resultType = joined
-			return
-		}
-		if !a.canInitializeUnrecorded(resultType, armType, body) && !a.canInitializeUnrecorded(armType, resultType, body) {
-			a.addErrorAtToken(expressionToken(body), "match arms must produce compatible types, got %s and %s", typeDisplayName(resultType), typeDisplayName(armType))
+		if valueContext {
+			a.joinMatchArmResult(arm, armType, &resultType, &hasResultType)
 		}
 	}
 	previousArmValueContext := a.matchArmValueContext

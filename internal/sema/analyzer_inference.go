@@ -830,6 +830,9 @@ func (a *Analyzer) inferStructLiteral(expr *ast.StructLiteral) (Type, expression
 	if !ownershipValid {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
+	if planValid && a.recordConstrainedConstruction(expr, typ) {
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	}
 	// A valid same-type spread supplies every direct field. Without one, apply
 	// semantic defaults only after all explicit entries have been resolved.
 	if a.legacyDefaultAST && !spreadSuppliesFields {
@@ -1200,6 +1203,7 @@ func (a *Analyzer) inferArrayLiteral(expr *ast.ArrayLiteral) (Type, expressionVa
 
 	plan.ElementType = firstType
 	a.recordResolvedArrayLiteralPlan(expr, plan)
+	delete(a.constrainedConstructions, expr)
 	return NewFixedArrayType(firstType, plan.Length), expressionValue{Display: expr.String()}
 }
 
@@ -1279,6 +1283,9 @@ func (a *Analyzer) inferArrayLiteralWithExpected(expr *ast.ArrayLiteral, expecte
 	plan.ElementType = *expected.Element
 	if fixedExpected {
 		a.recordResolvedArrayLiteralPlan(expr, plan)
+		if a.recordConstrainedConstruction(expr, expected) {
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+		}
 	}
 	return expected, expressionValue{Display: expr.String()}
 }
@@ -3050,6 +3057,9 @@ func (a *Analyzer) inferCallAsConversion(expr *ast.CallExpression) (result Type,
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 
+	if _, owning := executionHandleCarrier(targetType); owning {
+		return a.inferExecutionHandleConversion(expr, targetType)
+	}
 	valueType, accepted := a.inferConversionOperand(expr, targetType)
 	if !accepted {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}

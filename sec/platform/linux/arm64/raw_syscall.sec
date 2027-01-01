@@ -28,7 +28,7 @@ unsafe fn rawSyscall0(number: uint64) int64 {
                 x8(number)
 
             outputs:
-                x0(result)
+                x0(result: int64)
 
             clobbers:
                 memory
@@ -47,7 +47,7 @@ unsafe fn rawSyscall1(number: uint64, arg1: uint64) int64 {
                 x0(arg1)
 
             outputs:
-                x0(result)
+                x0(result: int64)
 
             clobbers:
                 memory
@@ -67,7 +67,7 @@ unsafe fn rawSyscall2(number: uint64, arg1: uint64, arg2: uint64) int64 {
                 x1(arg2)
 
             outputs:
-                x0(result)
+                x0(result: int64)
 
             clobbers:
                 memory
@@ -88,7 +88,7 @@ unsafe fn rawSyscall3(number: uint64, arg1: uint64, arg2: uint64, arg3: uint64) 
                 x2(arg3)
 
             outputs:
-                x0(result)
+                x0(result: int64)
 
             clobbers:
                 memory
@@ -110,7 +110,7 @@ unsafe fn rawSyscall4(number: uint64, arg1: uint64, arg2: uint64, arg3: uint64, 
                 x3(arg4)
 
             outputs:
-                x0(result)
+                x0(result: int64)
 
             clobbers:
                 memory
@@ -133,7 +133,7 @@ unsafe fn rawSyscall5(number: uint64, arg1: uint64, arg2: uint64, arg3: uint64, 
                 x4(arg5)
 
             outputs:
-                x0(result)
+                x0(result: int64)
 
             clobbers:
                 memory
@@ -157,7 +157,7 @@ unsafe fn rawSyscall6(number: uint64, arg1: uint64, arg2: uint64, arg3: uint64, 
                 x5(arg6)
 
             outputs:
-                x0(result)
+                x0(result: int64)
 
             clobbers:
                 memory

@@ -1,0 +1,13 @@
+module main
+// want: while its spawned execution borrows
+
+type Job Task[int32]
+type Box struct { v: int32 }
+fn Read(b: ref Box) int32 { return b.v }
+
+fn Run() void {
+ let value := Box { v: 1 }
+ let work := try spawn Read(ref value) { Err(_) => { return } }
+ let job := Job(<-work)
+ discard await work
+}

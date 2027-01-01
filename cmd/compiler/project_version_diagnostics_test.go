@@ -33,6 +33,7 @@ func TestCLIDiscoveredProjectVersionDiagnostics(t *testing.T) {
 	if err := os.WriteFile(path, source, 0644); err != nil {
 		t.Fatal(err)
 	}
+	writeTargetSources(t, root)
 	for _, args := range [][]string{
 		{"sema", path}, {"check", path}, {"analyse", path}, {"emit-llvm", path, "-o", filepath.Join(root, "a.ll")},
 		{"build", path, "-o", filepath.Join(root, "binary")},

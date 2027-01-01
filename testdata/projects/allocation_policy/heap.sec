@@ -1,0 +1,28 @@
+module main
+
+// Each function needs a heap in its own way.
+fn Name(part: string) Result[string, StringError] {
+    return Ok(try part + "!")
+}
+
+fn List() int {
+    let mut values: int[]
+    try values.Append(3) {
+        Err(_) => return 1
+    }
+    return 0
+}
+
+fn Owned() int {
+    let mut arena := try Arena.WithCapacity(64u) {
+        Err(_) => return 2
+    }
+    return 0
+}
+
+fn main() int {
+    try Name("a") {
+        Err(_) => return 3
+    }
+    return List() + Owned()
+}

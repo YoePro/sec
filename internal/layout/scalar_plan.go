@@ -51,6 +51,21 @@ type ResolvedScalarPlan struct {
 	// Scheduling declares independent runtime features and resource bounds.
 	// Rules: rules/concurrency/scheduling.md §§46–48.
 	Scheduling SchedulingCapabilities
+	// Capabilities is the profile's baseline matrix resolved for this target;
+	// zero means that no profile was resolved. JSON plan identities omit it and
+	// the runtime and execution fingerprints carry it.
+	// Rules: rules/platform/target_profiles.md §§ 6, 30, 31.
+	Capabilities ProfileCapabilities `json:"-"`
+	// Heap is the provider that serves heap allocation, zero when the plan has
+	// none. JSON plan identities omit it, and the memory, runtime and link
+	// fingerprints carry its record.
+	// Rules: rules/platform/target_profiles.md §§ 41(7), 41A(4), (9).
+	Heap HeapProvider `json:"-"`
+	// Allocation is what the resolved profile says about allocation; zero means
+	// that no profile was resolved. JSON plan identities omit it, and the memory
+	// fingerprint carries it.
+	// Rules: rules/platform/target_profiles.md §§ 31, 41(7), 41A(10).
+	Allocation AllocationCapabilities `json:"-"`
 	// Float is the binary floating-point contract (P20 § 83); zero is Unknown.
 	Float FloatCapabilities
 	// Alignments are the target's typed scalar alignment facts (MD-141),

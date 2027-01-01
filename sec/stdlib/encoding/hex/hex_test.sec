@@ -1,0 +1,48 @@
+module hex
+
+fn _DecodeOutcome(text: string) string {
+    match Decode(text) {
+        Ok(_) => {
+            return "ok"
+        }
+        Err(failure) => {
+            match failure {
+                HexError.InvalidLength(_) => {
+                    return "length"
+                }
+                HexError.InvalidDigit(offset) => {
+                    if offset == 1 {
+                        return "digit 1"
+                    }
+                    return "digit"
+                }
+                HexError.Allocation(_) => {
+                    return "allocation"
+                }
+            }
+        }
+    }
+}
+
+test "Encode writes two digits for each byte" {
+    let data: byte[5] := [0x00, 0x0F, 0xA5, 0xF0, 0xFF]
+    testing.ExpectEqual("000fa5f0ff", try Encode(ref data[..]))
+    testing.ExpectEqual("000FA5F0FF", try EncodeUpper(ref data[..]))
+    testing.ExpectEqual("", try Encode(ref data[0..<0]))
+}
+
+test "Decode accepts both letter cases" {
+    let data := try Decode("00fFA5")
+    testing.ExpectEqual(3u, data.Len)
+    testing.ExpectEqual(0x00, data[0])
+    testing.ExpectEqual(0xFF, data[1])
+    testing.ExpectEqual(0xA5, data[2])
+}
+
+test "Decode rejects malformed text" {
+    testing.ExpectEqual("ok", _DecodeOutcome(""))
+    testing.ExpectEqual("length", _DecodeOutcome("abc"))
+    testing.ExpectEqual("digit 1", _DecodeOutcome("0x12"))
+    testing.ExpectEqual("digit", _DecodeOutcome("12 3"))
+    testing.ExpectEqual("digit", _DecodeOutcome("åa"))
+}

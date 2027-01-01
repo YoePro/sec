@@ -36,7 +36,7 @@ func TestPackage19NoArenaSurface(t *testing.T) {
 				t.Fatal(parsed.Diagnostics)
 			}
 			analyzer := NewAnalyzer()
-			analyzer.SetAllocationProfile("hosted")
+			analyzer.AssumeAllocationPolicy("hosted")
 			errors := analyzer.Analyze(parsed.Program)
 			if len(errors) != 1 || !strings.Contains(errors[0].Message, check.want) {
 				t.Fatalf("want one error containing %q, got %v", check.want, errors)

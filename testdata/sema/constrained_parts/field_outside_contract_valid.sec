@@ -1,0 +1,16 @@
+module main
+
+type Ids int[3] unique
+type Pair int[2] notEmpty
+type Box struct {
+    Items: Ids,
+    Count: int,
+}
+
+fn Set(v: ref mut int) void {
+    *v = 3
+}
+
+fn Use(box: ref mut Box) void {
+    Set(ref mut box.Count)
+}

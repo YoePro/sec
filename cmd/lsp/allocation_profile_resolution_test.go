@@ -35,16 +35,36 @@ func TestLSPAllocationCapabilities(t *testing.T) {
 		variants, profile string
 		active            bool
 	}{
-		{`["host64", "host32"]`, "hosted", true},
+		{`["host64"]`, "hosted", true},
+		{`["host64", "copy64"]`, "hosted", true},
+		{`["host64", "host32"]`, "", false}, // armv7 has no qualified heap
+		{`["host32"]`, "hosted", false},
 		{`["host64", "bare"]`, "", false},
-		{`["bare"]`, "freestanding", false},
+		{`["bare"]`, "noalloc", false},
 		{`["absent"]`, "", false},
 	} {
-		manifest := "[variant.host64]\nos = \"linux\"\narch = \"amd64\"\n[variant.host32]\nos = \"linux\"\narch = \"armv7\"\n[variant.bare]\nos = \"baremetal\"\narch = \"cortex-m3\"\n[target.app]\nsource = \".\"\nvariants = " + test.variants + "\n"
+		manifest := "[variant.host64]\nos = \"linux\"\narch = \"amd64\"\n[variant.copy64]\nos = \"linux\"\narch = \"amd64\"\n[variant.host32]\nos = \"linux\"\narch = \"armv7\"\n[variant.bare]\nos = \"baremetal\"\narch = \"cortex-m3\"\n[target.app]\nsource = \".\"\nvariants = " + test.variants + "\n"
 		if err := os.WriteFile(filepath.Join(dir, ".sec", "sec.toml"), []byte(manifest), 0644); err != nil {
 			t.Fatal(err)
 		}
-		want := layout.ResolveAllocationCapabilities(test.profile)
+		want := layout.UnresolvedAllocation("")
+		if test.profile != "" {
+			platform := platformtarget.Target{OS: "linux", Arch: "amd64"}
+			if strings.Contains(test.variants, "bare") {
+				platform = platformtarget.Target{OS: "baremetal", Arch: "cortex-m3"}
+			} else if strings.Contains(test.variants, "host32") {
+				platform.Arch = "armv7"
+			}
+			definition, _ := platformtarget.Find(platform)
+			plan, err := definition.ScalarPlan()
+			if err != nil {
+				t.Fatal(err)
+			}
+			want = plan.AllocationCapabilities()
+			if want.Profile != test.profile || want.HasActiveArenaContext() != test.active {
+				t.Fatal("registry facts", test, want)
+			}
+		}
 		if got := lspAllocationCapabilities(path); got != want {
 			t.Fatal(test, got, want)
 		}
@@ -52,7 +72,7 @@ func TestLSPAllocationCapabilities(t *testing.T) {
 		if analyzer.AllocationCapabilities() != want {
 			t.Fatal("analyzer ignored canonical facts", test, analyzer.AllocationCapabilities())
 		}
-		if strings.Contains(test.variants, ",") && analyzer.Types()["int"].BitWidth != 0 {
+		if test.profile == "" && analyzer.Types()["int"].BitWidth != 0 {
 			t.Fatal("allocation resolution guessed scalar width")
 		}
 		diagnostics := analyze(uri, string(data))

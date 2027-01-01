@@ -5,7 +5,7 @@ test "Ipv6Address parses unspecified address" {
         Ok(address) => {
             assert address.IsUnspecified
             assert !address.IsLoopback
-            assert address.ToString() == "::"
+            testing.ExpectEqual("::", try address.ToString())
         }
 
         Err(_) => {
@@ -19,7 +19,7 @@ test "Ipv6Address parses loopback address" {
         Ok(address) => {
             assert !address.IsUnspecified
             assert address.IsLoopback
-            assert address.ToString() == "::1"
+            testing.ExpectEqual("::1", try address.ToString())
         }
 
         Err(_) => {
@@ -31,7 +31,7 @@ test "Ipv6Address parses loopback address" {
 test "Ipv6Address canonicalizes hexadecimal text" {
     match Ipv6Address.Parse("2001:0DB8:0000:0000:0000:0000:0002:0001") {
         Ok(address) => {
-            assert address.ToString() == "2001:db8::2:1"
+            testing.ExpectEqual("2001:db8::2:1", try address.ToString())
         }
 
         Err(_) => {
@@ -43,7 +43,7 @@ test "Ipv6Address canonicalizes hexadecimal text" {
 test "Ipv6Address compresses leftmost longest zero run" {
     match Ipv6Address.Parse("2001:db8:0:0:1:0:0:1") {
         Ok(address) => {
-            assert address.ToString() == "2001:db8::1:0:0:1"
+            testing.ExpectEqual("2001:db8::1:0:0:1", try address.ToString())
         }
 
         Err(_) => {

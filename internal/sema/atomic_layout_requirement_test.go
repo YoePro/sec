@@ -12,7 +12,7 @@ import (
 
 // TestAtomicLayoutRequirement maps Atomic[T] to atomic storage over T rather
 // than a fieldless struct, which resolved as a complete zero-sized layout and
-// overlapped the next field. A registered target without a verified atomic
+// overlapped the next field. A target without a verified atomic
 // minimum yields an incomplete layout naming the missing fact; with a fact
 // the field is placed at the atomic alignment.
 // Rules: rules/memory/layout.md — § 47.6; rules/concurrency/atomics.md — §§ 7(9), 37A(7).
@@ -28,6 +28,7 @@ func TestAtomicLayoutRequirement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	plan.Atomics, plan.AtomicAlignments = layout.AtomicCapabilities{}, nil
 	a := NewAnalyzerWithScalarPlan(plan)
 	if errors := a.Analyze(program); len(errors) != 0 {
 		t.Fatal(errors)
@@ -42,7 +43,7 @@ func TestAtomicLayoutRequirement(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := resolver.Resolve(requirement); got.Completeness != layout.LayoutIncomplete || !strings.Contains(strings.Join(got.Missing, ";"), "atomic storage alignment of int64") {
-		t.Fatalf("registered target without atomic facts: %+v", got)
+		t.Fatalf("target without atomic facts: %+v", got)
 	}
 	plan.AtomicAlignments = layout.ScalarAlignments{{Class: layout.IntegerStorage, WidthBits: 64}: 8}
 	resolver, err = layout.NewResolver(plan, plan.Alignments)

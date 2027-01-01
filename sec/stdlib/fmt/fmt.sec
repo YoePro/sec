@@ -1,8 +1,8 @@
 module fmt
 
-import "io"
-
 /*
+ * import "io"
+ *
  * fn Println(value: string) void {
  *     io.Println(value)
  * }

@@ -109,6 +109,23 @@ AsmRegister sec::resolveAsmRegister(StringRef arch, StringRef name) {
   return arch.starts_with("riscv") ? riscvRegister(arch, name) : armRegister(arch, name);
 }
 
+bool sec::isAsmOperandClass(StringRef name) { return name == "reg" || name == "mem" || name == "addr"; }
+
+llvm::SmallVector<unsigned, 4> sec::asmRegisterWidths(StringRef arch, bool floating) {
+  if (!hasAsmRegisters(arch))
+    return {};
+  if (floating) {
+    if (arch == "cortex-m0" || arch == "cortex-m3" || arch.starts_with("riscv"))
+      return {};
+    return arch == "cortex-m4" ? llvm::SmallVector<unsigned, 4>{32} : llvm::SmallVector<unsigned, 4>{32, 64};
+  }
+  if (arch == "amd64")
+    return {8, 16, 32, 64};
+  if (arch == "arm64")
+    return {32, 64};
+  return {arch.starts_with("riscv") && arch != "riscv32" ? 64u : 32u};
+}
+
 bool sec::asmRegistersOverlap(const AsmRegister &left, const AsmRegister &right) {
   if (left.unit == right.unit)
     return true;

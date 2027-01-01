@@ -1,0 +1,3 @@
+module arm
+
+test "arm" { assert Value() == 32 }

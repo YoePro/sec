@@ -24,7 +24,7 @@ func TestThreadCurrentTargetLSP(t *testing.T) {
 	if len(p.Errors()) != 0 {
 		t.Fatal(p.Errors())
 	}
-	base := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "no-physical-thread", PointerWidthBits: 32, Endianness: layout.LittleEndian}
+	base := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "no-physical-thread", Allocation: layout.AssumedAllocation("no-physical-thread"), PointerWidthBits: 32, Endianness: layout.LittleEndian}
 	plan, err := base.WithPhysicalThreadCapability(layout.PhysicalThreadCapability{Availability: layout.PhysicalThreadUnsupported, Provenance: "selected profile contract", Reason: "physical identity unavailable"})
 	if err != nil {
 		t.Fatal(err)

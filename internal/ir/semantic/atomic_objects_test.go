@@ -163,18 +163,83 @@ func TestAtomicObjectVerifierRejectsInvalidFacts(t *testing.T) {
 }
 
 // Below package 15 there are no references, so the object operations fail
-// closed; a non-reference receiver is not borrowed implicitly.
-// Rules: rules/compiler/semantic_ir.md — § 123A(4).
-func TestAtomicObjectOperationsFailClosed(t *testing.T) {
+// closed. From there a local object is its own receiver: the operations use
+// the Place of its storage, never a copy of the object.
+// Rules: rules/compiler/semantic_ir.md — §§ 123A(2), (4), (5).
+func TestAtomicObjectReceivers(t *testing.T) {
 	_, err := analyzedModule(t, atomicObjectSource, 14)
 	var unsupported *UnsupportedFeatureError
 	if !errors.As(err, &unsupported) {
 		t.Fatalf("package 14: %v", err)
 	}
-	_, err = analyzedModule(t, "module main\n\nfn Read() int {\n    let counter: Atomic[int] := Atomic(0)\n    return counter.Load()\n}\n", 18)
-	// Today the local Atomic(0) construction already stops first; either way
-	// no implicit borrow of a non-reference receiver is invented.
-	if !errors.As(err, &unsupported) {
-		t.Fatalf("non-reference receiver: %v", err)
+	module, err := analyzedModule(t, `module main
+
+type Stats struct {
+    Hits: Atomic[int],
+    Ready: Atomic[bool]
+}
+
+static let Total: Atomic[int] := Atomic(3)
+
+fn Local() int {
+    let counter: Atomic[int] := Atomic(0)
+    counter.Store(1)
+    return counter.Load()
+}
+
+fn Field(stats: ref Stats) int {
+    stats.Ready.Store(true)
+    return stats.Hits.FetchAdd(1)
+}
+
+fn Static() int {
+    return Total.FetchSub(1)
+}
+`, 18)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(module); err != nil {
+		t.Fatal(err)
+	}
+	text := Format(module)
+	constructed := 0
+	for _, fn := range module.Functions {
+		values := map[ValueID]TypeID{}
+		for _, block := range fn.Blocks {
+			for _, op := range block.Operations {
+				for _, result := range op.Results {
+					values[result.ID] = result.Type
+				}
+				if op.Kind == OpAtomicNew {
+					constructed++
+				}
+				if !isAtomicObjectOperation(op.Kind) {
+					continue
+				}
+				if operand, _ := module.Types.Lookup(values[op.Operands[0]]); operand.Kind != TypePlace {
+					t.Errorf("%s in %s uses a %s, not the object's Place\n%s", op.Kind, fn.ID, operand.Kind, text)
+				}
+			}
+		}
+	}
+	if constructed != 1 {
+		t.Errorf("%d atomic.new, want one for the local object\n%s", constructed, text)
+	}
+	if operations := atomicOperations(module); len(operations[OpAtomicReadModifyWrite]) != 2 || len(operations[OpAtomicStore]) != 2 || len(operations[OpAtomicLoad]) != 1 {
+		t.Errorf("operations: %v", operations)
+	}
+	// An object of another type than its value is refused.
+	for _, fn := range module.Functions {
+		for _, block := range fn.Blocks {
+			for i := range block.Operations {
+				if op := &block.Operations[i]; op.Kind == OpAtomicNew {
+					op.Operands = nil
+				}
+			}
+		}
+	}
+	if err := Verify(module); err == nil || !strings.Contains(err.Error(), "atomic.new") {
+		t.Errorf("atomic.new without a value: %v", err)
 	}
 }

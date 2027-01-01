@@ -99,7 +99,7 @@ fn Folded() string {
 }
 `
 	result := parser.New(lexer.NewWithFile(source, "noalloc.sec")).Parse()
-	analyzer := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: "noalloc", PointerWidthBits: 32})
+	analyzer := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: "noalloc", Allocation: layout.AssumedAllocation("noalloc"), PointerWidthBits: 32})
 	errors := analyzer.Analyze(result.Program)
 	if len(errors) != 1 || errors[0].ID != "S1098" || errors[0].Line != 4 || !strings.Contains(errors[0].Message, `"noalloc" provides none`) {
 		t.Fatalf("errors = %+v, want one S1098 for the runtime plan only", errors)
@@ -313,7 +313,7 @@ func TestStringAppendRequiresAllocationContext(t *testing.T) {
 		"module main\nfn A(n: string) string {\n return \"x\" + n\n}\n",
 	} {
 		result := parser.New(lexer.NewWithFile(source, "context.sec")).Parse()
-		analyzer := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: "noalloc", PointerWidthBits: 32})
+		analyzer := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: "noalloc", Allocation: layout.AssumedAllocation("noalloc"), PointerWidthBits: 32})
 		found := false
 		for _, err := range analyzer.Analyze(result.Program) {
 			found = found || err.ID == diagnostics.StringMaterializationWithoutAllocationContext
@@ -329,7 +329,7 @@ func TestStringAppendRequiresAllocationContext(t *testing.T) {
 func TestUnreachedCoreStringBodyHasNoContextError(t *testing.T) {
 	source := "module main\nfn Pure() int {\n return 1\n}\n"
 	result := parser.New(lexer.NewWithFile(source, "pure.sec")).Parse()
-	analyzer := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: "noalloc", PointerWidthBits: 32})
+	analyzer := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: "noalloc", Allocation: layout.AssumedAllocation("noalloc"), PointerWidthBits: 32})
 	if errors := analyzer.Analyze(result.Program); len(errors) != 0 {
 		t.Fatal(errors)
 	}

@@ -1,0 +1,6 @@
+#target(arch: "arm64")
+module app
+
+import "arm"
+
+fn PlatformValue() int { return arm.Value() }

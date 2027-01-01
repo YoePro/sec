@@ -6,8 +6,7 @@ module env
  * File:        stdlib/os/env/current.sec
  * Module:      env
  * Revision:    1
- * Updated:     2026-12-05
- * Status:      Stub - not implemented
+ * Updated:     2027-01-01
  *
  * Purpose:
  * Provides read access to the environment variables
@@ -49,8 +48,9 @@ module env
  * Follows the environment access contract in §8.
  */
 fn Get(name: ref string) Result[Option[string], EnvError] {
-    // TODO: Implement through platform environment services.
-    return Err(EnvError.Unsupported)
+    try _validateCommonName(name)
+
+    return _currentValue(name)
 }
 
 /**
@@ -123,8 +123,9 @@ fn Get(name: ref string, defaultValue: ref string) Result[string, EnvError] {
  * Follows the environment access contract in §8.
  */
 fn Has(name: ref string) Result[bool, EnvError] {
-    // TODO: Implement native environment presence lookup.
-    return Err(EnvError.Unsupported)
+    try _validateCommonName(name)
+
+    return _currentHas(name)
 }
 
 /**
@@ -163,6 +164,5 @@ fn Has(name: ref string) Result[bool, EnvError] {
  * Follows the coherent environment capture contract in §8.
  */
 fn Snapshot() Result[Env, EnvError] {
-    // TODO: Implement native environment enumeration.
-    return Err(EnvError.Unsupported)
+    return _currentSnapshot()
 }

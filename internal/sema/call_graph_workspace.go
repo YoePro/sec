@@ -288,7 +288,9 @@ func sortGraphScopes(scopes []CallGraphScope) {
 // guarantees or failed to account for unknown generic ownership cleanup.
 // Version 12 invalidates producers which omitted ordinary task/thread join
 // blocking effects, so restored graphs cannot silently bypass @noBlock checks.
-const callGraphCheckpointVersion = 12
+// Version 13 keeps the declared and the unknown stack of asm statements
+// (rules/platform/inline_assembly.md § 158.3).
+const callGraphCheckpointVersion = 13
 
 type graphCheckpoint struct {
 	Format  string
@@ -312,6 +314,7 @@ type persistedCallGraph struct {
 	Arena      map[CallableID][]ArenaEffectSite
 	Effects    map[CallableID][]EffectSite
 	Blocking   map[CallableID][]BlockEffectSite
+	AsmStack   map[CallableID][]AsmStackSite `json:",omitempty"`
 }
 
 // Checkpoint serializes only committed graphs, binding metadata and graph
@@ -338,7 +341,7 @@ func (index *WorkspaceCallGraphIndex) Checkpoint() ([]byte, error) {
 		for _, id := range graph.rootOrder {
 			roots = append(roots, graph.roots[id])
 		}
-		entries = append(entries, graphCheckpointEntry{scope, entry.dependencies, persistedCallGraph{Allocation: graph.AllocationFacts(), Coverage: graph.allocationCoverage, Scope: graph.scope, Nodes: graph.Nodes(), Bodies: graph.bodyNodes, Sites: graph.sites, Roots: roots, Arena: graph.arenaEffects, Effects: graph.effects, Blocking: graph.blockEffects}})
+		entries = append(entries, graphCheckpointEntry{scope, entry.dependencies, persistedCallGraph{Allocation: graph.AllocationFacts(), Coverage: graph.allocationCoverage, Scope: graph.scope, Nodes: graph.Nodes(), Bodies: graph.bodyNodes, Sites: graph.sites, Roots: roots, Arena: graph.arenaEffects, Effects: graph.effects, Blocking: graph.blockEffects, AsmStack: graph.asmStack}})
 	}
 	payload, err := json.Marshal(entries)
 	if err != nil {
@@ -453,7 +456,7 @@ func restoreCheckpointGraph(wire persistedCallGraph) (*CallGraph, error) {
 		graph.rootOrder = append(graph.rootOrder, root.ID)
 	}
 	graph.arenaEffects, graph.effects, graph.blockEffects = wire.Arena, wire.Effects, wire.Blocking
-	graph.allocationCoverage = wire.Coverage
+	graph.allocationCoverage, graph.asmStack = wire.Coverage, wire.AsmStack
 	return graph, nil
 }
 
@@ -610,6 +613,16 @@ func validWorkspaceGraph(graph *CallGraph, deps []CallGraphDependency) bool {
 		}
 		for _, effect := range effects {
 			if effect.Kind == "" || !source(effect.Source) {
+				return false
+			}
+		}
+	}
+	for caller, sites := range graph.asmStack {
+		if _, exists := graph.nodes[caller]; !exists {
+			return false
+		}
+		for _, site := range sites {
+			if !source(site.Source) || site.Bytes != nil && site.Bytes.Sign() < 0 || site.Bytes == nil && !site.Opaque {
 				return false
 			}
 		}

@@ -52,12 +52,16 @@ func TestPlanVerification(t *testing.T) {
 		{"no baseline", `need "sse2"`, func(p *layout.ResolvedScalarPlan) { p.CPU.Features = nil }},
 		{"feature order", "canonical order", func(p *layout.ResolvedScalarPlan) { p.CPU.Features = []string{"sse2", "adx"} }},
 		{"bounded memory", "bounded-memory", func(p *layout.ResolvedScalarPlan) { p.BoundedMemory = layout.BoundedMemoryFacts{} }},
+		{"capabilities", "capabilities are not resolved", func(p *layout.ResolvedScalarPlan) { p.Capabilities = layout.ProfileCapabilities{} }},
 		{"ownership", "ownership-bookkeeping", func(p *layout.ResolvedScalarPlan) { p.Ownership = layout.OwnershipBookkeepingFacts{} }},
 	} {
 		plan, err := linux.ScalarPlan()
 		if err != nil {
 			t.Fatal(err)
 		}
+		// Each registry fact is checked by itself; facts bound to another plan
+		// have their own test (TestRegisteredAtomicFacts).
+		plan.Atomics = layout.AtomicCapabilities{}
 		test.change(&plan)
 		err = linux.VerifyPlan(plan)
 		if err == nil || !strings.Contains(err.Error(), test.contains) || diagnostics.PlatformCauseOf(err) != diagnostics.RegistryDefinitionError {
@@ -70,6 +74,8 @@ func TestPlanVerification(t *testing.T) {
 // Rules: rules/platform/platform_model.md — §§ 8, 14–16, 24.
 func TestRejectedSelectionsHaveACause(t *testing.T) {
 	linux, _ := Find(Target{OS: "linux", Arch: "amd64"})
+	// This target has no record in the provider catalog.
+	unqualified, _ := Find(Target{OS: "linux", Arch: "arm64"})
 	cpu := func(selection CPUSelection) error { _, err := linux.ResolveCPU(selection); return err }
 	identity := func(registry []Definition, os, arch string) error {
 		_, err := resolveIdentity(registry, Target{OS: os, Arch: arch})
@@ -79,6 +85,7 @@ func TestRejectedSelectionsHaveACause(t *testing.T) {
 		_, err := ResolveTargetProfile(linux, profile, mode, provider)
 		return err
 	}
+	_, noProvider := ResolveTargetProfile(unqualified, "", "hosted", "")
 	support := linux
 	support.CanLink = false
 	for _, test := range []struct {
@@ -100,7 +107,7 @@ func TestRejectedSelectionsHaveACause(t *testing.T) {
 		{"profile of another target", profile("baremetal", "", ""), diagnostics.UnsupportedCombination},
 		{"unknown mode", profile("", "pool", ""), diagnostics.UnknownDefinition},
 		{"unknown provider", profile("", "hosted", "acme"), diagnostics.UnknownDefinition},
-		{"no provider", profile("", "hosted", ""), diagnostics.MissingRequiredCapability},
+		{"no provider", noProvider, diagnostics.MissingRequiredCapability},
 		{"provider without use", profile("", "noalloc", "acme"), diagnostics.InvalidConfiguration},
 		{"compiler stage", support.CompilerSupport().Require(StageLinking), diagnostics.MissingCompilerSupport},
 	} {

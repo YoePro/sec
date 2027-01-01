@@ -22,7 +22,8 @@ const (
 
 var (
 	attributeNamePrefix = regexp.MustCompile(`^[ \t]*@([A-Za-z_]*)$`)
-	attributeOpenCall   = regexp.MustCompile(`@([A-Za-z_]+)\(([^()]*)$`)
+	fileDirectivePrefix = regexp.MustCompile(`^[ \t]*#([A-Za-z_]*)$`)
+	attributeOpenCall   = regexp.MustCompile(`([@#])([A-Za-z_]+)\(([^()]*)$`)
 	selectorValueSite   = regexp.MustCompile(`^\s*([A-Za-z_]+)\s*:\s*"?([A-Za-z0-9_-]*)$`)
 	argumentNameSite    = regexp.MustCompile(`^\s*([A-Za-z_]*)$`)
 	usedArgumentName    = regexp.MustCompile(`([A-Za-z_]+)\s*:`)
@@ -30,7 +31,8 @@ var (
 
 // attributeCompletionItems completes an attribute name after `@` with only
 // the compiler-known attributes valid on the declaration that follows, and
-// completes @target selector names and known os/arch values and the
+// completes #target at the start of a file, the selector names and known
+// os/arch values of @target and #target, and the
 // @interrupt vector name inside an argument list. Device, board, cpu,
 // interrupt-vector, address, and config values need target knowledge packs
 // and compile-time parameters that do not exist yet, so none are invented.
@@ -62,13 +64,20 @@ func attributeCompletionItems(text string, offset int) ([]completionItem, bool) 
 		}
 		return items, true
 	}
+	if match := fileDirectivePrefix.FindStringSubmatch(line); match != nil {
+		items := []completionItem{}
+		if startsFile(text[:lineStart]) && completionLabelMatches("target", match[1]) {
+			items = append(items, completionItem{Label: "target", Kind: completionKindKeyword, Detail: "file directive", Documentation: fileTargetSummary})
+		}
+		return items, true
+	}
 	match := attributeOpenCall.FindStringSubmatch(line)
 	if match == nil {
 		return nil, false
 	}
-	name, arguments := match[1], match[2]
+	marker, name, arguments := match[1], match[2], match[3]
 	info, ok := parser.CompilerKnownAttribute(name)
-	if !ok || len(info.NamedArguments) == 0 {
+	if !ok || len(info.NamedArguments) == 0 || marker == "#" && name != "target" {
 		return []completionItem{}, true
 	}
 	current := arguments[strings.LastIndex(arguments, ",")+1:]
@@ -79,7 +88,7 @@ func attributeCompletionItems(text string, offset int) ([]completionItem, bool) 
 		items := []completionItem{}
 		for _, candidate := range targetSelectorValues(value[1]) {
 			if completionLabelMatches(candidate, value[2]) {
-				items = append(items, completionItem{Label: candidate, Kind: completionKindValue, Detail: "@target " + value[1]})
+				items = append(items, completionItem{Label: candidate, Kind: completionKindValue, Detail: marker + "target " + value[1]})
 			}
 		}
 		return items, true
@@ -95,10 +104,25 @@ func attributeCompletionItems(text string, offset int) ([]completionItem, bool) 
 	items := []completionItem{}
 	for _, argument := range info.NamedArguments {
 		if !used[argument] && completionLabelMatches(argument, prefix[1]) {
-			items = append(items, completionItem{Label: argument, Kind: completionKindProperty, Detail: "@" + name + " argument"})
+			items = append(items, completionItem{Label: argument, Kind: completionKindProperty, Detail: marker + name + " argument"})
 		}
 	}
 	return items, true
+}
+
+// fileTargetSummary documents the file directive (attributes.md § 15).
+const fileTargetSummary = "Selects the whole file for the compilation plans whose target matches every selector."
+
+// startsFile reports whether only blank lines and comments precede a position,
+// where a file directive may stand.
+// Rules: rules/foundations/attributes.md — §§ 15(5), 82(4).
+func startsFile(before string) bool {
+	for _, token := range sourceTokens("", before) {
+		if token.Type != lexer.COMMENT && token.Type != lexer.EOF {
+			return false
+		}
+	}
+	return true
 }
 
 // targetSelectorValues returns the known values of one @target selector from
@@ -177,6 +201,8 @@ func attributeTargetAfter(text string, offset int) (parser.AttributeTarget, bool
 			return parser.AttributeTargetInit, true
 		case "free":
 			return parser.AttributeTargetFree, true
+		case "asm":
+			return parser.AttributeTargetAsm, true
 		case "get", "set":
 			return parser.AttributeTargetAccessor, true
 		case "try":
@@ -263,6 +289,9 @@ func attributeHover(text string, program *ast.Program, analyzer *sema.Analyzer, 
 		return hoverResult{}, false
 	}
 	lines := []string{"**@" + name + "**", info.Summary, "Allowed on: " + info.TargetText, "Arguments: " + info.Arguments}
+	if attribute.Token.Type == lexer.HASH {
+		lines = []string{"**#" + name + "**", fileTargetSummary, "Arguments: " + info.Arguments}
+	}
 	switch {
 	case !sema.AttributeImplemented(name):
 		lines = append(lines, "Status: not implemented yet; the compiler rejects it rather than accept it without its meaning")
@@ -363,6 +392,18 @@ func writtenAttributeAt(program *ast.Program, token lexer.Token) (*ast.Attribute
 	}
 	for _, statement := range program.Statements {
 		switch statement := statement.(type) {
+		case *ast.TargetDirective:
+			if statement != nil {
+				if found := match([]*ast.Attribute{statement.Attribute}); found != nil {
+					return found, nil, nil
+				}
+			}
+		case *ast.TargetGroup:
+			if statement != nil {
+				if found := match([]*ast.Attribute{statement.Attribute}); found != nil {
+					return found, nil, nil
+				}
+			}
 		case *ast.FunctionDeclaration:
 			if statement != nil {
 				if found := match(statement.Attributes); found != nil {
@@ -432,6 +473,9 @@ func attributeCodeActions(uri string, text string, reported []diagnostic) []code
 		var edit textEdit
 		ok := false
 		switch reportedDiagnostic.Code {
+		case diagnostics.ParserFormerFileTarget:
+			title, ok = "Write #target to select the file", start >= 0 && start < len(text) && text[start] == '@'
+			edit = textEdit{Range: offsetsRange(text, start, start+1), NewText: "#"}
 		case diagnostics.AttributeDuplicate:
 			edit, title, ok = removeAttributeEdit(text, start, "Remove duplicate @%s")
 		case diagnostics.AttributeConflict:

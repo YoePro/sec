@@ -13,12 +13,10 @@ import (
 // `Arena {}` and an omitted Arena initialization are the builtin default
 // creation: a fresh ArenaDomain with zero capacity, no owned or borrowed
 // backing, infallible and allocation-free in every profile, with a growth
-// policy frozen from the plan. No allocation provider is verified for any
-// target yet (MD-151): under the interim hosted mapping (positively
-// supported, enabled compiler-managed allocation) the default freezes a
-// growable non-relocating policy whose provider is explicitly the interim
-// hosted mapping pending MD-151; under every other policy (noalloc,
-// freestanding, unknown) it is a non-growing empty Arena.
+// policy frozen from the plan. On a target with a qualified heap, and a policy
+// that permits it, the default freezes a growable non-relocating policy whose
+// provider is that heap; under every other policy (noalloc, embedded-arena,
+// unresolved) it is a non-growing empty Arena.
 
 // ArenaDefaultConstructor names the builtin default creation in plans and
 // creation facts; it is not a source-level static member.
@@ -87,15 +85,11 @@ func (a *Analyzer) makeArenaDefaultPlan(token lexer.Token, arena Type) ResolvedA
 	}
 	a.recordArenaBackingFacts(&plan)
 	if a.defaultArenaGrows() {
-		plan.GrowthKind, plan.ProviderPlan = "growable-nonrelocating", defaultArenaInterimProvider
+		plan.GrowthKind, plan.ProviderPlan = "growable-nonrelocating", a.ownedArenaProvider()
 		plan.Capacity.GrowthAllowed = true
 	}
 	return plan
 }
-
-// defaultArenaInterimProvider names the interim hosted mapping that stands
-// in for a verified provider until the MD-151 catalogs exist.
-const defaultArenaInterimProvider = "interim-hosted-profile (pending MD-151)"
 
 // defaultArenaGrows reports whether the frozen plan lets a default Arena
 // grow later: only a positively supported, enabled compiler-managed
@@ -108,22 +102,20 @@ func (a *Analyzer) defaultArenaGrows() bool {
 		capabilities.ContextProvider == layout.AllocationCompilerContext
 }
 
-// ownedArenaProvider is the provider of Arena.WithCapacity/Growable backing:
-// the one of the canonical active context (MD-151, arena.md §§ 12(10),
-// 13(7)). Until the qualified catalogs exist that is the interim hosted
-// mapping the implicit and default Arenas use (target_profiles.md
-// § 41A(10)); without an enabled compiler-managed capability it is empty and
-// the creation stays unresolved.
-// Rules: rules/memory/arena.md — §§ 12(7)–(10), 13(7); rules/platform/target_profiles.md — § 41A(10).
+// ownedArenaProvider is the provider of the backing of Arena.WithCapacity,
+// Arena.Growable and a growing default Arena: the one that the plan's profile
+// resolved. Without one it is empty and the creation stays unresolved.
+// Rules: rules/memory/arena.md — §§ 12(7)–(10), 13(7); rules/platform/target_profiles.md — § 41A(4), (10).
 func (a *Analyzer) ownedArenaProvider() string {
 	if a.defaultArenaGrows() {
-		return defaultArenaInterimProvider
+		return a.AllocationCapabilities().Provider
 	}
 	return ""
 }
 
 // checkOwnedArenaProvider rejects Arena.WithCapacity and Arena.Growable under
-// embedded-arena when no provider is selected: neither constructor exists
+// embedded-arena when no provider is selected, and on a target without a
+// qualified heap: neither constructor exists
 // there, so its Result is not a failure the program could handle. An unresolved
 // or freestanding plan leaves the provider unknown, and noalloc rejects every
 // allocation reachable from a root with its call path. The call keeps its type
@@ -131,13 +123,14 @@ func (a *Analyzer) ownedArenaProvider() string {
 // Rules: rules/memory/arena.md — §§ 12(7), 12(10), 13(7), 14(1);
 // rules/memory/allocation.md — §§ 6(8), 22(9), 28(4).
 func (a *Analyzer) checkOwnedArenaProvider(expr *ast.CallExpression, constructor string) {
-	if a.AllocationCapabilities().Profile != "embedded-arena" || a.ownedArenaProvider() != "" {
+	capabilities := a.AllocationCapabilities()
+	if capabilities.Profile != "embedded-arena" && capabilities.Missing == "" || a.ownedArenaProvider() != "" {
 		return
 	}
 	a.addErrorAtTokenWithMetadata(expr.Token, "",
 		"Supply the backing: let mut buffer: byte[N], then Arena.FromBuffer(ref mut buffer[..]), or receive a ref mut Arena from the caller.",
-		"Arena.%s needs backing from an allocation provider, but %s (allocation policy embedded-arena) provides none",
-		constructor, a.planSelectionDisplay())
+		"Arena.%s needs backing from an allocation provider, but %s (allocation policy %s) provides none",
+		constructor, a.planSelectionDisplay(), capabilities.Profile)
 }
 
 // isDefaultArenaDomain reports a domain created by the builtin default.

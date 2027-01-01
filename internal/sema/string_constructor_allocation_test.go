@@ -71,7 +71,7 @@ fn Runes(data: rune[]) Result[string, StringError] {
 	}
 
 	result := parser.New(lexer.NewWithFile(source, "constructors.sec")).Parse()
-	bare := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: "noalloc", PointerWidthBits: 32})
+	bare := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: "noalloc", Allocation: layout.AssumedAllocation("noalloc"), PointerWidthBits: 32})
 	missing := 0
 	for _, err := range bare.Analyze(result.Program) {
 		if err.ID == diagnostics.StringMaterializationWithoutAllocationContext {

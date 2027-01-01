@@ -170,6 +170,11 @@ func (e *emitter) emitModule() error {
 	fmt.Fprintf(&e.out, "sec.module_id = %s, ", mlirString(e.module.Identity))
 	fmt.Fprintf(&e.out, "sec.target_os = %s, sec.target_arch = %s, ", mlirString(e.plan.TargetOS), mlirString(e.plan.TargetArch))
 	fmt.Fprintf(&e.out, "sec.target_triple = %s, sec.target_abi = %s, ", mlirString(e.plan.LLVMTriple), mlirString(e.plan.ABI))
+	processor, err := processorModuleAttributes(e.plan.CPU)
+	if err != nil {
+		return err
+	}
+	e.out.WriteString(processor)
 	fmt.Fprintf(&e.out, "sec.target_profile = %s, sec.target_endianness = %s, ", mlirString(e.plan.Profile), mlirString(string(e.plan.Endianness)))
 	if e.plan.Ownership.Policy == layout.OwnershipBookkeepingForbidden {
 		// The cleanup lowering then fails instead of keeping an ownership
@@ -421,6 +426,8 @@ func (e *emitter) emitOperation(function *semantic.Function, operation semantic.
 		e.extraAttributes = append(e.extraAttributes, "sec.float_source_scalar = "+mlirString(source.Name))
 	}
 	switch operation.Kind {
+	case semantic.OpAtomicFence, semantic.OpAtomicNew, semantic.OpAtomicLoad, semantic.OpAtomicStore, semantic.OpAtomicReadModifyWrite, semantic.OpAtomicCompareExchange:
+		return e.emitAtomicOperation(operation, values)
 	case semantic.OpVolatileRead, semantic.OpVolatileWrite:
 		return e.emitVolatileAccess(function, operation, values)
 	case semantic.OpRegisterValueFitsBits, semantic.OpRegisterValueFromBits, semantic.OpRegisterValueToBits:
@@ -1608,6 +1615,15 @@ func (e *emitter) typeText(id semantic.TypeID) (string, error) {
 			return "", err
 		}
 		text = "!sec.raw_ptr<" + element + ">"
+	case semantic.TypeAtomic:
+		if e.schemaVersion < atomicSchema {
+			return "", &UnsupportedLoweringError{Feature: fmt.Sprintf("atomic objects require schema %d", atomicSchema)}
+		}
+		element, err := e.typeText(typeValue.Element)
+		if err != nil {
+			return "", err
+		}
+		text = "!sec.atomic<" + element + ">"
 	case semantic.TypeCSignature:
 		if e.schemaVersion < callABISchema {
 			return "", &UnsupportedLoweringError{Feature: fmt.Sprintf("C function pointers require schema %d", callABISchema)}

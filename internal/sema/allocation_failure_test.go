@@ -94,7 +94,7 @@ func TestNoAllocProfileAcceptsOnlyProvenElimination(t *testing.T) {
 				t.Fatal(p.Errors())
 			}
 			analyzer := NewAnalyzer()
-			analyzer.SetAllocationProfile("noalloc")
+			analyzer.AssumeAllocationPolicy("noalloc")
 			errors := analyzer.Analyze(program)
 			if test.removed && len(errors) != 0 {
 				t.Fatal(errors)

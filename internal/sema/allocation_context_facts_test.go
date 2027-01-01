@@ -131,7 +131,7 @@ func TestAllocationContextProfiles(t *testing.T) {
 		t.Run(profile, func(t *testing.T) {
 			p := parser.New(lexer.NewWithFile(string(data), file))
 			program := p.ParseProgram()
-			a := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: profile, PointerWidthBits: 32})
+			a := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: profile, Allocation: layout.AssumedAllocation(profile), PointerWidthBits: 32})
 			errs, arenaBacking := splitDefaultArenaBackingErrors(a.Analyze(program))
 			if wantBacking := map[bool]int{true: 0, false: 3}[profile == "hosted"]; arenaBacking != wantBacking {
 				t.Fatal(profile, "default Arena backing errors", arenaBacking, "want", wantBacking)

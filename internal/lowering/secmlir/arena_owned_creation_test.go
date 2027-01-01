@@ -44,7 +44,7 @@ fn main() int {
 
 // Arena.WithCapacity and Arena.Growable build the checked owned creation
 // over the selected allocation context and the provider of the active
-// context (the interim hosted mapping until the MD-151 catalogs exist), the
+// context (the system heap of the plan), the
 // Arena value reclaiming its chunks; Reset, HasResetHeadroom and Release of
 // such an owner follow the same chain as FromBuffer. Sec MLIR verifies on
 // 64- and 32-bit targets.
@@ -65,7 +65,7 @@ func TestOwnedArenaCreationEmission(t *testing.T) {
 			t.Fatal(p.Errors())
 		}
 		a := sema.NewAnalyzerWithScalarPlan(plan)
-		a.SetAllocationProfile("hosted")
+		a.AssumeAllocationPolicy("hosted")
 		if errors := a.Analyze(program); len(errors) != 0 {
 			t.Fatal(errors)
 		}
@@ -113,7 +113,7 @@ func TestOwnedArenaCreationNeedsProvider(t *testing.T) {
 	p := parser.New(lexer.NewWithFile(ownedArenaSource, "owned-arena.sec"))
 	program := p.ParseProgram()
 	a := sema.NewAnalyzerWithScalarPlan(plan)
-	a.SetAllocationProfile("noalloc")
+	a.AssumeAllocationPolicy("noalloc")
 	errors := a.Analyze(program)
 	if len(errors) == 0 {
 		if _, err := semantic.Build(program, a, semantic.BuildOptions{RequestedModule: "main", MaxPackage: 19}); err == nil {

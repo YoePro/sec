@@ -28,22 +28,29 @@ type Query string
 impl Query {
     /** Parses and validates one encoded RFC 3986 query component without `?`. */
     static fn Parse(value: string) Result[Query, ParseError] {
-        return Err(ParseError.EmptyInput)
+        let invalid := _FirstInvalidByte(value, Component.Query, 0, value.SizeOf)
+        if invalid < value.SizeOf {
+            if value.ByteAt(invalid) == byte('%') {
+                return Err(ParseError.InvalidPercentEncoding(invalid))
+            }
+            return Err(ParseError.InvalidQuery(invalid))
+        }
+        return Ok(Query(value))
     }
 
     /** Percent-encodes decoded UTF-8 query text using the generic query context. */
     static fn FromDecoded(value: string) Query {
-        return Query("")
+        return Query(_EncodeOrPanic(value, Component.Query))
     }
 
     /** Decodes generic query percent escapes as UTF-8. `+` remains `+`. */
     fn Decode() Result[string, PercentError] {
-        return Err(PercentError.InvalidEscape(0))
+        return PercentDecode(string(self))
     }
 
     /** Returns a query with canonical RFC 3986 percent spelling. */
     fn Normalize() Query {
-        return Query("")
+        return Query(_NormalizeOrPanic(string(self)))
     }
 }
 
@@ -52,22 +59,29 @@ type Fragment string
 impl Fragment {
     /** Parses and validates one encoded RFC 3986 fragment without `#`. */
     static fn Parse(value: string) Result[Fragment, ParseError] {
-        return Err(ParseError.EmptyInput)
+        let invalid := _FirstInvalidByte(value, Component.Fragment, 0, value.SizeOf)
+        if invalid < value.SizeOf {
+            if value.ByteAt(invalid) == byte('%') {
+                return Err(ParseError.InvalidPercentEncoding(invalid))
+            }
+            return Err(ParseError.InvalidFragment(invalid))
+        }
+        return Ok(Fragment(value))
     }
 
     /** Percent-encodes decoded UTF-8 fragment text. */
     static fn FromDecoded(value: string) Fragment {
-        return Fragment("")
+        return Fragment(_EncodeOrPanic(value, Component.Fragment))
     }
 
     /** Decodes fragment percent escapes as UTF-8. */
     fn Decode() Result[string, PercentError] {
-        return Err(PercentError.InvalidEscape(0))
+        return PercentDecode(string(self))
     }
 
     /** Returns a fragment with canonical RFC 3986 percent spelling. */
     fn Normalize() Fragment {
-        return Fragment("")
+        return Fragment(_NormalizeOrPanic(string(self)))
     }
 }
 
@@ -76,8 +90,17 @@ type QueryParameter struct {
     Value: string,
 }
 
-impl QueryParameter {
+/**
+ * An ordered list of decoded query parameters. Names may be repeated.
+ */
+type QueryParams struct {
+    Items: QueryParameter[],
+}
+
+impl QueryParams {
+    /** Takes ownership of parameters in order. */
     init(->items: QueryParameter[]) {
+        self.Items <- items
     }
 
     /**
@@ -96,26 +119,62 @@ impl QueryParameter {
      * Standards:
      * - WHATWG URL Standard, application/x-www-form-urlencoded parser.
      */
-    static fn Parse(value: string) Result[QueryParameter, QueryParamsError] {
-        return Err(QueryParamsError.InvalidEscape(0))
+    static fn Parse(value: string) Result[QueryParams, QueryParamsError] {
+        let mut items: QueryParameter[]
+        let mut start: uint := 0
+
+        while start < value.SizeOf {
+            let mut end    := start
+            let mut equals := value.SizeOf
+            while end < value.SizeOf && value.ByteAt(end) != byte('&') {
+                if equals == value.SizeOf && value.ByteAt(end) == byte('=') {
+                    equals = end
+                }
+                end += 1
+            }
+
+            // Empty sequences between separators are skipped.
+            if end > start {
+                let mut nameEnd    := end
+                let mut valueStart := end
+                if equals < end {
+                    nameEnd = equals
+                    valueStart = equals + 1
+                }
+                let name    := try _DecodeForm(value, start, nameEnd)
+                let content := try _DecodeForm(value, valueStart, end)
+                try items.Append(QueryParameter { Name: name, Value: content }) {
+                    Err(_) => {
+                        panic "net/url: allocation failed"
+                    }
+                }
+            }
+            start = end + 1
+        }
+        return Ok(QueryParams { Items: <-items })
     }
 
     /** Returns the number of parameter pairs, including duplicate names. */
     property Count: uint {
         get {
-            return 0
+            return self.Items.Len
         }
     }
 
     /** Returns true when there are no parameter pairs. */
     property IsEmpty: bool {
         get {
-            return true
+            return self.Items.Len == 0
         }
     }
 
     /** Appends one decoded name/value pair without removing duplicates. */
     fn Add(name: string, value: string) void {
+        try self.Items.Append(QueryParameter { Name: name, Value: value }) {
+            Err(_) => {
+                panic "net/url: allocation failed"
+            }
+        }
     }
 
     /**
@@ -126,31 +185,79 @@ impl QueryParameter {
      * first removed pair. If it does not exist, the new pair is appended.
      */
     fn Set(name: string, value: string) void {
+        let mut found := false
+        let mut index: uint := 0
+        while index < self.Items.Len {
+            if self.Items[index].Name != name {
+                index += 1
+                continue
+            }
+            if found {
+                self.Items.RemoveAt(index)
+                continue
+            }
+            self.Items[index] = QueryParameter { Name: name, Value: value }
+            found = true
+            index += 1
+        }
+        if !found {
+            self.Add(name, value)
+        }
     }
 
     /** Returns the first value for `name`, or None when absent. */
     fn Get(name: string) Option[string] {
+        for item in self.Items {
+            if item.Name == name {
+                return Some(item.Value)
+            }
+        }
         return None
     }
 
     /** Returns all values for `name` in source order as a new owning array. */
     fn GetAll(name: string) string[] {
         let mut result: string[]
+        for item in self.Items {
+            if item.Name == name {
+                try result.Append(item.Value) {
+                    Err(_) => {
+                        panic "net/url: allocation failed"
+                    }
+                }
+            }
+        }
         return result
     }
 
     /** Returns true when at least one pair has the given name. */
     fn Has(name: string) bool {
+        for item in self.Items {
+            if item.Name == name {
+                return true
+            }
+        }
         return false
     }
 
     /** Removes every pair with `name` and returns the number removed. */
     fn Remove(name: string) uint {
-        return 0
+        let mut removed: uint := 0
+        let mut index:   uint := 0
+        while index < self.Items.Len {
+            if self.Items[index].Name == name {
+                self.Items.RemoveAt(index)
+                removed += 1
+            } else {
+                index += 1
+            }
+        }
+        return removed
     }
 
     /** Removes all pairs. */
     fn Clear() void {
+        self.Items.Clear()
     }
 
     /**
@@ -160,12 +267,123 @@ impl QueryParameter {
      * Newly allocated encoded data without a leading `?`.
      */
     fn Encode() string {
-        return ""
+        let mut result    := ""
+        let mut separator := ""
+        for item in self.Items {
+            let name    := _EncodeForm(item.Name)
+            let content := _EncodeForm(item.Value)
+            result = try result + separator + name + "=" + content {
+                Err(_) => {
+                    panic "net/url: allocation failed"
+                }
+            }
+            separator = "&"
+        }
+        return result
     }
 
     /** Returns a new owning array containing all pairs in order. */
     fn ToArray() QueryParameter[] {
         let mut result: QueryParameter[]
+        for item in self.Items {
+            try result.Append(item) {
+                Err(_) => {
+                    panic "net/url: allocation failed"
+                }
+            }
+        }
         return result
     }
+}
+
+/**
+ * Decodes the form-encoded bytes start..<end. Error offsets refer to value.
+ */
+fn _DecodeForm(value: string, start: uint, end: uint) Result[string, QueryParamsError] {
+    let mut output: byte[]
+    let mut index := start
+
+    while index < end {
+        let current := value.ByteAt(index)
+        if current == byte('%') {
+            if end - index < 3 {
+                return Err(QueryParamsError.InvalidEscape(index))
+            }
+            let decoded := try _DecodeHexPair(value, index) {
+                Err(_) => return Err(QueryParamsError.InvalidEscape(index))
+            }
+            try output.Append(decoded) {
+                Err(_) => {
+                    panic "net/url: allocation failed"
+                }
+            }
+            index += 3
+            continue
+        }
+        if current == byte('+') {
+            try output.Append(byte(' ')) {
+                Err(_) => {
+                    panic "net/url: allocation failed"
+                }
+            }
+        } else {
+            try output.Append(current) {
+                Err(_) => {
+                    panic "net/url: allocation failed"
+                }
+            }
+        }
+        index += 1
+    }
+
+    let text := try _MaterializePercentBytes(ref output) {
+        Err(failure) => {
+            match failure {
+                PercentError.InvalidUtf8(_) => {
+                    return Err(QueryParamsError.InvalidUtf8(start))
+                }
+                _ => {
+                    panic "net/url: allocation failed"
+                }
+            }
+        }
+    }
+    return Ok(text)
+}
+
+/**
+ * Returns the application/x-www-form-urlencoded spelling of decoded text.
+ */
+fn _EncodeForm(value: string) string {
+    return try _FormBytes(value) {
+        Err(_) => {
+            panic "net/url: allocation failed"
+        }
+    }
+}
+
+fn _FormBytes(value: string) Result[string, CollectionError] {
+    let mut output: byte[]
+    let mut index:  uint := 0
+    while index < value.SizeOf {
+        let current := value.ByteAt(index)
+        if _IsFormLiteral(current) {
+            try output.Append(current)
+        } else if current == byte(' ') {
+            try output.Append(byte('+'))
+        } else {
+            let high := _UpperHexDigit(current >> 4)
+            let low  := _UpperHexDigit(current & 0x0F)
+            try output.Append(byte('%'))
+            try output.Append(high)
+            try output.Append(low)
+        }
+        index += 1
+    }
+    return _FinishBytes(ref output)
+}
+
+fn _IsFormLiteral(value: byte) bool {
+    return value in byte('A')..byte('Z') || value in byte('a')..byte('z') || value in byte('0')..byte('9') ||
+        value in [byte('*'), byte('-'), byte('.'), byte('_')]
 }

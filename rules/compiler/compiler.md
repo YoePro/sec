@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-03
-- Last updated: 2026-11-04 (§§ 1, 64, 82–83, 93–94: implementation inventory and canonical governance ownership); 2026-10-28 (§ 55(4) invalid source never crashes the compiler, from the retired rules_implementations.txt); 2026-09-03
+- Last updated: 2027-01-01 (§§ 14–15, 87(1), 94(6): `#target` is the canonical file directive); 2026-11-04 (§§ 1, 64, 82–83, 93–94: implementation inventory and canonical governance ownership); 2026-10-28 (§ 55(4) invalid source never crashes the compiler, from the retired rules_implementations.txt); 2026-09-03
 - Document revision: 2.0
 - Sec language version: 0.1
 - Canonical path: `rules/compiler/compiler.md`
@@ -102,7 +102,7 @@ conditional lexical regions
 
 § 3(3) Conditional source inclusion is declaration-aware and typed.
 
-§ 3(4) Target selection uses `@target`.
+§ 3(4) Target selection uses `#target` for files and `@target` for statements and declaration groups.
 
 § 3(5) Program/build configuration uses `@when` and typed `config.<name>` values.
 
@@ -393,12 +393,12 @@ test compilation mode.
 
 § 14(1) `@target` is the canonical Sec 0.1 source-selection attribute for target identity.
 
-§ 14(2) It may apply to a complete file or the next top-level statement according to attribute-placement rules.
+§ 14(2) It applies to the next top-level statement or a declaration group, never to a whole file; `#target` selects a file (§ 15).
 
 Example:
 
 ```sec
-@target(os: "linux", arch: "amd64")
+#target(os: "linux", arch: "amd64")
 module platform.linux.amd64
 ```
 
@@ -428,17 +428,19 @@ board
 
 ---
 
-## § 15 Legacy `#target`
+## § 15 `#target` file directive
 
-§ 15(1) `#target(...)` is not the canonical Sec 0.1 target-selection syntax.
+§ 15(1) `#target(...)` is the canonical file-level source-selection directive.
 
-§ 15(2) The canonical form is `@target(...)`.
+§ 15(2) `@target(...)` is the attribute for statements and declaration groups.
 
-§ 15(3) A compiler may temporarily accept the old `#target` compatibility form during migration.
+§ 15(3) Both use the selectors and matching of `rules/foundations/attributes.md`
+§§ 15–17 and one source-selection mechanism.
 
-§ 15(4) Compatibility acceptance is implementation governance, not a second normative language model.
+§ 15(4) Neither form is a compatibility spelling of the other.
 
-§ 15(5) New rulebooks, examples, formatter output, and generated source should use `@target`.
+§ 15(5) Generated source, examples and formatter output keep the form that states
+the intended scope.
 
 ---
 
@@ -566,7 +568,7 @@ config.telemetry
 
 § 22(1) `compiler.target_os` and `compiler.target_arch` are not the canonical Sec 0.1 source-selection API.
 
-§ 22(2) Target source selection uses `@target`.
+§ 22(2) Target source selection uses `#target` and `@target`.
 
 § 22(3) Program configuration uses `config.<name>` through `@when`.
 
@@ -878,7 +880,7 @@ capacity/resource proofs.
 
 ## § 37 Source exclusion semantics
 
-§ 37(1) A file or statement excluded by `@target` or `@when`:
+§ 37(1) A file, declaration group or statement excluded by `#target`, `@target` or `@when`:
 
 ```text
 is lexed and parsed;
@@ -1781,8 +1783,8 @@ no host linker/startup/library semantic leakage.
 § 86(1) Required tests include:
 
 ```text
-file-level @target;
-statement-level @target;
+#target file selection;
+@target statement and declaration-group selection;
 target selector conjunction;
 unknown selector/value diagnostics;
 overlapping active declaration variants;
@@ -1801,9 +1803,9 @@ target identity rejected inside @when where attributes rules forbid it.
 § 87(1) During compatibility migration, tests may verify:
 
 ```text
-legacy #target accepted only where compatibility policy permits;
-legacy syntax maps to canonical target facts;
-formatter/new generated code uses @target;
+#target and @target select through the same canonical target facts;
+excluded files and groups are parsed;
+formatter keeps the written scope;
 no legacy compiler.target_os/target_arch dependency in new canonical frontend paths;
 legacy #if does not remain a second normative selection engine.
 ```
@@ -1897,7 +1899,7 @@ deterministic diagnostics after parallel rebuild.
 
 § 93(1) Compiler platform integration is complete when every supported Target/Variant resolves deterministically to one verified immutable CompilationPlan and every target-dependent consumer uses it.
 
-§ 93(2) Source selection is complete when `@target`, `@when`, project configuration, platform routing, and excluded-source semantics use one canonical model.
+§ 93(2) Source selection is complete when `#target`, `@target`, `@when`, project configuration, platform routing, and excluded-source semantics use one canonical model.
 
 § 93(3) Frontend integration is complete when compiler, LSP, and analysis share project/module/type/interface/Iterator/target facts.
 
@@ -1923,7 +1925,7 @@ deterministic diagnostics after parallel rebuild.
 
 § 94(5) The compiler host and program target are strictly separated.
 
-§ 94(6) `@target` is the canonical target source-selection syntax; legacy `#target` is compatibility-only.
+§ 94(6) `#target` selects files and `@target` selects statements and declaration groups; both are canonical and share one selection mechanism.
 
 § 94(7) `@when(config.<name>)` is the canonical typed configuration selection model; legacy `#if`/`compiler.target_os`/`compiler.target_arch` are not canonical Sec 0.1 source-selection APIs.
 

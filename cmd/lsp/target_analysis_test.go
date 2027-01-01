@@ -16,7 +16,7 @@ import (
 func targetAnalysisFixture(t *testing.T) (string, string) {
 	t.Helper()
 	root := t.TempDir()
-	for _, name := range []string{"native.sec", "linux.sec", "windows.sec", "dep/value.sec"} {
+	for _, name := range []string{"native.sec", "linux.sec", "armv7.sec", "dep/value.sec"} {
 		writeWorkspaceSource(t, root, name, targetAnalysisSource(t, name))
 	}
 	return uriFromPath(filepath.Join(root, "native.sec")), targetAnalysisSource(t, "native.sec")
@@ -48,7 +48,7 @@ func TestSharedTargetAnalysisAcrossConsumers(t *testing.T) {
 			before := targetAnalysisCount()
 			diagnostics := func() {
 				result, ok := computeCrossTargetDiagnostics(uri, text, overlay)
-				if !ok || len(result.targets) != 2 || len(result.perTarget["linux-amd64"]) != 0 || len(result.perTarget["windows-386"]) == 0 {
+				if !ok || len(result.targets) != 2 || len(result.perTarget["linux-amd64"]) != 0 || len(result.perTarget["freebsd-armv7"]) == 0 {
 					t.Errorf("target diagnostic projection: %+v, %t", result, ok)
 				}
 			}
@@ -58,7 +58,7 @@ func TestSharedTargetAnalysisAcrossConsumers(t *testing.T) {
 					t.Errorf("target conformance projection: %+v", summaries)
 					return
 				}
-				if title := interfaceConformanceCommand(uri, summaries[0]).Title; !strings.Contains(title, "1 of 2") || !strings.Contains(title, "windows-386: Size") {
+				if title := interfaceConformanceCommand(uri, summaries[0]).Title; !strings.Contains(title, "1 of 2") || !strings.Contains(title, "freebsd-armv7: Size") {
 					t.Error(title)
 				}
 			}
@@ -89,7 +89,7 @@ func TestSharedTargetAnalysisAcrossConsumers(t *testing.T) {
 func TestSharedTargetAnalysisSnapshotsAndInvalidation(t *testing.T) {
 	uri, text := targetAnalysisFixture(t)
 	root := filepath.Dir(pathFromURI(uri))
-	target := platformtarget.Target{OS: "windows", Arch: "386"}
+	target := platformtarget.Target{OS: "freebsd", Arch: "armv7"}
 	load := func(overlay sourceOverlay) targetAnalysisSnapshot {
 		t.Helper()
 		snapshot, err := analysisForTarget(uri, text, overlay, target)
@@ -134,8 +134,8 @@ func TestSharedTargetAnalysisSnapshotsAndInvalidation(t *testing.T) {
 	}
 	// Completed lens projections must invalidate too, not hide new target facts.
 	crossTargetConformance(uri, text, sourceOverlay{})
-	windows := filepath.Join(root, "windows.sec")
-	overlay = sourceOverlay{Sources: map[string]string{normalizedSourcePath(windows): targetAnalysisSource(t, "windows_fixed.sec")}}
+	armv7 := filepath.Join(root, "armv7.sec")
+	overlay = sourceOverlay{Sources: map[string]string{normalizedSourcePath(armv7): targetAnalysisSource(t, "armv7_fixed.sec")}}
 	summaries := crossTargetConformance(uri, text, overlay)
 	if len(summaries) != 1 || !strings.Contains(interfaceConformanceCommand(uri, summaries[0]).Title, "conforms on 2 targets") {
 		t.Fatalf("stale conformance presentation: %+v", summaries)

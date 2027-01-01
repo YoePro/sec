@@ -34,7 +34,7 @@ func buildRegisteredTargetSource(t *testing.T, source, arch string) (*semantic.M
 		t.Fatal(err)
 	}
 	analyzer := sema.NewAnalyzerWithScalarPlan(plan)
-	analyzer.SetAllocationProfile("hosted")
+	analyzer.AssumeAllocationPolicy("hosted")
 	if errors := analyzer.Analyze(parsed.Program); len(errors) != 0 {
 		t.Fatal(errors)
 	}

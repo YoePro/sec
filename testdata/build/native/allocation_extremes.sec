@@ -49,7 +49,8 @@ fn Run() Result[int, AllocationError] {
     if TryLargest(ref mut fixed) != 3 {
         return Ok(1)
     }
-    if TryLargest(ref mut growing) != 3 {
+    // A new block for it would also need its header, and no block is that large.
+    if TryLargest(ref mut growing) != 2 {
         return Ok(2)
     }
     if TryLargest(ref mut lent) != 3 {

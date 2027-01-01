@@ -31,6 +31,7 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/StringExtras.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "sec/Dialect/Sec/AsmRegisters.h"
 #include "sec/Dialect/Sec/SecDialect.h"
 #include "sec/Dialect/Sec/SecOps.h"
@@ -105,19 +106,18 @@ bool isStringSlotPlace(Operation *op) {
   return type && root && (isStringCarrier(type.getElementType()) || sec::isEpochReferenceType(type.getElementType())) && root.getAddressSpace() == "ordinary";
 }
 
-// The interim provider plan of owned Arena backing until the MD-151
-// catalogs exist (target_profiles.md § 41A(10)).
-constexpr llvm::StringLiteral kInterimHostedProvider = "interim-hosted-profile (pending MD-151)";
+// The provider contract of owned Arena backing (target_profiles.md § 41A(1)).
+constexpr llvm::StringLiteral kSystemHeapProvider = "sec.system-heap.v1";
 
-// Whether any operation of the module names the interim hosted provider:
+// Whether any operation of the module names the system heap:
 // only an enabled compiler-managed allocation capability puts it there, the
 // same program-wide plan that lets a default Arena grow (arena.md
 // § 131(8)-(11); target_profiles.md § 41A(10)).
 // Rules: rules/memory/arena.md — § 131(8)-(11); rules/platform/target_profiles.md — § 41A(10).
-bool moduleNamesInterimProvider(ModuleOp module) {
+bool moduleNamesSystemHeap(ModuleOp module) {
   WalkResult found = module.walk([](Operation *nested) {
     auto plan = nested->getAttrOfType<StringAttr>("provider_plan");
-    return plan && plan.getValue() == kInterimHostedProvider ? WalkResult::interrupt() : WalkResult::advance();
+    return plan && plan.getValue() == kSystemHeapProvider ? WalkResult::interrupt() : WalkResult::advance();
   });
   return found.wasInterrupted();
 }
@@ -130,16 +130,16 @@ bool arenaDefaultGrows(Operation *op) {
   auto growth = op->getAttrOfType<StringAttr>("growth_kind");
   auto provider = op->getAttrOfType<StringAttr>("provider_plan");
   return growth && growth.getValue() == "growable-nonrelocating" && provider &&
-         provider.getValue() == kInterimHostedProvider;
+         provider.getValue() == kSystemHeapProvider;
 }
 
 // Whether a terminal Release or implicit destruction may have system-heap
 // backing to return. A known default ("none") has only when it grows; a received Arena
 // with an absent provider holds none it owns; an implicit destruction
-// carries no backing facts, so it reclaims where the module is hosted or
-// names the interim provider anywhere, the only way owned backing arises
+// carries no backing facts, so it reclaims where the program uses the system
+// heap of its plan, the only way owned backing arises
 // (arena.md §§ 12(9), 46, 131(7)). Elsewhere no heap symbol is referenced.
-bool arenaReleaseReclaims(Operation *op) {
+bool arenaReleaseReclaims(Operation *op, bool systemHeap) {
   auto backing = op->getAttrOfType<StringAttr>("backing_kind");
   auto provider = op->getAttrOfType<StringAttr>("provider_plan");
   if (backing && backing.getValue() == "none")
@@ -148,12 +148,7 @@ bool arenaReleaseReclaims(Operation *op) {
     return false;
   if (backing)
     return !(backing.getValue() == "received" && provider && provider.getValue() == "absent");
-  auto module = op->getParentOfType<ModuleOp>();
-  if (!module)
-    return true;
-  if (auto profile = module->getAttrOfType<StringAttr>("sec.target_profile"); profile && profile.getValue() == "hosted")
-    return true;
-  return moduleNamesInterimProvider(module);
+  return systemHeap;
 }
 
 // Whether the module's destruction plan `id` is the compiler-known Arena
@@ -196,7 +191,7 @@ bool isStringOperation(Operation *op) {
           sec::ReprStoreValidatedOp>(op))
     return isStringSlotPlace(op) || sec::isArenaSlotPlace(isa<sec::PlaceStorageOp>(op) ? op->getResult(0) : op->getOperand(0));
   // The schema-20 raw-pointer boundary (raw_pointers.md §§ 9, 32-33).
-  return isa<sec::StringDataPtrOp, sec::RawPtrToUIntOp, sec::RawPtrCmpOp, sec::AsmOp,
+  return isa<sec::LoweredAtomicOp, sec::AtomicFenceOp, sec::StringDataPtrOp, sec::RawPtrToUIntOp, sec::RawPtrCmpOp, sec::AsmOp,
              sec::RawPtrReadOp, sec::RawPtrWriteOp, sec::VolatileReadOp, sec::VolatileWriteOp, sec::RawPtrOffsetOp, sec::RawPtrAddBytesOp,
              sec::RawPtrDifferenceOp, sec::RawPtrFromUIntOp, sec::StorageAddressOp,
              sec::RawPtrNullOp, sec::RawPtrViewOp, sec::RawPtrFieldOp, sec::RawPtrElementOp,
@@ -809,6 +804,10 @@ llvm.func private @__sec_string_decode_next(%a: !llvm.ptr, %n: IN, %o: IN) -> !l
   // __sec_arena_alloc(state, n > 0, align power of two) returns aligned
   // storage, or null for an unrepresentable extent or a null malloc result
   // (§ 41A(7) InvalidSize / OutOfMemory).
+  // No request to malloc exceeds half the address range, the largest object
+  // extent of a target. Every helper counts its header and padding first, so an
+  // extent that cannot exist is InvalidSize and never a refused malloc
+  // (target_profiles.md § 41A(5), (7)).
   // __sec_string_concat_try(state, parts, count) materializes one maximal
   // concatenation (P23 §§ 19, 21; MD-004): it sums the segment byte counts
   // with an overflow check, allocates once and copies the segments in
@@ -894,7 +893,9 @@ llvm.func private @__sec_arena_alloc(%s: !llvm.ptr, %n: IN, %align: IN) -> !llvm
   %extra = llvm.add %align, %header : IN
   %need = llvm.add %n, %extra : IN
   %wrapped = llvm.icmp "ult" %need, %n : IN
-  llvm.cond_br %wrapped, ^fail, ^size
+  %toolong = llvm.icmp "slt" %need, %zero : IN
+  %unfit = llvm.or %wrapped, %toolong : i1
+  llvm.cond_br %unfit, ^fail, ^size
 ^size:
   %min = llvm.mlir.constant(65536 : IN) : IN
   %small = llvm.icmp "ult" %need, %min : IN
@@ -950,7 +951,10 @@ llvm.func private @__sec_dynamic_array_grow(%slot: !llvm.ptr, %s: !llvm.ptr, %co
   %cap = llvm.load %capp : !llvm.ptr -> IN
   %ones = llvm.sub %zero, %one : IN
   %largest = llvm.lshr %ones, %one : IN
-  %limit = llvm.udiv %largest, %stride : IN
+  %chunkheader = llvm.mlir.constant(16 : IN) : IN
+  %overhead = llvm.add %align, %chunkheader : IN
+  %payload = llvm.sub %largest, %overhead : IN
+  %limit = llvm.udiv %payload, %stride : IN
   %need = llvm.add %len, %count : IN
   %nowrap = llvm.icmp "uge" %need, %len : IN
   %within = llvm.icmp "ule" %need, %limit : IN
@@ -985,7 +989,10 @@ llvm.func private @__sec_arena_owned_create(%cap: IN, %growable: i1) -> !llvm.st
   %null = llvm.mlir.zero : !llvm.ptr
   %overhead = llvm.mlir.constant(48 : IN) : IN
   %need = llvm.add %cap, %overhead : IN
-  %wrapped = llvm.icmp "ult" %need, %cap : IN
+  %nosize = llvm.mlir.constant(0 : IN) : IN
+  %overflows = llvm.icmp "ult" %need, %cap : IN
+  %toolong = llvm.icmp "slt" %need, %nosize : IN
+  %wrapped = llvm.or %overflows, %toolong : i1
   %none = llvm.mlir.undef : !llvm.struct<(ptr, i8)>
   %noneptr = llvm.insertvalue %null, %none[0] : !llvm.struct<(ptr, i8)>
   llvm.cond_br %wrapped, ^invalid, ^acquire
@@ -1195,7 +1202,9 @@ llvm.func private @__sec_arena_owned_new(%slot: !llvm.ptr, %size: IN, %align: IN
   %foverhead = llvm.mlir.constant(48 : IN) : IN
   %fneed = llvm.add %fusable, %foverhead : IN
   %fwrapneed = llvm.icmp "ult" %fneed, %fusable : IN
-  %finvalid = llvm.or %fwrapsa, %fwrapneed : i1
+  %ftoolong = llvm.icmp "slt" %fneed, %zero : IN
+  %fwraps = llvm.or %fwrapsa, %fwrapneed : i1
+  %finvalid = llvm.or %fwraps, %ftoolong : i1
   llvm.cond_br %finvalid, ^invalid, ^firstmalloc
 ^firstmalloc:
   %fstart = llvm.call @malloc(%fneed) : (IN) -> !llvm.ptr
@@ -1255,15 +1264,22 @@ llvm.func private @__sec_arena_owned_new(%slot: !llvm.ptr, %size: IN, %align: IN
   %sa = llvm.add %size, %align : IN
   %wrapsa = llvm.icmp "ult" %sa, %size : IN
   %dk = llvm.add %lk, %lk : IN
+  %headersize = llvm.mlir.constant(40 : IN) : IN
+  %ones = llvm.sub %zero, %one : IN
+  %largest = llvm.lshr %ones, %one : IN
+  %most = llvm.sub %largest, %headersize : IN
   %wrapdk = llvm.icmp "ult" %dk, %lk : IN
   %bigger = llvm.icmp "ugt" %dk, %sa : IN
   %nodk = llvm.xor %wrapdk, %true : i1
-  %usedk = llvm.and %bigger, %nodk : i1
+  %dkfits = llvm.icmp "ule" %dk, %most : IN
+  %dkvalid = llvm.and %nodk, %dkfits : i1
+  %usedk = llvm.and %bigger, %dkvalid : i1
   %usable = llvm.select %usedk, %dk, %sa : i1, IN
-  %headersize = llvm.mlir.constant(40 : IN) : IN
   %need = llvm.add %usable, %headersize : IN
   %wrapneed = llvm.icmp "ult" %need, %usable : IN
-  %invalidsize = llvm.or %wrapsa, %wrapneed : i1
+  %toolong = llvm.icmp "slt" %need, %zero : IN
+  %wraps = llvm.or %wrapsa, %wrapneed : i1
+  %invalidsize = llvm.or %wraps, %toolong : i1
   llvm.cond_br %invalidsize, ^invalid, ^malloc
 ^malloc:
   %chunk = llvm.call @malloc(%need) : (IN) -> !llvm.ptr
@@ -1354,7 +1370,14 @@ llvm.func private @__sec_string_concat_try(%s: !llvm.ptr, %parts: !llvm.ptr, %co
   llvm.cond_br %over, ^fail(%invalid : i8), ^sum(%ni, %grown : IN, IN)
 ^sized:
   %empty = llvm.icmp "eq" %total, %zero : IN
-  llvm.cond_br %empty, ^done(%nullp, %zero : !llvm.ptr, IN), ^allocate
+  llvm.cond_br %empty, ^done(%nullp, %zero : !llvm.ptr, IN), ^measured_total
+^measured_total:
+  %tones = llvm.sub %zero, %one : IN
+  %tlargest = llvm.lshr %tones, %one : IN
+  %toverhead = llvm.mlir.constant(17 : IN) : IN
+  %tmost = llvm.sub %tlargest, %toverhead : IN
+  %ttoolong = llvm.icmp "ugt" %total, %tmost : IN
+  llvm.cond_br %ttoolong, ^fail(%invalid : i8), ^allocate
 ^allocate:
   %data = llvm.call @__sec_arena_alloc(%s, %total, %one) : (!llvm.ptr, IN, IN) -> !llvm.ptr
   %failed = llvm.icmp "eq" %data, %nullp : !llvm.ptr
@@ -1401,7 +1424,9 @@ llvm.func private @__sec_string_repeat_try(%s: !llvm.ptr, %part: !llvm.ptr, %cou
 ^sized:
   %ones = llvm.sub %zero, %one : IN
   %largest = llvm.lshr %ones, %one : IN
-  %limit = llvm.udiv %largest, %n : IN
+  %textoverhead = llvm.mlir.constant(17 : IN) : IN
+  %most = llvm.sub %largest, %textoverhead : IN
+  %limit = llvm.udiv %most, %n : IN
   %over = llvm.icmp "ugt" %count, %limit : IN
   llvm.cond_br %over, ^fail(%invalid : i8), ^allocate
 ^allocate:
@@ -1568,7 +1593,14 @@ llvm.func private @__sec_string_concat_mixed_try(%s: !llvm.ptr, %parts: !llvm.pt
   llvm.cond_br %over, ^fail(%invalid : i8), ^sum(%ni, %grown : IN, IN)
 ^sized:
   %empty = llvm.icmp "eq" %total, %zero : IN
-  llvm.cond_br %empty, ^done(%nullp, %zero : !llvm.ptr, IN), ^allocate
+  llvm.cond_br %empty, ^done(%nullp, %zero : !llvm.ptr, IN), ^measured_total
+^measured_total:
+  %tones = llvm.sub %zero, %one : IN
+  %tlargest = llvm.lshr %tones, %one : IN
+  %toverhead = llvm.mlir.constant(17 : IN) : IN
+  %tmost = llvm.sub %tlargest, %toverhead : IN
+  %ttoolong = llvm.icmp "ugt" %total, %tmost : IN
+  llvm.cond_br %ttoolong, ^fail(%invalid : i8), ^allocate
 ^allocate:
   %data = llvm.call @__sec_arena_alloc(%s, %total, %one) : (!llvm.ptr, IN, IN) -> !llvm.ptr
   %failed = llvm.icmp "eq" %data, %nullp : !llvm.ptr
@@ -2265,6 +2297,9 @@ struct Shared {
   StringPlan plan;
   LiteralTable &literals;
   Helpers &helpers;
+  // Whether the program uses the system heap of its plan, settled before the
+  // operations that name it are converted.
+  bool systemHeap;
 };
 
 template <typename Op>
@@ -2506,6 +2541,93 @@ public:
   }
 };
 
+// Keep the canonical source order exactly. LLVM's default (empty) syncscope
+// below is system scope, so SeqCst accesses to different objects and fences
+// participate in one global order, not an object- or thread-local order.
+// Unknown internal orders are rejected, never silently mapped to SeqCst.
+// Rules: rules/concurrency/atomics.md §§24,47(2)-(3);
+// rules/concurrency/concurrency_memory_model.md §§22,33,47(4).
+LLVM::AtomicOrdering atomicOrder(StringRef order) {
+  return llvm::StringSwitch<LLVM::AtomicOrdering>(order)
+      .Case("Relaxed", LLVM::AtomicOrdering::monotonic)
+      .Case("Acquire", LLVM::AtomicOrdering::acquire)
+      .Case("Release", LLVM::AtomicOrdering::release)
+      .Case("AcqRel", LLVM::AtomicOrdering::acq_rel)
+      .Case("SeqCst", LLVM::AtomicOrdering::seq_cst)
+      .Default(LLVM::AtomicOrdering::not_atomic);
+}
+
+// One LLVM atomic operation at the natural alignment of its width, which is
+// the least alignment layout.md § 47.6 gives atomic storage. bool is one byte.
+class LoweredAtomicLowering : public StringPattern<sec::LoweredAtomicOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::LoweredAtomicOp op, OpAdaptor adaptor,
+                                ConversionPatternRewriter &rewriter) const override {
+    Location loc = op.getLoc();
+    Type element = op.getValues().empty() ? op.getResult(0).getType() : op.getValues().front().getType();
+    Type machine = rawPointee(element, shared.plan, op);
+    bool isBool = isBoolPointee(element), pointer = isa_and_nonnull<LLVM::LLVMPointerType>(machine);
+    if (!pointer && !isa_and_nonnull<IntegerType>(machine))
+      return op.emitError() << "[unsupported-lowering] atomic access of " << element;
+    unsigned align = (pointer ? shared.plan.count.getWidth() : machine.getIntOrFloatBitWidth()) / 8;
+    SmallVector<Value> values;
+    for (Value value : adaptor.getValues())
+      values.push_back(isBool ? rewriter.create<LLVM::ZExtOp>(loc, machine, bridge(rewriter, loc, value, rewriter.getI1Type())).getResult()
+                              : bridge(rewriter, loc, value, machine));
+    Value address = adaptor.getAddress();
+    LLVM::AtomicOrdering order = atomicOrder(op.getOrder());
+    if (order == LLVM::AtomicOrdering::not_atomic)
+      return op.emitOpError("invalid canonical atomic memory order");
+    StringRef name = op.getAccess();
+    if (name == "Store") {
+      rewriter.replaceOpWithNewOp<LLVM::StoreOp>(op, values[0], address, align, /*isVolatile=*/false, /*isNonTemporal=*/false,
+                                                 /*isInvariantGroup=*/false, order);
+      return success();
+    }
+    Value value, exchanged;
+    if (name == "Load") {
+      value = rewriter.create<LLVM::LoadOp>(loc, machine, address, align, /*isVolatile=*/false, /*isNonTemporal=*/false,
+                                            /*isInvariant=*/false, /*isInvariantGroup=*/false, order);
+    } else if (name == "CompareExchange") {
+      if (!op.getFailureOrder() || atomicOrder(*op.getFailureOrder()) == LLVM::AtomicOrdering::not_atomic)
+        return op.emitOpError("invalid canonical compare-exchange failure order");
+      Value pair = rewriter.create<LLVM::AtomicCmpXchgOp>(loc, address, values[0], values[1], order, atomicOrder(*op.getFailureOrder()),
+                                                          StringRef(), align);
+      value = rewriter.create<LLVM::ExtractValueOp>(loc, pair, ArrayRef<int64_t>{0});
+      exchanged = rewriter.create<LLVM::ExtractValueOp>(loc, pair, ArrayRef<int64_t>{1});
+    } else {
+      auto kind = llvm::StringSwitch<LLVM::AtomicBinOp>(name)
+                      .Case("FetchAdd", LLVM::AtomicBinOp::add)
+                      .Case("FetchSub", LLVM::AtomicBinOp::sub)
+                      .Case("FetchAnd", LLVM::AtomicBinOp::_and)
+                      .Case("FetchOr", LLVM::AtomicBinOp::_or)
+                      .Case("FetchXor", LLVM::AtomicBinOp::_xor)
+                      .Default(LLVM::AtomicBinOp::xchg);
+      value = rewriter.create<LLVM::AtomicRMWOp>(loc, kind, address, values[0], order, StringRef(), align);
+    }
+    if (isBool)
+      value = rewriter.create<LLVM::TruncOp>(loc, rewriter.getI1Type(), value);
+    SmallVector<Value> results{bridge(rewriter, loc, value, getTypeConverter()->convertType(op.getResult(0).getType()))};
+    if (exchanged)
+      results.push_back(exchanged);
+    rewriter.replaceOp(op, results);
+    return success();
+  }
+};
+
+class AtomicFenceLowering : public StringPattern<sec::AtomicFenceOp> {
+public:
+  using StringPattern::StringPattern;
+  LogicalResult matchAndRewrite(sec::AtomicFenceOp op, OpAdaptor, ConversionPatternRewriter &rewriter) const override {
+    LLVM::AtomicOrdering order = atomicOrder(op.getOrder());
+    if (order == LLVM::AtomicOrdering::not_atomic)
+      return op.emitOpError("invalid canonical atomic fence order");
+    rewriter.replaceOpWithNewOp<LLVM::FenceOp>(op, order, StringRef());
+    return success();
+  }
+};
+
 // Offset scales by the pointee's target size through a GEP over it; the GEP
 // is not inbounds, so no in-allocation fact is assumed (§§ 14-15, 33(5)).
 class RawPtrOffsetLowering : public StringPattern<sec::RawPtrOffsetOp> {
@@ -2590,7 +2712,9 @@ public:
       return failure();
     Location loc = op.getLoc();
     Value index = rewriter.create<memref::ExtractAlignedPointerAsIndexOp>(loc, adaptor.getStorage());
-    Value address = rewriter.create<arith::IndexCastOp>(loc, shared.plan.count, index);
+    // The count of the plan is as wide as an index. arith.index_cast would
+    // go through 64 bits on every target.
+    Value address = rewriter.create<UnrealizedConversionCastOp>(loc, shared.plan.count, index).getResult(0);
     rewriter.replaceOpWithNewOp<LLVM::IntToPtrOp>(op, shared.plan.pointer, address);
     return success();
   }
@@ -2747,11 +2871,40 @@ public:
   }
 };
 
+// What {alias} stands for in the text of LLVM.
+struct AsmAlias {
+  // The operand, or the digits of an immediate.
+  std::string text;
+  bool immediate = false;
+};
+
+// Whether an immediate needs the target's marker where the source has only
+// {alias}: `$` on amd64 and `#` on arm64 and ARM. It does when it is an operand
+// by itself. A displacement such as {alias}(%rax), a number in a directive and
+// a part of a larger expression are plain numbers, and so is every number on
+// RISC-V.
+StringRef immediateMarker(StringRef arch, StringRef before, StringRef after) {
+  if (arch.starts_with("riscv"))
+    return "";
+  StringRef statement = before.drop_front(before.find_last_of("\n;") + 1).ltrim();
+  auto inName = [](char c) { return llvm::isAlnum(c) || c == '_' || c == '.' || c == '$'; };
+  for (StringRef label = statement.take_while(inName); !label.empty() && statement.substr(label.size()).starts_with(":");
+       label = statement.take_while(inName))
+    statement = statement.drop_front(label.size() + 1).ltrim();
+  char previous = statement.rtrim().empty() ? ' ' : statement.rtrim().back();
+  if (statement.starts_with(".") || !(llvm::isAlnum(previous) || previous == ',' || previous == '['))
+    return "";
+  if (arch != "amd64")
+    return "#";
+  return after.take_until([](char c) { return c == ',' || c == '\n' || c == ';'; }).contains('(') ? "" : "$$";
+}
+
 // The text for LLVM. A literal `$` would name an LLVM operand, so it is
 // doubled. A .L label gets the unique number of this copy of the asm, so a
-// function that is inlined twice does not define the label twice.
-// Rules: inline_assembly.md — §§ 66, 82, 115-116.
-std::string asmText(StringRef source) {
+// function that is inlined twice does not define the label twice. {alias}
+// becomes its operand; other braces belong to the assembler.
+// Rules: inline_assembly.md — §§ 66, 82, 115-116, 158.7.
+std::string asmText(StringRef source, StringRef arch, const llvm::StringMap<AsmAlias> &aliases) {
   std::string text;
   auto inName = [](char c) { return llvm::isAlnum(c) || c == '_' || c == '.' || c == '$'; };
   for (size_t at = 0; at < source.size();) {
@@ -2761,11 +2914,40 @@ std::string asmText(StringRef source) {
       at += name.size();
       continue;
     }
+    if (size_t end = source[at] == '{' ? source.find('}', at) : StringRef::npos; end != StringRef::npos)
+      if (auto alias = aliases.find(source.slice(at + 1, end)); alias != aliases.end()) {
+        if (alias->second.immediate)
+          text += immediateMarker(arch, source.take_front(at), source.drop_front(end + 1));
+        text += alias->second.text;
+        at = end + 1;
+        continue;
+      }
     text.push_back(source[at]);
     if (source[at++] == '$')
       text.push_back('$');
   }
   return text;
+}
+
+// The constraint of a register that LLVM chooses. ARM has separate classes for
+// the two widths of a float (inline_assembly.md § 158.7).
+StringRef asmClassConstraint(StringRef arch, Type type) {
+  if (!isa<FloatType>(type))
+    return "r";
+  if (arch == "amd64")
+    return "x";
+  return arch == "arm64" || type.isF64() ? "w" : "t";
+}
+
+// The name of operand `index` in the text. arm64 and ARM take the width of a
+// register from its name, so the type of the value picks it.
+std::string asmOperandText(StringRef arch, size_t index, Type type) {
+  StringRef width;
+  if (arch == "arm64")
+    width = type.isF32() ? ":s" : type.isF64() ? ":d" : type.isInteger(32) ? ":w" : ":x";
+  else if (type.isF64() && arch != "amd64")
+    width = ":P";
+  return ("${" + Twine(index) + width + "}").str();
 }
 
 // Whether an amd64 template has a call or lcall instruction; syscall is none.
@@ -2784,7 +2966,9 @@ bool asmCalls(StringRef text) {
 // nothing else (§ 40). LLVM keeps an input register, so an input that is also
 // a clobber (§ 38) becomes an output that nobody reads. A clobber that is an
 // output says nothing new (§ 39). A call on amd64 needs an aligned stack and no
-// red zone below it (§ 71).
+// red zone below it (§ 71), and so does a template with its own stack use
+// (§ 158.3). LLVM knows no ranges of memory, so a declared one becomes the
+// memory clobber: it may only say more than the source does (§ 158.6).
 class AsmLowering : public StringPattern<sec::AsmOp> {
 public:
   using StringPattern::StringPattern;
@@ -2792,32 +2976,17 @@ public:
                                 ConversionPatternRewriter &rewriter) const override {
     Location loc = op.getLoc();
     auto arch = op->getParentOfType<ModuleOp>()->getAttrOfType<StringAttr>("sec.target_arch").getValue();
-    SmallVector<std::string> constraints, clobbers;
+    size_t inputs = op.getInputs().size();
+    auto input = [&](size_t index) { return cast<StringAttr>(op.getInputs()[index]).getValue(); };
     auto overlaps = [&](StringRef name, ArrayAttr registers) -> std::optional<size_t> {
+      if (sec::isAsmOperandClass(name))
+        return std::nullopt;
       for (auto [index, other] : llvm::enumerate(registers.getAsValueRange<StringAttr>()))
-        if (sec::asmRegistersOverlap(sec::resolveAsmRegister(arch, name), sec::resolveAsmRegister(arch, other)))
+        if (!sec::isAsmOperandClass(other) &&
+            sec::asmRegistersOverlap(sec::resolveAsmRegister(arch, name), sec::resolveAsmRegister(arch, other)))
           return index;
       return std::nullopt;
     };
-    for (StringRef output : op.getOutputs().getAsValueRange<StringAttr>())
-      constraints.push_back(("={" + output + "}").str());
-    llvm::SmallSetVector<size_t, 4> changed;
-    for (StringRef clobber : op.getClobbers().getAsValueRange<StringAttr>()) {
-      if (overlaps(clobber, op.getOutputs()))
-        continue;
-      if (auto input = overlaps(clobber, op.getInputs())) {
-        changed.insert(*input);
-        continue;
-      }
-      if (clobber == "flags" && arch != "amd64")
-        clobber = "cc";
-      clobbers.push_back(("~{" + clobber + "}").str());
-    }
-    for (size_t input : changed)
-      constraints.push_back("={" + cast<StringAttr>(op.getInputs()[input]).getValue().str() + "}");
-    for (StringRef input : op.getInputs().getAsValueRange<StringAttr>())
-      constraints.push_back(("{" + input + "}").str());
-    llvm::append_range(constraints, clobbers);
     // Signed/unsigned carriers cross as signless integers of the same width;
     // bridges are folded with the finalize pass's own.
     auto signless = [&](Type type) -> Type {
@@ -2826,34 +2995,135 @@ public:
       return type;
     };
     SmallVector<Value> operands;
-    for (Value operand : adaptor.getOperands())
+    for (Value operand : adaptor.getOperands().take_front(inputs))
       operands.push_back(bridge(rewriter, loc, operand, signless(operand.getType())));
     SmallVector<Type> semantic, results;
     if (failed(getTypeConverter()->convertTypes(op.getResultTypes(), semantic)))
       return failure();
     for (Type type : semantic)
       results.push_back(signless(type));
-    for (size_t input : changed)
-      results.push_back(operands[input].getType());
+
+    SmallVector<std::string> registers, clobbers;
+    for (StringRef output : op.getOutputs().getAsValueRange<StringAttr>())
+      registers.push_back(sec::isAsmOperandClass(output) ? "" : ("{" + output + "}").str());
+    llvm::SmallSetVector<size_t, 4> changed;
+    for (StringRef clobber : op.getClobbers().getAsValueRange<StringAttr>()) {
+      if (overlaps(clobber, op.getOutputs()))
+        continue;
+      if (auto index = overlaps(clobber, op.getInputs())) {
+        changed.insert(*index);
+        continue;
+      }
+      if (clobber == "flags" && arch != "amd64")
+        clobber = "cc";
+      clobbers.push_back(("~{" + clobber + "}").str());
+    }
+    if (op.getMemory() && !op.getMemory()->empty() && !llvm::is_contained(clobbers, "~{memory}"))
+      clobbers.push_back("~{memory}");
+    for (size_t index : changed) {
+      registers.push_back("{" + input(index).str() + "}");
+      results.push_back(operands[index].getType());
+    }
+    // A template may write an output before it reads its last input. A register
+    // that LLVM chooses for an input must then differ from every output, also
+    // from a fixed one that some input shares: those two are tied.
+    bool chosen = llvm::any_of(op.getInputs().getAsValueRange<StringAttr>(), sec::isAsmOperandClass);
+    SmallVector<std::string> constraints;
+    for (auto [index, name] : llvm::enumerate(registers))
+      constraints.push_back((chosen || name.empty() ? "=&" : "=") +
+                            (name.empty() ? asmClassConstraint(arch, results[index]).str() : name));
+    SmallVector<Type> written(results);
+    for (size_t index = 0; index < inputs; ++index) {
+      std::optional<size_t> shared = chosen ? overlaps(input(index), op.getOutputs()) : std::nullopt;
+      if (!shared && chosen && changed.contains(index))
+        shared = semantic.size() + std::distance(changed.begin(), llvm::find(changed, index));
+      if (shared) {
+        // One register has one width: that of the wider value.
+        Type wide = bits(operands[index].getType()) > bits(written[*shared]) ? operands[index].getType() : written[*shared];
+        if (bits(wide) != bits(written[*shared]))
+          constraints[*shared] = "=&{" + input(index).str() + "}";
+        written[*shared] = wide;
+        operands[index] = resize(rewriter, loc, operands[index], wide);
+        constraints.push_back(std::to_string(*shared));
+      } else if (sec::isAsmOperandClass(input(index))) {
+        constraints.push_back(asmClassConstraint(arch, operands[index].getType()).str());
+      } else {
+        constraints.push_back(("{" + input(index) + "}").str());
+      }
+    }
+
+    llvm::StringMap<AsmAlias> aliases;
+    if (auto names = op.getOutputAliasesAttr())
+      for (auto [index, name] : llvm::enumerate(names.getAsValueRange<StringAttr>()))
+        aliases[name] = {asmOperandText(arch, index, results[index])};
+    if (auto names = op.getInputAliasesAttr())
+      for (auto [index, name] : llvm::enumerate(names.getAsValueRange<StringAttr>())) {
+        std::string text = asmOperandText(arch, registers.size() + index, signless(adaptor.getOperands()[index].getType()));
+        if (input(index) == "mem")
+          text = arch == "amd64" ? "(" + text + ")" : arch.starts_with("riscv") ? "0(" + text + ")" : "[" + text + "]";
+        aliases[name] = {text};
+      }
+    if (auto immediates = op.getImmediatesAttr())
+      for (NamedAttribute immediate : immediates)
+        aliases[immediate.getName()] = {llvm::toString(cast<IntegerAttr>(immediate.getValue()).getValue(), 10, /*Signed=*/true), true};
+    if (auto symbols = op.getSymbolsAttr())
+      for (NamedAttribute symbol : symbols) {
+        auto name = cast<FlatSymbolRefAttr>(symbol.getValue());
+        // `P` leaves out the `$` of amd64, and keeps PC-relative forms.
+        aliases[symbol.getName()] = {"${" + std::to_string(constraints.size()) + (arch == "amd64" ? ":P}" : "}")};
+        constraints.push_back("s");
+        Operation *target = SymbolTable::lookupNearestSymbolFrom(op, name);
+        if (!target)
+          return op.emitOpError() << "symbol '" << symbol.getName().getValue() << "' names nothing in the module";
+        if (isa<FunctionOpInterface>(target))
+          operands.push_back(rewriter.create<sec::LoweredCodeAddressOp>(loc, shared.plan.pointer, name));
+        else
+          operands.push_back(rewriter.create<sec::LoweredStaticAddressOp>(loc, shared.plan.pointer, name));
+      }
+    llvm::append_range(constraints, clobbers);
     Type result;
-    if (results.size() == 1)
-      result = results.front();
-    else if (results.size() > 1)
-      result = LLVM::LLVMStructType::getLiteral(rewriter.getContext(), results);
+    if (written.size() == 1)
+      result = written.front();
+    else if (written.size() > 1)
+      result = LLVM::LLVMStructType::getLiteral(rewriter.getContext(), written);
     auto dialect = LLVM::AsmDialectAttr::get(rewriter.getContext(), LLVM::AsmDialect::AD_ATT);
+    bool stack = asmCalls(op.getText()) || (op.getStack() && *op.getStack() > 0);
     auto inline_ = rewriter.create<LLVM::InlineAsmOp>(
-        loc, result, operands, asmText(op.getText()), llvm::join(constraints, ","),
-        /*has_side_effects=*/true, /*is_align_stack=*/arch == "amd64" && asmCalls(op.getText()), LLVM::tailcallkind::TailCallKind::None,
+        loc, result, operands, asmText(op.getText(), arch, aliases), llvm::join(constraints, ","),
+        /*has_side_effects=*/true, /*is_align_stack=*/arch == "amd64" && stack, LLVM::tailcallkind::TailCallKind::None,
         dialect, /*operand_attrs=*/ArrayAttr());
     SmallVector<Value> values;
-    if (results.size() == 1 && !semantic.empty())
+    if (written.size() == 1 && !semantic.empty())
       values.push_back(inline_.getRes());
-    for (int64_t index = 0; results.size() > 1 && index < int64_t(semantic.size()); ++index)
+    for (int64_t index = 0; written.size() > 1 && index < int64_t(semantic.size()); ++index)
       values.push_back(rewriter.create<LLVM::ExtractValueOp>(loc, inline_.getRes(), ArrayRef<int64_t>{index}));
-    for (auto [value, type] : llvm::zip_equal(values, semantic))
-      value = bridge(rewriter, loc, value, type);
+    for (auto [index, value] : llvm::enumerate(values))
+      value = bridge(rewriter, loc, resize(rewriter, loc, value, results[index]), semantic[index]);
     rewriter.replaceOp(op, values);
     return success();
+  }
+
+private:
+  static unsigned bits(Type type) { return type.isIntOrFloat() ? type.getIntOrFloatBitWidth() : 0; }
+
+  // The value in the low bits of another width of the same register. A pointer
+  // is as wide as its register, so it never meets a wider value.
+  static Value resize(OpBuilder &builder, Location loc, Value value, Type type) {
+    Type from = value.getType();
+    if (from == type)
+      return value;
+    if (isa<LLVM::LLVMPointerType>(from))
+      return builder.create<LLVM::PtrToIntOp>(loc, type, value);
+    if (isa<LLVM::LLVMPointerType>(type))
+      return builder.create<LLVM::IntToPtrOp>(loc, type, value);
+    Type narrow = builder.getIntegerType(bits(from)), wide = builder.getIntegerType(bits(type));
+    if (isa<FloatType>(from))
+      value = builder.create<LLVM::BitcastOp>(loc, narrow, value);
+    if (bits(from) < bits(type))
+      value = builder.create<LLVM::ZExtOp>(loc, wide, value);
+    else if (bits(from) > bits(type))
+      value = builder.create<LLVM::TruncOp>(loc, wide, value);
+    return isa<FloatType>(type) ? Value(builder.create<LLVM::BitcastOp>(loc, type, value)) : value;
   }
 };
 
@@ -3650,7 +3920,7 @@ public:
                                 ConversionPatternRewriter &rewriter) const override {
     if (!sec::isLoweredOwnedArenaOperation(op))
       return failure();
-    if (!arenaReleaseReclaims(op)) {
+    if (!arenaReleaseReclaims(op, this->shared.systemHeap)) {
       // No backing this value may own exists here: nothing to return.
       rewriter.eraseOp(op);
       return success();
@@ -3764,12 +4034,9 @@ public:
         aligned = !part.getAsInteger(10, align);
     }
     // Backing known to be lent is never grown and names no heap symbol, and
-    // neither is a caller's Arena where no provider can own its backing.
-    auto module = op->getParentOfType<ModuleOp>();
-    auto profile = module->getAttrOfType<StringAttr>("sec.target_profile");
+    // neither is a caller's Arena in a program that never uses a heap.
     bool lent = op.getBackingKind() == "borrowed" ||
-                (op.getBackingKind() == "caller-supplied" && profile && profile.getValue() != "hosted" &&
-                 !moduleNamesInterimProvider(module));
+                (op.getBackingKind() == "caller-supplied" && !shared.systemHeap);
     LLVM::LLVMFuncOp allocate = shared.helpers.arena(lent ? "__sec_arena_lent_new" : "__sec_arena_owned_new");
     Type errorType = getTypeConverter()->convertType(op.getError().getType());
     auto carrier = dyn_cast_or_null<IntegerType>(errorType);
@@ -3784,7 +4051,7 @@ public:
     StringRef backing = op.getBackingKind();
     bool growable = op.getGrowthKind() == "growable-nonrelocating";
     int mode = backing == "owned" || backing == "none" ? (growable ? 1 : 0) : 2;
-    bool defaultGrows = module && moduleNamesInterimProvider(module);
+    bool defaultGrows = shared.systemHeap;
     Value sizeValue = constantCount(rewriter, loc, plan.count, size);
     Value alignValue = constantCount(rewriter, loc, plan.count, align);
     Value modeValue = rewriter.create<LLVM::ConstantOp>(loc, rewriter.getI8Type(), rewriter.getI8IntegerAttr(mode));
@@ -4336,7 +4603,7 @@ static bool isEpochHolderSlot(Value place) {
 }
 
 // The owned-Arena subset sec-lower-strings lowers natively: owned backing
-// from the interim hosted provider (MD-151 catalog pending) or the MD-136
+// from the system heap or the MD-136
 // empty default without backing, the 64-bit
 // runtime epoch with a checked or proven-bounded advance, and handles held
 // in ordinary local slots, and an Arena over a borrowed buffer. Static and target-provided
@@ -4350,13 +4617,13 @@ bool sec::isLoweredOwnedArenaOperation(Operation *op) {
   };
   auto width = op->getAttrOfType<IntegerAttr>("epoch_width");
   // An empty default (backing "none") needs no provider (arena.md § 131(3));
-  // a received Arena returns backing through the interim hosted provider,
+  // a received Arena returns backing through the system heap,
   // or holds none that it could return where that provider is absent.
   StringRef provider = text("provider_plan");
   // Lent backing needs none either (§ 10(4)).
-  bool hosted = (text("backing_kind") == "owned" && provider == kInterimHostedProvider) || text("backing_kind") == "none" ||
+  bool hosted = (text("backing_kind") == "owned" && provider == kSystemHeapProvider) || text("backing_kind") == "none" ||
                 (text("backing_kind") == "borrowed" && text("growth_kind") == "fixed") ||
-                (text("backing_kind") == "received" && (provider == kInterimHostedProvider || provider == "absent"));
+                (text("backing_kind") == "received" && (provider == kSystemHeapProvider || provider == "absent"));
   if (isa<sec::ArenaCreateOwnedFixedOp, sec::ArenaCreateGrowableOp>(op))
     return text("backing_kind") == "owned" && hosted && isa<sec::ArenaType>(op->getResult(0).getType());
   if (isa<sec::ArenaCreateBorrowedOp>(op))
@@ -4416,7 +4683,7 @@ bool sec::isLoweredOwnedArenaOperation(Operation *op) {
   if (auto deref = dyn_cast<sec::PlaceDerefOp>(op))
     return isArenaReferentPlace(deref.getPlace()) || isEpochReferenceType(deref.getReference().getType());
   // P26-08/P26-16 slice: Arena.New[T] of a scalar T on a fixed or growable
-  // owned Arena local with the interim hosted provider yields a dynamic-epoch reference;
+  // owned Arena local with the system heap yields a dynamic-epoch reference;
   // every use reads its holder, validates it with ref.is_valid and reads or
   // writes the referent only on the valid edge (reference_model.md § 45).
   if (auto allocate = dyn_cast<sec::ArenaNewOp>(op)) {
@@ -4425,10 +4692,10 @@ bool sec::isLoweredOwnedArenaOperation(Operation *op) {
     StringRef backing = text("backing_kind");
     bool admitted =
         (backing == "owned" && (text("growth_kind") == "fixed" || text("growth_kind") == "growable-nonrelocating") &&
-         provider == kInterimHostedProvider && isArenaReferentPlace(allocate.getArena())) ||
+         provider == kSystemHeapProvider && isArenaReferentPlace(allocate.getArena())) ||
         (backing == "none" && arenaDefaultGrows(op) && isArenaReferentPlace(allocate.getArena())) ||
         (backing == "borrowed" && text("growth_kind") == "fixed" && isArenaReferentPlace(allocate.getArena())) ||
-        (backing == "received" && provider == kInterimHostedProvider && isArenaReferentPlace(allocate.getArena())) ||
+        (backing == "received" && provider == kSystemHeapProvider && isArenaReferentPlace(allocate.getArena())) ||
         (backing == "caller-supplied" && isArenaReferentPlace(allocate.getArena()));
     return admitted && isEpochReferenceType(allocate.getReference().getType()) && policy &&
            policy.getValue() == "dynamic-epoch";
@@ -4580,7 +4847,7 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
 
     LiteralTable literals(module);
     Helpers helpers(module, plan);
-    Shared shared{plan, literals, helpers};
+    Shared shared{plan, literals, helpers, moduleNamesSystemHeap(module)};
 
     ConversionTarget target(*context);
     target.addLegalDialect<LLVM::LLVMDialect>();
@@ -4594,7 +4861,7 @@ struct LowerStringsPass : sec::impl::SecLowerStringsBase<LowerStringsPass> {
 
     RewritePatternSet patterns(context);
     patterns.add<ConstStringLowering, SubrangeLowering, ByteLenLowering, RuneLenLowering, EqualsLowering,
-                 CompareLowering, DataPtrLowering, RawPtrToUIntLowering, RawPtrCmpLowering, AsmLowering, RawPtrReadLowering<sec::RawPtrReadOp>, RawPtrReadLowering<sec::VolatileReadOp>,
+                 CompareLowering, DataPtrLowering, RawPtrToUIntLowering, RawPtrCmpLowering, LoweredAtomicLowering, AtomicFenceLowering, AsmLowering, RawPtrReadLowering<sec::RawPtrReadOp>, RawPtrReadLowering<sec::VolatileReadOp>,
                  RawPtrWriteLowering<sec::RawPtrWriteOp>, RawPtrWriteLowering<sec::VolatileWriteOp>, RawPtrOffsetLowering, RawPtrAddBytesLowering,
                  RawPtrDifferenceLowering, RawPtrFromUIntLowering, StorageAddressLowering,
                  RawPtrNullLowering, RawPtrViewLowering, CallbackAddressLowering, RawPtrFieldLowering, RawPtrElementLowering,

@@ -159,6 +159,9 @@ func placeConsumer(kind OpKind) bool {
 		OpRawPointerFromPlace, // `.Ptr` through a safe reference
 		// P17 cleanup registration of a Place and defer captures (§§ 38, 42).
 		OpCleanupTrackOwned, OpCleanupDeferRegister,
+		// An atomic object is identified by its storage (§ 123A(2)); the
+		// operand check keeps the Place in the object position.
+		OpAtomicLoad, OpAtomicStore, OpAtomicReadModifyWrite, OpAtomicCompareExchange,
 		// P18 dynamic-array length observes an owner Place (package18 §§ 13, 49–50).
 		OpStringMaterialize, // borrows an owning char or rune array segment
 		OpDynamicArrayLength, OpDynamicArrayIndexInBounds, OpDynamicArrayElementPlace,

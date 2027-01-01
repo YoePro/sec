@@ -1,0 +1,155 @@
+module main
+
+// Qualification of the system-heap provider on the target itself
+// (target_profiles.md § 41A(4)-(7), (9)). Everything goes through the storage
+// that compiled code asks for. The test preloads a recorder below the
+// program, which checks each block, and can refuse one of them.
+// Status 0: all work was done. Status 100: an allocation was refused and
+// reported as AllocationError.OutOfMemory. Another status names the failure.
+
+type Line struct minAlign(4096) {
+    Value: int,
+}
+
+type Wide struct {
+    Head: int128,
+    Tail: byte,
+}
+
+fn Refused(cause: AllocationError) int {
+    if cause == AllocationError.OutOfMemory {
+        return 100
+    }
+    return 1
+}
+
+fn Growth(cause: CollectionError) int {
+    if cause == CollectionError.AllocationFailed {
+        return 100
+    }
+    return 2
+}
+
+// Blocks of many sizes, around the powers of two where an allocator changes.
+fn Sizes() int {
+    let sizes: uint[16] := [1, 7, 8, 15, 16, 17, 31, 33, 127, 129, 1023, 4095, 4097, 65535, 65537, 1048577]
+    for size in sizes {
+        let mut arena := try Arena.WithCapacity(size) {
+            Err(cause) => return Refused(cause)
+        }
+        if size >= 64 {
+            let value := try arena.New[Wide]() {
+                Err(cause) => return Refused(cause)
+            }
+            value.Head = 1
+            value.Tail = 2
+            if value.Head != 1 || value.Tail != 2 {
+                return 3
+            }
+        }
+    }
+    return 0
+}
+
+// Storage that moves to a larger block keeps its contents.
+fn Lists() int {
+    let mut values: int128[]
+    let mut index: int128 := 0
+    while index < 3000 {
+        let value := index * 7
+        try values.Append(value) {
+            Err(cause) => return Growth(cause)
+        }
+        index += 1
+    }
+    index = 0
+    for value in values {
+        if value != index * 7 {
+            return 4
+        }
+        index += 1
+    }
+    unsafe {
+        if uint(values.Ptr) % 16 != 0 {
+            return 5
+        }
+    }
+    return 0
+}
+
+fn Address(line: ref mut Line) uint {
+    unsafe {
+        return uint(line.Ptr)
+    }
+}
+
+// An alignment that the allocator itself does not give.
+fn Lines() int {
+    let mut arena := try Arena.Growable(16) {
+        Err(cause) => return Refused(cause)
+    }
+    for index in 0..3 {
+        let line := try arena.New[Line]() {
+            Err(cause) => return Refused(cause)
+        }
+        line.Value = index
+        if Address(line) % 4096 != 0 {
+            return 13
+        }
+    }
+    return 0
+}
+
+// Nothing is allocated for nothing.
+fn Nothing() int {
+    let empty: byte[] := []
+    let text := ""
+    if empty.Len != 0 || text.SizeOf != 0 {
+        return 6
+    }
+    return 0
+}
+
+// An extent that does not fit and one the heap cannot give are two errors.
+fn Limits() int {
+    match Arena.WithCapacity(uint.Max) {
+        Err(AllocationError.InvalidSize) => {
+        }
+        Err(_) => return 7
+        Ok(_) => return 8
+    }
+    // The bytes alone would fit, but not with what the Arena stores about them.
+    match Arena.WithCapacity(9223372036854775807) {
+        Err(AllocationError.InvalidSize) => {
+        }
+        Err(_) => return 11
+        Ok(_) => return 12
+    }
+    match Arena.WithCapacity(4611686018427387904) {
+        Err(AllocationError.OutOfMemory) => {
+        }
+        Err(_) => return 9
+        Ok(_) => return 10
+    }
+    return 0
+}
+
+fn main() int {
+    let sizes := Sizes()
+    if sizes != 0 {
+        return sizes
+    }
+    let lists := Lists()
+    if lists != 0 {
+        return lists
+    }
+    let lines := Lines()
+    if lines != 0 {
+        return lines
+    }
+    let nothing := Nothing()
+    if nothing != 0 {
+        return nothing
+    }
+    return Limits()
+}

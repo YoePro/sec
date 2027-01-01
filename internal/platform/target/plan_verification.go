@@ -13,7 +13,7 @@ import (
 // and features are registered and legal together, its policies are resolved
 // and keep the platform's constraints. A plan is not changed afterwards.
 // Rules: rules/platform/platform_model.md — §§ 6, 20(11), 21, 23;
-// rules/platform/target_profiles.md — §§ 41B, 41C.
+// rules/platform/target_profiles.md — §§ 38, 41B, 41C.
 func (definition Definition) VerifyPlan(plan layout.ResolvedScalarPlan) error {
 	name := definition.OS + "-" + definition.Arch
 	invalid := func(format string, args ...any) error {
@@ -51,6 +51,22 @@ func (definition Definition) VerifyPlan(plan layout.ResolvedScalarPlan) error {
 	}
 	if _, err := definition.ProfileFamily(); err != nil {
 		return invalid("%w", err)
+	}
+	if !plan.Capabilities.Resolved() {
+		return invalid("its profile capabilities are not resolved")
+	}
+	if err := definition.verifyHeapBinding(plan.Heap); err != nil {
+		return invalid("%w", err)
+	}
+	if plan.Heap.Present() && !plan.Capabilities.State(layout.CapabilityHeapAllocation).AllowsUse() {
+		return invalid("it has a heap provider, but its profile does not allow heap allocation")
+	}
+	allocation := plan.AllocationCapabilities()
+	if allocation.DynamicAllocation.AllowsUse() != plan.Capabilities.State(layout.CapabilityHeapAllocation).AllowsUse() {
+		return invalid("its allocation facts and its profile capabilities disagree")
+	}
+	if plan.Heap.Present() && allocation.Provider != plan.Heap.Contract {
+		return invalid("its allocation facts name provider %q, and its heap is %q", allocation.Provider, plan.Heap.Contract)
 	}
 	if err := definition.verifyCPU(plan.CPU); err != nil {
 		return invalid("%w", err)

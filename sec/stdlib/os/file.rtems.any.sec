@@ -1,4 +1,4 @@
-#target(os: "rtems", arch: "any")
+#target(os: "rtems")
 module os
 
 import "io"

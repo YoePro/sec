@@ -27,7 +27,7 @@ func TestCLIProjectSourceLayout(t *testing.T) {
 				}
 				return path
 			}
-			write(".sec/sec.toml", "model/sec.toml")
+			write(".sec/sec.toml", "no_targets/sec.toml")
 			path := write(filepath.Join(directory, "main.sec"), "init/main.sec")
 			_, output, code := runCLIForDiagnostics(t, "sema", path, "--diagnostic-format=json")
 			if code == 0 || !strings.Contains(output, "S1149") {
@@ -59,7 +59,7 @@ func TestCLIEntrySiblingsAndInternalAccess(t *testing.T) {
 		}
 		return path
 	}
-	write(".sec/sec.toml", "model/sec.toml")
+	write(".sec/sec.toml", "no_targets/sec.toml")
 	entry := write("cmd/sec/main.sec", "source_layout/entry.sec")
 	write("cmd/sec/support.sec", "source_layout/support.sec")
 	_, output, code := runCLIForDiagnostics(t, "sema", entry)

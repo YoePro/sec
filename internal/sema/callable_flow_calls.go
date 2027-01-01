@@ -293,8 +293,10 @@ func (a *Analyzer) recordOpenFunctionValueCall(source lexer.Token, calleeType Ty
 	if sameStackExecution(execution) {
 		a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: EffectMayPanicUnknownCallee, Source: source})
 		// rules/memory/allocation.md § 24(6): its allocation behavior is
-		// unknown as well.
-		a.callGraph.addArenaEffect(a.currentCallable, ArenaEffectSite{Kind: ArenaEffectUnknownCallee, Source: source, UnknownAllocation: true, OpenDispatch: true})
+		// unknown as well. A C function pointer has the C ABI, which cannot
+		// carry a Sec allocation context (P19 § 64).
+		a.callGraph.addArenaEffect(a.currentCallable, ArenaEffectSite{Kind: ArenaEffectUnknownCallee, Source: source, UnknownAllocation: true,
+			OpenDispatch: calleeType.Kind != ForeignFunctionType})
 		// rules/concurrency/blocking.md "Call graph analysis": and its
 		// blocking behavior.
 		a.recordUnknownBlockingCallee(source)

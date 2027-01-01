@@ -1,0 +1,5 @@
+module middle
+
+import "support"
+
+test "middle" { assert Value() == support.Value() }

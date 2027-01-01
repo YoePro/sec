@@ -21,6 +21,10 @@ import (
 // Imports loads the modules that a program imports, for one target.
 type Imports struct {
 	Target platformtarget.Target
+	// Selection is the plan's source selection. An import that it excludes is
+	// not loaded, and a file that it excludes is parsed only for its syntax.
+	// Without one, only the platform of Target selects.
+	Selection sema.SourceSelection
 	// Sources are the entry source files; the first one's directory is the
 	// anonymous root of sources outside a Project (modules.md § 2.2).
 	Sources []string
@@ -42,6 +46,10 @@ type Imports struct {
 	// statement from one of them leaves the entry program and goes in removed,
 	// so each file enters once. May be nil.
 	Take func(files []string, removed map[ast.Statement]bool)
+	// Resolved observes each active, canonically resolved import. It includes
+	// transitive imports and excludes inactive source; it does not select tests.
+	// Rules: rules/tooling/cli.md §12.3.2; rules/projects/modules.md §§9–14.
+	Resolved func(modules.ModuleIdentity)
 	// StopAtFirst ends loading at the first import with a problem; a command
 	// would otherwise report everything after it against missing declarations.
 	StopAtFirst bool
@@ -59,6 +67,9 @@ func (imports *Imports) Load(program *ast.Program) []sema.Error {
 	entry := "."
 	if len(imports.Sources) != 0 {
 		entry = filepath.Dir(imports.Sources[0])
+	}
+	if imports.Selection.Target == nil {
+		imports.Selection, _ = Request{Platform: imports.Target}.SourceSelection()
 	}
 	imports.linker = sourceimports.NewLinker(imports.Target.String(), program.Statements)
 	imports.resolver = project.NewSourceModuleResolver(project.CompilerSourceRootFor(imports.Sources...), entry)
@@ -87,9 +98,10 @@ func (imports *Imports) load(program *ast.Program, module *modules.ModuleIdentit
 	own := append([]ast.Statement{}, program.Statements...)
 	identities := map[[2]string]*ast.ImportStatement{}
 	bindings := map[*ast.ImportStatement]string{}
+	active := imports.Selection.Active(program)
 	for _, statement := range own {
 		imported, ok := statement.(*ast.ImportStatement)
-		if !ok || imported == nil || imports.removed[statement] || modules.ValidateImportPath(imported.Path) != nil {
+		if !ok || imported == nil || imports.removed[statement] || !active(statement) || modules.ValidateImportPath(imported.Path) != nil {
 			continue
 		}
 		files, identity, owned, problems := imports.resolve(program, module, imported, sources, identities)
@@ -102,6 +114,9 @@ func (imports *Imports) load(program *ast.Program, module *modules.ModuleIdentit
 		}
 		if imports.Take != nil {
 			imports.Take(files, imports.removed)
+		}
+		if imports.Resolved != nil {
+			imports.Resolved(identity)
 		}
 		imports.linker.Import(imports.importer(module, imported), identity, files, imported)
 		if qualifier, loaded := imports.linker.Loaded(identity); loaded {
@@ -172,7 +187,14 @@ func (imports *Imports) resolve(program *ast.Program, module *modules.ModuleIden
 	if known {
 		resolved = &identity
 	}
-	if files = sourceimports.TargetSources(files, imports.Target, imports.Read); len(files) == 0 {
+	files, excluded := sourceimports.TargetSources(files, imports.Target, imports.Read, imports.Selection.FileActive)
+	for _, file := range excluded {
+		if !imports.seen[file] {
+			imports.seen[file] = true
+			imports.Parse(file) // an excluded file still reports its syntax errors
+		}
+	}
+	if len(files) == 0 {
 		return nil, identity, owned, imports.facts(resolved, sema.ImportWithoutTargetSource(imported, imports.Target.String()))
 	}
 	if problems = sema.ImportedModuleConflicts(imported, files, owned, imports.Read); len(problems) != 0 {

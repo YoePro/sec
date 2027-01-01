@@ -1,0 +1,106 @@
+// An init of a detached register builds it field by field: a field with a
+// default starts there, reserved bits stay zero, and a written value is proven
+// to fit its field by its mask, shift, division or remainder.
+module main
+
+enum Mode bit[2] {
+	Idle = 0,
+	Run = 1,
+	Stop = 2,
+}
+
+enum Level bit[2] {
+	High = 3,
+	Low = 1,
+}
+
+type Inner register[4] {
+	A: bit[3],
+	B: bit,
+}
+
+type Control register[24] msb-first big-endian {
+	Count: bit[4],
+	Fast: bit,
+	_: bit[3],
+	Mode: Mode,
+	Level: Level,
+	Inner: Inner,
+	Size: bit[8],
+}
+
+enum ControlError error {
+	TooLarge,
+}
+
+impl Inner {
+	init(value: byte) {
+		A = bit[3](value % 8)
+		self.B = true
+	}
+}
+
+impl Control {
+	init(first: byte, size: byte) {
+		self.Count = bit[4](first >> 4)
+		self.Inner = new Inner(first)
+		self.Size = size
+		if self.Count == 9 {
+			self.Mode = Mode.Run
+			self.Level = Level.Low
+		}
+	}
+
+	init(size: uint) ControlError {
+		if size > 255 {
+			return Err(ControlError.TooLarge)
+		}
+		self.Size = size
+		self.Count = bit[4](self.Size / 16)
+		self.Fast = true
+		self.Inner = new Inner(2)
+	}
+}
+
+fn TooLarge(size: uint) bool {
+	let control := try new Control(size) {
+		Err(ControlError.TooLarge) => {
+			return true
+		}
+	}
+	return uint(control.Size) != size
+}
+
+fn main() int {
+	let control := new Control(0x9D, 200)
+	if control.Count != 9 || control.Size != 200 || control.Fast {
+		return 1
+	}
+	if control.Mode != Mode.Run || control.Level != Level.Low {
+		return 2
+	}
+	if control.Inner.A != 5 || !control.Inner.B {
+		return 3
+	}
+	// Unset fields hold their defaults: the first member of each enum.
+	let plain := new Control(0x31, 7)
+	if plain.Mode != Mode.Idle || plain.Level != Level.High {
+		return 4
+	}
+	// The reserved bits are zero.
+	if uint32(plain) != 0x303907 {
+		return 5
+	}
+	let sized := try new Control(0xABu) {
+		Err(ControlError.TooLarge) => {
+			return 6
+		}
+	}
+	if sized.Count != 10 || sized.Size != 0xAB || !sized.Fast {
+		return 7
+	}
+	if !TooLarge(256) || TooLarge(255) {
+		return 8
+	}
+	return 0
+}

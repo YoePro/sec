@@ -1,0 +1,6 @@
+#target(arch: "amd64")
+module app
+
+import "x86"
+
+fn PlatformValue() int { return x86.Value() }

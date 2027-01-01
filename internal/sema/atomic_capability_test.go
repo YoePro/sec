@@ -58,7 +58,9 @@ func atomicCapabilityPlan(t *testing.T) layout.ResolvedScalarPlan {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Synthetic verified atomic minima (layout.md § 47.6); not a registered target fact.
+	// The tests state their own facts; the registered ones would answer first.
+	plan.Atomics = layout.AtomicCapabilities{}
+	// Synthetic verified atomic minima (layout.md § 47.6).
 	plan.AtomicAlignments = layout.ScalarAlignments{{Class: layout.IntegerStorage, WidthBits: 64}: 8}
 	return plan
 }
@@ -107,8 +109,9 @@ func TestAtomicCapabilityContexts(t *testing.T) {
 // and the Atomic[T] layout's access facts (T02); a plan without a fact gives
 // Unknown and analysis continues (T50, T51); a supported fact is retained as
 // evidence (T48); a proven Unsupported fact is the focused S1261 error naming
-// target, operation, order and context (T49); and a registered target without
-// atomic storage facts keeps an incomplete-layout obligation (T44).
+// target, operation, order and context (T49); the facts of a registered target
+// are evidence; and a target without atomic storage facts keeps an
+// incomplete-layout obligation (T44).
 // Rules: rules/concurrency/atomics.md — §§ 37A(4)-(7), 37A(9)-(13), 48(4).
 func TestAtomicCapabilityQuery(t *testing.T) {
 	plan := atomicCapabilityPlan(t)
@@ -153,8 +156,19 @@ func TestAtomicCapabilityQuery(t *testing.T) {
 	if len(errors) != 0 {
 		t.Fatal(errors)
 	}
+	// The registered target proves the operation in both contexts (T48).
+	for _, line := range []int{14, 22} {
+		if got := atomicResults(a, line); len(got) != 1 || got[0].Availability != layout.AtomicSupported {
+			t.Fatalf("registered facts at line %d: %+v", line, got)
+		}
+	}
+	bare.Atomics, bare.AtomicAlignments = layout.AtomicCapabilities{}, nil
+	a, errors = analyzeAtomicCapabilities(t, bare)
+	if len(errors) != 0 {
+		t.Fatal(errors)
+	}
 	if got := atomicResults(a, 22); len(got) != 1 || got[0].Availability != layout.AtomicUnknown || !strings.Contains(got[0].Missing, "incomplete atomic layout") {
-		t.Fatalf("registered target without atomic facts: %+v", got)
+		t.Fatalf("target without atomic facts: %+v", got)
 	}
 }
 

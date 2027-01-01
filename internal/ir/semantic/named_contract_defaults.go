@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 
 	"sec/internal/lexer"
 	"sec/internal/sema"
@@ -40,6 +41,14 @@ func (fb *functionBuilder) buildNamedArrayDefault(typ sema.Type, resolution sema
 	target, err := fb.owner.internType(typ)
 	if err != nil {
 		return builtValue{}, err
+	}
+	if slices.ContainsFunc(typ.Contracts, func(contract sema.Contract) bool { _, in := contract.(sema.MembershipContract); return in }) {
+		// Sema took the default from the list itself (contracts.md § 7(4)).
+		op := Operation{Kind: OpNamedConstructValidated, Operands: []ValueID{value.id}, Location: loc}
+		for index := range typ.Contracts {
+			op.ContractSequence = append(op.ContractSequence, ContractSequenceEntry{EffectiveIndex: index, Kind: sema.ContractKindName(typ.Contracts[index]), Proof: ContractProofProvenTrue})
+		}
+		return fb.result(op, target), nil
 	}
 	return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: loc}, target), nil
 }

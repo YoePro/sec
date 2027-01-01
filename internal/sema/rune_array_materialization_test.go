@@ -37,7 +37,7 @@ func TestRuneArrayMaterializationPlan(t *testing.T) {
 			t.Fatal(p.Errors())
 		}
 		a := NewAnalyzer()
-		a.SetAllocationProfile(profile)
+		a.AssumeAllocationPolicy(profile)
 		return a, program, a.Analyze(program)
 	}
 	if _, _, errs := analyze("noalloc"); len(errs) != 1 || errs[0].ID != diagnostics.NoAllocViolation {

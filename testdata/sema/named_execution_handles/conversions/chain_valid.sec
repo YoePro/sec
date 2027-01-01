@@ -1,0 +1,11 @@
+module main
+
+enum Failure error { No }
+type Wrapped[T] T
+type Job Wrapped[Task[int]]
+
+type Last Job
+fn Run(-> work: Task[int]) void {
+ let job := Last(Job(<-work))
+ discard await job
+}

@@ -1,0 +1,359 @@
+// Checked writes to parts of constrained values: elements, fields of elements
+// and nested arrays, through locals, receivers, references, closures and statics,
+// with every failure keeping the previous value. main returns 42; another status
+// names the failing case. The test also runs it with a repeated value in
+// Panics, where the unhandled violation traps.
+// Rules: rules/types/contracts.md — §§ 17.1, 17.3, 17.4.
+module main
+
+type Ids int[3] unique
+type Small uint8[4] unique
+type Rows Ids[2] unique
+type Three int[3] notEmpty
+
+type Point struct {
+    X: int,
+    Y: int,
+}
+
+type Points Point[3] unique
+
+type Line struct {
+    Name: int,
+    Marks: int[2],
+}
+
+type Lines Line[2] unique
+
+type Box struct {
+    Items: Ids,
+    Count: int,
+}
+
+impl Box {
+    fn Put(i: int, v: int) bool {
+        try self.Items[i] = v {
+            Err(_) => {
+                return false
+            }
+        }
+        return true
+    }
+}
+
+fn Nested(i: int, j: int, v: int) int {
+    let a := Ids([1, 2, 3])
+    let b := Ids([1, 2, 4])
+    let mut rows := try Rows([a, b]) {
+        Err(_) => {
+            return 92
+        }
+    }
+    try rows[i][j] = v {
+        Err(_) => {
+            return 50 + rows[i][j]
+        }
+    }
+    return rows[i][j]
+}
+
+fn Parts(i: int, x: int) int {
+    let mut points := Points([Point { X: 1, Y: 1 }, Point { X: 2, Y: 1 }, Point { X: 3, Y: 2 }])
+    try points[i].X = x {
+        Err(_) => {
+            return 50 + points[i].X
+        }
+    }
+    return points[i].X
+}
+
+fn Deep(j: uint8, v: int) int {
+    let mut lines := Lines([Line { Name: 1, Marks: [1, 2] }, Line { Name: 1, Marks: [1, 3] }])
+    try lines[1].Marks[j] = v {
+        Err(_) => {
+            return 50 + lines[1].Marks[j]
+        }
+    }
+    return lines[1].Marks[j]
+}
+
+fn Bytes(i: uint8, v: uint8) bool {
+    let raw: uint8[4] := [1, 2, 3, 4]
+    let mut small := try Small(raw) {
+        Err(_) => {
+            return false
+        }
+    }
+    try small[i] = v {
+        Err(_) => {
+            return false
+        }
+    }
+    return small[i] == v
+}
+
+fn Fill(items: ref mut Ids, at: int, value: int) Result[int, ContractError] {
+    try items[at] = value
+    return Ok(items[at])
+}
+
+fn Make() Ids {
+    return Ids([1, 2, 3])
+}
+
+fn Plain(i: int) int {
+    let mut ids := Make()
+    ids[0] = 7
+    ids[i] = 7 + i
+    return ids[0] * 10 + ids[i]
+}
+
+fn Handled(i: int, v: int) int {
+    let mut ids := Make()
+    try ids[i] = v {
+        Err(ContractError.Violation { DeclarationIndex: index }) => {
+            if index != 0 {
+                return 99
+            }
+            return 100 + ids[i] * 10
+        }
+        Err(_) => {
+            return 200
+        }
+    }
+    return ids[i]
+}
+
+fn Compound(i: int, v: int) int {
+    let mut ids := Make()
+    try ids[i] += v {
+        Err(ContractError.Arithmetic(_)) => {
+            return 300 + ids[i]
+        }
+        Err(_) => {
+            return 400 + ids[i]
+        }
+    }
+    return ids[i]
+}
+
+type Percent int range 0..100
+type Marks Percent[3] unique
+
+static let mut shared := Make()
+static let mut calls := 0
+
+
+fn Next(v: int) int {
+    calls += 1
+    return v
+}
+
+fn Mark(i: int, raw: int) int {
+    let mut marks := Marks([Percent(1), Percent(2), Percent(3)])
+    try marks[i] = Percent(raw) {
+        Err(ConversionError.Contract(_)) => {
+            return 50 + int(marks[i])
+        }
+        Err(_) => {
+            return 91
+        }
+    }
+    return int(marks[i])
+}
+
+@noPanic
+fn Quiet(ids: ref mut Ids, v: int) bool {
+    try ids[0] = v {
+        Err(_) => {
+            return false
+        }
+    }
+    return true
+}
+
+fn Whole(r: ref mut Ids, v: int) Result[void, ContractError] {
+    try (*r)[1] = v
+    return Ok()
+}
+
+fn Built(v: int) int {
+    let mut ids := Make()
+    ids[0] = v
+    return ids[0]
+}
+
+static let Known := Built(8)
+
+fn Panics(v: int) int {
+    let mut ids := Make()
+    ids[0] = v
+    return ids[0]
+}
+
+fn Nesting() int {
+    // The inner array refuses a repeated mark, the outer one a repeated row.
+    if Nested(1, 2, 2) != 54 {
+        return 1
+    }
+    if Nested(1, 2, 3) != 54 {
+        return 2
+    }
+    if Nested(1, 2, 9) != 9 {
+        return 3
+    }
+    if Parts(0, 2) != 51 || Parts(2, 1) != 1 || Parts(0, 1) != 1 {
+        return 4
+    }
+    if Deep(1, 2) != 53 || Deep(0, 2) != 2 {
+        return 5
+    }
+    if !Bytes(3, 9) || Bytes(3, 1) || !Bytes(3, 4) {
+        return 6
+    }
+    let items := Ids([4, 5, 6])
+    let mut box := Box { Items: items, Count: 0 }
+    if !box.Put(0, 7) || box.Put(0, 5) || box.Items[0] != 7 {
+        return 7
+    }
+    let mut three := Three([1, 1, 1])
+    three[1] = 2
+    three[2] += 4
+    if three[1] + three[2] != 7 {
+        return 8
+    }
+    let mut rewrite := capture(ref mut box) fn() void {
+        box.Items[1] = 40
+    }
+    rewrite()
+    if box.Items[1] != 40 {
+        return 9
+    }
+    return 0
+}
+
+fn Forms() int {
+    if Plain(1) != 78 {
+        return 1
+    }
+    if Handled(0, 1) != 1 || Handled(0, 9) != 9 {
+        return 2
+    }
+    if Handled(0, 2) != 110 {
+        return 3
+    }
+    if Compound(0, 5) != 6 || Compound(0, 1) != 401 || Compound(1, int.Max) != 302 {
+        return 4
+    }
+    let mut ids := Make()
+    match Fill(ref mut ids, 2, 1) {
+        Ok(_) => {
+            return 5
+        }
+        Err(_) => {}
+    }
+    match Fill(ref mut ids, 2, 8) {
+        Ok(v) => {
+            if v != 8 {
+                return 6
+            }
+        }
+        Err(_) => {
+            return 7
+        }
+    }
+    return 0
+}
+
+fn Channels() int {
+    if Mark(0, 50) != 50 || Mark(0, 2) != 51 || Mark(0, 101) != 51 {
+        return 21
+    }
+    shared[2] = 9
+    try shared[Next(0)] = Next(9) {
+        Err(_) => {
+            calls += 10
+        }
+    }
+    if calls != 12 || shared[0] != 1 {
+        return 22
+    }
+    let mut ids := Make()
+    if Quiet(ref mut ids, 2) || !Quiet(ref mut ids, 5) {
+        return 23
+    }
+    if Whole(ref mut ids, 5) is Ok {
+        return 24
+    }
+    if Known != 8 {
+        return 25
+    }
+    return 0
+}
+
+type Color enum {
+    Red,
+    Green,
+    Blue,
+}
+type Colors Color[2] unique
+type Ratios float[2] unique
+type Names string[2] unique
+type Letters char[2] unique
+
+fn Kinds() int {
+    let mut colors := Colors([Color.Red, Color.Green])
+    try colors[0] = Color.Green { Err(_) => { colors[0] = Color.Blue } }
+    let rawRatios: float[2] := [1.5, 2.5]
+    let mut ratios := try Ratios(rawRatios) { Err(_) => { return 2 } }
+    ratios[1] *= 3.0
+    let rawLetters: char[2] := ['a', 'b']
+    let mut letters := try Letters(rawLetters) { Err(_) => { return 3 } }
+    letters[1] = 'c'
+    let mut names := Names(["a", "b"])
+    try names[0] = "b" { Err(_) => { return 0 } }
+    return 5
+}
+
+// Arrays of machine values only ever addressed by element.
+type Octets uint8[4] unique
+type Triple char[3] unique
+type Words string[3] unique
+
+fn Machines() int {
+    let mut s: Octets := [1, 2, 3, 4]
+    try s[1] = 4 { Err(_) => { s[1] = 9 } }
+    if s[1] != 9 || s[0] != 1 || s[2] != 3 { return 1 }
+    let mut w: Triple := ['a', 'b', 'c']
+    try w[0] = 'c' { Err(_) => { w[0] = 'd' } }
+    if w[0] != 'd' || w[1] != 'b' { return 2 }
+    let mut n := Words(["a", "b", "c"])
+    try n[1] = "c" { Err(_) => { n[1] = "x" } }
+    if n[0] != "a" || n[1] != "x" || n[2] != "c" { return 3 }
+    return 0
+}
+
+fn main() int {
+    if Machines() != 0 {
+        return 32
+    }
+    if Kinds() != 0 {
+        return 31
+    }
+    let nesting := Nesting()
+    if nesting != 0 {
+        return nesting
+    }
+    let forms := Forms()
+    if forms != 0 {
+        return 10 + forms
+    }
+    let channels := Channels()
+    if channels != 0 {
+        return channels
+    }
+    if Panics(9) != 9 {
+        return 30
+    }
+    return 42
+}

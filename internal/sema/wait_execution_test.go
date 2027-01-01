@@ -40,7 +40,7 @@ func waitExecutionAnalyzer(t *testing.T, plan layout.ResolvedScalarPlan) *Analyz
 // Rules: rules/concurrency/scheduling.md §§2,18,27–28,47–48;
 // rules/concurrency/blocking.md §§3–5,16.
 func TestWaitExecutionContextsAndCauses(t *testing.T) {
-	base := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "test", PointerWidthBits: 64, Endianness: layout.LittleEndian}
+	base := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "test", Allocation: layout.AssumedAllocation("test"), PointerWidthBits: 64, Endianness: layout.LittleEndian}
 	for _, taskMode := range []layout.WaitRealization{layout.WaitTaskSuspension, layout.WaitPhysicalBlocking, layout.WaitUnsupported} {
 		plan, err := base.WithSchedulingCapabilities([]layout.SchedulingCapability{{Feature: layout.SchedulingTaskSuspension, Availability: layout.CapabilitySupported, Provenance: "synthetic"}, {Feature: layout.SchedulingWorkerBlocking, Availability: layout.CapabilitySupported, Provenance: "synthetic"}}, nil)
 		if err != nil {
@@ -157,7 +157,7 @@ func TestWaitExecutionContextsAndCauses(t *testing.T) {
 // suspend a logical task without physically blocking its worker.
 // Rules: rules/concurrency/blocking.md §§4–5,16; rules/foundations/attributes.md — "@noBlock".
 func TestWaitExecutionUnknownAndJoinNoBlock(t *testing.T) {
-	base := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "test", PointerWidthBits: 32, Endianness: layout.LittleEndian}
+	base := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "test", Allocation: layout.AssumedAllocation("test"), PointerWidthBits: 32, Endianness: layout.LittleEndian}
 	plan, err := base.WithSchedulingCapabilities([]layout.SchedulingCapability{{Feature: layout.SchedulingTaskSuspension, Availability: layout.CapabilitySupported, Provenance: "synthetic"}}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -201,7 +201,7 @@ func TestWaitExecutionUnknownAndJoinNoBlock(t *testing.T) {
 // Rules: rules/compiler/incremental_compilation.md §§31–34;
 // rules/concurrency/blocking.md §5; rules/analysis/call_graph.md — "Incremental compilation".
 func TestWaitExecutionCheckpointJoinEffects(t *testing.T) {
-	plan := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "test", PointerWidthBits: 64, Endianness: layout.LittleEndian}
+	plan := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "test", Allocation: layout.AssumedAllocation("test"), PointerWidthBits: 64, Endianness: layout.LittleEndian}
 	a := waitExecutionAnalyzer(t, plan)
 	scope := CallGraphScope{Module: "main", CompilationPlan: plan.Fingerprints().Plan, CompilerModel: "wait-effects-v12"}
 	deps := []CallGraphDependency{{Kind: "source", Identity: "wait_execution.sec", Fingerprint: "fixture-v1"}}

@@ -5,7 +5,7 @@ fn AddSingles(left: float32, right: float32) float32 {
         asm {
             "movss %xmm1, %xmm0; addss %xmm2, %xmm0"
             inputs: xmm1(left), xmm2(right)
-            outputs: xmm0(result)
+            outputs: xmm0(result: float32)
         }
         return result
     }
@@ -16,7 +16,7 @@ fn AddDoubles(left: float64, right: float64) float64 {
         asm {
             "movsd %xmm1, %xmm0; addsd %xmm2, %xmm0"
             inputs: xmm1(left), xmm2(right)
-            outputs: xmm0(result)
+            outputs: xmm0(result: float64)
         }
         return result
     }
@@ -27,7 +27,7 @@ fn CopySingle(value: float32) float32 {
         asm {
             "movss %xmm15, %xmm0"
             inputs: xmm15(value)
-            outputs: xmm0(result)
+            outputs: xmm0(result: float32)
             clobbers: xmm14
         }
         return result

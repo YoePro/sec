@@ -1,11 +1,12 @@
 # Testing closure review — updated 2027-01-01
 
-`testing.yaml` cannot yet be closed. The current ledger has **82 Implemented,
-4 Remaining and 5 Partial** obligations. TEST-000054 editor Run is now complete
+`testing.yaml` cannot yet be closed. The current ledger has **83 Implemented,
+3 Remaining and 5 Partial** obligations. TEST-000054 editor Run is now complete
 for compiler-admitted explicit scope, including named Target/Variant/Profile.
 TEST-000091 generic incremental differential infrastructure is also complete.
-Automatic Target graph discovery and the other TEST-000056 obligations remain
-Partial. Historical sections below retain their earlier observed counts and
+TEST-000057 now passes all 56 original rune-edit tests natively. Named Target
+production-graph defaults are implemented; the other TEST-000056 obligations
+remain Partial. Historical sections below retain their earlier observed counts and
 boundaries. No failed, skipped or unavailable evidence counts as completion.
 
 ## Remaining obligations
@@ -13,7 +14,6 @@ boundaries. No failed, skipped or unavailable evidence counts as completion.
 | Point | Requirement | Current closure prerequisite |
 |---|---|---|
 | TEST-000055 | Editor Debug of a selected test | Real debug emission and supported debugger execution, including compiler.debug-information-v1. |
-| TEST-000057 | Execute the existing MD-090 rune-edit suite | The latest complete-module attempt still stops before execution: four unused-binding/parameter diagnostics in whitespace.sec and normalize.sec. Owner-authorized explicit slice borrows fixed the three case.sec call mismatches; no str edit test has executed in this attempt. |
 | TEST-000089 | Normalized debugger-driven conformance tests | Common normalized debugger harness and actual LineTables/Full emission; metadata models alone cannot demonstrate debugger behavior. |
 | TEST-000090 | None/LineTables/Full execution equivalence | Actual supported debug emission at those levels and the relevant optimization classes. Current build support explicitly rejects non-None debug payloads. |
 
@@ -21,11 +21,36 @@ boundaries. No failed, skipped or unavailable evidence counts as completion.
 
 | Point | What remains |
 |---|---|
-| TEST-000056 | Shared planning.ProjectSourceRegistry now produces the disk-backed canonical project/plan catalog. sec test --module/--file resolves scope with internal/project/selection, retains complete module test helpers, unions/deduplicates scope before --run and reports canonical moduleIdentity. Three selected-scope native cases pass; foreign-target execution stays unavailable rather than falling back to the host. Shared check/analyse wiring is now implemented. Still needed: workspace overlays, named Target graph defaults, positional-input migration and native harness handling of simultaneously selected modules with identical short names. |
+| TEST-000056 | Shared planning.ProjectSourceRegistry now produces the disk-backed canonical project/plan catalog. sec test --module/--file resolves scope with internal/project/selection, retains complete module test helpers, unions/deduplicates scope before --run and reports canonical moduleIdentity. Three selected-scope native cases pass; foreign-target execution stays unavailable rather than falling back to the host. Shared check/analyse wiring is now implemented. Named Target defaults now use the canonical project-owned production import graph. Still needed: workspace overlays, positional-input migration and native harness handling of simultaneously selected modules with identical short names. |
 | TEST-000085 | Canonical registry/occurrence conformance for every emitted primary diagnostic; raw/legacy paths still exist. |
 | TEST-000086 | Complete normative compiler-obligation inventory with stage-local/downstream evidence and sufficient-evidence auditing. |
 | TEST-000087 | Common debugger-driving and normalized Sec-observation harness. Some infrastructure can be developed independently; end-to-end debug acceptance still needs physical debug producers. |
 | TEST-000088 | Broader real mutation evidence for ownership, borrowing, types/generics, effects, cleanup, atomics, ABI, target capabilities and transactional logic. Existing three detected mutants are not complete coverage. |
+
+## Completed MD-090 native acceptance (2027-01-01)
+
+TEST-000057 now completes after Claude's released case, normalize and whitespace
+implementations removed the earlier library blockers. The original, unchanged
+`sec/stdlib/str/edit_test.sec` ran against the complete real `str` module through
+`sec test --json`, using the configured native toolchain. The report contains one
+successfully compiled module, zero compiler diagnostics and **56 selected,
+56 passed**, with zero failed, skipped, not-run, unavailable or execution-failed
+tests. No replacement module, name filter or modified library test was used.
+
+`cmd/compiler/rune_edit_execution_test.go` keeps this complete-suite acceptance
+as a compiler regression. It checks every invocation, its source module/file,
+unique test names, the exact summary and representative required Unicode,
+bounds/error precedence and immutable-source cases. Native execution is
+qualified on linux/amd64; this does not assert universal target execution or
+close CORE-000082's remaining net/http library work.
+
+The CLI invocation used the same 2 GiB/no-swap, GOMAXPROCS=2 and
+GOMEMLIMIT=384MiB limits as the historical attempts below. No library source or
+library test was changed for this acceptance.
+
+The final compiler regression passed in **53.119s**. Full traceability, including
+the updated testing matrix, passed in **1.286s**; compiler vet passed. The owning
+point retains both historical failures and the fresh successful verification.
 
 ## Historical MD-090 native attempt, before later library changes
 

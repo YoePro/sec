@@ -1,0 +1,31 @@
+module url
+
+test "QueryParams.Parse keeps order, duplicates and empty values" {
+    let parameters := try QueryParams.Parse("a=1&b&&a=2=3&=x")
+    testing.ExpectEqual(4u, parameters.Count)
+    testing.ExpectEqual("1", parameters.Items[0].Value)
+    testing.ExpectEqual("b", parameters.Items[1].Name)
+    testing.ExpectEqual("", parameters.Items[1].Value)
+    testing.ExpectEqual("2=3", parameters.Items[2].Value)
+    testing.ExpectEqual("", parameters.Items[3].Name)
+    testing.ExpectEqual(true, parameters.Has("b"))
+    testing.ExpectEqual(false, parameters.Has("c"))
+}
+
+test "QueryParams decodes and encodes form text" {
+    let parameters := try QueryParams.Parse("q=a+b%2Bc&n=%C3%A5;")
+    testing.ExpectEqual("a b+c", parameters.Items[0].Value)
+    testing.ExpectEqual("å;", parameters.Items[1].Value)
+    testing.ExpectEqual("q=a+b%2Bc&n=%C3%A5%3B", parameters.Encode())
+}
+
+test "QueryParams.Set replaces the first pair and removes the rest" {
+    let mut parameters := try QueryParams.Parse("a=1&b=2&a=3")
+    parameters.Set("a", "9")
+    parameters.Set("c", "4")
+    testing.ExpectEqual("a=9&b=2&c=4", parameters.Encode())
+    testing.ExpectEqual(1u, parameters.Remove("b"))
+    testing.ExpectEqual("a=9&c=4", parameters.Encode())
+    parameters.Clear()
+    testing.ExpectEqual(true, parameters.IsEmpty)
+}

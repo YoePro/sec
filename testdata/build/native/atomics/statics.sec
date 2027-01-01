@@ -1,0 +1,46 @@
+module main
+
+type Stats struct {
+    Hits:  Atomic[uint64],
+    Ready: Atomic[bool],
+    Name:  int,
+}
+
+// Static storage holds atomic objects inside arrays and structs, each with the
+// value its initializer gives.
+let Slots:  Atomic[int32][3] := [Atomic(1), Atomic(2), Atomic(3)]
+let Totals: Stats            := Stats { Hits: Atomic(40), Ready: Atomic(false), Name: 9 }
+
+let Started: Atomic[int] := Start(21)
+
+fn Start(value: int) Atomic[int] {
+    return Atomic(value * 2)
+}
+
+fn Add(index: int, value: int32) int32 {
+    return Slots[index].FetchAdd(value)
+}
+
+fn main() int {
+    if Add(1, 5) != 2 {
+        return 1
+    }
+    if Slots[1].Load() != 7 {
+        return 2
+    }
+    Totals.Hits.FetchAdd(2)
+    Totals.Ready.Store(true)
+    if !Totals.Ready.Load() {
+        return 3
+    }
+    if Totals.Name != 9 {
+        return 4
+    }
+    if Totals.Hits.Load() != 42 {
+        return 5
+    }
+    if Started.FetchSub(2) != 42 {
+        return 6
+    }
+    return 42
+}

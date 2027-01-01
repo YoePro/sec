@@ -218,6 +218,40 @@ func TestLinkPlanRejections(t *testing.T) {
 	}
 }
 
+// Generated code may only call the allocator that the plan is bound to. A
+// program's own declaration of the same function is its own affair.
+// Rules: rules/platform/target_profiles.md — § 41A(4), (9).
+func TestLinkPlanChecksTheAllocator(t *testing.T) {
+	fixture := newPlanFixture(t, hostTriple)
+	base := fixture.program(t)
+	library, _ := base.Environment.facility(base.Environment.CLibrary)
+	bound := AllocatorBinding{Identity: "sec.test-heap.v1", Allocate: "malloc", Release: "free", Library: library.File}
+	build := func(binding AllocatorBinding, declared bool, helper string) error {
+		request := base
+		request.Allocator = binding
+		request.Objects = append([]SecObject(nil), base.Objects...)
+		if !declared {
+			request.Objects[0].Foreign = nil
+		}
+		if helper != "" {
+			request.Objects[1].Path = fixture.compile(t, helper, "extern void *"+helper+"(unsigned long, unsigned long); int helper_symbol(int x) { return "+helper+"(8, x) == 0; }")
+		}
+		_, err := BuildLinkPlan(request)
+		return err
+	}
+	if err := build(bound, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := build(AllocatorBinding{}, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	wantFailure(t, build(AllocatorBinding{}, false, ""), LinkResolutionFailure, "Sec module main", "no qualified allocation provider", hostTriple)
+	wantFailure(t, build(bound, false, "calloc"), ArtifactVerificationFailure, "Sec module tools", `"calloc"`, bound.Identity)
+	other := bound
+	other.Library = "libother.so.1"
+	wantFailure(t, build(other, false, ""), LinkResolutionFailure, other.Library, library.File)
+}
+
 // A platform root keeps code that nothing calls, and the image is checked for
 // it.
 // Rules: rules/compiler/linking.md — §§ 43–45, 51.

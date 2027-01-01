@@ -1,0 +1,33 @@
+module main
+
+type Point struct {
+    X: int,
+    Y: int,
+}
+type Corner Point in [Point { X: 0, Y: 0 }, Point { X: 1, Y: 1 }]
+type Pair int[2] in [[1, 2], [3, 4]]
+type Figure union {
+    Dot,
+    Circle(int),
+    Box { W: int, H: int },
+}
+type Known Figure in [Figure.Dot, Figure.Circle(3), Figure.Box { W: 1, H: 2 }]
+
+fn Plain(x: int, p: Point) Corner {
+    if x == 0 {
+        return Corner(p)
+    }
+    return Corner { X: x, Y: 0 }
+}
+fn Handled(x: int) Result[Corner, ContractError] {
+    return Ok(try (Corner { X: x, Y: 0 }))
+}
+fn Converted(p: Point) Result[Corner, ConversionError] {
+    return Ok(try Corner(p))
+}
+fn Listed(x: int) Result[Pair, ContractError] {
+    return Ok(try [x, 2])
+}
+fn Variant(x: int) Result[Known, ContractError] {
+    return Ok(try Known.Circle(x))
+}

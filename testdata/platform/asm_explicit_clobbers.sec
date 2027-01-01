@@ -12,7 +12,7 @@ fn OutputOnly() int32 {
     unsafe {
         asm {
             "movl $7, %eax"
-            outputs: eax(value)
+            outputs: eax(value: int32)
         }
         return value
     }
@@ -22,7 +22,7 @@ fn OneClobber() int32 {
     unsafe {
         asm {
             "movl $7, %eax"
-            outputs: eax(value)
+            outputs: eax(value: int32)
             clobbers: rcx
         }
         return value
@@ -33,7 +33,7 @@ fn ExplicitSet() int32 {
     unsafe {
         asm {
             "movl $7, %eax"
-            outputs: eax(value)
+            outputs: eax(value: int32)
             clobbers: r11, memory, rcx, flags
         }
         return value

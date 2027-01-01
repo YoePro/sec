@@ -202,7 +202,7 @@ func runBuildVariant(options buildCommandOptions, invocation *project.BuildInvoc
 		origin = "--clang"
 	}
 	plan, err := planLink(context.Background(), linkJob{units: units, driver: linking.ToolchainRequest{Driver: options.Clang, Origin: origin}, target: targetDefinition,
-		planID: analyzed.Analyzer.PlanFingerprints().Plan, variant: variant, output: artifactPath, strip: buildOptions.Strip, startup: startup, shutdown: shutdown})
+		planID: analyzed.Analyzer.PlanFingerprints().Plan, variant: variant, output: artifactPath, strip: buildOptions.Strip, startup: startup, shutdown: shutdown, heap: analyzed.Analyzer.PlanHeap()})
 	if err == nil {
 		err = plan.Link(context.Background(), os.Stdout, os.Stderr)
 	}

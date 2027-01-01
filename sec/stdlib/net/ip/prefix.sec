@@ -19,13 +19,47 @@ type Network union {
 }
 
 impl Ipv4Network {
+    /**
+     * Constructs the network that contains an address.
+     *
+     * Description:
+     * - Clears every bit after the prefix.
+     */
     init(address: Ipv4Address, prefixLength: Ipv4PrefixLength) {
-        self._address = address
+        self._address = _MaskIpv4(address, uint(prefixLength))
         self._prefixLength = prefixLength
     }
 
+    /**
+     * Parses a network in CIDR notation.
+     *
+     * Description:
+     * - Host bits are accepted and cleared.
+     *
+     * Parameters:
+     * - text: Address text, a slash and a decimal prefix length.
+     *
+     * Returns:
+     * - The canonical network.
+     *
+     * Errors:
+     * - AddressError.InvalidFormat: The text has no slash.
+     * - AddressError.InvalidPrefixLength: The prefix length is not a decimal
+     * number within the range of the address family.
+     * - AddressError: The address is not valid.
+     *
+     * Standards:
+     * - RFC 4632 section 3.1.
+     */
     static fn Parse(text: string) Result[Ipv4Network, AddressError] {
-        return Err(AddressError.InvalidFormat)
+        let mut parts: string[2] := ["", ""]
+        try _SplitNetwork(text, ref mut parts)
+        let address := try Ipv4Address.Parse(parts[0])
+        let length  := try _ParsePrefixLength(parts[1])
+        let prefixLength := try Ipv4PrefixLength(length) {
+            Err(_) => return Err(AddressError.InvalidPrefixLength)
+        }
+        return Ok(new Ipv4Network(address, prefixLength))
     }
 
     property Address: Ipv4Address {
@@ -40,24 +74,62 @@ impl Ipv4Network {
         }
     }
 
+    /**
+     * Reports whether an address belongs to this network.
+     */
     fn Contains(address: Ipv4Address) bool {
-        return false
+        return _MaskIpv4(address, uint(self._prefixLength)).Bytes == self._address.Bytes
     }
 
     fn ToString() Result[string, StringError] {
-        let text := try self.Address.ToString() + "/" + self.PrefixLength.ToString()
+        let address := self._address
+        let text    := try address.ToString() + "/" + self.PrefixLength.ToString()
         return Ok(text)
     }
 }
 
 impl Ipv6Network {
+    /**
+     * Constructs the network that contains an address.
+     *
+     * Description:
+     * - Clears every bit after the prefix.
+     */
     init(address: Ipv6Address, prefixLength: Ipv6PrefixLength) {
-        self._address = address
+        self._address = _MaskIpv6(address, uint(prefixLength))
         self._prefixLength = prefixLength
     }
 
+    /**
+     * Parses a network in CIDR notation.
+     *
+     * Description:
+     * - Host bits are accepted and cleared.
+     *
+     * Parameters:
+     * - text: Address text, a slash and a decimal prefix length.
+     *
+     * Returns:
+     * - The canonical network.
+     *
+     * Errors:
+     * - AddressError.InvalidFormat: The text has no slash.
+     * - AddressError.InvalidPrefixLength: The prefix length is not a decimal
+     * number within the range of the address family.
+     * - AddressError: The address is not valid.
+     *
+     * Standards:
+     * - RFC 4291 section 2.3.
+     */
     static fn Parse(text: string) Result[Ipv6Network, AddressError] {
-        return Err(AddressError.InvalidFormat)
+        let mut parts: string[2] := ["", ""]
+        try _SplitNetwork(text, ref mut parts)
+        let address := try Ipv6Address.Parse(parts[0])
+        let length  := try _ParsePrefixLength(parts[1])
+        let prefixLength := try Ipv6PrefixLength(length) {
+            Err(_) => return Err(AddressError.InvalidPrefixLength)
+        }
+        return Ok(new Ipv6Network(address, prefixLength))
     }
 
     property Address: Ipv6Address {
@@ -71,50 +143,68 @@ impl Ipv6Network {
         }
     }
 
+    /**
+     * Reports whether an address belongs to this network.
+     */
     fn Contains(address: Ipv6Address) bool {
-        return false
+        return _MaskIpv6(address, uint(self._prefixLength)).Bytes == self._address.Bytes
     }
     fn ToString() Result[string, StringError] {
-        let text := try self.Address.ToString() + "/" + self.PrefixLength.ToString()
+        let address := self._address
+        let text    := try address.ToString() + "/" + self.PrefixLength.ToString()
         return Ok(text)
     }
 }
 
 impl Network {
+    /**
+     * Parses a network in CIDR notation.
+     *
+     * Description:
+     * - Host bits are accepted and cleared.
+     *
+     * Parameters:
+     * - text: Address text, a slash and a decimal prefix length.
+     *
+     * Returns:
+     * - The canonical network.
+     *
+     * Errors:
+     * - AddressError.InvalidFormat: The text has no slash.
+     * - AddressError.InvalidPrefixLength: The prefix length is not a decimal
+     * number within the range of the address family.
+     * - AddressError: The address is not valid.
+     *
+     * Standards:
+     * - RFC 4632 and RFC 4291.
+     */
     static fn Parse(text: string) Result[Network, AddressError] {
-        return Err(AddressError.InvalidFormat)
+        if text.Contains(":") {
+            let v6 := try Ipv6Network.Parse(text)
+            return Ok(Network.V6(v6))
+        }
+
+        let v4 := try Ipv4Network.Parse(text)
+        return Ok(Network.V4(v4))
     }
 
     fn Contains(address: Address) bool {
         match self {
-            V4(ref v4) => {
-                match address {
-                    Address.V4(addr) => {
-                        return v4.Contains(addr)
-                    }
-                    Address.V6(_) => {
-                        return false
-                    }
-                }
+            V4(v4) => {
+                return _ContainsIpv4(v4, address)
             }
-            V6(ref v6) => {
-                match address {
-                    Address.V4(_) => {
-                        return false
-                    }
-                    Address.V6(addr) => {
-                        return v6.Contains(addr)
-                    }
-                }
+            V6(v6) => {
+                return _ContainsIpv6(v6, address)
             }
         }
     }
+
     fn ToString() Result[string, StringError] {
         match self {
-            V4(ref v4) => {
+            V4(v4) => {
                 return v4.ToString()
             }
-            V6(ref v6) => {
+            V6(v6) => {
                 return v6.ToString()
             }
         }
@@ -130,6 +220,121 @@ impl Network {
                     return IpVersion.V6
                 }
             }
+        }
+    }
+}
+
+/**
+ * Splits CIDR text into its address and its prefix length.
+ */
+fn _SplitNetwork(text: string, parts: ref mut string[2]) Result[void, AddressError] {
+    let mut count: uint := 0
+    for part in text.Split("/") {
+        if count >= 2 {
+            return Err(AddressError.InvalidFormat)
+        }
+        parts[count] = part
+        count += 1
+    }
+    if count != 2 {
+        return Err(AddressError.InvalidFormat)
+    }
+    return Ok()
+}
+
+/**
+ * Parses one to three decimal digits without a redundant leading zero.
+ */
+fn _ParsePrefixLength(text: string) Result[uint8, AddressError] {
+    if text.SizeOf == 0 || text.SizeOf > 3 || (text.SizeOf > 1 && text.ByteAt(0) == byte('0')) {
+        return Err(AddressError.InvalidPrefixLength)
+    }
+
+    let mut value: uint := 0
+    let mut index: uint := 0
+    while index < text.SizeOf {
+        let current := text.ByteAt(index)
+        if current not in byte('0')..byte('9') {
+            return Err(AddressError.InvalidPrefixLength)
+        }
+        value = value * 10 + uint(current - byte('0'))
+        index += 1
+    }
+
+    let length := try uint8(value) {
+        Err(_) => return Err(AddressError.InvalidPrefixLength)
+    }
+    return Ok(length)
+}
+
+/**
+ * Keeps the leading prefixLength bits of an IPv4 address.
+ */
+fn _MaskIpv4(address: Ipv4Address, prefixLength: uint) Ipv4Address {
+    return _Ipv4FromOctets(
+        _MaskOctet(byte(address.A), prefixLength, 0),
+        _MaskOctet(byte(address.B), prefixLength, 8),
+        _MaskOctet(byte(address.C), prefixLength, 16),
+        _MaskOctet(byte(address.D), prefixLength, 24),
+    )
+}
+
+fn _MaskOctet(value: byte, prefixLength: uint, offset: uint) byte {
+    if prefixLength >= offset + 8 {
+        return value
+    }
+    if prefixLength <= offset {
+        return 0
+    }
+    let hostBits := offset + 8 - prefixLength
+    return (value >> hostBits) << hostBits
+}
+
+/**
+ * Keeps the leading prefixLength bits of an IPv6 address.
+ */
+fn _MaskIpv6(address: Ipv6Address, prefixLength: uint) Ipv6Address {
+    return _Ipv6FromSegments(
+        _MaskSegment(uint16(address.Segment0), prefixLength, 0),
+        _MaskSegment(uint16(address.Segment1), prefixLength, 16),
+        _MaskSegment(uint16(address.Segment2), prefixLength, 32),
+        _MaskSegment(uint16(address.Segment3), prefixLength, 48),
+        _MaskSegment(uint16(address.Segment4), prefixLength, 64),
+        _MaskSegment(uint16(address.Segment5), prefixLength, 80),
+        _MaskSegment(uint16(address.Segment6), prefixLength, 96),
+        _MaskSegment(uint16(address.Segment7), prefixLength, 112),
+    )
+}
+
+fn _MaskSegment(value: uint16, prefixLength: uint, offset: uint) uint16 {
+    if prefixLength >= offset + 16 {
+        return value
+    }
+    if prefixLength <= offset {
+        return 0
+    }
+    let hostBits := offset + 16 - prefixLength
+    return (value >> hostBits) << hostBits
+}
+
+fn _ContainsIpv4(network: Ipv4Network, address: Address) bool {
+    match address {
+        Address.V4(v4) => {
+            return network.Contains(v4)
+        }
+        Address.V6(_) => {
+            return false
+        }
+    }
+}
+
+fn _ContainsIpv6(network: Ipv6Network, address: Address) bool {
+    match address {
+        Address.V4(_) => {
+            return false
+        }
+        Address.V6(v6) => {
+            return network.Contains(v6)
         }
     }
 }

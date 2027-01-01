@@ -30,7 +30,7 @@ func TestNoAllocTargetRoots(t *testing.T) {
 					t.Fatal(p.Errors())
 				}
 				a := NewAnalyzerWithDepth(depth)
-				a.SetAllocationProfile(profile)
+				a.AssumeAllocationPolicy(profile)
 				errors := a.Analyze(program)
 				want := suffix == "invalid" && profile == "noalloc"
 				if !want {
@@ -64,7 +64,7 @@ func TestNoAllocTargetExecutionRelations(t *testing.T) {
 				t.Fatal(p.Errors())
 			}
 			a := NewAnalyzerWithDepth(depth)
-			a.SetAllocationProfile("noalloc")
+			a.AssumeAllocationPolicy("noalloc")
 			errors := a.Analyze(program)
 			if len(errors) != 1 || errors[0].ID != diagnostics.NoAllocViolation || errors[0].ProofState != diagnostics.ProofInvalid {
 				t.Fatal(name, errors)

@@ -40,7 +40,7 @@ func TestArenaNoAllocEffectBoundary(t *testing.T) {
 							t.Fatal(p.Errors())
 						}
 						a := NewAnalyzerWithScalarPlanAndDepth(scalar, depth)
-						a.SetAllocationProfile(profile)
+						a.AssumeAllocationPolicy(profile)
 						errors := a.Analyze(program)
 						if !negative {
 							if len(errors) != 0 {

@@ -87,7 +87,7 @@ LogicalResult verifyArenaFacts(Op op, Shape shape) {
   if (backing == "owned" && (!relation || *relation != "Owned" || !present(op.getProviderPlan())))
     return op.emitOpError("owned backing is Owned and names its resolved provider plan");
   // MD-136: the empty default owns its domain, borrows nothing and names its
-  // frozen provider plan (absent, or the interim hosted mapping).
+  // frozen provider plan (absent, or the system heap).
   if (backing == "none" && (!relation || *relation != "Owned" || nonZero(op.getRetainedBorrow()) || !present(op.getProviderPlan())))
     return op.emitOpError("an empty default Arena is Owned, retains no borrow and names its provider plan");
   if (!nonZero(op.getDomain()) || !present(op.getOrigin()) || !present(op.getAuthority()) ||

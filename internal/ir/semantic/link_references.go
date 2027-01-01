@@ -48,6 +48,11 @@ func (m *Module) LinkReferences() []LinkReference {
 			}
 			add(LinkReference{From: function.ID, Function: operation.Callee, Reason: reason})
 			add(LinkReference{From: function.ID, Static: operation.Static, Reason: "static storage"})
+			if operation.InlineAsm != nil {
+				for _, symbol := range operation.InlineAsm.Symbols {
+					add(LinkReference{From: function.ID, Function: symbol.Function, Static: symbol.Static, Reason: "asm symbol"})
+				}
+			}
 			table(function.ID, operation.InterfaceTable, map[InterfaceTableID]bool{})
 			if operation.Ownership != nil && operation.Ownership.DestructionPlan != "" {
 				for _, plan := range m.DestructionPlans {

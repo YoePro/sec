@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-31
-- **Last updated:** 2026-12-29 (MLIR function bodies); 2026-12-10 (owner decision: retire A3001); 2026-12-03 (§ 33(4a) hover detail per lsp_depth); 2026-11-30 (Amendment block-expression tooling); 2026-11-27 (cooperative compiler-work cancellation, § 4.1(12)); 2026-11-27 (MD-109 static materializer hover examples); 2026-11-23 (removed obsolete while-typing comparison deferral; stable chapter, subsection, and paragraph numbering from 2026-11-08)
+- **Last updated:** 2027-01-01 (one target-selection mechanism); 2026-12-29 (MLIR function bodies); 2026-12-10 (owner decision: retire A3001); 2026-12-03 (§ 33(4a) hover detail per lsp_depth); 2026-11-30 (Amendment block-expression tooling); 2026-11-27 (cooperative compiler-work cancellation, § 4.1(12)); 2026-11-27 (MD-109 static materializer hover examples); 2026-11-23 (removed obsolete while-typing comparison deferral; stable chapter, subsection, and paragraph numbering from 2026-11-08)
 - **Document revision:** 1
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/tooling/lsp.md`
@@ -328,8 +328,9 @@ reorganization.
 - same-directory, same-module source assembly through the compiler lexer,
   parser, AST, and Sema pipeline;
 - target-aware source selection (2026-10-04): one analysis sees only the
-  sibling and imported files whose `#target` matches the active target, as the
-  compiler does, so platform-specific files of one module (for example
+  sibling and imported files and declarations that `#target`, `@target` and
+  `@when` select for the active plan, through the compiler's one selection
+  mechanism, so platform-specific files of one module (for example
   `file.linux.amd64.sec` and `file.windows.amd64.sec` in `stdlib/os`) may
   declare the same names; the active target is the document's own `#target`,
   otherwise the project target when all its variants share one OS and
@@ -4367,3 +4368,14 @@ the values of that name are not claimed as uses and a rename is declined.
 
 (3) A rename writes the MLIR spelling of the new name in the body. It is declined
 when the body already uses that spelling, or when it is `%self`.
+
+---
+
+## § 38 Target selection
+
+The LSP uses the compiler's single source-selection evaluation for files,
+declaration groups and statements with a concrete plan from its plan-selection
+policy; a partial selector list or `arch: "any"` is not a target identity.
+Excluded source is parsed, shows its exclusion reason and effective selectors and
+keeps its syntax diagnostics, and batch and incremental analysis agree with a
+clean compilation for the same plan.

@@ -1,0 +1,3 @@
+module support
+
+test "support not selected by test import" { assert false }

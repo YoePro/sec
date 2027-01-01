@@ -46,6 +46,13 @@ integrations:
         description: The core surface declares TaskOutcome[T] and TaskSpawnError; trusted-core provenance prevents user code from shadowing their compiler-known identities.
       - id: CONC-000007
         description: 'Umbrella task examples synchronized and source-checked (2026-11-21, concurrency.md §7 revision 2.3): complete source examples handle creation as Result[Task[T], TaskSpawnError], consume the successful owner through await and retain TaskOutcome[T]; a nested application Result remains inside Completed and is classified separately from Failed(TaskError). Exact book fences are checked against the parsed source fixtures. Source-backed Sema tests verify inferred/resolved creation and await types at all mandatory analysis depths on 32/64-bit plans. CLI and unsaved LSP accept both published examples and reject infallible creation, awaiting the raw creation Result, direct-T await and flattened application results. Other umbrella snippets remain explicitly conceptual or type illustrations; no spawn block, runtime outcome production, process materialization or MD-128 failure-commit policy is introduced.'
+      - id: CONC-000013
+        description: Keep process-specific remaining work separate until processes.md is authored.
+        verifications:
+          - command: ls rules/concurrency/processes.md governance/concurrency_process.yaml
+            result: 'No work left, checked 2027-01-01: processes.md is authored and its remaining work is tracked in concurrency_process.yaml'
+            date: "2027-01-01"
+        completed: "2027-01-01"
     remaining:
       - id: CONC-000008
         description: Complete canonical boundary-transfer validation through frontend.transferability and analysis.transferability.
@@ -57,8 +64,6 @@ integrations:
         description: Complete lowering/runtime mappings without changing source semantics or relying on compiler-host facts.
       - id: CONC-000012
         description: Complete platform/runtime execution-capability resolution through compiler.platform-model and target-profile governance.
-      - id: CONC-000013
-        description: Keep process-specific remaining work separate until processes.md is authored.
     specification:
       required_tests:
         - id: execution-kind-distinction
@@ -202,6 +207,13 @@ integrations:
         description: Process execution isolation is retained as a separate semantic kind; unimplemented process-spawn realization is explicitly rejected rather than downgraded to task/thread execution.
       - id: CONC-000018
         description: Normative runtime-model revision 2.0 and companion governance integrated on 2026-11-13, preserving all 29 chapters and 109 existing paragraph IDs; three paragraphs added. This is documentation synchronization, not additional runtime implementation.
+      - id: CONC-000028
+        description: MD-133 (spawn-block result inference) was decided 2026-11-24 and is tracked in concurrency.tasks-v2. MD-129 (already-cancelled-parent creation and detach) was decided 2026-11-24 and is tracked in concurrency.spawn-v1. MD-128 (universal task/thread/process failure-transfer) was decided 2026-11-24 and its implementation is tracked in concurrency.spawn-v1.
+        verifications:
+          - command: grep -n 'MD-128\|MD-129\|MD-133' governance/concurrency_spawn.yaml governance/concurrency_task.yaml
+            result: 'Pointer only, checked 2027-01-01: the work is SPAWN-000013 to SPAWN-000024, TASK-000025 and TASK-000026'
+            date: "2027-01-01"
+        completed: "2027-01-01"
     remaining:
       - id: CONC-000019
         description: Validate complete target/runtime capabilities using immutable CompilationPlan facts for all source-visible execution kinds and context-sensitive waits, including absence of hidden host fallback.
@@ -221,8 +233,6 @@ integrations:
         description: Complete detached lifecycle cleanup/shutdown/reaping policies with explicit target-capability requirements and without automatic cancellation or invented source-level owners.
       - id: CONC-000027
         description: Complete Semantic IR facts, verifier contracts, target lowering, diagnostics and LSP presentation of runtime capability failures and preservation of source ownership/cancellation/completion semantics.
-      - id: CONC-000028
-        description: MD-133 (spawn-block result inference) was decided 2026-11-24 and is tracked in concurrency.tasks-v2. MD-129 (already-cancelled-parent creation and detach) was decided 2026-11-24 and is tracked in concurrency.spawn-v1. MD-128 (universal task/thread/process failure-transfer) was decided 2026-11-24 and its implementation is tracked in concurrency.spawn-v1.
     specification:
       required_tests:
         - id: runtime-kind-distinction

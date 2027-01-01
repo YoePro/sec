@@ -1,0 +1,10 @@
+module main
+// want: unresolved at scope exit
+
+type Job Task[int]
+
+fn Run(-> first: Task[int], -> second: Task[int]) void {
+ let mut job := Job(<-first)
+ join job
+ job = Job(<-second)
+}

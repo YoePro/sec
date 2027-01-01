@@ -337,12 +337,12 @@ LogicalResult SecDialect::verifyOperationAttribute(Operation *operation,
             (isa<RawPtrReadOp, RawPtrWriteOp>(nested) && nested->getOperand(0).getDefiningOp<LoweredTypedAddressOp>()))
           return;
         hasRawPointer |= bool(findOperationType(nested, [](Type type) {
-          return isa<RawPtrType>(type);
+          return isa<RawPtrType, AtomicType>(type);
         }));
       });
       if (hasRawPointer)
         return operation->emitError()
-               << "raw-pointer types require schema 20, module declares schema "
+               << "raw-pointer and atomic types require schema 20, module declares schema "
                << number;
     }
     // Places and direct references exist from schema 11 (SEC-MLIR-P15).

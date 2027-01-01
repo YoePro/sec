@@ -2039,3 +2039,41 @@ reports:
     regression_tests:
       - internal/ir/semantic/decimal_convert_plan_width_test.go
       - cmd/compiler/decimal_thirty_two_bit_native_test.go
+
+  - id: BUG-000085
+    title: Compiler-known testing operations fail in direct match expression arms
+    status: fixed
+    fixed: "2027-01-01"
+    severity: medium
+    kind: implementation-bug
+    reported: "2027-01-01"
+    report: fixed/BUG-000085-testing-expression-arms.md
+    area: semantic-ir-test-boundary
+    rulebooks:
+      - rules/tooling/testing.md
+      - rules/control-flow/flowcontrol_match.md
+    governance:
+      - tooling.language-testing
+    evidence: >-
+      Claude reported testing.Fail as a direct match arm rejected by native lowering.
+      Reproduced with testdata/tooling/testing_expression_arms/expression_test.sec:
+      sec test --json accepts Sema (compiled true, diagnostics 0) but reports all
+      three selected Pass/Fail/Skip tests execution-unavailable because Semantic IR
+      stops at unresolved function call. The native CLI returns 4; go run wraps it.
+    resolution: >-
+      Expression calls now consume canonical ResolvedTestingOperation facts and
+      reuse the statement testing-operation producer. Sema joins match result
+      types only from continuing canonical arm flows (extracted from analyzer.go
+      into match_arm_result.go). Semantic IR lowers terminal expression arms as
+      invocation exits, without a fabricated result or continuation edge.
+      Native regression verifies 11 invocations: 4 Passed, 5 deliberately Failed,
+      2 deliberately Skipped, no unavailable or execution-failed result; cleanup,
+      monotonic failure and nested invocation boundaries are preserved.
+      Focused native regression PASS 13.280s; existing native harness/subtest/defer
+      regressions PASS 82.447s; Sema match/testing matrix PASS 1.206s and IR 1.512s;
+      focused IR 0.064s, traceability 0.703s and vet passed under the 2 GiB cap.
+    regression_tests:
+      - internal/sema/testing_expression_arms_test.go
+      - internal/ir/semantic/testing_expression_arms_test.go
+      - cmd/compiler/testing_expression_arms_test.go
+      - testdata/tooling/testing_expression_arms/expression_test.sec

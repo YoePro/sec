@@ -1,0 +1,3 @@
+module unrelated
+
+test "unrelated not selected" { assert false }

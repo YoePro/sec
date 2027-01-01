@@ -95,7 +95,7 @@ func TestImpossibleTargetSelection(t *testing.T) {
 	} {
 		for form, source := range map[string]string{
 			"statement": "module main\n\n@target(%s)\nfn Chosen() int { return 1 }\n",
-			"file":      "@target(%s)\n\nmodule main\n\nfn Chosen() int { return 1 }\n",
+			"file":      "#target(%s)\n\nmodule main\n\nfn Chosen() int { return 1 }\n",
 		} {
 			t.Run(form+" "+selectors, func(t *testing.T) {
 				program := parser.New(lexer.NewWithFile(fmt.Sprintf(source, selectors), "main.sec")).Parse().Program

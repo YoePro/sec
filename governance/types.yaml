@@ -1053,6 +1053,14 @@ integrations:
         description: 'the umbrella point for list, map, set and shaped types is retired as a duplicate: frontend.collections owns lists, maps and sets, and the frontend.shaped-* entries own the shaped types, each with its own open points (2026-12-27)'
       - id: TYPE-000221
         description: 'the umbrella point for fixed arrays, dynamic arrays, slices, references and defaultability is finished: sema.place-analysis and frontend.default-values have no open points, and what is left of array coercion (MD-149) is stated in frontend.collections (2026-12-27)'
+      - id: TYPE-000434
+        description: A character literal whose scalar does not fit the target integer type, such as byte(€), passes sec check without a diagnostic and stops only in lowering; it must be the same constant-range error as an integer literal (types.md § 25(7); found 2027-01-01)
+        created: "2027-01-01"
+        verifications:
+          - command: go test ./internal/sema -run 'CharacterLiteralConversionRange|CharRune|Conversion'
+            result: 'PASS: a character literal outside the target type is a constant-range error for byte, int8, uint16 and a named integer, and S1138 for char'
+            date: "2027-01-01"
+        completed: "2027-01-01"
     partial: []
     remaining:
       - id: TYPE-000222
@@ -1580,6 +1588,8 @@ integrations:
       - rules/mlir/semantic-ir/sec_semantic_ir_named_contracts_package22.md
       - rules/mlir/dialect-versions/sec_mlir_dialect_v18.md
       - rules/mlir/lowering-versions/sec_mlir_lowering_v18.md
+      - rules/corrections/applied/MD-171-partial-writes-and-aggregate-contracts-correction-20270101-20270101.md
+      - rules/memory/borrowing.md
     code:
       - internal/ir/semantic/integer_conversion.go
       - internal/sema/integer_conversion.go
@@ -1667,6 +1677,12 @@ integrations:
       - rules/mlir/normative-sync/sec_p20_p21_conversion_compatibility_package22.md
       - rules/mlir/packages/sec-mlir-dialect_package22_decision-index.md
       - rules/mlir/packages/sec-mlir-dialect_package22-implementation-report.md
+      - internal/sema/constrained_parts.go
+      - internal/sema/partial_writes.go
+      - internal/sema/aggregate_membership.go
+      - internal/sema/constrained_construction.go
+      - internal/ir/semantic/partial_writes.go
+      - internal/ir/semantic/aggregate_membership.go
     tests:
       - testdata/build/native/constrained_update_arithmetic.sec
       - TestTryHoverShowsConstrainedUpdateChannel (cmd/lsp/hover_try_test.go)
@@ -1784,6 +1800,11 @@ integrations:
       - internal/ir/semantic/remainder_effects_test.go
       - cmd/compiler/named_contract_noalloc_test.go
       - testdata/build/native/named_contract_noalloc.sec
+      - internal/sema/constrained_parts_test.go
+      - internal/sema/aggregate_membership_test.go
+      - internal/ir/semantic/partial_writes_test.go
+      - cmd/compiler/partial_writes_test.go
+      - cmd/compiler/aggregate_membership_test.go
     implemented:
       - id: TYPE-000280
         description: 'unique direct-element equality (2026-10-09): shared FirstDuplicate uses the resolved semantic equality callback and source order rather than representation, spelling, hashing or recursive uniqueness. Sema rejects non-comparable direct elements, including concrete generic instantiations, and proves duplicates using contextual scalar CTE, immutable module bindings, enum members, decoded strings, exact decimals and resolved fixed-array/struct values with omitted scalar/struct defaults. Equality may recursively compare one aggregate value; it never requires that aggregate''s own elements to be unique.'
@@ -1991,11 +2012,35 @@ integrations:
         description: 'explicit type defaults over the whole compile-time value domain (closed 2026-12-27; default_values.md §§ 7, 9, 18, 28-29, 31-34, 49; contracts.md § 11): a default may be any expression the compile-time evaluator executes - calls, fields, indexing, try, match, enum-to-integer and enum-to-string conversions - and any value without run-time allocation, including fixed arrays with distinct elements, structs, unions, Option and the empty dynamic array, list and set. Length, uniqueness and element contracts are checked, and an illegal expression gets its ordinary diagnostic instead of an evaluator limitation. Fixed on the way - a default computed by a function was treated as 0 by flow analysis; an array of a struct with an explicit default was zero-filled; match, field writes and references on a named union, Option or struct stopped the compiler because the layout record lost variants and field offsets. Tests: TestExplicitDefaultsAcceptEveryCompileTimeValue, TestExplicitDefaultRejections, TestDefaultFromFunctionIsTheVariablesValue, native explicit_type_defaults.sec'
       - id: TYPE-000382
         description: 'unique over every element type and named aggregates at run time (closed 2026-12-27; contracts.md §§ 7(5), 9(8), 12, 13.1; types.md § 22.1): unique compares strings, enums, bools, named values, structs, unions and nested arrays with their own ==; a union without payloads checks its membership contract when it is converted at run time; a named struct, union or fixed array converts to and from the type it names, and an element or field of one is written, borrowed and compound-assigned like one of that type (an element write to a named array stopped the compiler before). Tests: TestAggregateContractConversionPlans, TestNamedArrayElementWrites, native unique_contract_elements.sec, unique_contract_trap.sec and named_aggregate_values.sec, lit named-aggregates and invalid-named-aggregates'
-    partial:
+      - id: TYPE-000433
+        description: 'Mutable borrows of constrained projections (contracts.md § 17.2; borrowing.md mutable projections; rules/corrections/applied/MD-171-partial-writes-and-aggregate-contracts-correction-20270101-20270101.md § 3): reject a ref mut to a part, through nested projections, reborrows, mutable receivers, mutable slices and iteration, when a write through it could affect an enclosing contract, permit it when it provably cannot (a length-only fixed array), keep shared borrows and whole constrained mutable borrows, and make no inherited member, setter or compiler-known mutating operation bypass a contract. Sema accepts such a mutable borrow today.'
+        created: "2027-01-01"
+        expectation: 'T04: Shared projected borrow and whole constrained mutable borrow are legal; contract-affecting projected mutable borrow is rejected. T05: Fixed-array length-only contract permits an otherwise legal mutable element borrow; nested/reborrow/receiver/slice/iteration routes cannot evade an affected outer contract.'
+        verifications:
+          - command: go test ./internal/sema -run ConstrainedParts|PartialWrite; go test ./internal/ir/semantic -run PartialWrite; go test ./cmd/compiler -run ^TestPartialWrites$
+            result: PASS on 2027-01-01 (TestConstrainedParts and the sema matrix testdata/sema/constrained_parts; native fixture exits 42 and the unhandled violation traps)
+            date: "2027-01-01"
+        completed: "2027-01-01"
+      - id: TYPE-000432
+        description: 'Checked direct partial writes of constrained values (contracts.md §§ 17.1, 17.3; collections.md element writes; rules/corrections/applied/MD-171-partial-writes-and-aggregate-contracts-correction-20270101-20270101.md §§ 2, 4): one canonical checked-mutation model for element, field and payload writes consumed by Sema, Semantic IR, MLIR/native lowering and other execution paths; validate the candidate against the effective contracts of the value and every enclosing constrained value, inner to outer, before commit; keep the old value, ownership, reserved move source and cleanup on failure; panic with ContractFailure without try and use the existing ContractError or ConversionError channel with it, arithmetic failure first in compound writes; no hidden allocation or whole-value copy. Today Sema accepts such writes and native lowering stops at an element write to a constrained unique array.'
+        created: "2027-01-01"
+        expectation: 'T01: Valid unique fixed-array element write succeeds; invalid duplicate write fails with Unique and the correct declaration index. T02: Fallible failed partial assignment preserves the previous destination, including ownership/cleanup obligations; unchecked failure follows panic policy. T03: Compound partial write: arithmetic failure precedes contract checking; successful arithmetic with invalid contract candidate reports the contract failure. T06: Nested constrained candidates check inside out; first failure within a type follows canonical contract order, including inheritance; diagnostic attribution identifies the actual declaration. T09: RHS and Place evaluation occurs once; displaced owning value is destroyed only after successful validation; reserved move availability and temporary cleanup obey existing failure rules. T10: Lowering performs no hidden allocation or mandatory whole-aggregate copy. Optimized unique-element validation preserves canonical failure and equality behavior.'
+        verifications:
+          - command: go test ./internal/sema -run ConstrainedParts|PartialWrite; go test ./internal/ir/semantic -run PartialWrite; go test ./cmd/compiler -run ^TestPartialWrites$
+            result: PASS on 2027-01-01 (TestPartialWrites and the sema matrix testdata/sema/constrained_parts; native fixture exits 42 and the unhandled violation traps)
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: TYPE-000383
-        description: 'membership over values with parts (contracts.md §§ 5(1), 7; narrowed 2026-12-27): `in [...]` accepts every type whose values have no parts, at compile time and at run time. A struct, a union with a payload and a fixed array are still rejected as base types; the compile-time values and their equality exist, but what a write to one part of such a value means is MD-171, which also decides element writes to a unique array (today a named boundary)'
+        description: "Membership over values with parts (contracts.md §§ 5, 7, 12, 13.1, 17.4; rules/corrections/applied/MD-171-partial-writes-and-aggregate-contracts-correction-20270101-20270101.md § 5). `in [...]` accepts structs, fixed arrays and unions with payloads with their existing equality. Every construction of a constrained value (literal, variant, fill, new, default, checked conversion) is decided at compile time when its value is known; otherwise the whole value is checked before it is published, with ContractError, or ConversionError in a checked conversion, under try and the ContractFailure panic without it. An init that can fail keeps its own failure point before the contract. A partial write compares the candidate part by part through its storage and never loads or rebuilds the whole value. The compile-time evaluator applies the same rules. Also fixed on the way: a checked conversion between two constrained numeric types of one carrier is lowered, and the element stride of a machine value without a layout record (string, char, uint8) is its own size."
+        expectation: "T07: Aggregate membership: valid and invalid compile-time values and runtime constructions for supported structs, fixed arrays and payload unions; no new equality semantics. T08: Aggregate membership partial write succeeds only if the resulting aggregate is a listed value; failure preserves the destination."
+        verifications:
+          - command: go test ./internal/sema -run '^(TestAggregateMembership|TestConstrainedConstructionPlans)$' && go test ./internal/ir/semantic -run '^TestMembershipPartialWriteOperations$' && go test ./cmd/compiler -run '^(TestAggregateMembership|TestNamedContractConversionRuns|TestPartialWrites)$'
+            result: PASS on 2027-01-01 (sema matrix testdata/sema/aggregate_membership; native fixture exits 42 and the unhandled violation traps; named-contracts.mlir checked with FileCheck)
+            date: "2027-01-01"
+        completed: "2027-01-01"
+    partial:
       - id: TYPE-000384
-        description: 'Started (moved to partial 2026-12-14; the text records the done part and what remains): runtime collection-shaped minLen, maxLen, exactLen, notEmpty and unique validation. Done for constrained named fixed arrays (contracts.md §§ 9(4), 9(6)-(8), 12, 13.1): a named fixed array is a named Semantic IR type over its array (named.convert in Semantic IR, the Sec dialect and SecToLLVM, where sec-lower-tagged-values erases the identity); its extent decides every length and notEmpty contract, so Some3(v) is an unchecked conversion without try (fixedArrayContractsDecided); unique over more than one element is the one runtime predicate, two nested bounded loops over every pair of direct elements with the element''s own ==. Tests: TestFixedArrayContractConversionPlan, TestNamedFixedArrayContractConversion (native exit 42 and the trap; a mutated expected code failed with exit 1 before being restored), lit named-array and invalid-named-array. Remaining: owning dynamic arrays T[] and borrowed slices (named dynamic-array/slice carriers through every element, length and ownership operation, runtime length predicates, unique over the runtime length) with MD-135 failure ownership: a reserved `<-place` source keeps its owner''s cleanup obligation and is available on the failure edge, a temporary is destroyed at its full-expression cleanup boundary, and unique over elements that need destruction.'
+        description: "Started (moved to partial 2026-12-14; the text records the done part and what remains): runtime collection-shaped minLen, maxLen, exactLen, notEmpty and unique validation. Done for constrained named fixed arrays (contracts.md §§ 9(4), 9(6)-(8), 12, 13.1): a named fixed array is a named Semantic IR type over its array (named.convert in Semantic IR, the Sec dialect and SecToLLVM, where sec-lower-tagged-values erases the identity); its extent decides every length and notEmpty contract, so Some3(v) is an unchecked conversion without try (fixedArrayContractsDecided); unique over more than one element is the one runtime predicate, two nested bounded loops over every pair of direct elements with the element's own ==. Tests: TestFixedArrayContractConversionPlan, TestNamedFixedArrayContractConversion (native exit 42 and the trap; a mutated expected code failed with exit 1 before being restored), lit named-array and invalid-named-array. Remaining: owning dynamic arrays T[] and borrowed slices (named dynamic-array/slice carriers through every element, length and ownership operation, runtime length predicates, unique over the runtime length) with MD-135 failure ownership: a reserved `<-place` source keeps its owner's cleanup obligation and is available on the failure edge, a temporary is destroyed at its full-expression cleanup boundary, and unique over elements that need destruction. The same list covers a partial write inside such a runtime-length unique container and a checked write of an owned part, which are still named lowering boundaries (MD-171 §§ 3-5)."
     remaining:
       - id: TYPE-000385
         description: define the canonical regular-expression syntax/engine (MD-010), then replace S1058 with compile-time pattern validation, literal/default proofs, and runtime regex validation

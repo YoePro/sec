@@ -63,11 +63,6 @@ func (fb *functionBuilder) p15Reference(expr ast.Expression) (builtValue, error)
 		if !plan.Facts.Checkable() {
 			return builtValue{}, fb.unsupported("uncheckable safe reference (neither proven nor dynamically checkable)", token)
 		}
-		if plan.Facts.MutableAuthority {
-			if err := fb.partWriteAllowed(expr); err != nil {
-				return builtValue{}, err
-			}
-		}
 		if plan.Temporary {
 			if expr == fb.temporarySource {
 				// Producing the owned value itself: no borrow applies yet.

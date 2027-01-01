@@ -6,11 +6,12 @@ import (
 	"slices"
 	"testing"
 
+	"sec/internal/ast"
 	platformtarget "sec/internal/platform/target"
 )
 
-// `#target` and file-level `@target` choose files alike, and a selector that is
-// not written restricts nothing.
+// A `#target` chooses files through the plan's selection; `@target` on a
+// declaration does not, and an excluded file is returned for its syntax.
 // Rules: rules/foundations/attributes.md — §§ 15, 17, 25; rules/platform/platform_model.md — § 22.
 func TestTargetSourcesFollowTheirDirectives(t *testing.T) {
 	root := t.TempDir()
@@ -19,9 +20,9 @@ func TestTargetSourcesFollowTheirDirectives(t *testing.T) {
 		"mention.sec":  "module m\n// see @target and #target\n",
 		"legacy.sec":   "#target(os: \"linux\", arch: \"amd64\")\nmodule m\n",
 		"any.sec":      "#target(os: \"linux\", arch: \"any\")\nmodule m\n",
-		"os.sec":       "@target(os: \"linux\")\nmodule m\n",
-		"arch.sec":     "@target(arch: \"arm64\")\nmodule m\n",
-		"windows.sec":  "@target(os: \"windows\", arch: \"amd64\")\nmodule m\n",
+		"os.sec":       "#target(os: \"linux\")\nmodule m\n",
+		"arch.sec":     "#target(arch: \"arm64\")\nmodule m\n",
+		"windows.sec":  "#target(os: \"windows\", arch: \"amd64\")\nmodule m\n",
 		"declared.sec": "module m\n\n@target(os: \"windows\")\nfn F() int { return 1 }\n",
 		"absent.sec":   "",
 	}
@@ -45,7 +46,18 @@ func TestTargetSourcesFollowTheirDirectives(t *testing.T) {
 		{platformtarget.Target{OS: "windows", Arch: "amd64"}, []string{"absent.sec", "all.sec", "declared.sec", "mention.sec", "windows.sec"}},
 	} {
 		got := []string{}
-		for _, file := range TargetSources(files, test.target, os.ReadFile) {
+		selected, excluded := TargetSources(files, test.target, os.ReadFile, func(program *ast.Program) bool {
+			for _, directive := range program.FileTargetDirectives() {
+				if directive.OS != "" && directive.OS != test.target.OS || directive.Arch != "" && directive.Arch != "any" && directive.Arch != test.target.Arch {
+					return false
+				}
+			}
+			return true
+		})
+		if len(selected)+len(excluded) != len(files) {
+			t.Errorf("%v: %d selected and %d excluded of %d", test.target, len(selected), len(excluded), len(files))
+		}
+		for _, file := range selected {
 			got = append(got, filepath.Base(file))
 		}
 		if !slices.Equal(got, test.want) {

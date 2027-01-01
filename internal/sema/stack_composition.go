@@ -123,6 +123,7 @@ type stackCompositionValue struct {
 // "Foreign, runtime, and platform calls", "Error and panic paths", and "Physical stack domains".
 // Recursive proof use follows "Recursive SCC stack contribution" and
 // "Recursive progress must cover relevant transitions".
+// Declared asm stack follows rules/platform/inline_assembly.md — § 158.3.
 // Legacy opaque invocations are represented by canonical unknown-callee effect
 // sites rather than outgoing edges; they must not be mistaken for leaf bodies.
 func composeKnownStack(graph *CallGraph, own map[CallableID]StackBound, contracts *StackCallableContractStore, external *StackExternalContractStore, level StackMeasurementLevel, plan string, proofs []*StackRecursionDepthProof) map[CallableID]stackCompositionValue {
@@ -239,6 +240,25 @@ func composeKnownStack(graph *CallGraph, own map[CallableID]StackBound, contract
 				result.evidence = mergeStackEvidence(result.evidence, stackBoundaryEvidence([]StackFrameContribution{frame}, boundary))
 			}
 		}
+		for _, site := range graph.asmStack[id] {
+			if site.Call {
+				continue
+			}
+			// The declared extra stack of an asm lies on top of the frame; what
+			// an opaque asm uses is unknown (inline_assembly.md § 158.3).
+			candidate, detail := UnknownStackBound(), "asm runs code with unknown stack use"
+			if !site.Opaque {
+				bytes, _ := NewUpperStackBound(site.Bytes)
+				candidate, detail = composeStackCall(own[id], bytes), "own frame plus the declared stack of an asm"
+			}
+			boundary := StackCauseStep{Callable: id, Source: site.Source, Detail: detail}
+			if site.Opaque {
+				result.evidence = mergeStackEvidence(result.evidence, stackBoundaryEvidence([]StackFrameContribution{frame}, boundary))
+			}
+			if stackCompositionStronger(candidate, result.bound) {
+				result.bound, result.cause = candidate, []StackCauseStep{boundary}
+			}
+		}
 		for _, site := range sites {
 			callee, externalBound := externalStackCallContribution(graph, site, external, level, plan)
 			if !externalBound {
@@ -249,7 +269,14 @@ func composeKnownStack(graph *CallGraph, own map[CallableID]StackBound, contract
 				}
 			}
 			result.evidence = mergeStackEvidence(result.evidence, prependStackEvidence(frame, callee.evidence))
-			candidate := composeStackCall(own[id], callee.bound)
+			frameAtCall := own[id]
+			for _, asm := range graph.asmStack[id] {
+				if asm.Call && asm.Source == site.Source {
+					bytes, _ := NewUpperStackBound(asm.Bytes)
+					frameAtCall = composeStackCall(frameAtCall, bytes)
+				}
+			}
+			candidate := composeStackCall(frameAtCall, callee.bound)
 			if stackCompositionStronger(candidate, result.bound) {
 				result.bound = candidate
 				result.cause = append([]StackCauseStep{{Callable: id, Source: node.Declaration, Detail: "own frame plus maximum callee contribution"}}, callee.cause...)

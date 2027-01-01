@@ -3,6 +3,8 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"sec/internal/testsupport"
 )
 
 // `atomic.Fence(order)` resolves in the core atomic namespace, requires one
@@ -37,19 +39,25 @@ func TestAtomicFenceSurface(t *testing.T) {
 	}
 }
 
-// emit-ir prints the atomic.fence operation with its established order and
-// capability obligation; Sec MLIR emission fails closed with no output. The
-// registered target has no atomic capability facts, so the MD-095 gate stops
-// it as unverifiable (atomics.md §§ 37A(12), 40(2), 47(9)) before the
-// missing fence lowering would.
+// The fence keeps its order from Semantic IR through Sec MLIR to LLVM. On a
+// target whose atomic facts are not verified, emission fails closed with no
+// output, as a missing proof and not as a source error (MD-095).
+// Rules: rules/concurrency/atomics.md — §§ 37A(12), 40(2), 47(9).
 func TestAtomicFenceEmitRoutes(t *testing.T) {
+	testsupport.RequireSecMLIROptPath(t)
 	file := "../../testdata/sema/atomic_fence_lowering_valid.sec"
-	stdout, stderr, code := runCLIForDiagnostics(t, "emit-ir", file)
-	if code != 0 || !strings.Contains(stdout, "atomic.fence order=Release") {
-		t.Fatalf("emit-ir: %d %s %s", code, stdout, stderr)
+	for command, want := range map[string]string{"emit-ir": "atomic.fence order=Release", "emit-sec-mlir": `"sec.atomic.fence"() {order = "Release"}`, "emit-llvm": "fence release"} {
+		args := []string{command, file, "--target", "linux-amd64"}
+		if command == "emit-llvm" {
+			args = append(args, "-o", "-")
+		}
+		stdout, stderr, code := runCLIForDiagnostics(t, args...)
+		if code != 0 || !strings.Contains(stdout, want) {
+			t.Errorf("%s: %d %s %s", command, code, stdout, stderr)
+		}
 	}
-	stdout, stderr, code = runCLIForDiagnostics(t, "emit-sec-mlir", file)
+	stdout, stderr, code := runCLIForDiagnostics(t, "emit-sec-mlir", file, "--target", "linux-armv6")
 	if code == 0 || stdout != "" || !strings.Contains(stderr, "[S1265]") || !strings.Contains(stderr, "insufficient atomic capability evidence") || !strings.Contains(stderr, "atomic.Fence in main::Publish() cannot be verified for Ordinary") {
-		t.Fatalf("emit-sec-mlir: %d %q %s", code, stdout, stderr)
+		t.Fatalf("unverified target: %d %q %s", code, stdout, stderr)
 	}
 }

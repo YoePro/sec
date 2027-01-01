@@ -1,0 +1,143 @@
+module main
+
+// Every element kind: an enum, a named type, bool, narrow integers and int, as
+// a local, a static, a field, an array element and a field of self. The exit
+// status names the failing case.
+enum State: uint8 {
+    Idle    = 0
+    Running = 1
+    Stopped = 2
+}
+
+type Count uint64
+
+type Flags struct {
+    Ready: Atomic[bool],
+    Level: Atomic[int8],
+    Mask:  Atomic[uint16],
+}
+
+type Counter struct {
+    Value: Atomic[int],
+}
+
+impl Counter {
+    fn Next() int {
+        return self.Value.FetchAdd(1)
+    }
+}
+
+let Phase: Atomic[State] := Atomic(State.Idle)
+let Hits:  Atomic[int32] := Atomic(-3)
+
+fn Advance(phase: ref Atomic[State], from: State, to: State) bool {
+    match phase.CompareExchange(from, to, MemoryOrder.AcqRel, MemoryOrder.Acquire) {
+        Exchanged => {
+            return true
+        }
+        NotExchanged(_) => {
+            return false
+        }
+    }
+}
+
+fn Enums() int {
+    if !Advance(ref Phase, State.Idle, State.Running) {
+        return 1
+    }
+    if Advance(ref Phase, State.Idle, State.Stopped) {
+        return 2
+    }
+    if Phase.Load(MemoryOrder.Acquire) != State.Running {
+        return 3
+    }
+    return 0
+}
+
+fn Small() int {
+    let flags := Flags { Ready: Atomic(false), Level: Atomic(-5), Mask: Atomic(0xF0) }
+    flags.Ready.Store(true, MemoryOrder.Release)
+    if !flags.Ready.Load(MemoryOrder.Acquire) {
+        return 1
+    }
+    if flags.Level.FetchSub(3, MemoryOrder.Relaxed) != -5 {
+        return 2
+    }
+    if flags.Level.Load() != -8 {
+        return 3
+    }
+    if flags.Mask.FetchOr(0x0F) != 0xF0 {
+        return 4
+    }
+    if flags.Mask.FetchAnd(0x3C) != 0xFF {
+        return 5
+    }
+    if flags.Mask.FetchXor(0xFF) != 0x3C {
+        return 6
+    }
+    if flags.Mask.Load() != 0xC3 {
+        return 7
+    }
+    return 0
+}
+
+fn Named() int {
+    let count: Atomic[Count] := Atomic(Count(5))
+    let before := count.Swap(Count(8))
+    if uint64(before) != 5 {
+        return 1
+    }
+    if uint64(count.Load()) != 8 {
+        return 2
+    }
+    return 0
+}
+
+fn Arrays(index: int) int {
+    let slots: Atomic[uint32][3] := [Atomic(1), Atomic(2), Atomic(3)]
+    slots[index].FetchAdd(40)
+    if slots[1].Load() != 42 {
+        return 1
+    }
+    if slots[0].Load() + slots[2].Load() != 4 {
+        return 2
+    }
+    return 0
+}
+
+fn Main() int {
+    let enums := Enums()
+    if enums != 0 {
+        return 10 + enums
+    }
+    let small := Small()
+    if small != 0 {
+        return 20 + small
+    }
+    let named := Named()
+    if named != 0 {
+        return 30 + named
+    }
+    let arrays := Arrays(1)
+    if arrays != 0 {
+        return 40 + arrays
+    }
+    let counter := Counter { Value: Atomic(7) }
+    if counter.Next() != 7 {
+        return 51
+    }
+    if counter.Next() != 8 {
+        return 52
+    }
+    if Hits.FetchAdd(3) != -3 {
+        return 53
+    }
+    if Hits.Load() != 0 {
+        return 54
+    }
+    return 42
+}
+
+fn main() int {
+    return Main()
+}

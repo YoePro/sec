@@ -11,18 +11,19 @@ import (
 )
 
 // selectTestCommandSources resolves explicit project scope through the shared
-// compiler catalog/resolver. Existing input/default discovery remains the
-// compatibility path until named Target and positional migration are complete.
+// compiler catalog/resolver, including the production modules already selected
+// for a named Target default. Positional filesystem inputs keep their separate
+// compatibility path until migration is complete.
 // Rules: rules/tooling/cli.md §§12.2-12.6; rules/tooling/testing.md §§28.3-28.7.
 func selectTestCommandSources(command testCommand) ([]testSourceGroup, error) {
 	if len(command.modules)+len(command.files) == 0 {
-		if err := rejectNamedTestDefaultScope(command.inputs); err != nil {
+		if err := rejectMixedNamedTestInputs(command.inputs); err != nil {
 			return nil, err
 		}
 		return selectTestSourceGroups(command.inputs)
 	}
 	if len(command.inputs) != 0 {
-		return nil, fmt.Errorf("project --module/--file scope cannot be combined with legacy positional inputs; named Target test execution is not implemented yet")
+		return nil, fmt.Errorf("project --module/--file scope cannot be combined with legacy positional inputs; use one declared Target name for plan context")
 	}
 	selected, err := selectProjectCommandSources(command.target, selection.Request{Modules: command.modules, Files: command.files, TestsOnly: true})
 	if err != nil {
@@ -48,11 +49,11 @@ func selectTestCommandSources(command testCommand) ([]testSourceGroup, error) {
 	return groups, nil
 }
 
-// rejectNamedTestDefaultScope keeps a declared logical Target from
-// falling back to a same-named physical directory. Existing manifest validators
-// retain ownership of malformed/unavailable project contexts on legacy inputs.
+// rejectMixedNamedTestInputs keeps a logical Target in mixed legacy inputs from
+// falling back to a same-named directory. Single named Targets were resolved by
+// selectTestCommandPlans before source selection.
 // Rules: rules/tooling/cli.md §§12.2.1,12.5-12.6.
-func rejectNamedTestDefaultScope(inputs []string) error {
+func rejectMixedNamedTestInputs(inputs []string) error {
 	if len(inputs) == 0 {
 		return nil
 	}
@@ -71,7 +72,7 @@ func rejectNamedTestDefaultScope(inputs []string) error {
 	for _, target := range manifest.Targets() {
 		for _, input := range inputs {
 			if input == target.Name {
-				return fmt.Errorf("named Target default production-graph test selection for %q is not implemented yet; use --module or --file for explicit project scope", input)
+				return fmt.Errorf("named test Target %q cannot be mixed with positional source inputs; use one Target name and optional --module or --file scope", input)
 			}
 		}
 	}

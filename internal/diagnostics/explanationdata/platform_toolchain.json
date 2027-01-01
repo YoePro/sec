@@ -1193,5 +1193,41 @@
       "S1337"
     ],
     "since": "Sec 0.1.1"
+  },
+  "S1342": {
+    "description": "A named asm output has no type.",
+    "explanation": "The output is a new Sec value, and its type is part of the asm contract. It does not follow from the return type of the function or from the width of the register. Rules: rules/platform/inline_assembly.md, section 158.1.",
+    "common_causes": [
+      "Code from before 2027, when the type came from the function."
+    ],
+    "valid_alternatives": [
+      "Write the type after the name.",
+      "Write the register alone when the program does not use the value."
+    ],
+    "example": "Scenario: outputs: rax(result) becomes outputs: rax(result: int64).",
+    "related": [
+      "S1207"
+    ],
+    "since": "Sec 0.1.1"
+  },
+  "S1343": {
+    "description": "A section or attribute of an asm says something that cannot be true.",
+    "explanation": "The sections of a structured asm are promises that the compiler relies on. It rejects a promise that it knows is wrong, such as an alias with two meanings, a stack size below zero, a memory range that is larger than its storage, or @noPanic on an asm that calls a function that may panic. Rules: rules/platform/inline_assembly.md, section 158.",
+    "common_causes": [
+      "Two operands with the same alias.",
+      "An immediate that is not a constant or does not fit the instruction.",
+      "An output on an asm with noreturn.",
+      "A memory range that is too large."
+    ],
+    "valid_alternatives": [
+      "Correct the section so that it describes the instructions.",
+      "Remove the attribute that is not true."
+    ],
+    "example": "Scenario: stack: -8 is an error, and so is write(value.Ptr, 16) for an 8-byte value.",
+    "related": [
+      "S1335",
+      "S1336"
+    ],
+    "since": "Sec 0.1.1"
   }
 }

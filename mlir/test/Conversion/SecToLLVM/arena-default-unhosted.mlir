@@ -1,7 +1,7 @@
 // RUN: sec-mlir-opt %s --sec-lower-strings | FileCheck %s
 // Rules: rules/memory/arena.md §§ 46, 131(3), 131(7), 132(5); rules/memory/layout.md
 // § 21(8) (MD-168); rules/platform/target_profiles.md § 41A(10).
-// Without the interim hosted provider no Arena can own system-heap backing:
+// Without the system heap no Arena can own system-heap backing:
 // a default Arena's Reset, headroom and implicit destruction, and the
 // Release of a received Arena whose provider is absent, lower without any
 // helper, so a freestanding module references neither malloc nor free.

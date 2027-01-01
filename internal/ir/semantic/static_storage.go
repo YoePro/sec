@@ -291,9 +291,10 @@ func (b *builder) registerStatic(static sema.ResolvedStatic, owner string) (Stat
 		name = owner + "::" + static.Name[strings.LastIndex(static.Name, ".")+1:]
 	}
 	// An immutable value of another module is read from this module's own
-	// constant copy; mutable storage is one location for the whole program.
+	// constant copy; mutable storage and an atomic object are one location for
+	// the whole program.
 	// The entry module destroys a static of another module's function.
-	shared := static.Mutable && (owner != "" || static.Function == "" || !sema.TriviallyDestructible(static.Type)) &&
+	shared := (static.Mutable || holdsAtomicObject(b.module, typeID)) && (owner != "" || static.Function == "" || !sema.TriviallyDestructible(static.Type)) &&
 		(b.exported || !strings.HasPrefix(name, b.module.Identity+"::"))
 	id := StaticID(len(b.module.Statics) + 1)
 	b.module.Statics = append(b.module.Statics, Static{
@@ -595,6 +596,10 @@ func staticIntegerFits(module *Module, typ Type, value *big.Int) bool {
 // a scalar in its domain, or a struct's fields and a fixed array's elements,
 // each complete and in order (compile_time_evaluation.md § 32).
 func verifyStaticInitializer(module *Module, typeID TypeID, initializer StaticInitializer) error {
+	if object, found := module.Types.Lookup(typeID); found && object.Kind == TypeAtomic {
+		// An atomic static is initialized like its element (atomics.md § 11(4)).
+		typeID = object.Element
+	}
 	typ, ok := staticInitializerType(module.Types, typeID)
 	if !ok {
 		return fmt.Errorf("initializer of an unknown type")

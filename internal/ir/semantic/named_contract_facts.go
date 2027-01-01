@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/big"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -70,6 +71,8 @@ func namedContractFacts(t sema.Type) ([]ContractFact, error) {
 			fact.Kind = "In"
 			for _, member := range c.Values {
 				switch {
+				case member.Aggregate != nil:
+					fact.Values = append(fact.Values, aggregateMemberText(member))
 				case member.Kind == sema.StringType || member.NominalText:
 					fact.Texts = append(fact.Texts, member.String)
 				case member.Kind == sema.EnumType:
@@ -115,6 +118,40 @@ func namedContractFacts(t sema.Type) ([]ContractFact, error) {
 		facts = append(facts, fact)
 	}
 	return facts, nil
+}
+
+// aggregateMemberText writes an array member of a membership list for the text
+// and JSON forms; the checks compare the resolved value itself.
+// Rules: rules/types/contracts.md — § 5(3); rules/compiler/semantic_ir.md — § 7(4).
+func aggregateMemberText(member sema.DefaultConstant) string {
+	aggregate := member.Aggregate
+	if aggregate == nil {
+		switch {
+		case member.Kind == sema.StringType:
+			return strconv.Quote(member.String)
+		case member.Exact != nil:
+			return member.Exact.RatString()
+		case member.Integer != nil:
+			return member.Integer.String()
+		case member.Kind == sema.BoolType:
+			return fmt.Sprint(member.Bool)
+		}
+		return member.Lexeme
+	}
+	var parts []string
+	for _, element := range aggregate.Elements {
+		parts = append(parts, aggregateMemberText(element))
+	}
+	if len(aggregate.Elements) != 0 {
+		return "[" + strings.Join(parts, ", ") + "]"
+	}
+	for _, name := range aggregate.Names {
+		parts = append(parts, name+": "+aggregateMemberText(aggregate.Fields[name]))
+	}
+	if aggregate.Payload != nil {
+		parts = append(parts, aggregateMemberText(*aggregate.Payload))
+	}
+	return aggregate.Variant + "{" + strings.Join(parts, ", ") + "}"
 }
 
 // nonFiniteMember canonicalizes a float membership spelling of NaN or an

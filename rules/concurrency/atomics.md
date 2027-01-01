@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-09-06
-- **Last updated:** 2026-11-24 (MD-095 canonical atomic capability requirements, § 37A; see `rules/corrections/applied/MD-095-atomic-capability-requirements-correction-2026-11-24-20261124.md`). Previously 2026-10-17
+- **Last updated:** 2027-01-01 (§§ 40(7), 47(11) native lowering, § 37A(10a) verified targets); 2026-11-24 (MD-095 canonical atomic capability requirements, § 37A; see `rules/corrections/applied/MD-095-atomic-capability-requirements-correction-2026-11-24-20261124.md`). Previously 2026-10-17
 - **Document revision:** 2.2
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/concurrency/atomics.md`
@@ -1049,6 +1049,8 @@ Integrated 2026-11-24 from `rules/corrections/applied/MD-095-atomic-capability-r
 
 § 37A(10) Producers and the query service. Target producers may derive concrete facts from validated representation/operation rules instead of listing every key; the derived result establishes the exact request including context refinements. Matching, normalization and refinement belong to the one canonical plan capability service with deterministic, validated semantics, consumed alike by frontend, analyses, Semantic IR validation, lowering and tooling. Consumers never infer support from partial resemblance to another key, and no consumer mutates the frozen plan to make a requirement pass. Supported facts retain implementation identity, provenance, reason where applicable and the required guarantees.
 
+§ 37A(10a) The registry has verified facts for amd64, arm64 and armv7: bool, `byte`, every 8-, 16-, 32- and 64-bit integer carrier, `int` and `uint`, all operations and orders of § 24(1), and fences, in the Ordinary, Task, Thread, Startup and Shutdown categories. Each is an in-line native instruction sequence at natural alignment that does not block; a test compiles every one of them for every registered triple and refuses a call to a runtime helper. Other architectures, raw-pointer carriers, wider integers and the Interrupt category have no fact and stay Unknown.
+
 § 37A(11) Availability states keep the meanings of `rules/platform/platform_model.md` § 14. `Supported`: a verified implementation satisfies the concrete request, subject to all other rules. `Unsupported`: canonical evidence proves it unavailable or forbidden; report a focused target capability error. `Unknown`: evidence is insufficient; retain an unfulfilled obligation, never a verified operation or a proven impossibility. Availability and profile activation stay independent: a disabled capability is not enabled by program use or a more permissive context. A missing optional capability entry may legitimately be `Unknown` in a frozen plan, unlike an unresolved required internal plan fact (`platform_model.md` § 21).
 
 § 37A(12) Unknown obligations. Sema may continue language checking and other analyses of a semantically valid operation with an outstanding proof; LSP and analysis-only results keep it as unproven and never claim executable validity. A complete build discharges every required concrete proof before executable emission; still unknown at that boundary, it reports insufficient capability evidence and stops. An ISR or nonblocking operation is never verified legal without positive proof of its concrete interrupt safety and nonblocking behavior (§ 39(2)); there is no deferred runtime check or provisional permission. Positive evidence may come from later canonical target-dependent analyses through the platform/layout authority; LLVM may contribute facts only that way, never replacing the plan, consulting the host, or inferring nonblocking or interrupt-safe behavior from producing an instruction or library call. Changed facts require a newly verified plan and revalidation, not mutation.
@@ -1115,7 +1117,7 @@ Integrated 2026-11-24 from `rules/corrections/applied/MD-095-atomic-capability-r
 
 § 40(6) Two fences do not synchronize merely because they are both fences.
 
-§ 40(7) In Semantic IR a fence is `atomic.fence order=<Acquire|Release|AcqRel|SeqCst>` with no operands or results (`rules/compiler/semantic_ir.md` § 123). Until a Sec MLIR package specifies fence lowering, emission fails closed with an unsupported-lowering diagnostic (MD-096, 2026-10-18).
+§ 40(7) In Semantic IR a fence is `atomic.fence order=<Acquire|Release|AcqRel|SeqCst>` with no operands or results (`rules/compiler/semantic_ir.md` § 123). Sec MLIR schema 20 spells it `sec.atomic.fence` with the same order (`rules/mlir/dialect-versions/sec_mlir_dialect_v20.md` § 16), which becomes one LLVM `fence` of that order. An older schema, or a target whose fence is not verified, fails closed (MD-096, 2026-10-18).
 
 ---
 
@@ -1288,6 +1290,8 @@ atomic.Fence
 § 47(9) (MD-095) Before executable lowering every relevant concrete operation has a complete layout, resolved context constraints and an applicable supported implementation under the selected plan; later stages consume that validated evidence. No silent fallback to ordinary, volatile, weaker-order or unverified blocking operations is allowed.
 
 § 47(10) (MD-095) A supported operation whose lowering the active compiler or dialect package does not implement is reported as an implementation limitation and is not emitted; existing fail-closed emission rules remain in force.
+
+§ 47(11) Since 2027-01-01 native lowering keeps every operation as one LLVM atomic operation on the object's own storage, with exactly the requested orders (`Relaxed` is `monotonic`), the element's width and natural alignment. A `bool` is one byte in storage. A compare-exchange is strong, and both the outcome and the observed value come from that one operation. An order is never strengthened in Sec; a stronger machine instruction is the choice of the code generator, whose memory model the orders map to one to one.
 
 ---
 

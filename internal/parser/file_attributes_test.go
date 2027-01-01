@@ -38,13 +38,13 @@ func TestCompilationUnitFileAttributes(t *testing.T) {
 		t.Fatalf("assembly lost source identity/order: %v", directives)
 	}
 	canonical, legacy := directives[0], directives[1]
-	if !canonical.Canonical || canonical.Attribute == nil || len(canonical.Selectors) != 5 || canonical.Token.File != "canonical.sec" {
+	if canonical.Former || canonical.Attribute == nil || len(canonical.Selectors) != 5 || canonical.Token.File != "canonical.sec" {
 		t.Fatalf("canonical file attribute = %+v", canonical)
 	}
 	if canonical.Attribute.Token != canonical.Token || canonical.Attribute.Name.Value != "target" || len(canonical.Attribute.Arguments) != 5 {
 		t.Fatalf("written attribute was not retained: %+v", canonical.Attribute)
 	}
-	if legacy.Canonical || legacy.Attribute != nil || len(legacy.Selectors) != 2 || legacy.Token.File != "legacy.sec" {
+	if legacy.Former || legacy.Attribute == nil || len(legacy.Attribute.Arguments) != 2 || len(legacy.Selectors) != 2 || legacy.Token.File != "legacy.sec" {
 		t.Fatalf("legacy directive changed form: %+v", legacy)
 	}
 	var selected *ast.FunctionDeclaration
@@ -61,7 +61,7 @@ func TestCompilationUnitFileAttributes(t *testing.T) {
 	if selected == nil || len(selected.Attributes) != 1 || selected.Attributes[0] == canonical.Attribute {
 		t.Fatalf("file and statement attachments mixed: %+v", selected)
 	}
-	if len(visits) != 2 || visits[canonical.Attribute] != 1 || visits[selected.Attributes[0]] != 1 {
+	if len(visits) != 3 || visits[legacy.Attribute] != 1 || visits[canonical.Attribute] != 1 || visits[selected.Attributes[0]] != 1 {
 		t.Fatalf("source attributes must be traversed once: %v", visits)
 	}
 	// Filtering or assembling a new unit must not retain stale file metadata.

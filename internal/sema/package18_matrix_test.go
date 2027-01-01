@@ -28,7 +28,7 @@ func runPackage18Cases(t *testing.T, cases []package18Case) {
 			if profile == "" {
 				profile = "hosted"
 			}
-			analyzer.SetAllocationProfile(profile)
+			analyzer.AssumeAllocationPolicy(profile)
 			errors := analyzer.Analyze(parsed.Program)
 			if check.want == "" {
 				if len(errors) != 0 {
@@ -96,7 +96,7 @@ func TestPackage18AllocationPlanMatrix(t *testing.T) {
 	})
 	parsed := parser.New(lexer.NewWithFile("module main\n\nfn Fill() Result[void, CollectionError] {\n    let mut values: int[]\n    try values.Append(1)\n    return Ok()\n}\n", "plan.sec")).Parse()
 	analyzer := NewAnalyzer()
-	analyzer.SetAllocationProfile("hosted")
+	analyzer.AssumeAllocationPolicy("hosted")
 	if errors := analyzer.Analyze(parsed.Program); len(errors) != 0 {
 		t.Fatal(errors)
 	}

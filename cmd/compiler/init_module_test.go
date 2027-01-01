@@ -137,7 +137,7 @@ func TestInitModuleManifestPreflight(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, contents := range []string{"[project]\nname = 'Example'\nuuid = '00000000-0000-0000-0000-000000000000'\n", "[project]\nname = 'Example'\n"} {
+	for _, contents := range []string{"[project]\nname = 'Example'\nuuid = '00000000-0000-0000-0000-000000000000'\n", "[project]\nname = 'Example'\nuuid = '550e8400-e29b-41d4-a716-446655440000'\n"} {
 		if err := os.WriteFile(manifest, []byte(contents), 0644); err != nil {
 			t.Fatal(err)
 		}

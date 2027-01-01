@@ -10974,7 +10974,7 @@ fn SysWrite(fd: int64, ptr: RawPtr[byte], len: uint64) int64 {
 		asm {
 			"syscall"
 			inputs: rax(int64(1i)), rdi(fd), rsi(ptr), rdx(len)
-			outputs: rax(result)
+			outputs: rax(result: int64)
 		}
 		return result
 	}
@@ -11004,7 +11004,7 @@ fn _sysWrite(fd: int64, ptr: RawPtr[byte], len: uint) int64 {
 		asm {
 			"syscall"
 			inputs: rax(int64(1i)), rdi(fd), rsi(ptr), rdx(uint64(len))
-			outputs: rax(result)
+			outputs: rax(result: int64)
 		}
 		return result
 	}

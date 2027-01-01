@@ -1,0 +1,11 @@
+module main
+// want: explicit move
+
+enum Failure error { No }
+type Wrapped[T] T
+type Job Wrapped[Task[int]]
+
+fn Run(-> work: Task[int]) void {
+ let job := Job(work)
+ join work
+}

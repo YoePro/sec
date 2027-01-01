@@ -16,6 +16,12 @@ func (fb *functionBuilder) buildMatchExpressionArm(arm *ast.MatchArm, plan sema.
 	if arm.BlockBody != nil {
 		return fb.buildMatchExpressionBlockArm(arm, plan, merge, resultType, matchID)
 	}
+	// A resolved terminal expression arm leaves the invocation instead of
+	// producing a value. Reuse statement-arm exit validation and cleanup;
+	// never fabricate a merge argument (testing.md §§ 12–14, 33.2).
+	if arm.Body != nil && !plan.Flow.CanContinue() {
+		return fb.buildMatchStatementArm(arm, plan, nil, matchID)
+	}
 	if arm.Body == nil || plan.Flow != sema.MatchArmProducesValue {
 		return fb.unsupported("non-expression match arm", arm.Token)
 	}

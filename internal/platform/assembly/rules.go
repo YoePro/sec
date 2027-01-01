@@ -25,6 +25,10 @@ const (
 	UndeclaredSymbol
 	// Unavailable needs a CPU feature or a privilege the plan does not have.
 	Unavailable
+	// InvalidImmediate is a constant that its instruction cannot hold.
+	InvalidImmediate
+	// Returns reaches the end of an asm that says noreturn.
+	Returns
 )
 
 // Violation is one broken rule at a place in the template.
@@ -42,6 +46,8 @@ type Facts struct {
 	Calls bool
 	// RawEncoding says that the template holds instructions as data.
 	RawEncoding bool
+	// CalledSymbols are the declared symbol aliases that the template calls.
+	CalledSymbols []string
 }
 
 // localDirectives are the directives that stay inside one operation.
@@ -80,6 +86,7 @@ func directiveReason(name string) string {
 type checker struct {
 	Target
 	Template
+	contract   Contract
 	facts      Facts
 	violations []Violation
 }
@@ -88,7 +95,14 @@ type checker struct {
 // have. An instruction that the target does not know is left to its assembler.
 // Rules: rules/platform/inline_assembly.md — §§ 10, 62–70, 72–93.
 func (t Target) Check(text string) (Facts, []Violation) {
-	check := &checker{Target: t, Template: t.Scan(text)}
+	return t.CheckContract(text, Contract{})
+}
+
+// CheckContract checks a template against the sections of its asm. A section
+// permits only what it declares.
+// Rules: rules/platform/inline_assembly.md — §§ 10, 62–70, 72–93, 158.
+func (t Target) CheckContract(text string, contract Contract) (Facts, []Violation) {
+	check := &checker{Target: t, Template: t.scan(text, contract), contract: contract}
 	if t.family() == noFamily {
 		return Facts{}, nil
 	}
@@ -106,6 +120,10 @@ func (t Target) Check(text string) (Facts, []Violation) {
 			continue
 		}
 		check.instruction(index, statement)
+	}
+	check.stackPath()
+	if contract.NoReturn && check.Unterminated < 0 && check.reachesEnd() {
+		check.add(Returns, max(len(strings.TrimRight(text, " \t\r\n"))-1, 0), 1, "the asm says noreturn but continues past its end", "End it with a jump to a local label, or remove noreturn.")
 	}
 	slices.SortStableFunc(check.violations, func(left, right Violation) int { return left.Offset - right.Offset })
 	return check.facts, check.violations
@@ -125,6 +143,7 @@ func (c *checker) directive(index int, statement Statement) {
 		return
 	}
 	operands := splitOperands(statement.Operands)
+	c.placeholders(statement, operands)
 	if statement.Name == ".set" || statement.Name == ".equ" {
 		if len(operands) == 0 || !strings.HasPrefix(operands[0], ".L") {
 			c.add(ForbiddenDirective, statement.Offset, len(statement.Name), "the assignment would become a symbol of the object file", "Give a local assembler name that starts with .L.")
@@ -144,12 +163,13 @@ func (c *checker) directive(index int, statement Statement) {
 
 func (c *checker) instruction(index int, statement Statement) {
 	operands := splitOperands(statement.Operands)
+	c.placeholders(statement, operands)
 	before := len(c.violations)
 	if c.controlFlow(index, statement, operands); len(c.violations) != before {
 		return
 	}
-	if c.changesStack(statement.Name, operands) {
-		c.add(StackEffect, statement.Offset, len(statement.Name), fmt.Sprintf("%s changes the stack pointer", statement.Name), "The compiler owns the stack frame and may keep values where the asm would write. Use a register or a Sec local variable; a clobber does not permit it.")
+	if (c.contract.Stack == nil || statement.Name == "msr") && c.changesStack(statement.Name, operands) {
+		c.add(StackEffect, statement.Offset, len(statement.Name), fmt.Sprintf("%s changes the stack pointer", statement.Name), "The compiler owns the stack frame and may keep values where the asm would write. Use a register or a Sec local variable, or declare the largest extra stack in bytes with stack:. A clobber does not permit it.")
 	}
 	if c.Hosted && c.privileged(statement.Name, operands) {
 		c.add(Unavailable, statement.Offset, len(statement.Name), fmt.Sprintf("%s needs machine privilege, which programs for %s do not have", statement.Name, c.Target), "Use a service of the operating system. unsafe gives no privilege.")
@@ -192,8 +212,11 @@ func (c *checker) controlFlow(index int, statement Statement, operands []string)
 	case callsIndirectly:
 		c.facts.Calls = true
 	case branches, calls:
+		if c.aliasCall(kind, statement, last) {
+			return
+		}
 		if c.localTarget(index, last) {
-			if kind == calls && c.family() == x86 {
+			if kind == calls && c.family() == x86 && c.contract.Stack == nil {
 				c.add(StackEffect, statement.Offset, len(statement.Name), fmt.Sprintf("%s pushes a return address that the asm cannot remove", statement.Name), "Use a jump to the label.")
 			}
 			return

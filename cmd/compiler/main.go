@@ -699,7 +699,8 @@ func parseSourceInputs(inputs []string, target CompilerTarget, filterTarget bool
 			continue
 		}
 		if filterTarget {
-			if err := validateProgramTarget(program.Program, target); err != nil {
+			if validateProgramTarget(program.Program, target) != nil {
+				combined.ExcludedSources = append(combined.ExcludedSources, program.Program.Statements...)
 				continue
 			}
 		}
@@ -866,24 +867,47 @@ func diagnosticCountLabel(count int, singular string) string {
 	return fmt.Sprintf("%d %ss", count, singular)
 }
 
-func validateProgramTarget(program *ast.Program, current CompilerTarget) error {
-	for _, stmt := range program.Statements {
-		target, ok := stmt.(*ast.TargetDirective)
-		// A canonical file-level @target selects the file instead
-		// (source selection); only the #target compatibility form rejects.
-		if !ok || target.Canonical {
-			continue
-		}
-
-		fileTarget := CompilerTarget{
-			OS:   normalizeTargetOS(target.OS),
-			Arch: normalizeTargetArch(target.Arch),
-		}
-		if fileTarget.OS != current.OS || (fileTarget.Arch != "any" && fileTarget.Arch != current.Arch) {
-			return fmt.Errorf("file target %s does not match current target %s", fileTarget.String(), current.String())
+// cliSourceSelection is the source selection of the plan that program belongs
+// to. Its problems are reported when the plan's analyzer is configured.
+// Rules: rules/foundations/attributes.md — §§ 13, 79; rules/projects/projects.md — § 24.
+func cliSourceSelection(program *ast.Program, target CompilerTarget) sema.SourceSelection {
+	var sources []string
+	for _, statement := range program.Statements {
+		if module, ok := statement.(*ast.ModuleStatement); ok && module.Token.File != "" {
+			sources = append(sources, module.Token.File)
+			break
 		}
 	}
+	selection, _ := cliPlanRequest(sources, target).SourceSelection()
+	return selection
+}
+
+// validateProgramTarget rejects a program whose requested source files belong
+// to another target: nothing in them would be compiled.
+// Rules: rules/foundations/attributes.md — §§ 15, 31; rules/tooling/cli.md — § 5.
+func validateProgramTarget(program *ast.Program, current CompilerTarget) error {
+	directives := program.FileTargetDirectives()
+	if len(directives) == 0 {
+		return nil
+	}
+	selection := cliSourceSelection(program, current)
+	for _, directive := range directives {
+		if selection.FileActive(&ast.Program{Statements: []ast.Statement{directive}}) {
+			continue
+		}
+		return fmt.Errorf("#target(%s) does not match current target %s", targetSelectorText(directive.Selectors), current.String())
+	}
 	return nil
+}
+
+// targetSelectorText writes selectors as in source.
+// Rules: rules/foundations/attributes.md — § 17.
+func targetSelectorText(selectors []ast.TargetSelector) string {
+	parts := []string{}
+	for _, selector := range selectors {
+		parts = append(parts, fmt.Sprintf("%s: %q", selector.Name, selector.Value))
+	}
+	return strings.Join(parts, ", ")
 }
 
 func resolveStdlibImports(program *ast.Program, target CompilerTarget) {
@@ -907,11 +931,6 @@ func parseSourceInclude(path string, target CompilerTarget) *ast.Program {
 		}
 		exitCLI(2)
 	}
-	if err := validateProgramTarget(program, target); err != nil {
-		reportToolError("stdlib target", "%s", err)
-		exitCLI(1)
-	}
-
 	return program
 }
 
@@ -951,8 +970,13 @@ func printASTStatement(stmt ast.Statement, prefix string, last bool) {
 		for _, selector := range stmt.Selectors {
 			children = append(children, selector.Name+": "+selector.Value)
 		}
-		if len(children) == 0 {
-			children = []string{"OS: " + stmt.OS, "Arch: " + stmt.Arch}
+		printASTLeaves(childPrefix(prefix, last), children)
+
+	case *ast.TargetGroup:
+		printASTBranch(prefix, last, "TargetGroup")
+		children := []string{}
+		for _, selector := range stmt.Attribute.TargetSelectors() {
+			children = append(children, selector.Name+": "+selector.Value)
 		}
 		printASTLeaves(childPrefix(prefix, last), children)
 
@@ -1109,7 +1133,13 @@ func printASTStatement(stmt ast.Statement, prefix string, last bool) {
 		printASTUnsafe(stmt, prefix, last)
 
 	case *ast.AsmStatement:
-		printASTBranch(prefix, last, "Asm")
+		name := "Asm"
+		for _, attribute := range stmt.Attributes {
+			if attribute != nil && attribute.Name != nil {
+				name += " @" + attribute.Name.Value
+			}
+		}
+		printASTBranch(prefix, last, name)
 		childrenPrefix := childPrefix(prefix, last)
 		if stmt.Block != nil {
 			printASTAsmBlock(childrenPrefix, stmt.Block)
@@ -1132,43 +1162,69 @@ func printASTAsmBlock(prefix string, block *ast.AsmBlock) {
 	if block.Template != nil {
 		template = fmt.Sprintf("%q", block.Template.Value)
 	}
-	printASTLeaf(prefix, false, "Template: "+template)
-	printASTLeaf(prefix, len(block.Outputs) == 0 && len(block.Clobbers) == 0, "Inputs: "+formatAsmInputs(block.Inputs))
-	if len(block.Outputs) > 0 {
-		printASTLeaf(prefix, len(block.Clobbers) == 0, "Outputs: "+formatAsmOutputs(block.Outputs))
+	lines := []string{"Template: " + template, "Inputs: " + formatAsmInputs(block.Inputs)}
+	section := func(name, text string) {
+		if text != "" {
+			lines = append(lines, name+": "+text)
+		}
 	}
-	if len(block.Clobbers) > 0 {
-		printASTLeaf(prefix, true, "Clobbers: "+formatStringList(block.Clobbers))
+	section("Outputs", formatAsmOutputs(block.Outputs))
+	var symbols, memory []string
+	for _, symbol := range block.Symbols {
+		symbols = append(symbols, symbol.Name+"("+asmExpressionText(symbol.Reference)+")")
 	}
+	for _, footprint := range block.Memory {
+		memory = append(memory, footprint.Access+"("+asmExpressionText(footprint.Address)+", "+asmExpressionText(footprint.Size)+")")
+	}
+	section("Symbols", formatStringList(symbols))
+	section("Clobbers", formatStringList(block.Clobbers))
+	section("Memory", formatStringList(memory))
+	if block.Stack != nil {
+		section("Stack", asmExpressionText(block.Stack.Bytes))
+	}
+	if block.NoReturn != nil {
+		lines = append(lines, "NoReturn")
+	}
+	for index, line := range lines {
+		printASTLeaf(prefix, index == len(lines)-1, line)
+	}
+}
+
+// asmExpressionText is the source form of an operand, which recovery may have
+// left out.
+func asmExpressionText(expression ast.Expression) string {
+	if expression == nil {
+		return "<nil>"
+	}
+	return expression.String()
 }
 
 func formatAsmInputs(inputs []ast.AsmOperand) string {
-	out := ""
-	for i, input := range inputs {
-		if i > 0 {
-			out += ", "
+	texts := make([]string, len(inputs))
+	for index, input := range inputs {
+		texts[index] = input.Register + "("
+		if input.Name != "" {
+			texts[index] += input.Name + ": "
 		}
-		value := "<nil>"
-		if input.Value != nil {
-			value = input.Value.String()
-		}
-		out += input.Register + "(" + value + ")"
+		texts[index] += asmExpressionText(input.Value) + ")"
 	}
-	return out
+	return formatStringList(texts)
 }
 
 func formatAsmOutputs(outputs []ast.AsmOutput) string {
-	out := ""
-	for i, output := range outputs {
-		if i > 0 {
-			out += ", "
+	texts := make([]string, len(outputs))
+	for index, output := range outputs {
+		texts[index] = output.Register
+		if output.Name == "" {
+			continue
 		}
-		out += output.Register
-		if output.Name != "" {
-			out += "(" + output.Name + ")"
+		texts[index] += "(" + output.Name
+		if output.Type != nil {
+			texts[index] += ": " + formatTypeRef(output.Type)
 		}
+		texts[index] += ")"
 	}
-	return out
+	return formatStringList(texts)
 }
 
 func formatStringList(values []string) string {
@@ -1854,15 +1910,10 @@ func formatVariants(variants []*ast.Identifier) string {
 func printStatement(stmt ast.Statement) {
 	switch stmt := stmt.(type) {
 	case *ast.TargetDirective:
-		if stmt.Canonical {
-			parts := []string{}
-			for _, selector := range stmt.Selectors {
-				parts = append(parts, fmt.Sprintf("%s: %q", selector.Name, selector.Value))
-			}
-			fmt.Printf("@target(%s)\n", strings.Join(parts, ", "))
-			return
-		}
-		fmt.Printf("#target(os: %q, arch: %q)\n", stmt.OS, stmt.Arch)
+		fmt.Printf("#target(%s)\n", targetSelectorText(stmt.Selectors))
+
+	case *ast.TargetGroup:
+		fmt.Printf("@target(%s) group\n", targetSelectorText(stmt.Attribute.TargetSelectors()))
 
 	case *ast.ModuleStatement:
 		fmt.Printf("Module %s\n", stmt.Path)

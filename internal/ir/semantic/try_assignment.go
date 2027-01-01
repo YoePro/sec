@@ -33,6 +33,9 @@ func (fb *functionBuilder) buildTryAssignment(stmt *ast.TryAssignmentStatement) 
 	if handled, err := fb.lowerDecimalScaleWrite(stmt, fact); handled {
 		return err
 	}
+	if handled, err := fb.lowerPartialTry(stmt, fact); handled {
+		return err
+	}
 	if handled, err := fb.lowerFallibleElementWrite(stmt, fact); handled {
 		return err
 	}

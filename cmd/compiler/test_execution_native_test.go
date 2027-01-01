@@ -748,7 +748,7 @@ func TestSecTestArtifactHoldsOnlySelectedCode(t *testing.T) {
 	}
 	root := t.TempDir()
 	for name, text := range map[string]string{
-		".sec/sec.toml":             "[project]\nname='demo'\nuuid='550e8400-e29b-41d4-a716-446655440000'\n[version]\nmajor=1\nminor=0\nrevision=0\nbuild=0\nformat='[major].[minor].[revision]'\n[target.app]\nkind='command'\nsource='cmd/app'\n",
+		".sec/sec.toml":             "[project]\nname='demo'\nuuid='550e8400-e29b-41d4-a716-446655440000'\n[version]\nmajor=1\nminor=0\nrevision=0\nbuild=0\nformat='[major].[minor].[revision]'\n[target.app]\nkind='command'\nsource='cmd/app'\nvariants=['linux']\n[variant.linux]\nos='linux'\narch='amd64'\n",
 		"cmd/app/main.sec":          "module main\n\nfn main() int {\n    return 0\n}\n",
 		"calc/calc.sec":             "module calc\n\nfn Add(a: int, b: int) int {\n    return a + b\n}\n\nfn Unused() int {\n    return 7\n}\n",
 		"tests/helpers/helpers.sec": "module helpers\n\nfn Two() int {\n    return 2\n}\n",
@@ -903,7 +903,7 @@ func TestSecTestRunsThePlanInOneHarness(t *testing.T) {
 	}
 	root := t.TempDir()
 	for name, text := range map[string]string{
-		".sec/sec.toml":              "[project]\nname='demo'\nuuid='550e8400-e29b-41d4-a716-446655440000'\n[version]\nmajor=1\nminor=0\nrevision=0\nbuild=0\nformat='[major].[minor].[revision]'\n[target.app]\nkind='command'\nsource='cmd/app'\n",
+		".sec/sec.toml":              "[project]\nname='demo'\nuuid='550e8400-e29b-41d4-a716-446655440000'\n[version]\nmajor=1\nminor=0\nrevision=0\nbuild=0\nformat='[major].[minor].[revision]'\n[target.app]\nkind='command'\nsource='cmd/app'\nvariants=['linux']\n[variant.linux]\nos='linux'\narch='amd64'\n",
 		"cmd/app/main.sec":           "module main\n\nfn main() int {\n    return 0\n}\n",
 		"calc/calc.sec":              "module calc\n\nfn Add(a: int, b: int) int {\n    return a + b\n}\n",
 		"calc/calc_test.sec":         "module calc\n\ntest \"adds\" {\n    testing.Expect(Add(1, 2) == 3)\n}\n\ntest \"breaks\" {\n    testing.Expect(Add(1, 1) == 3)\n}\n",

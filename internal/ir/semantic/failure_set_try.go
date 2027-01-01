@@ -161,7 +161,13 @@ func (fb *functionBuilder) buildFailureSetTry(expr *ast.TryExpression, resolved 
 			// ConversionError.Contract failures (named_contract_conversion.go);
 			// a fixed-scale T op T routes them after its arithmetic point
 			// (decimal_fixed_scale_ops.go).
-			if _, conversion := point.Expression.(*ast.CallExpression); conversion {
+			_, constructed := fb.owner.analyzer.ResolvedConstrainedConstructionOf(point.Expression)
+			if fb.fallibleConstruction(point.Expression) {
+				// The init's own Err state has the same expression.
+				router.contracts[point.Expression] = point
+				continue
+			}
+			if _, conversion := point.Expression.(*ast.CallExpression); conversion || constructed {
 				router.points[point.Expression] = point
 			} else {
 				router.contracts[point.Expression] = point
@@ -206,6 +212,9 @@ func (fb *functionBuilder) buildFailureSetTry(expr *ast.TryExpression, resolved 
 	var success builtValue
 	if carrier != nil {
 		success, err = fb.buildRoutedCarrier(expr, *carrier)
+		if err == nil && fb.fallibleConstruction(expr.Expression) {
+			err = fb.checkFallibleConstruction(expr.Expression, success)
+		}
 	} else {
 		success, err = fb.buildExpr(expr.Expression, successType)
 	}

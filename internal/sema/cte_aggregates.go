@@ -126,6 +126,9 @@ func (x *cteExecutor) defaultValue(resolution DefaultResolution, typ Type, at le
 	case PrimitiveDefault, NamedDefault, RangeDefault, MembershipDefault, ExplicitTypeDefault, EnumDefault:
 		value := resolution.Value
 		if value.Kind == "" && value.Integer == nil && value.Exact == nil && value.Lexeme == "" && value.Nominal.Owner == "" {
+			if resolution.Kind == MembershipDefault {
+				return x.membershipDefault(typ, at)
+			}
 			// A default established by semantic CTE is read from its fact,
 			// establishing it on demand (§§ 38, 41).
 			if request, pending := x.factRequest(canonicalTypeIdentity(typ), "default", 0); pending {
@@ -138,6 +141,40 @@ func (x *cteExecutor) defaultValue(resolution DefaultResolution, typ Type, at le
 	}
 	x.fail(cteImplementationGap, at, "the %s default of %s is not executed by the compile-time evaluator yet", resolution.Kind, typeDisplayName(typ))
 	return DefaultConstant{}, false
+}
+
+// membershipDefault is the first listed value of a type whose list is being
+// established by semantic CTE.
+// Rules: rules/types/contracts.md — § 7(4); rules/compiler/compile_time_evaluation.md — § 38.
+func (x *cteExecutor) membershipDefault(typ Type, at lexer.Token) (DefaultConstant, bool) {
+	established, ok := x.establishMembership(typ, at)
+	if !ok {
+		return DefaultConstant{}, false
+	}
+	for _, contract := range established.Contracts {
+		membership, ok := contract.(MembershipContract)
+		if !ok {
+			continue
+		}
+		for _, value := range membership.Values {
+			if defaultConstantSatisfies(established, value) {
+				return renamedAggregate(value, typ), true
+			}
+		}
+	}
+	x.fail(cteImplementationGap, at, "%s has no established default", typeDisplayName(typ))
+	return DefaultConstant{}, false
+}
+
+// renamedAggregate gives an aggregate value the name of the type it is
+// converted to; its parts stay as they are.
+// Rules: rules/types/types.md — § 26; rules/types/contracts.md — § 5(3).
+func renamedAggregate(value DefaultConstant, typ Type) DefaultConstant {
+	if value.Aggregate != nil {
+		value.Aggregate = value.Aggregate.clone()
+		value.Aggregate.Type = typ
+	}
+	return value
 }
 
 // fieldOf reads a stored field of an evaluated struct value.

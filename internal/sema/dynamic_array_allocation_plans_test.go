@@ -45,7 +45,7 @@ fn Fill() Result[void, CollectionError] {
 			t.Fatal(parsed.Errors())
 		}
 		analyzer := NewAnalyzer()
-		analyzer.SetAllocationProfile(profile)
+		analyzer.AssumeAllocationPolicy(profile)
 		if errors := analyzer.Analyze(program); len(errors) != 0 {
 			t.Fatalf("%s: %v", profile, errors)
 		}

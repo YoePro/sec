@@ -18,6 +18,7 @@ add_mlir_conversion_library(SecMLIRSecToLLVM
   Destruction.cpp
   DynamicArrays.cpp
   References.cpp
+  Atomics.cpp
   Interfaces.cpp
   Registers.cpp
   TestHarness.cpp

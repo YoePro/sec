@@ -518,6 +518,19 @@ func Host() Target {
 	}
 }
 
+// NormalizeSelector gives an os or arch selector of source selection its
+// registry spelling; the other selectors compare exactly.
+// Rules: rules/foundations/attributes.md — § 20(3); rules/platform/platform_model.md §16.
+func NormalizeSelector(selector, value string) string {
+	switch selector {
+	case "os":
+		return NormalizeOS(value)
+	case "arch":
+		return NormalizeArch(value)
+	}
+	return value
+}
+
 // NormalizeOS rewrites defined OS aliases only; it does not validate registry
 // membership. ResolveIdentity is the canonical resolution boundary.
 // Rules: rules/platform/platform_model.md §16.
@@ -575,6 +588,10 @@ func (definition Definition) ScalarPlan() (layout.ResolvedScalarPlan, error) {
 	if err != nil {
 		return layout.ResolvedScalarPlan{}, err
 	}
+	profile, err := resolveTargetProfile(definition, "", "", "")
+	if err != nil {
+		return layout.ResolvedScalarPlan{}, err
+	}
 	plan := layout.ResolvedScalarPlan{
 		BoundedMemory:    boundedMemory,
 		Ownership:        ownership,
@@ -613,6 +630,11 @@ func (definition Definition) ScalarPlan() (layout.ResolvedScalarPlan, error) {
 	}
 	if dataLayout, ok := definition.DataLayout(); ok {
 		plan.DataLayout = dataLayout
+	}
+	plan = definition.WithProfile(plan, profile)
+	plan.AtomicAlignments = definition.AtomicAlignments()
+	if plan, err = definition.WithAtomicFacts(plan); err != nil {
+		return layout.ResolvedScalarPlan{}, err
 	}
 	if err := definition.VerifyPlan(plan); err != nil {
 		return layout.ResolvedScalarPlan{}, err

@@ -123,3 +123,35 @@ func TestCharRuneLiteralSemantics(t *testing.T) {
 		t.Fatalf("unsuffixed integer help = %q, want 65t and char(65)", errors[3].Help)
 	}
 }
+
+// A character literal converted to an integer type is its exact scalar value,
+// so one outside the target is a constant-range error like an integer literal.
+// Rules: rules/types/types.md — § 25(7), § 25(10).
+func TestCharacterLiteralConversionRange(t *testing.T) {
+	errors := analyzeSourceRaw(t, `module main
+
+type Small int8
+
+fn F() void {
+    discard byte('a')
+    discard uint16('€')
+    discard char('å')
+    discard rune('😀')
+    discard byte('€')
+    discard int8('å')
+    discard uint16('😀')
+    discard Small('å')
+    discard char('€')
+}
+`)
+	assertSemaErrors(t, errors, []string{
+		"value 8364 overflows byte at 10:18",
+		"value 229 overflows int8 at 11:18",
+		"value 128512 overflows uint16 at 12:20",
+		"value 229 overflows int8 (the representation of Small) at 13:19",
+		"character literal '€' does not fit char; char holds values 0..255 at 14:18",
+	})
+	if errors[4].ID != diagnostics.CharLiteralOutOfRange {
+		t.Fatalf("char error = %#v, want %s", errors[4], diagnostics.CharLiteralOutOfRange)
+	}
+}

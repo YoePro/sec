@@ -30,7 +30,7 @@ func TestArenaReferenceSource(t *testing.T) {
 			t.Fatal(p.Errors())
 		}
 		a := sema.NewAnalyzerWithScalarPlan(plan)
-		a.SetAllocationProfile("hosted")
+		a.AssumeAllocationPolicy("hosted")
 		if errors := a.Analyze(program); len(errors) != 0 {
 			t.Fatal(errors)
 		}

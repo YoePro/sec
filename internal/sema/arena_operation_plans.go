@@ -222,7 +222,7 @@ func (a *Analyzer) recordArenaOperationPlan(call *ast.CallExpression, operation 
 			}
 		}
 	} else {
-		plan.Context = AllocationContext{Available: true, Origin: StorageOriginArena, Profile: a.targetProfile}
+		plan.Context = AllocationContext{Available: true, Origin: StorageOriginArena, Profile: a.allocationPolicy()}
 		if member, ok := call.Callee.(*ast.MemberExpression); ok {
 			if place, ok := a.resolvePlace(member.Object); ok {
 				copy := snapshotArenaPlanPlace(place)
@@ -248,7 +248,7 @@ func (a *Analyzer) recordArenaOperationPlan(call *ast.CallExpression, operation 
 				// its growth policy was frozen at creation.
 				plan.BackingKind, plan.GrowthKind, plan.ProviderPlan = "none", "fixed", "absent"
 				if a.defaultArenaGrows() {
-					plan.GrowthKind, plan.ProviderPlan = "growable-nonrelocating", defaultArenaInterimProvider
+					plan.GrowthKind, plan.ProviderPlan = "growable-nonrelocating", a.ownedArenaProvider()
 				}
 				plan.BackingRelation = BackingRelationOwned
 			}
@@ -338,10 +338,10 @@ func (a *Analyzer) recordArenaOperationPlan(call *ast.CallExpression, operation 
 		} else if plan.BackingKind == "none" && plan.Count != nil && plan.Count.Sign() == 0 {
 			// MD-136 § 131(10): a zero-element allocation needs no backing.
 			plan.CapacityPlan = "zero-storage"
-		} else if plan.BackingKind == "none" && plan.GrowthKind == "growable-nonrelocating" && plan.ProviderPlan == defaultArenaInterimProvider {
+		} else if plan.BackingKind == "none" && plan.GrowthKind == "growable-nonrelocating" && plan.ProviderPlan == layout.SystemHeapContract {
 			// arena.md § 131(9): the frozen growable plan acquires the
 			// default's first backing, and then fresh nonrelocating chunks,
-			// from the interim hosted provider (MD-151 catalogs pending).
+			// from the system heap of the plan.
 			plan.CapacityPlan = "default-growable-chunks"
 		} else if plan.BackingKind == "none" {
 			plan.Unresolved = append(plan.Unresolved, "capacity/growth plan (default Arena growth: provider catalogs, MD-151)")

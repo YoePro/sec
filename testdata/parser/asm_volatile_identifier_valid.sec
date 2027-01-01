@@ -7,7 +7,7 @@ fn Valid() int64 {
         asm {
             "nop"
             inputs: rax(volatile)
-            outputs: rax(result)
+            outputs: rax(result: int64)
         }
     }
     return volatile

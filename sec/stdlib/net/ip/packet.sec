@@ -16,12 +16,120 @@ type IpPacket union {
     V6(Ipv6Packet),
 }
 
+/**
+ * Parses one IPv4 packet without copying it.
+ *
+ * Description:
+ * - Checks the version, the header length and the total length against the
+ * buffer. Bytes after the total length are not part of the payload.
+ * - Does not verify the header checksum.
+ *
+ * Parameters:
+ * - buffer: Borrowed bytes that start with the IPv4 header.
+ *
+ * Returns:
+ * - The decoded header with borrowed options and payload.
+ *
+ * Errors:
+ * - PacketError.BufferTooSmall: The fixed or complete header is not present.
+ * - PacketError.UnsupportedIpVersion: The version is not 4.
+ * - PacketError.InvalidHeaderLength: The header is shorter than 20 bytes.
+ * - PacketError.InvalidTotalLength: The total length is shorter than the
+ * header or exceeds the buffer.
+ *
+ * Standards:
+ * - RFC 791 section 3.1.
+ */
 fn ParseIpv4Packet(buffer: ref byte[]) Result[Ipv4Packet, PacketError] {
-    return Err(PacketError.BufferTooSmall)
+    if buffer.Len < 20 {
+        return Err(PacketError.BufferTooSmall)
+    }
+    if buffer[0] >> 4 != 4 {
+        return Err(PacketError.UnsupportedIpVersion)
+    }
+
+    let headerLength := uint(buffer[0] & 0x0F) * 4
+    if headerLength < 20 {
+        return Err(PacketError.InvalidHeaderLength)
+    }
+    if buffer.Len < headerLength {
+        return Err(PacketError.BufferTooSmall)
+    }
+
+    let totalLength := uint(buffer[2]) * 256 + uint(buffer[3])
+    if totalLength < headerLength || totalLength > buffer.Len {
+        return Err(PacketError.InvalidTotalLength)
+    }
+
+    let header := _ReadIpv4Header(ref buffer)
+    return Ok(Ipv4Packet {
+        Header: header,
+        Options: ref buffer[20..<headerLength],
+        Payload: ref buffer[headerLength..<totalLength],
+    })
 }
+
+/**
+ * Parses one IPv6 packet without copying it.
+ *
+ * Description:
+ * - Checks the version and the payload length against the buffer.
+ * - Extension headers are left undecoded at the start of the payload.
+ *
+ * Parameters:
+ * - buffer: Borrowed bytes that start with the IPv6 header.
+ *
+ * Returns:
+ * - The decoded header with a borrowed payload.
+ *
+ * Errors:
+ * - PacketError.BufferTooSmall: The 40-byte header is not present.
+ * - PacketError.UnsupportedIpVersion: The version is not 6.
+ * - PacketError.InvalidPayloadLength: The payload length exceeds the buffer.
+ *
+ * Standards:
+ * - RFC 8200 section 3.
+ */
 fn ParseIpv6Packet(buffer: ref byte[]) Result[Ipv6Packet, PacketError] {
-    return Err(PacketError.BufferTooSmall)
+    if buffer.Len < 40 {
+        return Err(PacketError.BufferTooSmall)
+    }
+    if buffer[0] >> 4 != 6 {
+        return Err(PacketError.UnsupportedIpVersion)
+    }
+
+    let end := 40 + uint(buffer[4]) * 256 + uint(buffer[5])
+    if end > buffer.Len {
+        return Err(PacketError.InvalidPayloadLength)
+    }
+
+    let header := _ReadIpv6Header(ref buffer)
+    return Ok(Ipv6Packet {
+        Header: header,
+        Payload: ref buffer[40..<end],
+    })
 }
+
+/**
+ * Parses one IPv4 or IPv6 packet selected by its version field.
+ *
+ * Errors:
+ * - PacketError.BufferTooSmall: The buffer is empty or ends in the header.
+ * - PacketError: The selected parser rejected the packet.
+ */
 fn ParseIpPacket(buffer: ref byte[]) Result[IpPacket, PacketError] {
-    return Err(PacketError.BufferTooSmall)
+    if buffer.Len == 0 {
+        return Err(PacketError.BufferTooSmall)
+    }
+
+    let version := buffer[0] >> 4
+    if version == 4 {
+        let v4 := try ParseIpv4Packet(ref buffer)
+        return Ok(IpPacket.V4(v4))
+    }
+    if version == 6 {
+        let v6 := try ParseIpv6Packet(ref buffer)
+        return Ok(IpPacket.V6(v6))
+    }
+    return Err(PacketError.UnsupportedIpVersion)
 }

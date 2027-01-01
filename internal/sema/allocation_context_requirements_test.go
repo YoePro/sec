@@ -59,7 +59,7 @@ fn main() int {
 		t.Fatal(p.Errors())
 	}
 	a := NewAnalyzer()
-	a.SetAllocationProfile("hosted")
+	a.AssumeAllocationPolicy("hosted")
 	if errs := a.Analyze(program); len(errs) != 0 {
 		t.Fatal(errs)
 	}

@@ -1,4 +1,4 @@
-@target(os: "linux")
+#target(os: "linux")
 module env
 
 /*
@@ -42,7 +42,9 @@ test "Env starts empty" {
     testing.ExpectEqual(uint(0), entries.Len)
 
     match try environment.Get(ref name) {
-        Some(_) => testing.Fail("expected an absent variable")
+        Some(_) => {
+            testing.Fail("expected an absent variable")
+        }
         None => {
         }
     }
@@ -73,8 +75,12 @@ test "Env preserves an empty value and does not use the fallback" {
     testing.ExpectEqual("", actual)
 
     match try environment.Get(ref name) {
-        Some(value) => testing.ExpectEqual("", value)
-        None        => testing.Fail("expected a present empty value")
+        Some(value) => {
+            testing.ExpectEqual("", value)
+        }
+        None => {
+            testing.Fail("expected a present empty value")
+        }
     }
 }
 
@@ -292,7 +298,9 @@ test "Env Set rejects an empty name and preserves existing contents" {
             testing.ExpectEqual(original, actual)
             testing.Pass()
         }
-        Err(_) => testing.Fail("expected EnvError.InvalidName")
+        Err(_) => {
+            testing.Fail("expected EnvError.InvalidName")
+        }
     }
 
     testing.Fail("expected EnvError.InvalidName")
@@ -315,7 +323,9 @@ test "Env Set rejects an equals sign in a name and preserves existing contents" 
             testing.ExpectEqual(original, actual)
             testing.Pass()
         }
-        Err(_) => testing.Fail("expected EnvError.InvalidName")
+        Err(_) => {
+            testing.Fail("expected EnvError.InvalidName")
+        }
     }
 
     testing.Fail("expected EnvError.InvalidName")
@@ -338,7 +348,9 @@ test "Env Set rejects an embedded NUL in a name and preserves existing contents"
             testing.ExpectEqual(original, actual)
             testing.Pass()
         }
-        Err(_) => testing.Fail("expected EnvError.InvalidName")
+        Err(_) => {
+            testing.Fail("expected EnvError.InvalidName")
+        }
     }
 
     testing.Fail("expected EnvError.InvalidName")
@@ -360,7 +372,9 @@ test "Env Set rejects an embedded NUL when replacing a value and preserves exist
             testing.ExpectEqual(original, actual)
             testing.Pass()
         }
-        Err(_) => testing.Fail("expected EnvError.InvalidValue")
+        Err(_) => {
+            testing.Fail("expected EnvError.InvalidValue")
+        }
     }
 
     testing.Fail("expected EnvError.InvalidValue")
@@ -383,7 +397,9 @@ test "Env Set rejects an embedded NUL when inserting a value and preserves exist
             testing.ExpectEqual(original, actual)
             testing.Pass()
         }
-        Err(_) => testing.Fail("expected EnvError.InvalidValue")
+        Err(_) => {
+            testing.Fail("expected EnvError.InvalidValue")
+        }
     }
 
     testing.Fail("expected EnvError.InvalidValue")
@@ -394,12 +410,16 @@ test "Env Get rejects an invalid name" {
     let invalid := "A=B"
 
     match environment.Get(ref invalid) {
-        Ok(_) => testing.Fail("expected EnvError.InvalidName")
+        Ok(_) => {
+            testing.Fail("expected EnvError.InvalidName")
+        }
         Err(error) => {
             match error {
                 EnvError.InvalidName => {
                 }
-                _ => testing.Fail("expected EnvError.InvalidName")
+                _ => {
+                    testing.Fail("expected EnvError.InvalidName")
+                }
             }
         }
     }
@@ -413,12 +433,16 @@ test "Env Get with fallback rejects an invalid name" {
     let fallback := "default"
 
     match environment.Get(ref invalid, ref fallback) {
-        Ok(_) => testing.Fail("expected EnvError.InvalidName")
+        Ok(_) => {
+            testing.Fail("expected EnvError.InvalidName")
+        }
         Err(error) => {
             match error {
                 EnvError.InvalidName => {
                 }
-                _ => testing.Fail("expected EnvError.InvalidName")
+                _ => {
+                    testing.Fail("expected EnvError.InvalidName")
+                }
             }
         }
     }
@@ -431,12 +455,16 @@ test "Env Has rejects an invalid name" {
     let invalid := "A=B"
 
     match environment.Has(ref invalid) {
-        Ok(_) => testing.Fail("expected EnvError.InvalidName")
+        Ok(_) => {
+            testing.Fail("expected EnvError.InvalidName")
+        }
         Err(error) => {
             match error {
                 EnvError.InvalidName => {
                 }
-                _ => testing.Fail("expected EnvError.InvalidName")
+                _ => {
+                    testing.Fail("expected EnvError.InvalidName")
+                }
             }
         }
     }
@@ -449,12 +477,16 @@ test "Env Remove rejects an invalid name" {
     let invalid := "A=B"
 
     match environment.Remove(ref invalid) {
-        Ok(_) => testing.Fail("expected EnvError.InvalidName")
+        Ok(_) => {
+            testing.Fail("expected EnvError.InvalidName")
+        }
         Err(error) => {
             match error {
                 EnvError.InvalidName => {
                 }
-                _ => testing.Fail("expected EnvError.InvalidName")
+                _ => {
+                    testing.Fail("expected EnvError.InvalidName")
+                }
             }
         }
     }
@@ -503,12 +535,16 @@ test "Env FromEntries rejects an invalid entry" {
     try source.Append(EnvEntry { Name: "INVALID=NAME", Value: "value" })
 
     match Env.FromEntries(ref source) {
-        Ok(_) => testing.Fail("expected EnvError.InvalidName")
+        Ok(_) => {
+            testing.Fail("expected EnvError.InvalidName")
+        }
         Err(error) => {
             match error {
                 EnvError.InvalidName => {
                 }
-                _ => testing.Fail("expected EnvError.InvalidName")
+                _ => {
+                    testing.Fail("expected EnvError.InvalidName")
+                }
             }
         }
     }

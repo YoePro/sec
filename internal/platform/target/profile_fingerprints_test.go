@@ -263,6 +263,8 @@ func TestProfileFingerprintFactCoverage(t *testing.T) {
 			"ProviderProvenance":   "descriptive provenance only",
 			"BoundedMemory":        "identity and allocation (including provenance)",
 			"OwnershipBookkeeping": "identity (including provenance)",
+			"Capabilities":         "capabilities",
+			"Heap":                 "allocation (record identity and digest)",
 		},
 		reflect.TypeFor[RuntimeResourceContract](): {
 			"Identity": "resource", "PlanIdentity": "resource", "Resource": "resource",

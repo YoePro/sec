@@ -54,6 +54,21 @@ type initializerState struct {
 	errors int
 }
 
+// initializedFields are the fields an init of target sets, in declaration
+// order. A detached register is built field by field like a struct; its reserved
+// bits have no name and stay zero, and its index is the register field's.
+// Rules: rules/declarations/impl.md — §§ 15.5, 18; rules/declarations/registers.md — §§ 5, 12.3.
+func initializedFields(target Type) []StructField {
+	if target.Kind != RegisterType {
+		return target.Fields
+	}
+	fields := make([]StructField, len(target.RegisterFields))
+	for index, field := range target.RegisterFields {
+		fields[index] = StructField{Name: field.Name, Type: field.Type, Token: field.Token}
+	}
+	return fields
+}
+
 // enterInitializer marks every field without a default value as not set for
 // the body of an init; the returned function restores the enclosing state.
 // Event storage starts without subscribers and has no value an init could
@@ -67,11 +82,11 @@ func (a *Analyzer) enterInitializer(function Function) func() {
 		return restore
 	}
 	target, ok := a.types[a.currentImplTarget]
-	if !ok || target.Kind != StructType {
+	if !ok || target.Kind != StructType && target.Kind != RegisterType {
 		return restore
 	}
 	state := &initializerState{function: function, errors: len(a.errors)}
-	for index, field := range target.Fields {
+	for index, field := range initializedFields(target) {
 		// The field is its own storage until completion, so it has a
 		// binding identity of its own beside the source field's.
 		site := lexer.Token{File: fmt.Sprintf("%s#init:%d:%d", function.Token.File, function.Token.Line, function.Token.Column), Line: index + 1, Column: 1, Lexeme: field.Name}
@@ -87,7 +102,7 @@ func (a *Analyzer) enterInitializer(function Function) func() {
 				Type: field.Type, StorageOrigin: StorageOriginAutomatic, Mutable: true, Addressable: true},
 		}
 		state.fields = append(state.fields, resolved)
-		if resolved.Defaulted {
+		if resolved.Defaulted || target.Kind == RegisterType && field.Name == "_" {
 			continue
 		}
 		unset := initializerFieldKey(field.Name)

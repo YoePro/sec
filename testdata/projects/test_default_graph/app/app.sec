@@ -1,0 +1,6 @@
+module app
+
+import m "middle"
+import "leaf"
+
+fn Answer() int { return m.Value() + leaf.Value() }

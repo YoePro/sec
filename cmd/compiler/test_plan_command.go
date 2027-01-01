@@ -24,11 +24,13 @@ func runTestCommandPlan(command testCommand) (testRunReport, int) {
 	previousMode := cliCompilationMode
 	cliCompilationMode = sema.CompilationTest
 	defer func() { cliCompilationMode = previousMode }()
-	if rejected, err := validateNamedTestProduction(command); err != nil {
+	if rejected, modules, err := validateNamedTestProduction(command); err != nil {
 		reportToolError("test", "%v", err)
 		return testRunReport{}, 1
 	} else if rejected != nil {
 		return testRunReport{Modules: []testModuleResult{*rejected}}, 0
+	} else if command.logicalTarget != "" && len(command.modules)+len(command.files) == 0 {
+		command.modules = modules
 	}
 	groups, err := selectTestCommandSources(command)
 	if err != nil {

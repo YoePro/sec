@@ -1,0 +1,7 @@
+module main
+
+enum Failure error { No }
+type Wrapped[T] T
+type Job Wrapped[Task[int]]
+
+fn Run(-> work: Task[int]) Job { return Job(work) }

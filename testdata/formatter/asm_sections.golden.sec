@@ -1,0 +1,26 @@
+module main
+let mut Counter: int64 := 0
+fn Bump() void {
+    Counter = Counter + 1
+}
+fn F(value: int64) int64 {
+    unsafe {
+        @noBlock
+        @noAlloc
+        asm {
+            "movq {src},{dst}"
+            inputs:
+                reg(src: value), imm(n: 2 + 1)
+                mem(cell: Counter.Ptr)
+            outputs:
+                rax(result: int64), rcx
+            symbols: bump(Bump)
+            clobbers: rcx, flags
+            memory:
+                read(Counter.Ptr, 8)
+                write(Counter.Ptr, 8)
+            stack: 16
+        }
+        @noPanic asm { "nop" noreturn }
+    }
+}

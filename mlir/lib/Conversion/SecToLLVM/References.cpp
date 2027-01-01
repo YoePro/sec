@@ -556,10 +556,15 @@ private:
   }
 
   // The element stride: the resolved record's, or the physical size of a
-  // reference held as an element.
+  // machine value or reference the module has no record of.
   int64_t strideOf(Type element) {
     if (std::optional<int64_t> stride = layoutFact(layoutRecord(module, element), "stride"))
       return *stride;
+    if (Type machine = wholeMachineType(element, width)) {
+      if (isa<LLVM::LLVMStructType>(machine))
+        return width / 4;
+      return int64_t(llvm::PowerOf2Ceil(llvm::divideCeil(machine.getIntOrFloatBitWidth(), 8)));
+    }
     return sliceElement(unnamed(element)) || isInterfaceView(unnamed(element)) || isa<sec::StringViewType, sec::CallableType>(unnamed(element)) ? width / 4 : width / 8;
   }
 

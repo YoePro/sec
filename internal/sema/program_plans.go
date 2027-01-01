@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -57,7 +58,7 @@ type RuntimeRequirement struct {
 	Source   lexer.Token
 	// Capability is the profile's resolution of the facility. It proves
 	// nothing when the active TargetProfile does not resolve the facility yet
-	// (MD-034).
+	// (target_profiles.md § 29).
 	Capability layout.CapabilityState
 }
 
@@ -212,15 +213,13 @@ func (a *Analyzer) ProgramPlans(kind ProgramTargetKind, entryModule string, anch
 	initialization := &ProgramInitializationPlan{Profile: a.targetProfile, Entry: entry, PlanFingerprint: a.planFingerprints.Plan}
 	initialization.StaticStorage = a.programStaticStorage()
 	initialization.Runtime = a.programRuntimeRequirements(entry)
-	// Each requirement records the profile's resolution of its facility. A
-	// disabled heap capability is already rejected by the allocation policy
-	// analysis of the reachable graph, so a valid program never reaches a
-	// plan with a disabled required facility; other facilities stay
-	// unresolved until the TargetProfile resolves them (MD-034).
+	// Each requirement records the profile's resolution of its facility; the
+	// plan verifier refuses what the profile turns off or the platform lacks.
 	capabilities := a.AllocationCapabilities()
 	for index, requirement := range initialization.Runtime {
-		initialization.Runtime[index].Capability = runtimeCapability(requirement.Facility, capabilities)
+		initialization.Runtime[index].Capability = runtimeCapability(requirement.Facility, capabilities, a.targetCapabilityPlan.Capabilities)
 	}
+	requireConcurrentHeap(initialization.Runtime, a.targetCapabilityPlan.Heap)
 	if len(initialization.StaticStorage) > 0 {
 		initialization.ExecutionEnvironmentRequirements = append(initialization.ExecutionEnvironmentRequirements, "physical static storage establishment from the artifact image")
 	}
@@ -232,6 +231,11 @@ func (a *Analyzer) ProgramPlans(kind ProgramTargetKind, entryModule string, anch
 		initialization.TerminationPolicy = "return logical status to the execution environment"
 	}
 	shutdown := programShutdownPlan(initialization)
+	// A target plan states the capability; the profile label is only used
+	// without one.
+	if len(shutdown.StaticDestructionRequirements) > 0 && a.targetCapabilityPlan.Capabilities.Resolved() {
+		shutdown.StaticDestructionCapability = a.targetCapabilityPlan.Capabilities.State(layout.CapabilityStaticDestruction)
+	}
 	shutdown.StaticDestructionOrder, shutdown.StaticDestructionCycle = a.staticDestructionOrder()
 	// The plans are verified before any lowering consumes them; a failure
 	// rejects the concrete CompilationPlan (§§ 38, 39).
@@ -241,15 +245,64 @@ func (a *Analyzer) ProgramPlans(kind ProgramTargetKind, entryModule string, anch
 	return initialization, shutdown, nil
 }
 
-// runtimeCapability resolves a facility against the profile. Only heap
-// allocation has a resolved profile capability today; other facilities stay
-// unresolved rather than invented (target_profiles.md § 6; MD-034).
-// Rules: rules/platform/target_profiles.md — §§ 6, 29.
-func runtimeCapability(facility RuntimeFacility, capabilities layout.AllocationCapabilities) layout.CapabilityState {
-	if facility != RuntimeAllocator || !capabilities.ProfileKnown {
-		return layout.CapabilityState{Availability: layout.CapabilityUnknown}
+// requireConcurrentHeap refuses an allocator for a program that allocates and
+// also starts threads or tasks, when the allocator's record was not qualified
+// for calls from several threads. The hosted family is no evidence of that. A
+// child process has a heap of its own.
+// Rules: rules/platform/target_profiles.md — § 41A(8).
+func requireConcurrentHeap(requirements []RuntimeRequirement, heap layout.HeapProvider) {
+	if !heap.Present() || heap.ConcurrentCalls {
+		return
 	}
-	return capabilities.DynamicAllocation
+	allocator, other := -1, -1
+	for index, requirement := range requirements {
+		switch requirement.Facility {
+		case RuntimeAllocator:
+			allocator = index
+		case RuntimeThreadSupport, RuntimeTaskScheduler:
+			other = index
+		}
+	}
+	if allocator < 0 || other < 0 {
+		return
+	}
+	requirements[allocator].Reason += ", together with " + requirements[other].Reason + ", because " + heap.Contract + " is not qualified for calls from several threads"
+	requirements[allocator].Capability.Availability = layout.CapabilityUnsupported
+}
+
+// allocatesFromProvider reports a callable that itself asks an allocation
+// provider for storage. An Arena takes its storage from its own backing, which
+// only an Arena that grows gets from a provider, so its allocations count where
+// the plan has one.
+// Rules: rules/platform/target_profiles.md — §§ 29, 41(8);
+// rules/memory/arena.md — §§ 10, 131(8)-(10).
+func (a *Analyzer) allocatesFromProvider(id CallableID) bool {
+	provider := a.AllocationCapabilities().Provider != ""
+	return slices.ContainsFunc(a.callGraph.arenaEffects[id], func(site ArenaEffectSite) bool {
+		return site.MayAllocate && (ambientAllocationEffect(site.Kind) || provider)
+	})
+}
+
+// runtimeCapability resolves a facility against the profile. The allocator has
+// its own allocation facts; the other facilities are rows of the profile's
+// baseline matrix, and stay unproven in an analysis without a target plan.
+// Rules: rules/platform/target_profiles.md — §§ 6, 29, 31.
+func runtimeCapability(facility RuntimeFacility, allocation layout.AllocationCapabilities, profile layout.ProfileCapabilities) layout.CapabilityState {
+	switch facility {
+	case RuntimeAllocator:
+		if allocation.ProfileKnown {
+			return allocation.DynamicAllocation
+		}
+	case RuntimeThreadSupport:
+		return profile.State(layout.CapabilityNativeThreads)
+	case RuntimeTaskScheduler:
+		return profile.State(layout.CapabilityTaskScheduler)
+	case RuntimeProcessSupport:
+		return profile.State(layout.CapabilityProcessLifecycle)
+	case RuntimeDetachedExecution:
+		return profile.State(layout.CapabilityDetachedExecution)
+	}
+	return layout.CapabilityState{Availability: layout.CapabilityUnknown}
 }
 
 // facilityCapabilityText names a facility's resolution in plans and messages.
@@ -347,7 +400,7 @@ func (a *Analyzer) programRuntimeRequirements(entry ProgramEntryFact) []RuntimeR
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 	for _, id := range ids {
 		node, _ := graph.Node(id)
-		if fact := a.AllocationFact(id); fact.Knowledge == AllocationMayAllocate && len(fact.AllocationPath) <= 1 {
+		if a.allocatesFromProvider(id) {
 			note(RuntimeAllocator, "dynamic allocation in "+node.Name, node.Declaration)
 		}
 		for _, site := range graph.Outgoing(id) {

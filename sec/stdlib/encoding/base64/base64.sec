@@ -1,0 +1,272 @@
+module base64
+
+import "str"
+
+/*
+ * Sec Standard Library - encoding/base64 - Base 64 text
+ *
+ * File:        stdlib/encoding/base64/base64.sec
+ * Module:      base64
+ * Revision:    1
+ * Updated:     2027-01-01
+ * Author:      Jonas Engström
+ *
+ * Purpose:
+ * Converts bytes to Base 64 text and back, with the standard alphabet and the
+ * alphabet that is safe in URLs and file names.
+ *
+ * Allocation:
+ * Encoding and decoding allocate only their result.
+ *
+ * Standards:
+ * - RFC 4648 sections 3 to 5
+ *     https://www.rfc-editor.org/rfc/rfc4648
+ *
+ * Rulebook:
+ * rules/library/stdlib.md
+ */
+
+/**
+ * Selects the characters for the values 62 and 63.
+ */
+enum Alphabet {
+    /** RFC 4648 section 4: '+' and '/'. */
+    Standard,
+
+    /** RFC 4648 section 5: '-' and '_'. */
+    Url,
+}
+
+/**
+ * Selects whether the text is filled with '=' to a multiple of four.
+ */
+enum Padding {
+    /** Padding is written, and required when decoding. */
+    Required,
+
+    /** Padding is not written, and rejected when decoding. */
+    None,
+}
+
+/*
+ * Representation rationale: a union carries the byte offset of the failing
+ * character, which an enum cannot.
+ */
+type Base64Error union error {
+    /** The number of characters cannot encode whole bytes. */
+    InvalidLength(uint),
+
+    /** The byte at this offset is not in the selected alphabet. */
+    InvalidCharacter(uint),
+
+    /** Padding is missing, misplaced or not allowed at this offset. */
+    InvalidPadding(uint),
+
+    /** The last character at this offset has unused bits that are not zero. */
+    NonCanonical(uint),
+
+    /** The result could not be allocated. */
+    Allocation(CollectionError),
+}
+
+/**
+ * Encodes bytes as Base 64 text without line breaks.
+ *
+ * Parameters:
+ * - data: Borrowed bytes.
+ * - alphabet: The alphabet to use.
+ * - padding: Whether the text is padded.
+ *
+ * Returns:
+ * The encoded text.
+ *
+ * Errors:
+ * - Base64Error.Allocation: The text could not be allocated.
+ *
+ * Allocation:
+ * Allocates the returned text.
+ */
+fn Encode(data: ref byte[], alphabet: Alphabet, padding: Padding) Result[string, Base64Error] {
+    let mut result := try new str.Builder(0) {
+        Err(cause) => return Err(Base64Error.Allocation(cause))
+    }
+    let mut pending:     uint32 := 0
+    let mut pendingBits: uint32 := 0
+    let mut written:     uint   := 0
+    let mut index:       uint   := 0
+
+    while index < data.Len {
+        pending = ((pending & 0x3F) << 8) | uint32(data[index])
+        pendingBits += 8
+        index += 1
+
+        while pendingBits >= 6 {
+            pendingBits -= 6
+            let character := _Character((pending >> pendingBits) & 0x3F, alphabet)
+            try result.Append(character) {
+                Err(cause) => return Err(Base64Error.Allocation(cause))
+            }
+            written += 1
+        }
+    }
+
+    if pendingBits != 0 {
+        let character := _Character((pending << (6 - pendingBits)) & 0x3F, alphabet)
+        try result.Append(character) {
+            Err(cause) => return Err(Base64Error.Allocation(cause))
+        }
+        written += 1
+    }
+
+    if padding == Padding.Required {
+        while written % 4 != 0 {
+            try result.Append("=") {
+                Err(cause) => return Err(Base64Error.Allocation(cause))
+            }
+            written += 1
+        }
+    }
+
+    let text := try result.Finish() {
+        Err(cause) => return Err(Base64Error.Allocation(cause))
+    }
+    return Ok(text)
+}
+
+/**
+ * Decodes Base 64 text strictly.
+ *
+ * Description:
+ * Rejects characters outside the alphabet, including line breaks and white
+ * space, and text whose unused bits are not zero. Each byte sequence therefore
+ * has exactly one accepted spelling.
+ *
+ * Parameters:
+ * - text: The encoded text.
+ * - alphabet: The alphabet of the text.
+ * - padding: Whether the text is padded.
+ *
+ * Returns:
+ * The decoded bytes.
+ *
+ * Errors:
+ * - Base64Error.InvalidCharacter: A byte is not in the alphabet.
+ * - Base64Error.InvalidPadding: Padding is missing, misplaced or not allowed.
+ * - Base64Error.InvalidLength: One character is left over.
+ * - Base64Error.NonCanonical: The unused bits are not zero.
+ * - Base64Error.Allocation: The bytes could not be allocated.
+ *
+ * Allocation:
+ * Allocates the returned array.
+ */
+fn Decode(text: string, alphabet: Alphabet, padding: Padding) Result[byte[], Base64Error] {
+    // The characters before any padding.
+    let mut length := text.SizeOf
+    while length > 0 && text.ByteAt(length - 1) == byte('=') {
+        length -= 1
+    }
+
+    let mut result:      byte[]
+    let mut pending:     uint32 := 0
+    let mut pendingBits: uint32 := 0
+    let mut index:       uint   := 0
+
+    while index < length {
+        let current := text.ByteAt(index)
+        if current == byte('=') {
+            return Err(Base64Error.InvalidPadding(index))
+        }
+        let value := _Value(current, alphabet)
+        if value > 63 {
+            return Err(Base64Error.InvalidCharacter(index))
+        }
+
+        pending = ((pending & 0x3F) << 6) | value
+        pendingBits += 6
+        if pendingBits >= 8 {
+            pendingBits -= 8
+            let decoded := byte((pending >> pendingBits) & 0xFF)
+            try result.Append(decoded) {
+                Err(cause) => return Err(Base64Error.Allocation(cause))
+            }
+        }
+        index += 1
+    }
+
+    if length % 4 == 1 {
+        return Err(Base64Error.InvalidLength(length))
+    }
+
+    let mut expected: uint := 0
+    if padding == Padding.Required {
+        expected = (4 - length % 4) % 4
+    }
+    if text.SizeOf - length != expected {
+        return Err(Base64Error.InvalidPadding(length))
+    }
+
+    // Two or four bits are left over after a partial group.
+    if (pendingBits == 4 && (pending & 0x0F) != 0) || (pendingBits == 2 && (pending & 0x03) != 0) {
+        return Err(Base64Error.NonCanonical(length - 1))
+    }
+    return Ok(result)
+}
+
+/**
+ * Returns the character of a value in 0..63.
+ */
+fn _Character(value: uint32, alphabet: Alphabet) rune {
+    let mut code := value + 65
+    if value >= 26 {
+        code = value + 71
+    }
+    if value >= 52 {
+        code = value - 4
+    }
+    if value >= 62 {
+        let isPlus := value == 62
+        if alphabet == Alphabet.Url {
+            if isPlus {
+                return '-'
+            }
+            return '_'
+        }
+        if isPlus {
+            return '+'
+        }
+        return '/'
+    }
+    return try rune(code) {
+        Err(_) => '='
+    }
+}
+
+/**
+ * Returns the value of an ASCII character, or 255 when it is not in the
+ * alphabet.
+ */
+fn _Value(character: byte, alphabet: Alphabet) uint32 {
+    if character in byte('A')..byte('Z') {
+        return uint32(character - byte('A'))
+    }
+    if character in byte('a')..byte('z') {
+        return uint32(character - byte('a')) + 26
+    }
+    if character in byte('0')..byte('9') {
+        return uint32(character - byte('0')) + 52
+    }
+
+    let mut plus  := byte('+')
+    let mut slash := byte('/')
+    if alphabet == Alphabet.Url {
+        plus = byte('-')
+        slash = byte('_')
+    }
+    if character == plus {
+        return 62
+    }
+    if character == slash {
+        return 63
+    }
+    return 255
+}

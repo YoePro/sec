@@ -30,7 +30,7 @@ func TestNamedContractNoAllocProfiles(t *testing.T) {
 			t.Fatal("fixture parse failure")
 		}
 		a := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{PointerWidthBits: width})
-		a.SetAllocationProfile("noalloc")
+		a.AssumeAllocationPolicy("noalloc")
 		if errs := a.Analyze(parsed.Program); len(errs) != 0 {
 			t.Fatalf("width=%d: %v", width, errs)
 		}

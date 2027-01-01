@@ -83,7 +83,7 @@ func computeCrossTargetDiagnosticsContext(ctx context.Context, uri string, text 
 	if active == nil || path == "" {
 		return crossTargetResult{}, false
 	}
-	if _, directed := lspserver.ProgramTarget(active); directed {
+	if _, directed := lspserver.ProgramTarget(active, lspPlanTarget(path, overlay)); directed {
 		return crossTargetResult{}, false
 	}
 	if options := lspDiagnosticTargetOptions(path, overlay); len(options) >= 2 {

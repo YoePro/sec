@@ -32,7 +32,7 @@ func analyzeSetConstruction(t *testing.T, body string, profile string) (*Analyze
 	}
 	analyzer := NewAnalyzer()
 	if profile != "" {
-		analyzer.SetAllocationProfile(profile)
+		analyzer.AssumeAllocationPolicy(profile)
 	}
 	return analyzer, program, analyzer.Analyze(program)
 }

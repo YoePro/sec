@@ -23,39 +23,11 @@ func (fb *functionBuilder) readArrayCarrier(value builtValue, at lexer.Token) bu
 	}
 }
 
-// partWriteAllowed stops a write to, or a mutable borrow of, a part of an array
-// whose type has a contract over its elements: the write could break it
-// unseen. The length contracts of a fixed array hold for every element value.
-// Rules: rules/types/contracts.md — §§ 9(8), 12.
-func (fb *functionBuilder) partWriteAllowed(target ast.Expression) error {
-	for {
-		switch step := fb.pathStep(target).(type) {
-		case *ast.RefExpression:
-			target = step.Value
-		case *ast.MemberExpression:
-			target = step.Object
-		case *ast.IndexExpression:
-			target = step.Left
-			array, _ := fb.owner.analyzer.ResolvedTypeOf(target)
-			if array.Kind == sema.ReferenceType && array.Element != nil {
-				array = *array.Element
-			}
-			for _, contract := range array.Contracts {
-				if marker, ok := contract.(sema.MarkerContract); ok && marker.Name == "unique" {
-					return fb.unsupported("element write to the constrained array "+array.Name, step.Token)
-				}
-			}
-		default:
-			return nil
-		}
-	}
-}
-
 // replaceArrayElement rebuilds an array with one element replaced. op carries
-// the operands over the carrier array; a named array takes its name back. An
-// element write can break a contract over the elements, so a constrained array
-// stays a named boundary.
-// Rules: rules/types/types.md — §§ 22.1, 26; rules/types/contracts.md — § 12;
+// the operands over the carrier array; a named array takes its name back. A
+// constrained array is written through its Place instead (§ 17.1), so one that
+// gets here stays a named boundary.
+// Rules: rules/types/types.md — §§ 22.1, 26; rules/types/contracts.md — §§ 12, 17.1;
 // rules/mlir/packages/sec-mlir-dialect_package14.md — §§ 43, 46–47.
 func (fb *functionBuilder) replaceArrayElement(op Operation, carrier, result TypeID, at lexer.Token) (builtValue, error) {
 	if carrier == result {
@@ -75,13 +47,13 @@ func (fb *functionBuilder) replaceArrayElement(op Operation, carrier, result Typ
 	return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: op.Location}, result), nil
 }
 
-// namedArrayLiteral reports an array literal bound to an unconstrained named
-// fixed-array type, whose value takes the nominal identity where it is built.
+// namedArrayLiteral reports an array literal bound to a named fixed-array type,
+// whose value takes the nominal identity where it is built.
 // Rules: rules/types/types.md — §§ 22.1, 26; rules/types/contracts.md — § 12.
 func (fb *functionBuilder) namedArrayLiteral(expr ast.Expression, target sema.Type) bool {
 	_, literal := expr.(*ast.ArrayLiteral)
 	_, fixed := sema.FixedArrayLength(target)
-	return literal && fixed && (target.Named || target.Declared) && len(target.Contracts) == 0
+	return literal && fixed && (target.Named || target.Declared)
 }
 
 // buildArrayLiteral consumes the compact compiler-owned plan required by
@@ -104,6 +76,20 @@ func (fb *functionBuilder) buildArrayLiteral(expr *ast.ArrayLiteral, resultType 
 	defer fb.takePrepared(depth)
 	resolvedResult, resultOK := fb.owner.module.Types.Lookup(resultType)
 	if resultOK && resolvedResult.Kind == TypeNamed {
+		if plan, constrained := fb.owner.analyzer.ResolvedConstrainedConstructionOf(expr); constrained {
+			carrier, err := fb.owner.internType(plan.CarrierType)
+			if err != nil {
+				return builtValue{}, err
+			}
+			value, err := fb.buildArrayLiteral(expr, carrier)
+			if err != nil {
+				return builtValue{}, err
+			}
+			return fb.validateArrayConstruction(expr, plan, value, resultType)
+		}
+		if len(resolvedResult.Contracts) != 0 {
+			return builtValue{}, fb.unsupported("literal of the constrained array "+resolvedResult.Name+" without its contract plan", expr.Token)
+		}
 		// A literal of a named array is the base array given the name: the
 		// identity has no bits (types.md § 22.1; layout.md § 18).
 		value, err := fb.buildArrayLiteral(expr, resolvedResult.Base)
@@ -225,7 +211,8 @@ func (fb *functionBuilder) buildFixedArrayFill(call *ast.CallExpression) (builtV
 	if err != nil {
 		return builtValue{}, err
 	}
-	array, ok := fb.owner.module.Types.Lookup(resultType)
+	carrier := integerCarrierOf(fb.owner.module.Types, resultType)
+	array, ok := fb.owner.module.Types.Lookup(carrier)
 	if !ok || array.Kind != TypeArray {
 		return builtValue{}, fmt.Errorf("fill target is not a fixed array")
 	}
@@ -236,5 +223,12 @@ func (fb *functionBuilder) buildFixedArrayFill(call *ast.CallExpression) (builtV
 	if err != nil {
 		return builtValue{}, err
 	}
-	return fb.result(Operation{Kind: OpArrayFill, Operands: []ValueID{value.id}, ArrayElementType: array.Element, ArrayLength: array.Length, Location: location(call.Token)}, resultType), nil
+	filled := fb.result(Operation{Kind: OpArrayFill, Operands: []ValueID{value.id}, ArrayElementType: array.Element, ArrayLength: array.Length, Location: location(call.Token)}, carrier)
+	if plan, constrained := fb.owner.analyzer.ResolvedConstrainedConstructionOf(call); constrained {
+		return fb.validateArrayConstruction(call, plan, filled, resultType)
+	}
+	if carrier != resultType {
+		filled = fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{filled.id}, Location: location(call.Token)}, resultType)
+	}
+	return filled, nil
 }

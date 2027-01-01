@@ -43,9 +43,9 @@ func TestDropAuditRecovery(t *testing.T) {
 			"fn Broken() void { match x { A => } }",
 		}},
 		{"directives-attributes-asm", []string{
-			"#", "#unknown", "#target", "#target(os: \"linux\",", "#target(os: \"linux\"", "#target(?)", "#target(cpu: \"x\")",
+			"#", "#unknown", "#target", "#target(os: \"linux\",", "#target(os: \"linux\"", "#target(?)", "#target(vendor: \"x\")",
 			"#target(os: \"linux\", os: \"linux\")", "#target(os \"linux\")",
-			"#target(os: 1)", "#target(os: \"linux\" arch: \"amd64\")", "#target(os: \"linux\")",
+			"#target(os: 1)", "#target(os: \"linux\" arch: \"amd64\")", "#target()",
 			"@", "@unknown(1)", "fn Broken() void { asm }", "fn Broken() void { asm(1) }",
 			"fn Broken() void { asm(\"nop\" }", "fn Broken() void { asm { ? } }",
 			"fn Broken() void { asm { \"nop\" ? } }", "fn Broken() void { asm { \"nop\" other: 1 } }",

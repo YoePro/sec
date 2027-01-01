@@ -28,6 +28,7 @@ integrations:
       - rules/tooling/formatter.md
       - rules/tooling/lsp.md
       - rules/corrections/applied/MD-160-cli-module-and-test-selectors-correction-20261230-20261230.md
+      - rules/control-flow/flowcontrol_match.md
     code:
       - internal/ast/ast.go
       - internal/parser/parser.go
@@ -97,6 +98,12 @@ integrations:
       - cmd/lsp/target_plan.go
       - internal/compiler/planning/build_options.go
       - cmd/compiler/build_option_support.go
+      - cmd/compiler/test_production_graph.go
+      - cmd/compiler/test_plan_modules.go
+      - internal/compiler/planning/imports.go
+      - internal/ir/semantic/call_construction.go
+      - internal/ir/semantic/match_expression.go
+      - internal/sema/match_arm_result.go
     tests:
       - internal/parser/parser_test.go
       - internal/cst/roles_test.go
@@ -174,6 +181,15 @@ integrations:
       - cmd/lsp/test_run_context_test.go
       - cmd/lsp/build_info_test.go
       - cmd/lsp/target_selection_test.go
+      - cmd/compiler/test_default_graph_test.go
+      - internal/compiler/planning/imports_observer_test.go
+      - testdata/projects/test_default_graph
+      - cmd/compiler/rune_edit_execution_test.go
+      - sec/stdlib/str/edit_test.sec
+      - internal/sema/testing_expression_arms_test.go
+      - internal/ir/semantic/testing_expression_arms_test.go
+      - cmd/compiler/testing_expression_arms_test.go
+      - testdata/tooling/testing_expression_arms
     implemented:
       - id: TEST-000001
         description: 'Standard-library import spelling synchronized (verified 2026-11-10): rules/projects/modules.md § 8 and projects.md § 16(2) use direct canonical logical paths such as `import "io"` and `import "net/http"`; no source-visible std/ prefix remains in either rulebook'
@@ -235,6 +251,10 @@ integrations:
         description: 'LT-A Semantic IR test entries (2026-12-07; testing.md §§ 9.2-9.3, 21, 33.1-33.3): semantic.BuildOptions.Tests builds each valid test body of the requested module, in source order, as an internal parameterless Function returning its uint8 outcome (Passed 0, Failed 1, Skipped 2) with explicit Function.Test metadata (compact TestId, module identity path, name, category, source location, invocation failure storage, host-side assertion table); only a TestCompilationPlan analysis may build them and production builds never do; Sema publishes ResolvedTestCleanupPlanOf keyed by test identity and records bare return as a cleanup-running invocation exit; normal completion and bare return yield Passed (or an earlier Failed) after ordinary cleanup and defers; the verifier rejects test entries without complete identity, with a LinkName/ABI/extern/import, source parameters, a non-uint8 result or missing failure storage; nothing is derived from function or symbol names; Format prints the metadata'
       - id: TEST-000030
         description: 'LT-B monotonic failure state and terminal testing operations (2026-12-07; testing.md §§ 9.5-9.6, 12-17, 21.1): Sema treats testing.Pass/Fail/Skip as terminal control flow (following code is S3001 unreachable; if/branch flow honors it) and records Pass, Fail, Skip, Require and RequireEqual as cleanup-running invocation exits; Semantic IR lowers Expect (test.event expect-failed + failure store, continue), Require (failure path: event, failure store, Failed return through cleanup.run-function), Fail, Skip (keeps an earlier Failed, retains the skip event) and Pass (keeps an earlier Failed) and Log (test.event log, no outcome change); the failure storage only ever receives constant true (verifier-checked), test.event is test-entry-only and names a known compact AssertionId whose literal message stays in host-side metadata'
+        verifications:
+          - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test -p 1 ./internal/ir/semantic ./cmd/compiler -run '^TestTestingOperationsInExpressionArms$|^TestSecTestExpressionArms$' -count=1 -v -timeout=90s
+            result: 'PASS BUG-000085 repair of the existing TEST-000030 obligation: focused IR 0.064s and native CLI regression 13.280s. Statement and expression calls share Sema-owned testing operation facts, terminal match arms emit no synthetic continuation/value merge, and only continuing arms join Sema result types. Native structured outcomes: 11 selected, 4 expected Passed, 5 expected Failed, 2 expected Skipped, zero unavailable/execution failures/not-run. Verifies exactly-once deferred logs, preserved earlier failure, ordinary value merges, and a failed child whose parent continues and retains its own boundary. Broad Sema Match/Testing/TestEntry/TestBoundary/Subtest/DeferredTest tests pass 1.206s; IR 1.512s. Existing native static harness/subtest/deferred expectations pass 82.447s, traceability 0.703s and vet pass. All Go checks under 2 GiB/no swap (GOMAXPROCS=2, GOMEMLIMIT=384MiB). Bug report fixed; no Sec library edits, no new work point, no Remaining/Partial decrease and no full repository-suite claim.'
+            date: "2027-01-01"
       - id: TEST-000031
         description: 'LT-C test-boundary try (2026-12-07; testing.md §§ 10.1-10.3, 21.1; errorhandling.md § 41): bodyless Result, bounds, arithmetic and failure-set try propagation and residual propagation of partial handlers at a test boundary lower to a test.event unexpected-error carrying the error value (concrete error identity preserved; static error type in the host-side assertion table), destruction of an owned error, and a Failed outcome return through cleanup.run-function; Sema now publishes these propagations as cleanup-running exits of the test invocation; a failure set needs no error widening at the boundary'
       - id: TEST-000032
@@ -292,9 +312,6 @@ integrations:
             result: 'PASS whole TEST-000054. Editor Run preserves compiler-resolved logical Target/Variant/Profile, exact structured identities, canonical project file selectors, project cwd and anchored name scope. Named selection and build-profile picker feed the same shared compiler request, BuildInfo and cache key. Single Run executes the exact published command; batching only unions files/names within equal project/Target/Variant/Profile/module context. Saves dirty project documents, re-requests compiler metadata and blocks changed selections. CLI/editor share build-option capability and native-provider prerequisite checks; unavailable foreign/unsupported/stale/unrepresentable plans keep reasons and no command, with no host/default fallback. Rejects mismatched result-plan metadata before publishing any success. Final TypeScript compile PASS; full headless VS Code API suite with real stdio LSP, native CLI and actual ordinary/named Run outcomes PASS 11/11, 0 skipped/cancelled, 118.990s, including explicit non-default profile and foreign Variant unavailable. Go LSP final groups PASS: named/cache 87.488s, complete discovery-metadata test 48.998s, target selection 53.301s, unsupported Target source 0.027s. CLI named/selector/options regression PASS 2.587s; full provider/planning race PASS 2.147s/1.482s; target-status UI 1/1 PASS; traceability 1.236s and vet PASS. Initial incomplete Node run and broad cumulative LSP 120s timeout are not success evidence; subsequent complete suites and isolated groups above pass. No graphical Extension Development Host, debug acceptance or whole Go LSP suite is claimed. Debug remains separately unavailable. Existing TEST-000056 stays Partial for Target default graph discovery and its other remaining obligations; no new subpoints. Testing counts: Implemented80 to81, Remaining6 to5, Partial5 unchanged.'
             date: "2027-01-01"
         completed: "2027-01-01"
-    remaining:
-      - id: TEST-000055
-        description: 'LT-K editor Debug of a selected test (split 2026-12-07 from LT-E; testing.md §§ 35.2, 39.7): a Debug action launches the same static harness artifact under a debugger with the selected test only; depends on compiler.debug-information-v1 for source-level stepping'
       - id: TEST-000057
         description: 'MD-090 str rune-edit execution (decided 2026-11-16, rules/corrections/applied/MD-090-stdlib-str-rune-edit-positions-20261116-20261117.md; stdlib_str.md §§ 11.1-11.9 synchronized; entry removed from missing-decisions.yaml 2026-12-04): run the 56 tests in sec/stdlib/str/edit_test.sec (Insert/RemoveRange/ReplaceRange with zero-based rune indexes, no NotRuneBoundary) through sec test once the static harness above and P23 native string materialization exist; any failure is a library or compiler bug, not an open decision'
         verifications:
@@ -304,6 +321,16 @@ integrations:
           - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go run -trimpath ./cmd/compiler test --json sec/stdlib/str/edit_test.sec (resource-scoped; complete original suite)
             result: 'FAIL before execution, with a narrowed observed boundary. First retry reports three bare rune[] arguments to ref rune[] parameters in case.sec at72:39,141:47,145:47. With explicit owner authorization, those arguments now use ref runes[..] at the two _AppendLowercase calls and unicode.NextWordBoundary. Second complete-module retry emits none of those mismatches, but compilation still exits3 (go run wrapper1) on four pre-existing diagnostics: S3101 whitespace.sec389:9 and477:9; S3103 Normalize.value/form at normalize.sec54:14/29. JSON: one compilation-failed module, diagnostics4, selected0/passed0/skipped0/executed0. No native rune-edit conformance or point closure claimed. No other Sec files changed. TEST-000057 remains Remaining; CORE-000082 retains the broader owner-library work.'
             date: "2026-12-31"
+          - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go run -trimpath ./cmd/compiler test --json sec/stdlib/str/edit_test.sec
+            result: 'PASS 2027-01-01 on the configured linux/amd64 native provider: the complete unchanged original str/edit suite reports one compiled str module, 56 selected, 56 passed, 0 failed, 0 skipped, 0 not-run, 0 compilation-failed modules, 0 execution-unavailable and 0 execution-failed. No name filter, replacement module, changed expectation or Sec library/test edit. The report''s compilation diagnostic count is zero. This confirms rune-indexed Insert(string/rune), RemoveRange and ReplaceRange, multibyte and combining runes without normalization, end/empty/no-op boundaries, reversed-range precedence and source immutability through the static native harness and string materialization. Previous case/normalize/whitespace blockers were removed by Claude''s released library work; this point does not claim that work or all remaining stdlib conformance. Resource-scoped to 2 GiB/no swap, GOMAXPROCS=2/GOMEMLIMIT=384MiB.'
+            date: "2027-01-01"
+          - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test -p 1 ./cmd/compiler -run '^TestSecTestRuneEditConformance$' -count=1 -v -timeout=180s
+            result: PASS 53.119s fresh final compiler regression; the complete original 56-test native suite executes again. New TestSecTestRuneEditConformance requires the exact unfiltered 56/56 summary, one compiled str module, zero failure/skip/unavailable/not-run categories, unique passing test names from edit_test.sec and representative MD-090 Unicode/bounds/error-precedence/immutability cases. Registered in the canonical testing regression matrix. Compiler vet passed; full traceability including the updated matrix passed 1.286s. All Go checks used the fixed 2 GiB/no-swap cap. Closes the complete existing TEST-000057, preserving its historical failed attempts; no Sec source/test changed and no complete testing.yaml or full repository-suite acceptance claimed.
+            date: "2027-01-01"
+        completed: "2027-01-01"
+    remaining:
+      - id: TEST-000055
+        description: 'LT-K editor Debug of a selected test (split 2026-12-07 from LT-E; testing.md §§ 35.2, 39.7): a Debug action launches the same static harness artifact under a debugger with the selected test only; depends on compiler.debug-information-v1 for source-level stepping'
     specification:
       required_tests:
         - description: "MD-161 T01: testing.Pass() directly inside a test defer -> Sema rejection."
@@ -452,6 +479,15 @@ integrations:
           - command: npm --prefix vscode run compile; SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" npm --prefix vscode run test:testing; npm --prefix vscode run test:target-status; go test -p 1 ./cmd/lsp -run '^TestEditorRun|^TestLSPBuildInfo|^TestLSPTestDiscoveryTargetContext$|^TestLSPTestRunActionNeedsCanonicalPlan$' -count=1 -timeout=90s; go test -p 1 ./cmd/lsp -run '^TestLSPTestDiscoveryMetadata$' -count=1 -timeout=180s; go test -p 1 ./cmd/lsp -run '^TestTargetSelection' -count=1 -timeout=90s; go test -p 1 ./cmd/lsp -run '^TestEditorRunUnsupportedProductionScope$' -count=1 -timeout=90s; go test -p 1 -race ./internal/testexec ./internal/compiler/planning -count=1 -timeout=90s; go test -p 1 ./cmd/compiler -run '^TestNamedTestPlans|^TestProjectTestSelectors|^TestUnsupportedBuildOptions$' -count=1 -timeout=90s; go test -p 1 ./internal/traceability -count=1; go vet -p 1 ./cmd/lsp ./cmd/compiler ./internal/testexec ./internal/compiler/planning (resource-scoped; native tools configured for CLI tests)
             result: 'PASS editor parity portion of TEST-000056 through completion of TEST-000054: all active-project editor Run commands use compiler-resolved canonical --file scope and exact Target/Variant/Profile with project cwd; actual native editor Run, stale-selection rejection and unavailable foreign execution verified. Standalone non-project physical-input compatibility remains separate. TEST-000056 stays Partial for named Target production-graph defaults, currently unsupported catalog source forms, workspace overlays, positional test-input migration and equal-short-name native harness support. No new point or subdivision created. Testing counts now Implemented81, Remaining5, Partial5.'
             date: "2027-01-01"
+          - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go test -p 1 ./cmd/compiler -run '^TestNamedTestDefault|^TestNamedTestPlans|^TestProjectTestSelectors|^TestProjectFrontend' -count=1 -timeout=90s
+            result: 'PASS 18.052s: real CLI default Target production-graph scope, declared Variants and physical filtering, canonical identities, transitive/aliased/deduplicated modules, name-filter intersection, explicit integration replacement and invalid production even with no test-name match. New default-graph native run executes four tests in four modules in one harness, including a test-only helper import without selecting that helper module''s own test; foreign Variant is explicitly unavailable with zero passes/skips. Existing explicit named-plan/selector/frontend tests pass. TEST-000056 remains Partial; no whole-point completion claimed.'
+            date: "2027-01-01"
+          - command: go test -p 1 ./cmd/compiler -run '^TestSecTest(RunsThePlanInOneHarness|ArtifactHoldsOnlySelectedCode|KeepsIndirectlyReferencedCode|ValidatesProductionGraphWithoutTestSource)$|^TestCLIHelpForms$' -count=1 -timeout=120s; go test -race -p 1 ./cmd/compiler -run '^TestNamedTestDefaultGraphExecution$' -count=1 -timeout=120s
+            result: 'PASS: prior native harness/dependency/reachability/production-isolation/help regressions 107.210s; focused default-graph native and foreign-execution race test 12.659s. Full planning/selection race 5.959s/1.179s; newly added observer race 1.012s and normal observer test 0.006s. Full traceability 0.897s and vet for compiler/planning/selection passed. All commands used systemd MemoryMax=2G,MemorySwapMax=0,GOMAXPROCS=2,GOMEMLIMIT=384MiB; native tool path configured. No full compiler/repository suite claimed. Test-only demand helpers now use the analyzed unit of the tested owner, fixing the missing support::Value native link regression exposed by the default-graph fixture.'
+            date: "2027-01-01"
+        notes:
+          - kind: status
+            text: 'MD-160 named Target default production-graph scope implemented 2027-01-01. sec test TargetName without --module/--file now resolves each declared selected Variant/Profile, validates its production source graph, and selects only canonical project-owned white-box modules from that graph. Active/transitive imports and aliases use the existing planning loader; imports found only in test files, integration modules and unrelated modules do not add default test roots. Selection remains deduplicated and --run applies afterward; explicit scope still replaces the default. Native multi-module test helper demands now retain the owning analyzed test context instead of rebuilding a test-only dependency from an unrelated root. CLI help and isolated production/test-plan helpers updated. Remaining within the original unchanged TEST-000056: workspace overlays, unsupported catalog source forms, positional test-input migration and equal-short-name native harness support. No new subpoints and no complete TEST-000056 closure claimed.'
   - id: testing.compiler-verification-v1
     area: compiler-testing-and-conformance
     lifecycle:

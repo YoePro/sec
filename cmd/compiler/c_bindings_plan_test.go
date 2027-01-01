@@ -19,7 +19,7 @@ func writeCBindingProject(t *testing.T, variants string) string {
 	t.Helper()
 	root := t.TempDir()
 	files := map[string]string{
-		".sec/sec.toml": "[project]\nname = \"demo\"\n\n" + variants,
+		".sec/sec.toml": "[project]\nname = \"demo\"\nuuid = '550e8400-e29b-41d4-a716-446655440000'\n\n" + variants,
 		".sec/platform/c-bindings.toml": `schema_version = 1
 
 [bindings]

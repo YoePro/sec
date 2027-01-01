@@ -149,7 +149,7 @@ func analysisForTargetContext(ctx context.Context, uri, text string, overlay sou
 	if shared && target == lspActiveTarget(program, path, overlay) {
 		return sharedDocumentTargetAnalysis(ctx, uri, text, program, overlay, target)
 	}
-	lspserver.AssembleModuleForTarget(program, path, overlay.Sources, target)
+	lspserver.AssembleModuleForTarget(program, path, overlay.Sources, lspSourceSelection(path, overlay, target).FileActive)
 	resolveCoreSources(program, path, overlay)
 	imports := resolveSourceImportsForTarget(program, path, target, overlay)
 	var analyzer *sema.Analyzer

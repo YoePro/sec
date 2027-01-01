@@ -6,6 +6,7 @@ import (
 	"sec/internal/ast"
 	compilerdiagnostics "sec/internal/diagnostics"
 	"sec/internal/lexer"
+	platformtarget "sec/internal/platform/target"
 )
 
 // attributeTargets is the set of declaration kinds an attribute may modify.
@@ -24,17 +25,18 @@ const (
 	attributeOnFree
 	attributeOnAccessor
 	attributeOnLambdaLet
+	attributeOnAsm
 	// MD-053: an individual interface method requirement.
 	attributeOnInterfaceMethod
 	attributeOnCallableType
 )
 
 // noPanicTargetText names every MD-030 placement of @noPanic.
-const noPanicTargetText = "a function, method, interface method requirement, extern declaration, init, free, property get/set/try set accessor, or a let that directly initializes a lambda"
+const noPanicTargetText = "a function, method, interface method requirement, extern declaration, init, free, property get/set/try set accessor, asm statement, or a let that directly initializes a lambda"
 
 // effectGuaranteeTargetText names the placements of @noAlloc and @noBlock
 // (attributes.md § 68(7), MD-053).
-const effectGuaranteeTargetText = "a function, method or interface method requirement"
+const effectGuaranteeTargetText = "a function, method, interface method requirement or asm statement"
 
 // attributeArgumentShape is the argument form an attribute defines.
 type attributeArgumentShape uint8
@@ -74,9 +76,9 @@ var compilerKnownAttributes = map[string]attributeSpec{
 	"isr":            {targets: attributeOnFunction | attributeOnMethod, targetText: "a function or method", shape: attributeNoArguments, summary: "Declares and verifies an interrupt service routine without binding a vector; implies @noPanic, @noAlloc, and @noBlock."},
 	"interruptSafe":  {targets: attributeOnFunction | attributeOnMethod, targetText: "a function or method", shape: attributeNoArguments, summary: "Declares that the function may be called from ISR code; implies @noPanic, @noAlloc, and @noBlock."},
 	"noCopy":         {targets: attributeOnNominalType | attributeOnCallableType, targetText: "a nominal type declaration", shape: attributeNoArguments, summary: "Makes the nominal type non-copyable: values move or are borrowed, never implicitly copied."},
-	"noAlloc":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod | attributeOnCallableType, targetText: effectGuaranteeTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path allocates; a trusted foreign contract on an extern declaration."},
-	"noPanic":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod | attributeOnCallableType | attributeOnInit | attributeOnFree | attributeOnAccessor | attributeOnLambdaLet, targetText: noPanicTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path panics; a trusted foreign contract on an extern declaration."},
-	"noBlock":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod | attributeOnCallableType, targetText: effectGuaranteeTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path waits or parks the current execution; a trusted foreign contract on an extern declaration."},
+	"noAlloc":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod | attributeOnCallableType | attributeOnAsm, targetText: effectGuaranteeTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path allocates; a trusted contract on an extern declaration or an asm statement."},
+	"noPanic":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod | attributeOnCallableType | attributeOnInit | attributeOnFree | attributeOnAccessor | attributeOnLambdaLet | attributeOnAsm, targetText: noPanicTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path panics; a trusted contract on an extern declaration or an asm statement."},
+	"noBlock":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod | attributeOnCallableType | attributeOnAsm, targetText: effectGuaranteeTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path waits or parks the current execution; a trusted contract on an extern declaration or an asm statement."},
 	"stackBound":     {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod | attributeOnCallableType, targetText: "a function, method, interface method requirement, extern declaration or named function type", shape: attributeNamedArguments, named: []string{"bytes", "measurement"}, required: []string{"bytes"}, summary: "Declares a transitive stack-bound obligation; a declaration is not a compiler proof."},
 	"noReentry":      {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod | attributeOnCallableType, targetText: "a function, method, interface method requirement, extern declaration or named function type", shape: attributeNoArguments, summary: "Declares a callable non-reentry obligation; a declaration is not a compiler proof."},
 	cAliasAttribute:  {targetText: "a standalone module-scope declaration in a C binding module", shape: attributeNamedArguments, named: []string{"name", "target"}, required: []string{"name", "target"}, summary: "Declares a transparent c:: alias of a TypeReference in a compiler-authorized C binding module (MD-021)."},
@@ -112,12 +114,15 @@ func (p *Parser) parseAttributedStatement() ast.Statement {
 		return nil
 	}
 	member := p.recoveryContext == RecoveryContextMember
-	if p.atFileStart && !member && !local {
-		if target := findAttribute(attributes, contextualTarget); target != nil {
-			return p.fileLevelTarget(target, attributes)
+	p.skipStrayAttributeCloser()
+	if target := findAttribute(attributes, contextualTarget); target != nil && !member && !local {
+		switch {
+		case p.peekToken.Type == lexer.LBRACE:
+			return p.parseTargetGroup(target, attributes)
+		case p.atFileStart && p.peekToken.Type == lexer.MODULE:
+			return p.formerFileTarget(target, attributes)
 		}
 	}
-	p.skipStrayAttributeCloser()
 	p.nextToken()
 	start := p.curToken
 	statement := p.parseStatement()
@@ -132,6 +137,10 @@ func (p *Parser) parseAttributedStatement() ast.Statement {
 			lambda.Attributes = append(lambda.Attributes, p.acceptAttributes(bodyAttributes, attributeOnLambdaLet, start)...)
 			attributes = rest
 		}
+	}
+	if assembly, ok := statement.(*ast.AsmStatement); ok && local {
+		assembly.Attributes = p.acceptAttributes(attributes, attributeOnAsm, start)
+		return statement
 	}
 	if local {
 		for _, attribute := range attributes {
@@ -316,13 +325,23 @@ func (p *Parser) parseAttribute() (*ast.Attribute, bool) {
 		}
 		return nil, false
 	}
+	p.parseKnownAttributeArguments(attribute, spec)
+	return attribute, true
+}
+
+// parseKnownAttributeArguments parses and validates the optional argument list
+// of an attribute, or of the #target directive, that the compiler knows.
+// Rules: rules/foundations/attributes.md — "Positional and named arguments", § 17(7);
+// rules/compiler/parser_recovery.md — § 27(2).
+func (p *Parser) parseKnownAttributeArguments(attribute *ast.Attribute, spec attributeSpec) {
+	nameToken := attribute.Name.Token
 	if p.peekToken.Type == lexer.LPAREN {
 		open := p.peekToken
 		if spec.shape == attributeNoArguments {
 			p.addDiagnostic(compilerdiagnostics.AttributeInvalidArgument, open, nil, nil,
 				"@%s does not take arguments at %d:%d", nameToken.Lexeme, open.Line, open.Column)
 			p.consumeAttributeArguments()
-			return attribute, true
+			return
 		}
 		p.nextToken()
 		attribute.ArgumentsOpen = p.curToken
@@ -336,11 +355,10 @@ func (p *Parser) parseAttribute() (*ast.Attribute, bool) {
 		if !ok || hasMalformedAttributeArgument(arguments) {
 			// The malformed argument's own diagnostic explains the list; the
 			// form check would only add dependent errors (§ 82.2).
-			return attribute, true
+			return
 		}
 	}
 	p.validateAttributeArguments(attribute, spec)
-	return attribute, true
 }
 
 // parseAttributeArguments parses `( argument, ... )` with the current token on
@@ -349,7 +367,14 @@ func (p *Parser) parseAttribute() (*ast.Attribute, bool) {
 func (p *Parser) parseAttributeArguments() ([]*ast.AttributeArgument, bool) {
 	defer p.withRecoveryContext(RecoveryContextAttribute)()
 	arguments := []*ast.AttributeArgument{}
+	open := p.curToken
 	for p.peekToken.Type != lexer.RPAREN {
+		if p.peekStartsEnclosingDeclaration(open) {
+			unexpected := p.peekToken
+			p.addDiagnostic(compilerdiagnostics.AttributeInvalidArgument, unexpected, []lexer.TokenType{lexer.RPAREN}, &unexpected,
+				"expected ')' in attribute arguments at %d:%d", unexpected.Line, unexpected.Column)
+			return arguments, false
+		}
 		argument := &ast.AttributeArgument{Token: p.peekToken}
 		if p.peekToken.Type == lexer.IDENT && p.tokenAfterPeek() == lexer.COLON {
 			p.nextToken()
@@ -445,21 +470,25 @@ func (p *Parser) validateAttributeArguments(attribute *ast.Attribute, spec attri
 			}
 		}
 	case attributeNamedArguments:
+		if name == contextualTarget && len(attribute.Arguments) == 0 {
+			invalid(attribute.Name.Token, "%s requires at least one selector (%s)", attributeSpelling(attribute), joinNames(spec.named))
+			return
+		}
 		seen := map[string]*ast.AttributeArgument{}
 		for _, argument := range attribute.Arguments {
 			if argument.Name == nil {
-				invalid(argument.Token, "@%s takes only named arguments (%s)", name, joinNames(spec.named))
+				invalid(argument.Token, "%s takes only named arguments (%s)", attributeSpelling(attribute), joinNames(spec.named))
 				continue
 			}
 			if previous, duplicate := seen[argument.Name.Value]; duplicate {
 				p.addDiagnostic(compilerdiagnostics.AttributeDuplicateArgument, argument.Token, nil, nil,
-					"duplicate argument %s in @%s at %d:%d; first given at %d:%d",
-					argument.Name.Value, name, argument.Token.Line, argument.Token.Column, previous.Token.Line, previous.Token.Column)
+					"duplicate argument %s in %s at %d:%d; first given at %d:%d",
+					argument.Name.Value, attributeSpelling(attribute), argument.Token.Line, argument.Token.Column, previous.Token.Line, previous.Token.Column)
 				continue
 			}
 			seen[argument.Name.Value] = argument
 			if !containsName(spec.named, argument.Name.Value) {
-				invalid(argument.Token, "@%s has no argument named %s; expected %s", name, argument.Name.Value, joinNames(spec.named))
+				invalid(argument.Token, "%s has no argument named %s; expected %s", attributeSpelling(attribute), argument.Name.Value, joinNames(spec.named))
 			}
 		}
 		for _, required := range spec.required {
@@ -501,7 +530,7 @@ func (p *Parser) attachAttributes(statement ast.Statement, attributes []*ast.Att
 		accepted = append(accepted, attribute)
 	}
 	if target := findAttribute(accepted, contextualTarget); target != nil {
-		p.checkTargetAgainstFile(target)
+		p.checkTargetAgainstEnclosing(target)
 	}
 	switch statement := statement.(type) {
 	case *ast.FunctionDeclaration:
@@ -545,12 +574,17 @@ func (p *Parser) attachAttributes(statement ast.Statement, attributes []*ast.Att
 			p.addDiagnostic(compilerdiagnostics.AttributeNotAllowedOnTarget, attribute.Token, nil, nil,
 				"@%s cannot annotate a standalone @cAlias declaration; the selected C binding environment chooses its module at %d:%d", attribute.Name.Value, attribute.Token.Line, attribute.Token.Column)
 		}
-	case *ast.ModuleStatement:
-		// attributes.md § 16(4): @target does not attach to a module
-		// declaration; a file-level @target precedes it instead.
+	case *ast.TargetDirective:
 		for _, attribute := range accepted {
 			p.addDiagnostic(compilerdiagnostics.AttributeNotAllowedOnTarget, attribute.Token, nil, nil,
-				"@%s does not attach to a module declaration; write a file-level @target as the file's first line at %d:%d", attribute.Name.Value, attribute.Token.Line, attribute.Token.Column)
+				"@%s does not attach to the file directive #target at %d:%d", attribute.Name.Value, attribute.Token.Line, attribute.Token.Column)
+		}
+	case *ast.ModuleStatement:
+		// attributes.md § 16(4): no attribute attaches to a module
+		// declaration; #target selects the file.
+		for _, attribute := range accepted {
+			p.addDiagnostic(compilerdiagnostics.AttributeNotAllowedOnTarget, attribute.Token, nil, nil,
+				"@%s does not attach to a module declaration; write #target as the file's first line to select the file at %d:%d", attribute.Name.Value, attribute.Token.Line, attribute.Token.Column)
 		}
 	case *ast.LetGroupStatement:
 		statement.Attributes = append(statement.Attributes, accepted...)
@@ -663,40 +697,54 @@ func attributesConflict(previous, current *ast.Attribute) (bool, string) {
 	return false, ""
 }
 
-// checkTargetAgainstFile rejects a statement-level @target selector that
-// contradicts the file's #target directive: such a declaration could never
-// be active.
+// attributeSpelling names an attribute or the #target directive as written.
+// Rules: rules/foundations/attributes.md — §§ 15, 16.
+func attributeSpelling(attribute *ast.Attribute) string {
+	if attribute.Token.Type == lexer.HASH {
+		return "#" + attribute.Name.Value
+	}
+	return "@" + attribute.Name.Value
+}
+
+// checkTargetAgainstEnclosing rejects an @target selector that contradicts the
+// file's #target or an enclosing declaration group: such a declaration could
+// never be active. `arch: "any"` restricts nothing and contradicts nothing.
 //
 // Rules:
-//   - rules/foundations/attributes.md — "Conflicting attributes" (contradictory target selectors), "#target compatibility form"
-func (p *Parser) checkTargetAgainstFile(target *ast.Attribute) {
-	if p.fileTarget == nil {
-		return
+//   - rules/foundations/attributes.md — §§ 16.1(3), 17(3), 17(8), 20(3), "Conflicting attributes"
+func (p *Parser) checkTargetAgainstEnclosing(target *ast.Attribute) {
+	type restriction struct{ form, value string }
+	outer := map[string]restriction{}
+	position := map[string]lexer.Token{}
+	add := func(form, name, value string, token lexer.Token) {
+		if _, known := outer[name]; !known && !ast.UnrestrictedSelector(name, value) {
+			outer[name], position[name] = restriction{form, value}, token
+		}
 	}
-	for _, argument := range target.Arguments {
-		literal, ok := argument.Value.(*ast.StringLiteral)
-		if argument.Name == nil || !ok {
-			continue
+	if p.fileTarget != nil {
+		form := "file's #target"
+		if p.fileTarget.Former {
+			form = "file's @target"
 		}
-		file, selected := "", false
 		for _, selector := range p.fileTarget.Selectors {
-			if selector.Name == argument.Name.Value {
-				file, selected = selector.Value, true
-			}
+			add(form, selector.Name, selector.Value, p.fileTarget.Token)
 		}
-		if !selected {
+	}
+	for _, group := range p.targetGroups {
+		for _, selector := range group.Attribute.TargetSelectors() {
+			add("enclosing group's @target", selector.Name, selector.Value, group.Token)
+		}
+	}
+	for _, selector := range target.TargetSelectors() {
+		enclosing, selected := outer[selector.Name]
+		if !selected || ast.UnrestrictedSelector(selector.Name, selector.Value) ||
+			platformtarget.NormalizeSelector(selector.Name, selector.Value) == platformtarget.NormalizeSelector(selector.Name, enclosing.value) {
 			continue
 		}
-		form := "#target"
-		if p.fileTarget.Canonical {
-			form = "@target"
-		}
-		if literal.Value != file {
-			p.addDiagnostic(compilerdiagnostics.AttributeConflict, argument.Token, nil, nil,
-				"@target(%s: %q) at %d:%d contradicts the file's %s(%s: %q) at %d:%d; the declaration could never be active",
-				argument.Name.Value, literal.Value, argument.Token.Line, argument.Token.Column,
-				form, argument.Name.Value, file, p.fileTarget.Token.Line, p.fileTarget.Token.Column)
-		}
+		p.addDiagnostic(compilerdiagnostics.AttributeConflict, selector.Token, nil, nil,
+			"@target(%s: %q) at %d:%d contradicts the %s(%s: %q) at %d:%d; the declaration could never be active",
+			selector.Name, selector.Value, selector.Token.Line, selector.Token.Column,
+			enclosing.form, selector.Name, enclosing.value, position[selector.Name].Line, position[selector.Name].Column)
 	}
 }
 
@@ -719,6 +767,9 @@ const (
 	// AttributeTargetInterfaceMethod is a method requirement inside an
 	// interface (MD-053).
 	AttributeTargetInterfaceMethod AttributeTarget = "interface-method"
+	// AttributeTargetAsm is an asm statement, whose effect attributes are
+	// trusted claims (inline_assembly.md § 158.5).
+	AttributeTargetAsm AttributeTarget = "asm"
 )
 
 // AttributeInfo is the tooling view of one compiler-known attribute,
@@ -743,6 +794,9 @@ func (info AttributeInfo) AllowedOn(target AttributeTarget) bool {
 		// Only the MD-053 guarantees; source selection does not apply to an
 		// individual interface member (attributes.md § 68(7)).
 		return info.spec.targets&attributeOnInterfaceMethod != 0
+	}
+	if target == AttributeTargetAsm {
+		return info.spec.targets&attributeOnAsm != 0
 	}
 	if info.spec.targets&attributeOnAnyTopLevel != 0 {
 		return true
@@ -814,43 +868,6 @@ func CompilerKnownAttribute(name string) (AttributeInfo, bool) {
 		info.TargetText = "any top-level declaration"
 	}
 	return info, true
-}
-
-// fileLevelTarget turns the `@target(...)` written as a file's first
-// source-bearing line into the file's target selection; it never attaches to
-// the following statement (attributes.md §§ 15, 16). The current token stays
-// on the end of the attribute set, so the next statement parses normally.
-//
-// Rules:
-//   - rules/foundations/attributes.md — § 15 "File-level @target", § 17 "Target selectors"
-func (p *Parser) fileLevelTarget(target *ast.Attribute, attributes []*ast.Attribute) ast.Statement {
-	for _, attribute := range attributes {
-		if attribute != target {
-			p.addDiagnostic(compilerdiagnostics.AttributeNotAllowedOnTarget, attribute.Token, nil, nil,
-				"@%s cannot accompany a file-level @target; the file-level @target stands alone as the file's first line at %d:%d", attribute.Name.Value, attribute.Token.Line, attribute.Token.Column)
-		}
-	}
-	directive := &ast.TargetDirective{Token: target.Token, Canonical: true, Attribute: target}
-	for _, argument := range target.Arguments {
-		if argument == nil || argument.Name == nil {
-			continue
-		}
-		literal, ok := argument.Value.(*ast.StringLiteral)
-		if !ok {
-			p.addDiagnostic(compilerdiagnostics.AttributeInvalidArgument, argument.Token, nil, nil,
-				"@target selector values must be string literals at %d:%d", argument.Token.Line, argument.Token.Column)
-			continue
-		}
-		directive.Selectors = append(directive.Selectors, ast.TargetSelector{Token: argument.Token, Name: argument.Name.Value, Value: literal.Value})
-		switch argument.Name.Value {
-		case "os":
-			directive.OS = literal.Value
-		case "arch":
-			directive.Arch = literal.Value
-		}
-	}
-	p.fileTarget = directive
-	return directive
 }
 
 func hasMalformedAttributeArgument(arguments []*ast.AttributeArgument) bool {

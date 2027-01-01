@@ -79,7 +79,7 @@
     "message": [
       "concatenation (+)",
       "new storage",
-      "profile"
+      "noalloc"
     ],
     "help": [
       "caller-provided",
@@ -95,7 +95,7 @@
     "message": [
       "interpolation",
       "new storage",
-      "profile"
+      "noalloc"
     ],
     "help": [
       "caller-provided",

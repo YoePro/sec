@@ -138,6 +138,7 @@ const (
 	ParserMutFnInImpl                             = "P2037"
 	ParserInterfaceConformancePlacement           = "P2038"
 	ParserConsumingInterfaceReceiver              = "P2039"
+	ParserFormerFileTarget                        = "P2048"
 	MissingModuleDeclaration                      = "S1001"
 	DuplicateModuleDeclaration                    = "S1002"
 	ModuleDeclarationConflict                     = "S1003"
@@ -453,6 +454,10 @@ const (
 	// required fields, Variant references and canonical platform names.
 	// Rules: rules/projects/projects.md — §§17,19,22,48(1–3).
 	ProjectInvalidTargetConfiguration = "S1299"
+	// ProjectInvalidManifest rejects a Project manifest that is not TOML, has a
+	// top-level table no rulebook defines, or has no valid [project] identity.
+	// Rules: rules/projects/projects.md — §§5(2–3),7,48(1–3).
+	ProjectInvalidManifest = "S1344"
 	// DynamicArrayLiteralInvalid rejects nonempty literals targeting an owning T[].
 	// Rules: rules/collections/collections.md — §5.6a; rules/types/types.md — contextual empty literals (MD-027).
 	DynamicArrayLiteralInvalid = "S1155"
@@ -723,9 +728,17 @@ const (
 	AsmUndeclaredSymbol       = "S1336"
 	AsmUnavailableInstruction = "S1337"
 	AsmRejectedByAssembler    = "S1338"
+	// The source contracts of structured asm (inline_assembly.md § 158).
+	AsmOutputNeedsType = "S1342"
+	AsmInvalidContract = "S1343"
 	// A callable that must not be copied enters a function type whose values may
 	// be (lambda-functions.md § 48).
-	CallableCopyErasure           = "S1339"
+	CallableCopyErasure = "S1339"
+	// Mutable access to a part of a constrained value that could break its
+	// contract unseen (contracts.md § 17.2).
+	ConstrainedPartMutation = "S1340"
+	// The wildcard `arch: "any"` of #target and @target (attributes.md § 17(8)).
+	DeprecatedTargetSelector      = "S1341"
 	ThreadLocalAutomaticKey       = "S1208"
 	ThreadLocalInitialNotCopyable = "S1209"
 	// StaticTypeQualifiedAccess rejects a static member reached through a
@@ -887,6 +900,7 @@ var registry = map[string]Definition{
 	UnionVariantPayloadRequired:          {ID: UnionVariantPayloadRequired, Name: "union.variant-payload-required", Family: "union", DefaultSeverity: SeverityError, Mandatory: true},
 	UnionPatternPayloadBindingRequired:   {ID: UnionPatternPayloadBindingRequired, Name: "union.pattern-payload-binding-required", Family: "union", DefaultSeverity: SeverityError, Mandatory: true, Retired: true},
 	ProjectInvalidTargetConfiguration:    {ID: ProjectInvalidTargetConfiguration, Name: "projects.invalid-target-configuration", Family: "projects", DefaultSeverity: SeverityError, Mandatory: true},
+	ProjectInvalidManifest:               {ID: ProjectInvalidManifest, Name: "projects.invalid-manifest", Family: "projects", DefaultSeverity: SeverityError, Mandatory: true},
 	ProjectInvalidVersion:                {ID: ProjectInvalidVersion, Name: "projects.invalid-version", Family: "projects", DefaultSeverity: SeverityError, Mandatory: true},
 	ProjectInvalidBoundary:               {ID: ProjectInvalidBoundary, Name: "projects.invalid-project-boundary", Family: "projects", DefaultSeverity: SeverityError, Mandatory: true},
 	DynamicArrayLiteralInvalid:           {ID: DynamicArrayLiteralInvalid, Name: "collections.dynamic-array-literal-invalid", Family: "collections", DefaultSeverity: SeverityError, Mandatory: true},
@@ -1020,7 +1034,11 @@ var registry = map[string]Definition{
 	AsmStackEffect:                        {ID: AsmStackEffect, Name: "asm.stack-effect", Family: "asm", DefaultSeverity: SeverityError, Mandatory: true},
 	AsmUndeclaredSymbol:                   {ID: AsmUndeclaredSymbol, Name: "asm.undeclared-symbol", Family: "asm", DefaultSeverity: SeverityError, Mandatory: true},
 	AsmUnavailableInstruction:             {ID: AsmUnavailableInstruction, Name: "asm.unavailable-instruction", Family: "asm", DefaultSeverity: SeverityError, Mandatory: true},
+	DeprecatedTargetSelector:              {ID: DeprecatedTargetSelector, Name: "attribute.deprecated-target-selector", Family: "attribute", DefaultSeverity: SeverityWarning},
+	ConstrainedPartMutation:               {ID: ConstrainedPartMutation, Name: "contracts.constrained-part-mutation", Family: "contracts", DefaultSeverity: SeverityError, Mandatory: true},
 	CallableCopyErasure:                   {ID: CallableCopyErasure, Name: "callable.copy-restriction-erased", Family: "callable", DefaultSeverity: SeverityError, Mandatory: true},
+	AsmOutputNeedsType:                    {ID: AsmOutputNeedsType, Name: "asm.output-needs-type", Family: "asm", DefaultSeverity: SeverityError, Mandatory: true},
+	AsmInvalidContract:                    {ID: AsmInvalidContract, Name: "asm.invalid-contract", Family: "asm", DefaultSeverity: SeverityError, Mandatory: true},
 	AsmRejectedByAssembler:                {ID: AsmRejectedByAssembler, Name: "asm.rejected-by-assembler", Family: "asm", DefaultSeverity: SeverityError, Mandatory: true},
 	StaticStoreOfShortLivedReference:      {ID: StaticStoreOfShortLivedReference, Name: "escape.static-store-of-short-lived-reference", Family: "escape", DefaultSeverity: SeverityError, Mandatory: true},
 	ThreadLocalStoreOfShortLivedReference: {ID: ThreadLocalStoreOfShortLivedReference, Name: "escape.thread-local-store-of-short-lived-reference", Family: "escape", DefaultSeverity: SeverityError, Mandatory: true},
@@ -1248,6 +1266,7 @@ var registry = map[string]Definition{
 	ParserRemovedUppercaseForeignQualifier:   parserDefinition(ParserRemovedUppercaseForeignQualifier, "parser.removed-uppercase-foreign-qualifier"),
 	ParserInvalidHardwareDeclaration:         parserDefinition(ParserInvalidHardwareDeclaration, "parser.invalid-hardware-declaration"),
 	ParserInterfaceConformancePlacement:      parserDefinition(ParserInterfaceConformancePlacement, "parser.interface-conformance-placement"),
+	ParserFormerFileTarget:                   parserDefinition(ParserFormerFileTarget, "parser.former-file-target"),
 	ParserConsumingInterfaceReceiver:         parserDefinition(ParserConsumingInterfaceReceiver, "parser.consuming-interface-receiver"),
 	ParserExecutionRequirementEntry:          parserDefinition(ParserExecutionRequirementEntry, "parser.unsupported-execution-requirement"),
 	ParserExecutionRequirementEmpty:          parserDefinition(ParserExecutionRequirementEmpty, "parser.empty-execution-requirement-clause"),

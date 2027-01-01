@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-02
-- **Last updated:** 2026-12-30 (§ 14(13) `@noCopy` on named function types); 2026-12-29 (§§ 9, 32, 36 MLIR function bodies and `mlir import`); 2026-12-08 (§ 14(12), § 27(8), § 101(5) callable stack and reentry guarantees); 2026-12-01 (§§ 3(2), 67, 72A set literals and protected collection literals, MD-137); 2026-12-01 (§ 27 interface method effect guarantees, § 27(7), MD-053); 2026-11-30 (§ 67A block expressions, §§ 43(2A), 48(0), 64(4), 67(1); MD-157); 2026-11-23 (§§28,36 unsafe method production aligned with unsafe.md §6); 2026-11-19 (§ 26(5) typed `Reference:` expression, MD-048); 2026-11-09 (§ 61A join statement, § 63 SelectJoinBranch); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2027-01-01 (§§ 7, 10, 65: `#target` selectors, declaration groups, assembly contract syntax); 2026-12-30 (§ 14(13) `@noCopy` on named function types); 2026-12-29 (§§ 9, 32, 36 MLIR function bodies and `mlir import`); 2026-12-08 (§ 14(12), § 27(8), § 101(5) callable stack and reentry guarantees); 2026-12-01 (§§ 3(2), 67, 72A set literals and protected collection literals, MD-137); 2026-12-01 (§ 27 interface method effect guarantees, § 27(7), MD-053); 2026-11-30 (§ 67A block expressions, §§ 43(2A), 48(0), 64(4), 67(1); MD-157); 2026-11-23 (§§28,36 unsafe method production aligned with unsafe.md §6); 2026-11-19 (§ 26(5) typed `Reference:` expression, MD-048); 2026-11-09 (§ 61A join statement, § 63 SelectJoinBranch); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/foundations/grammar.md`
@@ -179,14 +179,16 @@ the order above.
 
 ```text
 TargetDirective
-    ::= "#" "target" "(" TargetArgument "," TargetArgument [ "," ] ")"
+    ::= "#" "target" "(" TargetArgument { "," TargetArgument } [ "," ] ")"
 
 TargetArgument
-    ::= "os" ":" StringLiteral
-      | "arch" ":" StringLiteral
+    ::= TargetSelectorName ":" StringLiteral
+
+TargetSelectorName
+    ::= "os" | "arch" | "cpu" | "device" | "board"
 ```
 
-**§ 7(1)** Both `os` and `arch` are required.
+**§ 7(1)** At least one selector is required, and omitted selectors impose no restriction.
 
 **§ 7(2)** Their order is not semantically significant.
 
@@ -200,13 +202,9 @@ TargetArgument
 
 **§ 7(5)** `target` is the only directive after `#` in Sec 0.1.
 
-**§ 7(6)** **Synchronization (2026-11-07; `rules/compiler/compiler.md` § 16,
-`rules/foundations/attributes.md`).** `#target(...)` above is the legacy
-compatibility form. The canonical Sec 0.1 target selection is the attribute
-`@target(os: ..., arch: ...)` defined in `attributes.md`; new rulebooks,
-examples, formatter output and generated source use `@target`. A compiler may
-temporarily accept `#target` during migration (`compiler.md` § 15(3)); that
-acceptance is implementation governance, not a second language model.
+**§ 7(6)** `#target` is the canonical file-level selector and `@target` the attribute for
+the next statement or declaration group (`rules/foundations/attributes.md`
+§§ 14–17, 25). They share one selector grammar and one evaluation path.
 
 ---
 
@@ -357,6 +355,17 @@ values are exact literals, qualified metadata enum cases, symbolic hardware
 selectors or homogeneous integer lists, never runtime expressions or ordinary
 bindings. The attribute form `@address(EndpointPath [, alias])` is specified in
 `rules/foundations/attributes.md`.
+
+**§ 10(7)** A target attribute may precede a braced group of top-level declarations:
+
+```text
+TargetGroup
+    ::= TargetAttribute { Attribute } "{" { TopLevelDeclaration } "}"
+```
+
+The group is a `TopLevelDeclaration` wherever one is allowed and may nest. It is
+no scope. `#target` and a `ModuleDeclaration` cannot appear inside it
+(`rules/foundations/attributes.md` § 16.1).
 
 ---
 
@@ -2680,10 +2689,16 @@ unsafe {
 
 ## § 65 Assembly statement
 
-**§ 65(1)** Simple forms:
+**§ 65(1)** Simple and structured forms:
 
 ```text
 AsmStatement
+    ::= { AsmEffectAttribute } AsmBody
+
+AsmEffectAttribute
+    ::= "@" "noBlock" | "@" "noAlloc" | "@" "noPanic"
+
+AsmBody
     ::= "asm" StringLiteral
       | "asm" "(" StringLiteral ")"
       | StructuredAsm
@@ -2702,25 +2717,40 @@ AsmSection
     ::= AsmInputs
       | AsmOutputs
       | AsmClobbers
+      | AsmSymbols
+      | AsmStack
+      | AsmMemory
+      | Contextual("noreturn")
 
 AsmInputs
-    ::= Contextual("inputs") ":"
-        { AsmInput [ "," ] }
+    ::= Contextual("inputs") ":" { AsmInput [ "," ] }
 
 AsmInput
-    ::= Identifier "(" Expression ")"
+    ::= ConstraintName "(" Expression ")"
+      | ConstraintName "(" Identifier ":" Expression ")"
 
 AsmOutputs
-    ::= Contextual("outputs") ":"
-        { AsmOutput [ "," ] }
+    ::= Contextual("outputs") ":" { AsmOutput [ "," ] }
 
 AsmOutput
-    ::= Identifier
-      | Identifier "(" Identifier ")"
+    ::= FixedRegisterName
+      | ConstraintName "(" Identifier ":" Type ")"
 
 AsmClobbers
-    ::= Contextual("clobbers") ":"
-        { Identifier [ "," ] }
+    ::= Contextual("clobbers") ":" { Identifier [ "," ] }
+
+AsmSymbols
+    ::= Contextual("symbols") ":" { Identifier "(" CanonicalSymbolReference ")" [ "," ] }
+
+AsmStack
+    ::= Contextual("stack") ":" Expression
+
+AsmMemory
+    ::= Contextual("memory") ":" { AsmFootprint [ "," ] }
+
+AsmFootprint
+    ::= ( Contextual("read") | Contextual("write") | Contextual("readwrite") )
+        "(" Expression "," Expression ")"
 ```
 
 **§ 65(3)** Example:
@@ -2734,7 +2764,7 @@ asm {
         rdi(arg1)
 
     outputs:
-        rax(result)
+        rax(result: int64)
 
     clobbers:
         rcx
@@ -2744,7 +2774,12 @@ asm {
 ```
 
 **§ 65(4)** The complete operand and constraint language belongs to
-`rules/platform/inline_assembly.md`.
+`rules/platform/inline_assembly.md` (§ 158).
+
+**§ 65(5)** An unnamed fixed-register input stays valid; a named operand class requires
+a template alias. The new section headers and the contextual marker `noreturn`
+are recognized at section boundaries. Several contradictory declarations of one
+contract and an ambiguous alias are errors.
 
 ---
 

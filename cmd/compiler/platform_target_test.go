@@ -25,7 +25,7 @@ func TestPlatformTargetInspection(t *testing.T) {
 		t.Fatalf("list: %d\n%s", code, out)
 	}
 	out, _, code = run("target", "info", "--target", "linux-armv7")
-	for _, want := range []string{"linux-armv7 (armv7-unknown-linux-gnueabihf)", "32 bits, little-endian", "int64:8", "atomic align       unresolved", "64-bit logical, panic on exhaustion", "fingerprint        plan "} {
+	for _, want := range []string{"linux-armv7 (armv7-unknown-linux-gnueabihf)", "32 bits, little-endian", "int64:8", "atomic align       int16:2 int32:4 int64:8 int8:1", "64-bit logical, panic on exhaustion", "fingerprint        plan "} {
 		if code != 0 || !strings.Contains(out, want) {
 			t.Fatalf("info lacks %q (%d):\n%s", want, code, out)
 		}
@@ -33,8 +33,12 @@ func TestPlatformTargetInspection(t *testing.T) {
 	out, _, code = run("target", "info", "--target", "linux-armv7", "--json")
 	var info platformTargetInfo
 	if code != 0 || json.Unmarshal([]byte(out), &info) != nil || info.PointerWidthBits != 32 || info.EpochBits != 64 || info.EpochExhaustion != "panic" ||
-		len(info.AtomicAlignments) != 0 || info.Fingerprints.Plan == "" || !info.Stages["semantic validation"] {
+		len(info.AtomicAlignments) != 4 || info.Fingerprints.Plan == "" || !info.Stages["semantic validation"] {
 		t.Fatalf("json info: %d %+v", code, info)
+	}
+	// A target without verified atomic facts says so instead of guessing.
+	if out, _, code = run("target", "info", "--target", "linux-armv6"); code != 0 || !strings.Contains(out, "atomic align       unresolved") || !strings.Contains(out, "atomics 0,") {
+		t.Fatalf("linux-armv6 (%d):\n%s", code, out)
 	}
 	if _, stderr, code := run("target", "info", "--target", "plan9-mips"); code == 0 || !strings.Contains(stderr, "no registered target plan9-mips") {
 		t.Fatalf("unknown target accepted: %d %s", code, stderr)

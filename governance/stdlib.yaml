@@ -97,11 +97,12 @@ integrations:
     lifecycle:
       integrated: "2026-09-25"
     summary: >-
-      Implements the RFC 3986 ASCII byte classification used by net/url percent encoding while retaining the public percent encode, decode, and normalization bodies as separately unfinished standard-library work.
+      Implements RFC 3986 percent encoding, decoding and normalization for net/url, with native tests of every byte value in every component context.
     rules:
       - sec/stdlib/net/url/std-net-url.md
     code:
       - sec/stdlib/net/url/percent.sec
+      - sec/stdlib/net/url/component.sec
     implemented:
       - id: STDLIB-000023
         description: classify ASCII letters, digits, hyphen, period, underscore, and tilde as unreserved bytes
@@ -111,19 +112,41 @@ integrations:
         description: classify component-specific colon, at-sign, slash, and question-mark bytes without implicit char-to-byte conversion
       - id: STDLIB-000026
         description: keep literal-percent input outside every literal-byte class so PercentEncode emits its percent escape
-    remaining:
       - id: STDLIB-000027
         description: implement UTF-8 PercentEncode(string, Component)
+        verifications:
+          - command: sec test sec/stdlib/net/url/percent_test.sec
+            result: 'PASS 8/8 native tests: every byte value in every component context, UTF-8 validation, canonical escapes and empty text (2027-01-01)'
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: STDLIB-000028
         description: complete PercentDecode UTF-8 validation and string construction
+        verifications:
+          - command: sec test sec/stdlib/net/url/percent_test.sec
+            result: 'PASS 8/8 native tests: every byte value in every component context, UTF-8 validation, canonical escapes and empty text (2027-01-01)'
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: STDLIB-000029
         description: implement NormalizePercentEncoding
+        verifications:
+          - command: sec test sec/stdlib/net/url/percent_test.sec
+            result: 'PASS 8/8 native tests: every byte value in every component context, UTF-8 validation, canonical escapes and empty text (2027-01-01)'
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: STDLIB-000030
         description: add executable standard-library behavior tests for every byte value and component context
+        verifications:
+          - command: sec test sec/stdlib/net/url/percent_test.sec
+            result: 'PASS 8/8 native tests: every byte value in every component context, UTF-8 validation, canonical escapes and empty text (2027-01-01)'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+    remaining: []
     verifications:
       - command: go run ./cmd/compiler sema sec/stdlib/net/url/percent.sec
         result: passed with 0 errors and 0 warnings on 2026-09-25
     partial: []
+    tests:
+      - sec/stdlib/net/url/percent_test.sec
   - id: stdlib.io-root
     area: standard-library
     lifecycle:
@@ -164,9 +187,14 @@ integrations:
         description: 'P15-75 source-check repair (2026-10-30): transfer helpers and legacy file Copy form ordinary checked slices before the IO try; Directory.Next forms its byte view before string materialization, so its handler binds only StringError. The ordinary bounds panic path stays distinct from IOError/IOErrorLegacy, no new error mapping or concrete-interface dispatch is introduced, and CopyN discards its mutable slice holder before reading the buffer. Both target-aware IO import/API checks pass; MD-026 and runtime materialization dependencies remain open.'
       - id: STDLIB-000038
         description: 'borrowed concrete references pass as interface views (MD-026 part 1, answered by MD-108; closed 2026-12-28): the transfer helpers take a program''s own reader and writer and run natively, also with short reads and writes. WriteAll, ReadAll and Copy in testdata/build/native/io_transfer.sec'
-    remaining:
       - id: STDLIB-000039
         description: 'Compiler tests that load the io library fail on its current source (found in the full go test run 2026-11-17): TestCompilerLoadsIOReadFileIntoAPI and TestCompilerLoadsIOWriteSeekAndDirectoryAPIs (cmd/compiler/main_test.go) report S1091 at sec/stdlib/io/transfer.sec:81 (a try binding Err(error) over IndexError and CollectionError with no common channel) and an undefined STDOUT at sec/stdlib/io/write.linux.amd64.sec:24. The library source must be brought in line with the current Sema.'
+        verifications:
+          - command: go test ./cmd/compiler -run '^(TestCompilerLoadsIOReadFileIntoAPI|TestCompilerLoadsIOWriteSeekAndDirectoryAPIs)$'
+            result: 'PASS: the io library loads and both API tests pass with its current source (2027-01-01)'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+    remaining:
       - id: STDLIB-000040
         description: merge IOErrorLegacy into IOError, or define the concrete-resource error family the file API keeps (std-io.md § 27), and make File and Directory implement the root interfaces
       - id: STDLIB-000041
@@ -186,7 +214,7 @@ integrations:
     lifecycle:
       integrated: "2026-10-10"
       revised: "2026-11-06"
-    summary: Generates the complete Unicode 18.0.0 scalar classification catalog for core/rune and stdlib/unicode from six pinned offline UCD inputs, independently of the Go toolchain. Public casing APIs and executable library tests remain separately listed.
+    summary: Generates the complete Unicode 18.0.0 scalar classification catalog for core/rune and stdlib/unicode and the normalization tables of stdlib/str from eight pinned offline UCD inputs, independently of the Go toolchain. Public casing APIs and executable library tests remain separately listed.
     rules:
       - rules/library/core-library.md
       - rules/library/stdlib.md
@@ -206,6 +234,10 @@ integrations:
       - sec/core/unicode_letters_generated.sec
       - sec/core/unicode_digits_generated.sec
       - sec/core/unicode_properties_generated.sec
+      - cmd/unicodegen/normalization.go
+      - third_party/unicode/18.0.0/ucd/CompositionExclusions.txt
+      - sec/stdlib/str/normalize.sec
+      - sec/stdlib/str/normalize_generated.sec
     implemented:
       - id: STDLIB-000043
         description: 'UnicodeData.txt: General_Category with First/Last range expansion and Cn for unassigned code points; simple upper/lower/title mappings with the UAX #44 defaults (identity, title falls back to upper)'
@@ -235,6 +267,8 @@ integrations:
       - cmd/compiler/unicode_tables_test.go
       - cmd/lsp/unicode_tables_test.go
       - testdata/unicode_classification_valid.sec
+      - cmd/unicodegen/normalization_test.go
+      - sec/stdlib/str/normalize_test.sec
     verifications:
       - command: go run ./cmd/compiler emit-ir testdata/unicode_classification_valid.sec -o <output>
         result: "Capability boundary confirmed 2026-11-06: exits 4 with unsupported-lowering, package 17 member expression at testdata/unicode_classification_valid.sec:31:56. No native execution success claimed."
@@ -269,14 +303,19 @@ integrations:
     implemented:
       - id: STDLIB-000053
         description: TemporalArithmeticError (NotImplemented, InvalidTarget, OutOfRange, UnsupportedSystem) is declared in arithmetic/period.sec and returned by AddMonths and AddPeriod; std-temporal-arithmetic.md § 3(3) and std-temporal.md § 18(3a) fix the name; a temporal declaration named ArithmeticError is rejected by S1028 and core ArithmeticError stays usable beside the temporal type
+      - id: STDLIB-000054
+        description: 'TestTemporalArithmeticErrorKeepsCoreIdentity (cmd/compiler/temporal_arithmetic_error_test.go) fails on the current temporal calendar source (found 2026-11-17): undefined CalendarError at sec/stdlib/temporal/calendar/partial.sec:127 and partial_hebrew.sec:88/105, plus a missing return in calendar._hebrewPartialWithinCore. The calendar sources must declare or import CalendarError consistently.'
+        verifications:
+          - command: go test ./cmd/compiler -run '^TestTemporalArithmeticErrorKeepsCoreIdentity$'
+            result: 'PASS: the temporal calendar sources resolve CalendarError and the identity test passes (2027-01-01)'
+            date: "2027-01-01"
+        completed: "2027-01-01"
     tests:
       - cmd/compiler/temporal_arithmetic_error_test.go
     verifications:
       - command: go test ./cmd/compiler -run TestTemporalArithmeticErrorKeepsCoreIdentity -count=1
         result: passed on 2026-10-18
     remaining:
-      - id: STDLIB-000054
-        description: 'TestTemporalArithmeticErrorKeepsCoreIdentity (cmd/compiler/temporal_arithmetic_error_test.go) fails on the current temporal calendar source (found 2026-11-17): undefined CalendarError at sec/stdlib/temporal/calendar/partial.sec:127 and partial_hebrew.sec:88/105, plus a missing return in calendar._hebrewPartialWithinCore. The calendar sources must declare or import CalendarError consistently.'
       - id: STDLIB-000055
         description: extend the variant set only through revision of the temporal rulebooks as temporal arithmetic is implemented (the success paths are still NotImplemented)
     partial: []
@@ -308,6 +347,46 @@ integrations:
         description: define temporal serialization
     implemented: []
     partial: []
+  - id: stdlib.os
+    area: standard-library
+    lifecycle:
+      integrated: "2027-01-01"
+    summary: Tracks the os modules. os/env has its owned collection; os/dirs has a proposed API and a Linux implementation that reads an explicit environment. Reading the process environment needs bindings in sec/platform.
+    rules:
+      - rules/library/stdlib.md
+      - sec/stdlib/os/env/std-os-env.md
+      - sec/stdlib/os/dirs/std-os-dirs.md
+    code:
+      - sec/stdlib/os/env/env.sec
+      - sec/stdlib/os/dirs/dirs.sec
+      - sec/stdlib/os/dirs/error.sec
+      - sec/stdlib/os/dirs/directories.linux.any.sec
+      - sec/platform/linux/environment.sec
+      - sec/stdlib/os/env/current.sec
+      - sec/stdlib/os/env/environment.linux.any.sec
+    tests:
+      - sec/stdlib/os/env/env_linux_test.sec
+      - sec/stdlib/os/dirs/dirs_linux_test.sec
+      - sec/stdlib/os/env/current_test.sec
+      - cmd/compiler/process_environment_native_test.go
+      - testdata/build/native/process_environment.sec
+    implemented:
+      - id: STDLIB-000068
+        description: 'os/env current process access on Linux (std-os-env.md § 6): Get, Has and Snapshot return Unsupported until sec/platform/linux exposes the native lookup and enumeration; os/dirs without an explicit environment depends on it'
+        created: "2027-01-01"
+        verifications:
+          - command: sec test sec/stdlib/os/env; sec test sec/stdlib/os/dirs; go test ./cmd/compiler -run '^TestProcessEnvironmentRunsNatively$'
+            result: 'PASS: 35 env and 5 dirs tests; child processes with a plain, undecodable, repeated, malformed and empty environment give the value or error that std-os-env.md § 6 states (linux/amd64, 2027-01-01)'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+    remaining:
+      - id: STDLIB-000069
+        description: 'os/env startup arguments (std-os-env.md § 7): Arguments, Argument and ArgumentCount return Unsupported until the startup contract supplies argc and argv'
+        created: "2027-01-01"
+      - id: STDLIB-000070
+        description: 'os/signal has no API: define delivery, allowed work in a handler, ownership of a subscription and the relation to events, cancellation and processes before any implementation (std-os-signal.md § 4)'
+        created: "2027-01-01"
+    partial: []
   - id: stdlib.char-codepage-text
     area: standard-library
     lifecycle:
@@ -337,12 +416,22 @@ integrations:
       - rules/corrections/applied/md117-heterogeneous-variadic-type-packs-correction-20261121.md
     code:
       - sec/stdlib/fmt/fmt.sec
-    implemented: []
-    remaining:
+    implemented:
       - id: STDLIB-000064
         description: 'cmd/lsp TestAnalyzeLoadsFmtPackageAndTransitiveImports and TestAnalyzeGroupedPackageImportsAndShortNames fail since fmt.Println returns Result[uint, fmt.WriteFormatError] (found 2026-11-17): their sample source calls fmt.Println as a statement without handling the result. Either the samples handle it (try/discard) or the fmt API decision is revisited; the owner decides which.'
+        verifications:
+          - command: go test ./cmd/lsp -run '^(TestAnalyzeLoadsFmtPackageAndTransitiveImports|TestAnalyzeGroupedPackageImportsAndShortNames)$'
+            result: 'PASS: an implicitly discarded result is accepted by owner decision 2026-12-10, so the samples are valid as written (2027-01-01)'
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: STDLIB-000065
         description: 'MD-120 handoff (§ 9): sec/core/format.sec and sec/stdlib/fmt/print.linux.amd64.sec still declare interface FormatSink[E] and use bare FormatSink; they must become [E: error] with complete uses, and the fmt error contract must keep formatter, materialization, output-count and destination failures separate (MD-118; owner draft, not touched by compiler work)'
+        verifications:
+          - command: grep -rn 'FormatSink' sec/core sec/stdlib/fmt; go test ./cmd/lsp -run '^(TestAnalyzeLoadsFmtPackageAndTransitiveImports|TestAnalyzeGroupedPackageImportsAndShortNames)$'
+            result: 'PASS: core declares FormatSink[E: error] and every use names the complete type; FormatRenderError[E] and WriteFormatError keep Text, SizeOverflow and the destination error (Sink, IO) as separate variants, and the packages analyze without errors (2027-01-01)'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+    remaining:
       - id: STDLIB-000066
         description: Specify and implement the public fmt surface after MD-118 settles format grammar/validation, builtin and user participation, text materialization versus output, allocation and StringError/IO errors; the existing Println(string) stub does not define Printf or the unresolved API.
       - id: STDLIB-000067

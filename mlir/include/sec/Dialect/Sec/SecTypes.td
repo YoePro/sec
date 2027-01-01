@@ -220,6 +220,15 @@ def Sec_RawPtrType : Sec_Type<"RawPtr", "raw_ptr"> {
   let assemblyFormat = "`<` $elementType `>`";
 }
 
+// Schema 20: one atomic object that holds a T (atomics.md §§ 4, 7). Only the
+// sec.atomic operations access the value it holds.
+def Sec_AtomicType : Sec_Type<"Atomic", "atomic"> {
+  let summary = "Sec atomic object (schema 20)";
+  let parameters = (ins "::mlir::Type":$elementType);
+  let assemblyFormat = "`<` $elementType `>`";
+  let genVerifyDecl = 1;
+}
+
 // Schema 21: the pointee of a C function pointer, named by its canonical
 // source signature (ffi.md § 24; abi.md § 22). No value has this type.
 def Sec_CSignatureType : Sec_Type<"CSignature", "c_signature"> {

@@ -46,32 +46,46 @@ const (
 // Rules: rules/memory/allocation.md — §§22,24(4),29(1);
 // rules/platform/target_profiles.md — §§3,7,23,29.
 type AllocationCapabilities struct {
+	// Profile is the resolved allocation policy: hosted, embedded-arena or
+	// noalloc, and empty when it is unresolved.
 	Profile                     string
 	ProfileKnown                bool
 	DynamicAllocation           AllocationCapability
 	FixedOrSuppliedArenaContext AllocationCapability
 	ContextProvider             AllocationContextProvider
+	// FromBaseline is set when the target's family chose the policy, not the
+	// project. A family without allocation provides no allocator, but storage
+	// that the program supplies to an Arena stays usable. A project that
+	// selects noalloc forbids every allocation.
+	FromBaseline bool
+	// Provider is the contract that serves heap allocation, empty without one.
+	Provider string
+	// Missing says why nothing serves heap allocation, when the project did not
+	// forbid it itself.
+	Missing string
 }
 
-// ResolveAllocationCapabilities resolves only canonical allocation profiles.
-// Hosted supplies the compiler-managed context; embedded-arena supplies the
-// fixed/program/platform Arena context; noalloc disables dynamic allocation.
-// An absent/derived/unmapped profile stays unknown. Freestanding stays
-// unresolved as a conservative interim boundary: MD-034 (decided 2026-11-17)
-// disables its heap allocation by default and lets a resolved profile enable a
-// positively supported provider, but that mapping waits for the canonical
-// profile selection and resolution (correction § 3(4)). No OS/family
-// spelling can enable allocation.
-// Rules: rules/memory/allocation.md — §22(1)-(6);
-// rules/platform/target_profiles.md — §§3,7,24,29,31; missing-decisions.yaml — MD-034.
-func ResolveAllocationCapabilities(profile string) AllocationCapabilities {
+// UnresolvedAllocation is the answer when no profile was resolved. It permits
+// nothing and proves nothing.
+// Rules: rules/platform/target_profiles.md — §§3,29,31.
+func UnresolvedAllocation(policy string) AllocationCapabilities {
 	unknown := AllocationCapability{AllocationAvailabilityUnknown, AllocationActivationUnknown}
-	facts := AllocationCapabilities{Profile: profile, DynamicAllocation: unknown, FixedOrSuppliedArenaContext: unknown, ContextProvider: AllocationUnknownContext}
-	switch profile {
+	return AllocationCapabilities{Profile: policy, DynamicAllocation: unknown, FixedOrSuppliedArenaContext: unknown, ContextProvider: AllocationUnknownContext}
+}
+
+// AssumedAllocation is the allocation that a policy would have on a target
+// with a qualified provider. It serves source analysis that has no target plan,
+// and so never produces a program. A plan never uses it: a target's allocation
+// comes from its resolved profile. An unknown policy stays unresolved.
+// Rules: rules/memory/allocation.md — §22(1)-(6);
+// rules/platform/target_profiles.md — §§ 31, 41A(10).
+func AssumedAllocation(policy string) AllocationCapabilities {
+	facts := UnresolvedAllocation(policy)
+	switch policy {
 	case "hosted":
 		facts.ProfileKnown = true
 		facts.DynamicAllocation = AllocationCapability{AllocationSupported, AllocationEnabled}
-		facts.ContextProvider = AllocationCompilerContext
+		facts.ContextProvider, facts.Provider = AllocationCompilerContext, SystemHeapContract
 	case "embedded-arena":
 		facts.ProfileKnown = true
 		facts.DynamicAllocation = AllocationCapability{AllocationSupported, AllocationEnabled}
@@ -85,12 +99,30 @@ func ResolveAllocationCapabilities(profile string) AllocationCapabilities {
 	return facts
 }
 
-// AllocationCapabilities projects the selected plan's profile without choosing
-// an allocator or guessing a capability from OS, CPU, ABI or pointer width.
+// AllocationCapabilities is what the plan's resolved profile says about
+// allocation. A plan without a resolved profile is unresolved, whatever the
+// name of its profile.
 // Rules: rules/memory/allocation.md — §§22,26(2)-(3);
-// rules/platform/target_profiles.md — §§2,31.
+// rules/platform/target_profiles.md — §§2,31,41(7),41A(10).
 func (p ResolvedScalarPlan) AllocationCapabilities() AllocationCapabilities {
-	return ResolveAllocationCapabilities(p.Profile)
+	if p.Allocation == (AllocationCapabilities{}) {
+		return UnresolvedAllocation(p.Profile)
+	}
+	return p.Allocation
+}
+
+// ForbidsAllocation reports a project policy under which no reachable operation
+// may allocate, from no storage at all.
+// Rules: rules/memory/allocation.md — §§22(3)-(4),24(2); rules/platform/target_profiles.md — § 41(3).
+func (f AllocationCapabilities) ForbidsAllocation() bool {
+	return f.ProfileKnown && f.DynamicAllocation.Activation == AllocationDisabled && !f.FromBaseline
+}
+
+// semanticFacts leaves out the explanation, which is only text.
+// Rules: rules/platform/platform_model.md — § 23.
+func (f AllocationCapabilities) semanticFacts() AllocationCapabilities {
+	f.Missing = ""
+	return f
 }
 
 // HasActiveArenaContext requires positive availability and activation. A

@@ -66,7 +66,7 @@ func TestAllocationConsumerParity(t *testing.T) {
 				if err := os.Mkdir(filepath.Join(dir, ".sec"), 0755); err != nil {
 					t.Fatal(err)
 				}
-				manifest := "[variant.active]\nos = \"linux\"\narch = \"amd64\"\n[target.app]\nsource = \"app\"\nvariants = [\"active\"]\n"
+				manifest := "[project]\nname = \"parity\"\nuuid = \"550e8400-e29b-41d4-a716-446655440000\"\n[variant.active]\nos = \"linux\"\narch = \"amd64\"\n[target.app]\nkind = \"command\"\nsource = \"app\"\nvariants = [\"active\"]\n"
 				if target == "linux-amd64" {
 					manifest = strings.ReplaceAll(strings.ReplaceAll(manifest, "linux", "baremetal"), "amd64", "cortex-m3")
 				}
@@ -243,14 +243,14 @@ func TestAllocationTargetOverlay(t *testing.T) {
 		t.Fatal(err)
 	}
 	uri := uriFromPath(path)
-	for _, target := range []struct{ os, arch, profile string }{{"linux", "amd64", "hosted"}, {"baremetal", "cortex-m3", "freestanding"}, {"linux", "amd64", "hosted"}} {
+	for _, target := range []struct{ os, arch, profile string }{{"linux", "amd64", "hosted"}, {"baremetal", "cortex-m3", "noalloc"}, {"linux", "amd64", "hosted"}} {
 		source := fmt.Sprintf("#target(os: %q, arch: %q)\n%s", target.os, target.arch, data)
 		reported := analyze(uri, source)
 		unavailable := false
 		for _, item := range reported {
 			unavailable = unavailable || item.Code == "S1098"
 		}
-		if unavailable != (target.profile == "freestanding") {
+		if unavailable != (target.profile == "noalloc") {
 			t.Fatalf("%s: %+v", target.profile, reported)
 		}
 		offset := strings.Index(source, "fn Forward(") + 3

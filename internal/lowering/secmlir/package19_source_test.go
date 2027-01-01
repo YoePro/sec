@@ -22,8 +22,8 @@ func buildPackage19Source(t *testing.T, source string, arch string, width uint16
 	if parsed.HasErrors {
 		t.Fatal(parsed.Diagnostics)
 	}
-	analyzer := sema.NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: arch, Profile: "hosted", PointerWidthBits: width})
-	analyzer.SetAllocationProfile("hosted")
+	analyzer := sema.NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: arch, Profile: "hosted", Allocation: layout.AssumedAllocation("hosted"), PointerWidthBits: width})
+	analyzer.AssumeAllocationPolicy("hosted")
 	if errors := analyzer.Analyze(parsed.Program); len(errors) != 0 {
 		t.Fatal(errors)
 	}

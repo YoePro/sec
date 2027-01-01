@@ -28,8 +28,8 @@ func package18Module(t *testing.T, path string) (string, []byte) {
 	if parsed.HasErrors {
 		t.Fatal(parsed.Diagnostics)
 	}
-	analyzer := sema.NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: "amd64", Profile: "hosted", PointerWidthBits: 64})
-	analyzer.SetAllocationProfile("hosted")
+	analyzer := sema.NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: "amd64", Profile: "hosted", Allocation: layout.AssumedAllocation("hosted"), PointerWidthBits: 64})
+	analyzer.AssumeAllocationPolicy("hosted")
 	if errors := analyzer.Analyze(parsed.Program); len(errors) != 0 {
 		t.Fatal(errors)
 	}

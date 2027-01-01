@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-09-03
-- **Last updated:** 2026-12-31 (§§ 1, 4, 5, 155 agree with § 156); 2026-12-30 (§ 157 implementation contract); 2026-12-29 (MLIR bodies and LLVM IR in asm); 2026-09-03
+- **Last updated:** 2027-01-01 (§ 158 source contracts; §§ 19, 21, 30–31, 35, 49, 68, 74, 79, 157); 2026-12-31 (§§ 1, 4, 5, 155 agree with § 156); 2026-12-30 (§ 157 implementation contract); 2026-12-29 (MLIR bodies and LLVM IR in asm); 2026-09-03
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Repository baseline reviewed:** `998d8d1`
@@ -110,7 +110,7 @@ unsafe {
             rax(number)
 
         outputs:
-            rax(result)
+            rax(result: int64)
 
         clobbers:
             rcx
@@ -318,7 +318,7 @@ unsafe fn RawOperation(value: uint64) uint64 {
                 rax(value)
 
             outputs:
-                rax(result)
+                rax(result: int64)
         }
     }
 
@@ -484,7 +484,7 @@ AddressOperand;
 TargetDefined.
 ```
 
-The exact source spelling is target/compiler API design.
+The source forms are §§ 158.5–158.7.
 
 The Semantic IR representation must not reduce these concepts prematurely to
 opaque LLVM constraint strings.
@@ -514,6 +514,8 @@ specific width/range.
 
 The compiler should diagnose known immediate-contract violations before final
 machine-code emission where practical.
+
+The source form of an immediate operand is `imm(name: constant)` (§ 158.7).
 
 ---
 
@@ -717,7 +719,7 @@ An output such as:
 
 ```sec
 outputs:
-    rax(result)
+    rax(result: int64)
 ```
 
 means the assembly operation produces a machine representation from the
@@ -737,6 +739,8 @@ contract.
 
 Backend representation must not silently choose a Sec type based only on a
 register name.
+
+A named output states its Sec type in the source: `rax(result: int64)` (§ 158.1).
 
 ---
 
@@ -795,7 +799,7 @@ inputs:
     rax(number)
 
 outputs:
-    rax(result)
+    rax(result: int64)
 ```
 
 means:
@@ -1055,7 +1059,7 @@ UnknownMemoryReadWrite
 
 or equivalent semantic facts may be used internally.
 
-Exact source syntax is not defined here.
+The source form is § 158.6.
 
 ---
 
@@ -1355,7 +1359,7 @@ debug/control-flow assumptions.
 An operation that does not return to the next Sec statement requires an explicit
 `NoReturn` or equivalent compiler-visible contract.
 
-The exact source spelling is not defined here.
+The source form is the marker `noreturn` (§ 158.4).
 
 The Sec CFG must become terminal at that operation.
 
@@ -1467,6 +1471,8 @@ where such facts are required by canonical stack/resource analysis.
 Without a sufficient stack contract, arbitrary stack-pointer modification is
 forbidden.
 
+The source form is `stack: N` (§ 158.3).
+
 ---
 
 ## 75. Unknown or unbounded stack use
@@ -1531,7 +1537,7 @@ assembly placeholder
     -> target symbol spelling / relocation
 ```
 
-The exact source syntax is not defined here.
+The source form is the `symbols:` section (§ 158.2).
 
 The programmer should not need to know Sec's final mangled/linker symbol spelling
 to reference a canonical Sec symbol from asm.
@@ -2895,21 +2901,214 @@ so no raw LLVM IR grammar exists today. Target assembly is unchanged.
    `.insn`, strings and fills), `.align`, `.balign`, `.p2align`, `.rept`, and
    `.set` for `.L` names. Every other directive is `S1333`.
 5. A return, an interrupt return, an indirect jump and a jump out of the template
-   are `S1334`. Every write to the stack pointer is `S1335`, also a push with its
-   pop: the compiler may keep values below the stack pointer. A name of a symbol
-   is `S1336`; the scanner sees every AT&T operand, and on the other targets the
-   operands that take addresses. MD-177 decides the source forms for symbols and
-   stack use.
+   are `S1334`. A write to the stack pointer without a sufficient `stack:`
+   contract (§ 158.3) is `S1335`, also a push with its pop: the compiler may keep
+   values below the stack pointer. A raw symbol name that no `symbols:` alias
+   (§ 158.2) declares is `S1336`; the scanner sees every AT&T operand, and on the
+   other targets the operands that take addresses.
+   A known error in a contract itself is `S1343`, and a named output without a type
+   is `S1342`.
 6. `S1337` covers instructions whose CPU feature is known and absent, and
    privileged instructions in a hosted program. An instruction the tables do not
    know is left to the assembler. The tables only reject; an instruction that
    they accept proves nothing.
-7. An asm may always block. It may panic or allocate in Sec code only when it
+7. Without a trusted attribute (§ 158.5) an asm may always block. It may panic or allocate in Sec code only when it
    calls an address or holds instructions as data. `memory`, or such opaque code,
    ends what was proven about memory; borrow rules stay in force.
-8. Asm always continues with the next Sec statement. An output is a value and
-   never a return by itself.
+8. Without `noreturn` (§ 158.4) asm continues with the next Sec statement. An
+   output is a value and never a return by itself.
 9. An error of the target's assembler is `S1338` at its place in the template. The
    compiler finds the place by a second run, so a correct build pays nothing.
-10. LSP reports the same errors for the project's target. Hover says that the
+10. `reg` takes the integer and float widths that a register of the target has: 8 to
+    64 bits on amd64, 32 and 64 on arm64, and the register width on ARM and RISC-V;
+    RISC-V has no float operands. `mem` is the address in a register with the
+    punctuation of the target, such as `(%rax)` or `[x0]`. An immediate gets `$` or
+    `#` only where it is an operand by itself, so `{offset}({base})` works.
+11. An input in a register that the compiler chooses never shares a register with
+    an output, also when a fixed input does. A register output without a name is a
+    clobber.
+12. The compiler keeps memory ranges for its own analysis. LLVM has no such
+    contract, so an asm with a range gets the unknown memory effect there.
+13. On amd64 a call or a `stack:` above zero gives the asm an aligned stack and no
+    red zone. Code after `noreturn` is a trap.
+14. The `@noAlloc`, `@noBlock` and `@noPanic` of an asm are kept in Semantic IR and
+    Sec MLIR as trusted claims.
+15. LSP reports the same errors for the project's target. Hover says that the
     instructions are checked in a build.
+
+---
+
+## 158. Source contracts of structured assembly
+
+These forms extend ordinary target assembly. The rules for lexical `unsafe`,
+operand types and widths, target and ABI validation, observability, clobbers,
+linking, borrowing, control flow, stack analysis and trust stay in force.
+
+### 158.1 Typed named outputs
+
+```sec
+outputs:
+    rax(result: int64)
+    edx(status: uint32)
+```
+
+Every named output declares its Sec type. A named output without one is a
+mandatory diagnostic with the guidance to write `rax(result: Type)`; no inference
+from the enclosing return type, a default `int64`, a register name or a register
+width exists. The direct-operand type and exact-width rules apply. A register may
+be both input and output without mutating the input binding or moving ownership.
+The output declares a new value in the normal surrounding scope, available only on
+normal completion, and the function returns by its ordinary mechanism. A bare
+fixed-register output exposes no Sec value; clobbers declare destroyed resources.
+
+### 158.2 Symbol aliases
+
+```sec
+unsafe {
+    asm {
+        "call {target}"
+
+        symbols:
+            target(Calculate)
+    }
+}
+```
+
+An entry binds a local alias to a declaration resolved by ordinary name lookup and
+visibility, with a unique declaration or specialization identity; unresolved,
+inaccessible or ambiguous names are errors, and no separate overload or
+specialization language exists for assembly. It is a symbol reference, not a call
+or a runtime expression, and may denote a callable or an addressable static object
+that the symbol, target and ABI rules permit. Declaration identity,
+BinarySymbolIdentity, link dependency, relocation and provenance are kept, and the
+canonical linker and backend give the spelling. Numeric and `.L` labels stay
+assembler-owned. A machine call needs its actual ABI, clobber, stack, ownership and
+effect contracts; the alias proves none, weakens no known effect of the callee and
+bypasses no FFI or ISR restriction. Taking an address is not a call. Raw external
+symbol spellings stay rejected.
+
+### 158.3 Bounded temporary stack
+
+```sec
+stack: 16
+```
+
+A non-negative compile-time integer number of bytes: the largest additional
+temporary stack the operation uses, not a frame size, an allocation or permission
+to change the stack pointer permanently. The normal exit restores the stack pointer
+and enclosing stack invariants, with the target ABI's alignment at every call and
+exit. Without a sufficient contract, stack-pointer writes are rejected; with one,
+bounded temporary use is permitted under target verification, and a known violation
+of the bound, restoration or alignment is an error. No stack proof is claimed from
+unknown use. The bound takes part in stack analysis and materialization so that
+compiler-owned live storage, including a red zone, is never overlapped; a called
+callee's stack follows the ordinary contract without loss or double counting. No
+stack switching, naked function, machine return or invented unwind information is
+authorized.
+
+### 158.4 Non-returning assembly
+
+```sec
+asm {
+    ".Lagain:\njmp .Lagain"
+
+    noreturn
+}
+```
+
+`noreturn` takes no colon or value and is contextual inside structured assembly,
+not a reserved word. The operation has no continuation to the next Sec statement,
+the Sec CFG and native code agree, and no output may be declared; a known
+fallthrough that contradicts the marker is diagnosed. Without it ordinary
+fallthrough holds. It is not a machine return, an exception or interrupt return,
+general asm-goto or permission to jump outside the declared boundary, and creates
+no exception to termination, lifetime or cleanup rules.
+
+### 158.5 Effect attributes
+
+```sec
+unsafe {
+    @noBlock
+    @noAlloc
+    @noPanic
+    asm {
+        "nop"
+    }
+}
+```
+
+The attributes assert the same effect absences as elsewhere
+(`rules/analysis/effect_analysis.md` §§ 26–30), for this assembly operation only,
+not for the enclosing callable, and imply no purity, fault freedom, interrupt
+safety, ordering or non-suspension. They are programmer-supplied trusted claims
+with inline-assembly provenance: known contradictions, including known effects of a
+referenced callee, are rejected, and a consumer that needs a stronger proof follows
+the trust rules. Without an attribute the conservative classification stays.
+Attributes do not erase the effects of Sec operand, address or size expressions
+evaluated before the operation, and nothing is inferred from mnemonics. There is no
+`effects:` section.
+
+### 158.6 Precise memory footprints
+
+```sec
+memory:
+    read(source, length)
+    write(destination, length)
+    readwrite(buffer, size)
+```
+
+The first expression is an address and the second a byte count. They describe the
+footprint and access nothing themselves. Addresses follow the existing address
+operand rules and sizes are non-negative integers that need not be constants; each
+expression is evaluated once before the operation. A known invalid extent or
+contradictory claim is an error, and an unknown extent, alias or address is never
+treated as disjoint or empty. The declaration is unsafe: the compiler keeps only
+precision it can preserve soundly, and known writes invalidate affected proofs.
+`clobbers: memory` keeps its unknown read and write meaning and dominates narrower
+footprints. A footprint is no fence or atomic operation and permits no violation of
+loans, ownership, volatility, validity or ordering. The `mem` operand form
+addresses and materializes; this section describes possible accesses; neither
+implies the other.
+
+### 158.7 Named operand classes
+
+```sec
+inputs:
+    reg(src: value)
+    imm(shift: 8)
+    mem(data: ptr)
+    addr(base: ptr)
+
+outputs:
+    reg(result: int64)
+```
+
+`rax(value)` stays valid, and `rax(src: value)` names a fixed-register input. The
+generic constraints are `reg` (compiler-selected register), `imm` (compile-time
+immediate), `mem` (memory operand) and `addr` (address operand); targets may define
+more names in the same constraint-first form, never raw LLVM constraint strings,
+and define the supported classes, widths, ranges and restrictions. An unsupported
+constraint or direction on the target is a mandatory diagnostic. Expressions are
+resolved and checked before materialization; `imm` is a compile-time value within
+the target's limits, register operands follow the direct-operand type and width
+rules, and `mem` and `addr` follow the address restrictions. Exposed outputs are
+typed (§ 158.1); there is no immediate output, implicit place mutation, in/out
+operand or aggregate output.
+
+Templates refer to `{alias}`. Input, output and symbol aliases are unique within
+one statement, are substituted by target materialization and are not string
+interpolation; other braces and literal register spellings remain assembler text,
+and ordinary string-literal decoding is unchanged.
+
+### 158.8 Verification and tooling
+
+Parser and CST, formatter, Sema, target resolution, Semantic IR, Sec MLIR, native
+lowering and LSP use the same resolved contract and source identities; an accepted
+form never degrades into an incorrect backend contract or takes a second track, and
+missing target support fails closed with an actionable diagnostic that names Sec
+types, operands, symbols and target constraints. Tests cover typed, mixed-width and
+missing output types; symbol lookup, visibility, linking and navigation; stack
+bounds, restoration and live storage; `noreturn` control flow; effect claims,
+contradictions and provenance; footprints and clobber dominance; named operand
+classes, immediates and aliases; recovery, formatting, CLI and LSP parity, IR and
+MLIR verification and native execution on supported targets.

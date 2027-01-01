@@ -17,7 +17,7 @@ import (
 // Rules: rules/platform/target_profiles.md — §§2,3,31-32;
 // rules/memory/allocation.md — §§22,29(1); rules/tooling/lsp.md — "Target-aware analysis".
 func lspAllocationCapabilities(sourcePath string) layout.AllocationCapabilities {
-	unknown := layout.ResolveAllocationCapabilities("")
+	unknown := layout.UnresolvedAllocation("")
 	if sourcePath == "" {
 		return unknown
 	}

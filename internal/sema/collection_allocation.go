@@ -5,7 +5,6 @@ import (
 
 	"sec/internal/ast"
 	"sec/internal/diagnostics"
-	"sec/internal/layout"
 	"sec/internal/lexer"
 )
 
@@ -136,8 +135,7 @@ func (a *Analyzer) invalidateDynamicArrayLengthFacts(call *ast.CallExpression) {
 // rules/collections/collections.md — §§ 13.12, 14.8, 15.5.
 func (a *Analyzer) reportCollectionGrowthWithoutContext() {
 	context := a.activeAllocationContext()
-	capabilities := a.AllocationCapabilities()
-	if context.Available || a.callGraph == nil || capabilities.ProfileKnown && capabilities.DynamicAllocation.Activation == layout.AllocationDisabled {
+	if context.Available || a.callGraph == nil || a.AllocationCapabilities().ForbidsAllocation() {
 		return
 	}
 	literals := map[sourceTokenKey]bool{}
@@ -179,6 +177,11 @@ func (a *Analyzer) reportCollectionGrowthWithoutContext() {
 // collection operation; what names it in the message.
 // Rules: rules/memory/allocation.md — §§ 3(2a), 22.
 func (a *Analyzer) reportCollectionContextMissing(source lexer.Token, what, profile string) {
+	if missing := a.AllocationCapabilities().Missing; missing != "" {
+		a.addErrorAtTokenWithMetadata(source, diagnostics.CollectionGrowthWithoutAllocationContext,
+			unqualifiedHeapHelp, "%s needs an allocation context, but %s", what, a.missingHeapDisplay(missing))
+		return
+	}
 	if !a.AllocationCapabilities().ProfileKnown {
 		if profile == "" {
 			profile = "unresolved"

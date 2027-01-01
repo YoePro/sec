@@ -19,7 +19,7 @@ fragments:
   - path: analysis.yaml
     owns: standalone and interprocedural program analyses
     point_prefix: ANALYSIS
-    next_point_id: 775
+    next_point_id: 776
   - path: ast.yaml
     owns: abstract syntax tree structure and presentation
     point_prefix: AST
@@ -39,7 +39,7 @@ fragments:
   - path: concurrency_atomics.yaml
     owns: atomic operations and concurrency memory ordering
     point_prefix: ATOM
-    next_point_id: 43
+    next_point_id: 44
   - path: concurrency_await.yaml
     owns: await expressions and task outcome observation
     point_prefix: AWAIT
@@ -119,7 +119,7 @@ fragments:
   - path: declarations.yaml
     owns: declarations, members, modules, names, scopes, and visibility
     point_prefix: DECL
-    next_point_id: 671
+    next_point_id: 672
   - path: errors.yaml
     owns: Result/error handling, panic, assertions, and unreachable behavior
     point_prefix: ERR
@@ -167,7 +167,7 @@ fragments:
   - path: platform.yaml
     owns: target profiles, hardware access, interrupts, and inline assembly
     point_prefix: PLAT
-    next_point_id: 304
+    next_point_id: 305
   - path: sema.yaml
     owns: frontend semantic analysis and semantic diagnostics
     point_prefix: SEMA
@@ -178,7 +178,7 @@ fragments:
     # yamlstatus keeps library fragments out of its statistics.
     implementation_scope: library
     point_prefix: STDLIB
-    next_point_id: 68
+    next_point_id: 71
   - path: testing.yaml
     owns: language and compiler testing infrastructure, conformance evidence, and test-tooling status
     point_prefix: TEST
@@ -186,7 +186,7 @@ fragments:
   - path: tooling.yaml
     owns: shared tooling infrastructure and cross-tooling coordination
     point_prefix: TOOL
-    next_point_id: 101
+    next_point_id: 102
   - path: tooling_lsp.yaml
     owns: language-server behavior, protocol integration, and editor actions
     point_prefix: LSP
@@ -198,5 +198,5 @@ fragments:
   - path: types.yaml
     owns: type system, type contracts, units, and built-in type semantics
     point_prefix: TYPE
-    next_point_id: 432
+    next_point_id: 435
 default_target_version: "0.1.1"

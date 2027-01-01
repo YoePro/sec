@@ -149,7 +149,11 @@ func (fb *functionBuilder) elementPathPlace(expr ast.Expression, fallible *falli
 		if !ok {
 			return builtValue{}, sema.Type{}, fb.unsupported("element path through an unresolved receiver field", expressionToken(expr))
 		}
-		place, mutable, err := fb.receiverPlace(plans, steps)
+		project := fb.receiverPlace
+		if fb.placeTrace != nil {
+			project = fb.tracedReceiverPlace
+		}
+		place, mutable, err := project(plans, steps)
 		if err != nil {
 			return builtValue{}, sema.Type{}, err
 		}
@@ -159,6 +163,12 @@ func (fb *functionBuilder) elementPathPlace(expr ast.Expression, fallible *falli
 		return place, plans[len(plans)-1].MemberType, nil
 	}
 	switch step := fb.pathStep(expr).(type) {
+	case *ast.PrefixExpression:
+		if step.Operator == "*" {
+			typ, _ := fb.owner.analyzer.ResolvedTypeOf(step)
+			place, err := fb.referentPlace(step.Right)
+			return place, typ, err
+		}
 	case *ast.Identifier:
 		owned, stored := fb.ownedStorageOf(step)
 		if !stored {
@@ -208,9 +218,12 @@ func (fb *functionBuilder) elementPathPlace(expr ast.Expression, fallible *falli
 func (fb *functionBuilder) pathBasePlace(base ast.Expression, fallible *fallibleElementWrite) (builtValue, sema.Type, error) {
 	if typ, typed := fb.owner.analyzer.ResolvedTypeOf(base); typed && typ.Kind == sema.ReferenceType && typ.Element != nil {
 		place, err := fb.referentPlace(base)
+		fb.tracePlace(base, tracedPlace{place: place})
 		return place, *typ.Element, err
 	}
-	return fb.elementPathPlace(base, fallible)
+	place, typ, err := fb.elementPathPlace(base, fallible)
+	fb.tracePlace(base, tracedPlace{place: place})
+	return place, typ, err
 }
 
 // guardedArrayElement evaluates the original index and forms the element
@@ -269,7 +282,9 @@ func (fb *functionBuilder) guardedArrayElement(target *ast.IndexExpression, arra
 		return builtValue{}, fmt.Errorf("array element has check kind %q", plan.CheckKind)
 	}
 	placeType := fb.owner.module.Types.Intern(Type{Kind: TypePlace, Element: elementType, Mutable: arrayType.Mutable})
-	return fb.placeResult(op, placeType), nil
+	place := fb.placeResult(op, placeType)
+	fb.tracePlace(target, tracedPlace{place: place, index: index, indexed: true, signed: plan.IndexSigned})
+	return place, nil
 }
 
 // replaceOwnedElementPlace evaluates the replacement of an owned sequence

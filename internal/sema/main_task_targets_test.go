@@ -37,7 +37,7 @@ func TestMainTaskIdentityIndependentOfTarget(t *testing.T) {
 		if definition.PointerWidthBits == 0 {
 			// Registry placeholders have no scalar realization yet. Preserve
 			// that Unknown instead of borrowing the compiler host's width.
-			plan = layout.ResolvedScalarPlan{TargetOS: definition.OS, TargetArch: definition.Arch, Profile: definition.Profile}
+			plan = layout.ResolvedScalarPlan{TargetOS: definition.OS, TargetArch: definition.Arch, Profile: definition.Profile, Allocation: layout.AssumedAllocation(definition.Profile)}
 		} else {
 			plan, err = definition.ScalarPlan()
 			if err != nil {

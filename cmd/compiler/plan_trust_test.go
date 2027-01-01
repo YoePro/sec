@@ -33,7 +33,7 @@ func TestCLIPlanActivatesSelectedTrust(t *testing.T) {
 		_, problems := cliScalarPlan(cliPlanRequest([]string{filepath.Join(root, "main.sec")}, linux), definition)
 		return problemTexts(problems)
 	}
-	base := "[project]\nname = \"demo\"\n\n[target.app]\nkind = \"executable\"\nsource = \".\"\n"
+	base := "[project]\nname = \"demo\"\nuuid = '550e8400-e29b-41d4-a716-446655440000'\n\n[target.app]\nkind = \"executable\"\nsource = \".\"\n"
 	authorized := base + "\n[analysis.trust]\nexternal_contracts = [\"vendor.crypto-bindings\"]\n"
 	problems := run(authorized, "")
 	if len(problems) != 1 || !strings.Contains(problems[0], diagnostics.ConfigurationAnalysisTrustUnresolved) ||
@@ -56,7 +56,7 @@ func TestCLIPlanActivatesSelectedTrust(t *testing.T) {
 // Rules: rules/platform/ffi.md — §§ 57.5, 57.6; rules/projects/projects.md — § 54(3)-(4).
 func TestCLIPlanFindsSelectedContractPackage(t *testing.T) {
 	linux, _ := parseCompilerTarget("linux-amd64")
-	const manifest = "[project]\nname = \"demo\"\n\n[variant.linux]\nos = \"linux\"\narch = \"amd64\"\nabi = \"gnu\"\nc_runtime = \"glibc\"\n"
+	const manifest = "[project]\nname = \"demo\"\nuuid = '550e8400-e29b-41d4-a716-446655440000'\n\n[variant.linux]\nos = \"linux\"\narch = \"amd64\"\nabi = \"gnu\"\nc_runtime = \"glibc\"\n"
 	// The compiler's own C package fits this Variant too, so the project says which it means.
 	const own = manifest + "c_bindings = { id = \"vendor.c\" }\n"
 	const trust = "\n[analysis.trust]\nexternal_contracts = [\"vendor.crypto-bindings\"]\n"

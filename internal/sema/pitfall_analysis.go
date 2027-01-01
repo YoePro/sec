@@ -39,6 +39,7 @@ const (
 	PitfallForeignExtentOrigin        PitfallRuleID = "pitfall.ffi.pointer-extent-origin-mismatch"
 	PitfallLastUseArgumentCopy        PitfallRuleID = "pitfall.ownership.last-use-argument-copy"
 	PitfallWrongStateSubject          PitfallRuleID = "pitfall.state.wrong-checked-subject"
+	PitfallDisjointContractDomains    PitfallRuleID = "pitfall.contract.disjoint-domains"
 )
 
 type PitfallFamily string
@@ -52,6 +53,7 @@ const (
 	PitfallCollectionRelations PitfallFamily = "collection-relations"
 	PitfallForeignContracts    PitfallFamily = "ffi-contracts"
 	PitfallOptionResultFlow    PitfallFamily = "option-result-error-flow"
+	PitfallContractDomains     PitfallFamily = "contract-domains"
 )
 
 type PitfallClassification string
@@ -269,6 +271,7 @@ var pitfallRuleRegistry = []PitfallRuleDefinition{
 		RequiredFacts: []string{"resolved-bindings", "constant-values", "control-flow", "bounds", "expression-types", "range-domain"},
 		MinimumDepth:  AnalysisInteractive, DefaultConfidence: PitfallConfidenceHigh,
 	},
+	{ID: PitfallDisjointContractDomains, Family: PitfallContractDomains, RequiredFacts: []string{"expression-types", "operation-contracts", "constant-values"}, MinimumDepth: AnalysisInteractive, DefaultConfidence: PitfallConfidenceProven},
 }
 
 // PitfallRules returns a defensive, deterministic snapshot of the canonical
@@ -544,6 +547,7 @@ func (b *pitfallBuilder) walkExpression(expression ast.Expression) {
 	}
 	if !b.boundsOnly {
 		b.inspectStateCorrelation(expression)
+		b.inspectContractDomains(expression)
 		if conversion, ok := expression.(*ast.ConversionExpression); ok {
 			b.inspectBooleanConversion(conversion, conversion.Value, conversion.Type != nil && conversion.Type.Name == "bool")
 		}

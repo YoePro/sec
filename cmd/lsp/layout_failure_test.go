@@ -25,7 +25,7 @@ func TestLayoutFailureContextLSP(t *testing.T) {
 	if len(p.Errors()) != 0 {
 		t.Fatal(p.Errors())
 	}
-	a := sema.NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: "freestanding", PointerWidthBits: 32, Endianness: layout.LittleEndian})
+	a := sema.NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "baremetal", TargetArch: "cortex-m3", Profile: "freestanding", Allocation: layout.AssumedAllocation("freestanding"), PointerWidthBits: 32, Endianness: layout.LittleEndian})
 	if errors := a.Analyze(program); len(errors) != 0 {
 		t.Fatal(errors)
 	}

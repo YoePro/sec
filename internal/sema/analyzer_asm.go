@@ -2,6 +2,8 @@ package sema
 
 import (
 	"cmp"
+	"math/big"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,7 +23,15 @@ type ResolvedInlineAsm struct {
 	// UnknownMemory is the memory clobber: any memory may be read or written.
 	UnknownMemory bool
 	// Text is what the template shows. Every other effect is unknown.
-	Text assembly.Facts
+	Text       assembly.Facts
+	Symbols    []ResolvedAsmSymbol
+	Immediates []ResolvedAsmImmediate
+	// Stack is the declared largest extra stack in bytes, or nil.
+	Stack *big.Int
+	// NoReturn says that no statement runs after the asm.
+	NoReturn bool
+	// Claims are the trusted effect attributes of the asm, without @.
+	Claims []string
 }
 
 // ResolvedInlineAsmOf returns the resolved contract of an asm statement that
@@ -36,8 +46,10 @@ func (a *Analyzer) ResolvedInlineAsmOf(stmt *ast.AsmStatement) (ResolvedInlineAs
 }
 
 // AssemblerErrors places an error of the target's assembler in every asm
-// statement with that template. offset is a byte offset in the template.
-// Rules: rules/platform/inline_assembly.md — §§ 123, 125, 127–128.
+// statement with that template. The template is the one that the assembler got:
+// a value or \x00 stands where the source has an alias. offset is a byte offset
+// in it.
+// Rules: rules/platform/inline_assembly.md — §§ 123, 125, 127–128, 158.7.
 func (a *Analyzer) AssemblerErrors(template string, offset int, message string) []Error {
 	var found []Error
 	for stmt, resolved := range a.resolvedInlineAsm {
@@ -45,16 +57,72 @@ func (a *Analyzer) AssemblerErrors(template string, offset int, message string) 
 		if stmt.Block != nil {
 			literal = stmt.Block.Template
 		}
-		if literal == nil || literal.Value != template {
+		if literal == nil {
 			continue
 		}
-		found = append(found, selectionError(asmTemplateToken(literal.Token, offset, 1), diagnostics.AsmRejectedByAssembler,
+		place, same := asmSourceOffset(literal.Value, asmAliases(stmt.Block), template, offset)
+		if !same {
+			continue
+		}
+		found = append(found, selectionError(asmTemplateToken(literal.Token, place, 1), diagnostics.AsmRejectedByAssembler,
 			"The assembler for "+resolved.Target+" ("+resolved.Dialect+") does not accept this. Correct the instruction or its operands.", "the assembler rejects the asm: %s", message))
 	}
 	slices.SortFunc(found, func(left, right Error) int {
 		return cmp.Or(strings.Compare(left.File, right.File), left.Line-right.Line, left.Column-right.Column)
 	})
 	return found
+}
+
+// asmAliases are the names that {alias} can have in the template of a block.
+// Rules: rules/platform/inline_assembly.md — § 158.7.
+func asmAliases(block *ast.AsmBlock) assembly.Contract {
+	contract := assembly.Contract{Aliases: map[string]assembly.Alias{}}
+	if block == nil {
+		return contract
+	}
+	for _, input := range block.Inputs {
+		contract.Aliases[input.Name] = assembly.Alias{}
+	}
+	for _, output := range block.Outputs {
+		contract.Aliases[output.Name] = assembly.Alias{}
+	}
+	for _, symbol := range block.Symbols {
+		contract.Aliases[symbol.Name] = assembly.Alias{}
+	}
+	return contract
+}
+
+// asmAliasText is what an alias becomes in the text for the assembler: a number
+// with the marker of an immediate, or an operand with the punctuation of a
+// memory operand.
+const asmAliasText = `([$#]?-?[0-9]+|(?:0\(|[(\[])?\x00[)\]]?)`
+
+// asmSourceOffset finds a place of the assembler's template in the source
+// template, and says whether one comes from the other. A place inside an alias
+// is the start of the alias.
+// Rules: rules/platform/inline_assembly.md — §§ 127, 158.7.
+func asmSourceOffset(source string, contract assembly.Contract, template string, offset int) (int, bool) {
+	places := contract.Placeholders(source)
+	var pattern strings.Builder
+	pattern.WriteString(`^`)
+	at := 0
+	for _, place := range places {
+		pattern.WriteString(regexp.QuoteMeta(source[at:place.Start]) + asmAliasText)
+		at = place.End
+	}
+	pattern.WriteString(regexp.QuoteMeta(source[at:]) + `$`)
+	match := regexp.MustCompile(pattern.String()).FindStringSubmatchIndex(template)
+	if match == nil {
+		return 0, false
+	}
+	for index, place := range slices.Backward(places) {
+		if start, end := match[2*index+2], match[2*index+3]; offset >= end {
+			return place.End + offset - end, true
+		} else if offset >= start {
+			return place.Start, true
+		}
+	}
+	return offset, true
 }
 
 // asmTarget is the assembly target of the plan. The compiler's host has no
@@ -72,8 +140,8 @@ func (a *Analyzer) analyzeAsmStatement(stmt *ast.AsmStatement) {
 		a.addErrorAtTokenWithMetadata(stmt.Token, diagnostics.UnsafeOperationRequiresContext, missingUnsafeHelp(UnsafeInlineAssemblyBlock, nil), "asm is only allowed inside unsafe")
 		return
 	}
-	a.recordAsmEffects(stmt)
-	resolved, before := ResolvedInlineAsm{}, len(a.errors)
+	resolved, before := ResolvedInlineAsm{Claims: a.recordAsmClaims(stmt)}, len(a.errors)
+	contract := a.resolveAsmContract(stmt, &resolved)
 	template := stmt.Template
 	if stmt.Block != nil {
 		template = stmt.Block.Template
@@ -81,14 +149,18 @@ func (a *Analyzer) analyzeAsmStatement(stmt *ast.AsmStatement) {
 	} else if template == nil {
 		a.addErrorAtToken(stmt.Token, "asm statement requires string template")
 	}
+	target := a.asmTarget()
+	if template != nil {
+		resolved.Text, _ = target.CheckContract(template.Value, contract)
+		a.recordAsmEffects(stmt, resolved)
+	}
 	if a.planTargetArch != "" {
-		target := a.asmTarget()
 		resolved.Target, resolved.Dialect = target.String(), target.Dialect()
 		if resolved.Dialect == "" {
-			a.addPlatformErrorAtToken(stmt.Token, diagnostics.AsmUnavailableInstruction, diagnostics.MissingCompilerSupport, "Use a compiler-known operation, or select the source file with @target.", "target %s has no inline assembly", target)
+			a.addPlatformErrorAtToken(stmt.Token, diagnostics.AsmUnavailableInstruction, diagnostics.MissingCompilerSupport, "Use a compiler-known operation, or select the source file with #target.", "target %s has no inline assembly", target)
 		} else {
 			if template != nil {
-				resolved.Text = a.checkAsmTemplate(target, template)
+				a.checkAsmTemplate(target, template, contract)
 			}
 			if stmt.Block != nil {
 				a.checkAsmRegisters(target, stmt.Block)
@@ -106,45 +178,62 @@ func (a *Analyzer) analyzeAsmStatement(stmt *ast.AsmStatement) {
 // recordAsmEffects gives the callable the effects of code the compiler cannot
 // read. An instruction name proves nothing, so asm may always block. Panic and
 // Sec allocation happen in Sec code, which asm reaches only by a call; a call
-// is visible unless the instructions are written as data.
+// is visible unless the instructions are written as data. A trusted attribute
+// removes the effect that it denies.
 // Rules:
-//   - rules/platform/inline_assembly.md — §§ 16, 81, 90, 103, 105
+//   - rules/platform/inline_assembly.md — §§ 16, 81, 90, 103, 105, 158.5
 //   - rules/analysis/effect_analysis.md — § 67
-func (a *Analyzer) recordAsmEffects(stmt *ast.AsmStatement) {
-	template := stmt.Template
-	if stmt.Block != nil {
-		template = stmt.Block.Template
-	}
-	if template == nil {
-		return
-	}
-	facts, _ := a.asmTarget().Check(template.Value)
-	opaque := facts.Calls || facts.RawEncoding
-	a.invalidateAsmProofFacts(stmt, opaque)
+func (a *Analyzer) recordAsmEffects(stmt *ast.AsmStatement, resolved ResolvedInlineAsm) {
+	opaque := resolved.Text.Calls || resolved.Text.RawEncoding
+	a.invalidateAsmProofFacts(stmt, opaque || len(resolved.Text.CalledSymbols) != 0)
 	if a.summaryPass || a.callGraph == nil || !a.callGraphPathReachable {
 		return
 	}
-	a.callGraph.addBlockEffect(a.currentCallable, BlockEffectSite{Kind: BlockEffectAssembly, Source: stmt.Token})
+	claims := func(name string) bool { return slices.Contains(resolved.Claims, name) }
+	if !claims("noBlock") {
+		a.callGraph.addBlockEffect(a.currentCallable, BlockEffectSite{Kind: BlockEffectAssembly, Source: stmt.Token})
+	}
 	if opaque {
 		a.noteUnknownStaticWrites(a.currentCallable, stmt.Token, "this asm may call any code")
-		a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: EffectMayPanicUnknownCallee, Source: stmt.Token})
-		a.callGraph.addArenaEffect(a.currentCallable, ArenaEffectSite{Kind: ArenaEffectUnknownCallee, Source: stmt.Token, UnknownAllocation: true})
+		if !claims("noPanic") {
+			a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: EffectMayPanicUnknownCallee, Source: stmt.Token})
+		}
+		if !claims("noAlloc") {
+			a.callGraph.addArenaEffect(a.currentCallable, ArenaEffectSite{Kind: ArenaEffectUnknownCallee, Source: stmt.Token, UnknownAllocation: true})
+		}
 	}
+	a.callGraph.addAsmStack(a.currentCallable, AsmStackSite{Source: stmt.Token, Bytes: resolved.Stack, Opaque: opaque})
+	a.recordAsmCalls(stmt, resolved)
 }
 
 // invalidateAsmProofFacts ends what was proven about memory that the asm may
-// write: all of it after a memory clobber or a call, and else what an address
-// operand points to. Borrow rules stay in force (§ 50).
-// Rules: rules/platform/inline_assembly.md — §§ 47, 50, 113; rules/errors/panic.md — §15.8(1).
+// write: all of it after a memory clobber, a call, or a write to an address of
+// unknown origin; and else what an address operand points to, unless the
+// memory section says that the asm only reads there. Borrow rules stay in
+// force (§ 50).
+// Rules: rules/platform/inline_assembly.md — §§ 47, 50, 113, 158.6; rules/errors/panic.md — §15.8(1).
 func (a *Analyzer) invalidateAsmProofFacts(stmt *ast.AsmStatement, opaque bool) {
 	if stmt.Block != nil {
 		opaque = opaque || slices.Contains(stmt.Block.Clobbers, "memory")
-		for _, input := range stmt.Block.Inputs {
-			if member, ok := input.Value.(*ast.MemberExpression); ok && member != nil {
-				if root, named := expressionRootName(member.Object); named {
-					a.advanceBindingProofVersion(root)
-				}
+		read, written := map[string]bool{}, map[string]bool{}
+		for _, footprint := range stmt.Block.Memory {
+			root, named := addressedRoot(footprint.Address)
+			switch {
+			case footprint.Access == "read":
+				read[root] = named
+			case named:
+				written[root] = true
+			default:
+				opaque = true
 			}
+		}
+		for _, input := range stmt.Block.Inputs {
+			if root, named := addressedRoot(input.Value); named && !read[root] {
+				written[root] = true
+			}
+		}
+		for root := range written {
+			a.advanceBindingProofVersion(root)
 		}
 	}
 	if opaque {
@@ -154,6 +243,16 @@ func (a *Analyzer) invalidateAsmProofFacts(stmt *ast.AsmStatement, opaque bool) 
 	}
 }
 
+// addressedRoot is the variable that value.Ptr takes an address from.
+// Rules: rules/platform/inline_assembly.md — § 158.6; rules/memory/raw_pointers.md — § 9.
+func addressedRoot(expr ast.Expression) (string, bool) {
+	member, ok := expr.(*ast.MemberExpression)
+	if !ok || member == nil {
+		return "", false
+	}
+	return expressionRootName(member.Object)
+}
+
 var asmRuleDiagnostics = map[assembly.Rule]string{
 	assembly.BadTemplate:        diagnostics.AsmForbiddenDirective,
 	assembly.ForbiddenDirective: diagnostics.AsmForbiddenDirective,
@@ -161,13 +260,15 @@ var asmRuleDiagnostics = map[assembly.Rule]string{
 	assembly.StackEffect:        diagnostics.AsmStackEffect,
 	assembly.UndeclaredSymbol:   diagnostics.AsmUndeclaredSymbol,
 	assembly.Unavailable:        diagnostics.AsmUnavailableInstruction,
+	assembly.InvalidImmediate:   diagnostics.AsmInvalidContract,
+	assembly.Returns:            diagnostics.AsmControlFlow,
 }
 
 // checkAsmTemplate reports, at its place in the source, each form that
 // ordinary asm may not have.
 // Rules: rules/platform/inline_assembly.md — §§ 62–93, 124, 127.
-func (a *Analyzer) checkAsmTemplate(target assembly.Target, template *ast.StringLiteral) assembly.Facts {
-	facts, violations := target.Check(template.Value)
+func (a *Analyzer) checkAsmTemplate(target assembly.Target, template *ast.StringLiteral, contract assembly.Contract) {
+	_, violations := target.CheckContract(template.Value, contract)
 	for _, violation := range violations {
 		place := asmTemplateToken(template.Token, violation.Offset, violation.Width)
 		id := asmRuleDiagnostics[violation.Rule]
@@ -177,7 +278,6 @@ func (a *Analyzer) checkAsmTemplate(target assembly.Target, template *ast.String
 		}
 		a.addErrorAtTokenWithMetadata(place, id, violation.Help, "%s", violation.Message)
 	}
-	return facts
 }
 
 // asmTemplateToken is a part of the template as a source place.
@@ -228,9 +328,23 @@ func (a *Analyzer) checkAsmRegisters(target assembly.Target, block *ast.AsmBlock
 	var inputs, outputs []string
 	var inputTokens, outputTokens []lexer.Token
 	for _, input := range block.Inputs {
+		if assembly.OperandClass(input.Register) {
+			if input.Name == "" {
+				invalid(input.RegisterToken, "Write the class, an alias and the value, such as "+input.Register+"(name: value). The template names the operand as {name}.", "asm input %s needs an alias", input.Register)
+			}
+			continue
+		}
 		inputs, inputTokens = append(inputs, input.Register), append(inputTokens, input.RegisterToken)
 	}
 	for _, output := range block.Outputs {
+		if assembly.OperandClass(output.Register) {
+			if output.Register != assembly.RegisterOperand {
+				invalid(output.RegisterToken, "Use reg or a register of the target. To write memory, pass its address as an input.", "asm output cannot be %s", output.Register)
+			} else if output.Name == "" {
+				invalid(output.RegisterToken, "Write reg(name: Type).", "asm output reg needs an alias and a type")
+			}
+			continue
+		}
 		outputs, outputTokens = append(outputs, output.Register), append(outputTokens, output.RegisterToken)
 	}
 	check("input", inputs, inputTokens)
@@ -243,8 +357,9 @@ func (a *Analyzer) checkAsmRegisters(target assembly.Target, block *ast.AsmBlock
 // analyzeAsmBlock validates source operands before exposing named machine outputs.
 // Outputs are optional: instruction-only, input-only and clobber-only blocks
 // remain observable ordinary fallthrough statements without fabricated values.
-// Width/constraint and physical target validation remain separate obligations.
-// Rules: rules/platform/inline_assembly.md — §§11,22,26–27,30,42,64–66.
+// A named output has exactly the type that the source gives it; nothing is
+// inferred from the function or the register.
+// Rules: rules/platform/inline_assembly.md — §§11,22,26–27,30,42,64–66,158.1,158.7.
 func (a *Analyzer) analyzeAsmBlock(stmt *ast.AsmStatement) {
 	if stmt.Block.Template == nil {
 		a.addErrorAtToken(stmt.Token, "asm block requires string template")
@@ -254,18 +369,30 @@ func (a *Analyzer) analyzeAsmBlock(stmt *ast.AsmStatement) {
 			a.addErrorAtToken(stmt.Token, "asm input %s missing value", input.Register)
 			continue
 		}
+		if input.Register == assembly.ImmediateOperand {
+			continue // resolveAsmContract has its value
+		}
 		typ, _ := a.inferExpression(input.Value)
 		a.validateAsmRegisterType(typ, expressionToken(input.Value), "input", input.Register)
 	}
+	a.analyzeAsmMemory(stmt.Block)
 	for _, output := range stmt.Block.Outputs {
-		outputType := a.currentFunctionReturn
-		if outputType.Kind == InvalidType || outputType.Kind == VoidType {
-			outputType = Type{Name: "int64", Kind: IntType}
-		}
 		if output.Name == "" {
 			continue // the program does not see the value
 		}
-		a.validateAsmRegisterType(outputType, output.Token, "output", output.Register)
+		outputType := Type{Kind: InvalidType}
+		if output.Type == nil {
+			a.addErrorAtTokenWithMetadata(output.Token, diagnostics.AsmOutputNeedsType,
+				"Write "+output.Register+"("+output.Name+": Type) with the type of the machine value, such as int64 or uint32. The type does not follow from the function or the register.",
+				"asm output %s has no type", output.Name)
+		} else if typ, ok := a.resolveType(output.Type); ok {
+			outputType = typ
+			if assembly.OperandClass(output.Register) && output.Register != assembly.RegisterOperand {
+				outputType = Type{Kind: InvalidType} // checkAsmRegisters reports the class
+			} else if !a.validateAsmRegisterType(typ, output.Type.Token, "output", output.Register) {
+				outputType = Type{Kind: InvalidType}
+			}
+		}
 		if a.defineSymbol(output.Name, outputType, false, output.Token) {
 			a.assigned[output.Name] = true
 		}
@@ -302,6 +429,9 @@ func (a *Analyzer) validateAsmOperandWidth(typ Type, token lexer.Token, directio
 			"asm %s %s cannot use target-sized %s as a direct register operand", direction, register, typ.Name)
 		return false
 	}
+	if assembly.OperandClass(register) {
+		return a.validateAsmClassOperand(typ, token, direction, register)
+	}
 	carrier, known := a.asmTarget().Register(register)
 	if !known || carrier.Class != assembly.General && carrier.Class != assembly.ScalarFloat {
 		return true // checkAsmRegisters reports the name
@@ -332,6 +462,43 @@ func (a *Analyzer) validateAsmOperandWidth(typ Type, token lexer.Token, directio
 	a.addErrorAtTokenWithMetadata(token, diagnostics.AsmInvalidRegisterOperandType,
 		"Convert explicitly to a fixed-width type of the operand's width before the asm boundary; asm performs no implicit widening, narrowing or extension.",
 		"asm %s %s is %d bits but %s is %d bits", direction, register, width, typeDisplayName(typ), logical)
+	return false
+}
+
+// validateAsmClassOperand checks a value that the compiler places itself: mem
+// and addr take an address, and reg a value of exactly a register's width.
+// Rules: rules/platform/inline_assembly.md — §§ 23–26, 158.7.
+func (a *Analyzer) validateAsmClassOperand(typ Type, token lexer.Token, direction, class string) bool {
+	if class == assembly.MemoryOperand || class == assembly.AddressOperand {
+		if typ.Kind == RawPtrType {
+			return true
+		}
+		a.addErrorAtTokenWithMetadata(token, diagnostics.AsmInvalidRegisterOperandType, "Pass the address as a RawPtr, such as value.Ptr.", "asm %s %s needs an address, not %s", direction, class, typeDisplayName(typ))
+		return false
+	}
+	target := a.asmTarget()
+	if typ.Kind == RawPtrType || target.Dialect() == "" {
+		return true
+	}
+	bits := asmOperandBits(typ)
+	if typ.Kind == FloatType {
+		bits = int64(typ.FloatBits)
+	}
+	widths := target.RegisterWidths(typ.Kind == FloatType)
+	if slices.Contains(widths, bits) {
+		return true
+	}
+	if len(widths) == 0 {
+		a.addErrorAtTokenWithMetadata(token, diagnostics.AsmInvalidRegisterOperandType, "Pass the address of the value, or its bits as an integer.", "asm %s reg cannot carry %s: %s has no such register", direction, typeDisplayName(typ), target)
+		return false
+	}
+	texts := make([]string, len(widths))
+	for index, width := range widths {
+		texts[index] = strconv.FormatInt(width, 10)
+	}
+	a.addErrorAtTokenWithMetadata(token, diagnostics.AsmInvalidRegisterOperandType,
+		"Convert explicitly to a fixed-width type of a register's width before the asm boundary; asm performs no implicit widening, narrowing or extension.",
+		"asm %s reg is %s bits on %s but %s is %d bits", direction, strings.Join(texts, " or "), target, typeDisplayName(typ), bits)
 	return false
 }
 

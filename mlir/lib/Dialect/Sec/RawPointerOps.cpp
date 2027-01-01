@@ -10,6 +10,7 @@
 #include "sec/Dialect/Sec/SecAttributes.h"
 #include "sec/Dialect/Sec/SecOps.h"
 #include "sec/Dialect/Sec/SecTypes.h"
+#include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "llvm/ADT/StringSet.h"
@@ -59,10 +60,84 @@ unsigned operandWidth(Operation *op, Type type) {
   return 0;
 }
 
+// An operand in a place that the compiler chooses. The address classes are
+// inputs of the pointer's width; reg takes each width that a register of the
+// target has a name for (inline_assembly.md §§ 24, 26, 158.7).
+LogicalResult verifyOperandClass(AsmOp op, StringRef target, StringRef arch, StringRef name, Type type, StringRef role) {
+  if (name != "reg") {
+    if (role != "input" || !isa<RawPtrType>(type))
+      return op.emitOpError() << role << " " << name << " requires a raw pointer input, not " << type;
+    return success();
+  }
+  bool floating = type.isF32() || type.isF64();
+  unsigned width = floating ? type.getIntOrFloatBitWidth() : operandWidth(op, type);
+  if (!llvm::is_contained(asmRegisterWidths(arch, floating), width))
+    return op.emitOpError() << role << " reg cannot carry " << type << " on " << target;
+  return success();
+}
+
+// Every name of the template stands for one thing, and every declared memory
+// range, symbol and bound is well formed (inline_assembly.md § 158).
+LogicalResult verifySections(AsmOp op) {
+  llvm::StringSet<> names;
+  auto declare = [&](StringRef name) -> LogicalResult {
+    if (!name.empty() && !names.insert(name).second)
+      return op.emitOpError() << "alias '" << name << "' is declared twice";
+    return success();
+  };
+  for (auto [aliases, registers] : {std::pair(op.getInputAliasesAttr(), op.getInputs()), std::pair(op.getOutputAliasesAttr(), op.getOutputs())}) {
+    if (!aliases)
+      continue;
+    if (aliases.size() != registers.size())
+      return op.emitOpError("requires one alias, possibly empty, for each input and output");
+    for (StringRef name : aliases.getAsValueRange<StringAttr>())
+      if (failed(declare(name)))
+        return failure();
+  }
+  if (auto immediates = op.getImmediatesAttr())
+    for (NamedAttribute immediate : immediates) {
+      if (!isa<IntegerAttr>(immediate.getValue()))
+        return op.emitOpError() << "immediate '" << immediate.getName().getValue() << "' is not an integer";
+      if (failed(declare(immediate.getName())))
+        return failure();
+    }
+  if (auto symbols = op.getSymbolsAttr())
+    for (NamedAttribute symbol : symbols) {
+      if (!isa<FlatSymbolRefAttr>(symbol.getValue()))
+        return op.emitOpError() << "symbol '" << symbol.getName().getValue() << "' is not a reference";
+      if (failed(declare(symbol.getName())))
+        return failure();
+    }
+  if (auto memory = op.getMemoryAttr())
+    for (auto [index, access] : llvm::enumerate(memory.getAsValueRange<StringAttr>())) {
+      if (access != "read" && access != "write" && access != "readwrite")
+        return op.emitOpError() << "memory access '" << access << "' is not read, write or readwrite";
+      size_t at = op.getInputs().size() + 2 * index;
+      if (!isa<RawPtrType>(op.getOperand(at).getType()) ||
+          !isa<IntType, UIntType, IntegerType>(op.getOperand(at + 1).getType()))
+        return op.emitOpError() << "memory " << access << " requires a raw pointer and a size in bytes";
+    }
+  if (op.getStack() && int64_t(*op.getStack()) < 0)
+    return op.emitOpError("requires a stack bound that is not negative");
+  if (op.getNoreturn()) {
+    if (op.getNumResults() != 0)
+      return op.emitOpError("with noreturn cannot have an output");
+    Operation *last = &op->getBlock()->back();
+    if (last == op || last->getNumSuccessors() != 0 || isa<func::ReturnOp>(last))
+      return op.emitOpError("with noreturn cannot continue to other Sec code");
+  }
+  return success();
+}
+
 LogicalResult verifyRegisters(AsmOp op, StringRef target, StringRef arch, ArrayAttr registers, TypeRange types, StringRef role) {
   SmallVector<AsmRegister> seen;
   for (auto [attribute, type] : llvm::zip_equal(registers, types)) {
     StringRef name = cast<StringAttr>(attribute).getValue();
+    if (isAsmOperandClass(name)) {
+      if (failed(verifyOperandClass(op, target, arch, name, type, role)))
+        return failure();
+      continue;
+    }
     AsmRegister found = resolveAsmRegister(arch, name);
     if (found.kind != AsmRegister::General && found.kind != AsmRegister::ScalarFloat)
       return op.emitOpError() << role << " register '" << name << "' is not an operand register of " << target;
@@ -219,8 +294,9 @@ LogicalResult AsmOp::verify() {
     return failure();
   if (getText().empty())
     return emitOpError("requires assembly text");
-  if (getInputs().size() != getOperands().size() || getOutputs().size() != getResults().size())
-    return emitOpError("requires one input register per operand and one output register per result");
+  size_t ranges = getMemory() ? getMemory()->size() : 0;
+  if (getInputs().size() + 2 * ranges != getOperands().size() || getOutputs().size() != getResults().size())
+    return emitOpError("requires one input per operand, two operands per memory range and one output per result");
   auto module = (*this)->getParentOfType<ModuleOp>();
   auto attribute = [&](StringRef name) {
     auto value = module ? module->getAttrOfType<StringAttr>(name) : StringAttr();
@@ -230,8 +306,9 @@ LogicalResult AsmOp::verify() {
   std::string target = (attribute("sec.target_os") + "/" + arch).str();
   if (!hasAsmRegisters(arch))
     return emitOpError() << "target " << target << " has no inline assembly";
-  if (failed(verifyRegisters(*this, target, arch, getInputs(), getOperands().getTypes(), "input")) ||
-      failed(verifyRegisters(*this, target, arch, getOutputs(), getResults().getTypes(), "output")))
+  if (failed(verifyRegisters(*this, target, arch, getInputs(), TypeRange(getOperands().take_front(getInputs().size())), "input")) ||
+      failed(verifyRegisters(*this, target, arch, getOutputs(), getResults().getTypes(), "output")) ||
+      failed(verifySections(*this)))
     return failure();
   llvm::StringSet<> seen;
   for (Attribute clobber : getClobbers()) {

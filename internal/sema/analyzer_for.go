@@ -355,7 +355,8 @@ func (a *Analyzer) checkForReferenceSource(iterable ast.Expression, binding ast.
 			a.addErrorAtToken(binding.ModeToken, "ref mut loop binding requires mutable element authority, but the iterable is a shared reference")
 			return false
 		}
-		return true
+		place, ok := a.resolvePlace(iterable)
+		return !mutable || !ok || !a.rejectConstrainedElements(place, binding.ModeToken, "iterate by ref mut over")
 	}
 	place, ok := a.resolvePlace(iterable)
 	if !ok || !place.Addressable {
@@ -364,6 +365,9 @@ func (a *Analyzer) checkForReferenceSource(iterable ast.Expression, binding ast.
 	}
 	if mutable && !place.Mutable {
 		a.addErrorAtToken(binding.ModeToken, "ref mut loop binding requires a mutable iterable source; declare it with let mut or pass it as ref mut")
+		return false
+	}
+	if mutable && a.rejectConstrainedElements(place, binding.ModeToken, "iterate by ref mut over") {
 		return false
 	}
 	return !a.checkBorrowCreationPlace(place, mutable, binding.ModeToken)

@@ -90,7 +90,7 @@ fn main() int {
 	} {
 		parsed := parser.New(lexer.NewWithFile("module main\n\n"+item+"\nfn main() int {\n    return 0\n}\n", "sample.sec")).Parse()
 		a := sema.NewAnalyzer()
-		a.SetAllocationProfile("hosted")
+		a.AssumeAllocationPolicy("hosted")
 		errs := a.Analyze(parsed.Program)
 		if parsed.HasErrors || len(errs) != 1 || !strings.Contains(errs[0].Message, "propagates CollectionError") || !strings.Contains(errs[0].Message, "map CollectionError to AllocationError") {
 			t.Errorf("CollectionError was accepted as AllocationError: %v\n%s", errs, item)

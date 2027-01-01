@@ -175,7 +175,10 @@ func (a *Analyzer) applyContract(typ Type, contractNode ast.Contract) Type {
 			ok := outcome == compileTimeEvaluated
 			if !ok {
 				if outcome == compileTimeRequiresExecution || outcome == compileTimeForbiddenClock || outcome == compileTimeExecutionFailed {
+					a.cteFactContext = &cteFactRequest{TypeIdentity: canonicalTypeIdentity(typ), TypeName: typeDisplayName(typ), Fact: membershipFact, ContractIndex: len(typ.Contracts)}
 					a.reportCompileTimeRequirement(value, outcome, "membership value", diagnostics.InvalidContractArgument, "")
+					a.cteFactContext = nil
+					membership.Pending = membership.Pending || a.cteProbe
 					continue
 				}
 			}
@@ -206,6 +209,9 @@ func (a *Analyzer) applyContract(typ Type, contractNode ast.Contract) Type {
 				continue
 			}
 			constant.Token = expressionToken(value)
+			if constant.Lexeme == "" {
+				constant.Lexeme = value.String()
+			}
 			membership.Values = append(membership.Values, constant)
 			membershipTokens = append(membershipTokens, expressionToken(value))
 		}
@@ -558,7 +564,7 @@ func (a *Analyzer) contractAppliesToType(name string, typ Type) bool {
 	case "range":
 		return isNumericType(typ)
 	case "in":
-		return isScalarContractType(typ) || payloadlessUnion(typ)
+		return isScalarContractType(typ) || payloadlessUnion(typ) || aggregateMembershipType(typ)
 	case "multipleOf":
 		return isIntegerType(typ)
 	case "odd", "even":

@@ -30,6 +30,11 @@ type Template struct {
 // refer to the unchanged template.
 // Rules: rules/platform/inline_assembly.md — §§ 10–11, 66, 127.
 func (t Target) Scan(text string) Template {
+	return t.scan(text, Contract{})
+}
+
+// scan also knows the declared aliases, which are no x86 pseudo prefixes.
+func (t Target) scan(text string, contract Contract) Template {
 	result := Template{Unterminated: -1}
 	clean := []byte(text)
 	start, quoted := 0, false
@@ -72,7 +77,7 @@ func (t Target) Scan(text string) Template {
 			blank(at, end)
 			at = end - 1
 		case text[at] == '\n', text[at] == '\r', t.separator(rest):
-			t.addStatement(&result, string(clean[start:at]), start)
+			t.addStatement(&result, contract, string(clean[start:at]), start)
 			if text[at] == '%' {
 				at++
 			}
@@ -83,7 +88,7 @@ func (t Target) Scan(text string) Template {
 		return result
 	}
 	result.Unterminated = -1
-	t.addStatement(&result, string(clean[start:]), start)
+	t.addStatement(&result, contract, string(clean[start:]), start)
 	return result
 }
 
@@ -118,7 +123,7 @@ var x86Prefixes = map[string]bool{
 	"cs": true, "ds": true, "es": true, "fs": true, "gs": true, "ss": true,
 }
 
-func (t Target) addStatement(result *Template, text string, offset int) {
+func (t Target) addStatement(result *Template, contract Contract, text string, offset int) {
 	skip := func(count int) {
 		text, offset = text[count:], offset+count
 		trimmed := strings.TrimLeft(text, " \t\r\v\f")
@@ -143,8 +148,10 @@ func (t Target) addStatement(result *Template, text string, offset int) {
 	for {
 		if t.family() == x86 && strings.HasPrefix(text, "{") {
 			if end := strings.IndexByte(text, '}'); end > 0 {
-				skip(end + 1)
-				continue
+				if _, declared := contract.Aliases[text[1:end]]; !declared {
+					skip(end + 1)
+					continue
+				}
 			}
 		}
 		text = strings.TrimRight(text, " \t\r\v\f")

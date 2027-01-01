@@ -6,16 +6,39 @@ type Address union {
 }
 
 impl Address {
+    /**
+     * Parses an IPv4 or IPv6 address literal.
+     *
+     * Description:
+     * - Selects IPv6 when the text contains a colon, and IPv4 otherwise.
+     * - Never resolves a host name.
+     *
+     * Parameters:
+     * - text: Address text without brackets or a zone identifier.
+     *
+     * Returns:
+     * - The parsed address in its own family. An IPv4-mapped IPv6 address
+     * remains an IPv6 address.
+     *
+     * Errors:
+     * - AddressError: The text is empty or is not an address literal.
+     */
     static fn Parse(text: string) Result[Address, AddressError] {
-        return Err(AddressError.InvalidFormat)
+        if text.Contains(":") {
+            let v6 := try Ipv6Address.Parse(text)
+            return Ok(Address.V6(v6))
+        }
+
+        let v4 := try Ipv4Address.Parse(text)
+        return Ok(Address.V4(v4))
     }
 
     fn ToString() Result[string, StringError] {
         match self {
-            V4(ref v4) => {
+            V4(v4) => {
                 return v4.ToString()
             }
-            V6(ref v6) => {
+            V6(v6) => {
                 return v6.ToString()
             }
         }
@@ -37,10 +60,10 @@ impl Address {
     property IsUnspecified: bool {
         get {
             match self {
-                V4(ref v4) => {
+                V4(v4) => {
                     return v4.IsUnspecified
                 }
-                V6(ref v6) => {
+                V6(v6) => {
                     return v6.IsUnspecified
                 }
             }
@@ -49,10 +72,10 @@ impl Address {
     property IsLoopback: bool {
         get {
             match self {
-                V4(ref v4) => {
+                V4(v4) => {
                     return v4.IsLoopback
                 }
-                V6(ref v6) => {
+                V6(v6) => {
                     return v6.IsLoopback
                 }
             }
@@ -61,10 +84,10 @@ impl Address {
     property IsMulticast: bool {
         get {
             match self {
-                V4(ref v4) => {
+                V4(v4) => {
                     return v4.IsMulticast
                 }
-                V6(ref v6) => {
+                V6(v6) => {
                     return v6.IsMulticast
                 }
             }
@@ -73,10 +96,10 @@ impl Address {
     property IsLinkLocal: bool {
         get {
             match self {
-                V4(ref v4) => {
+                V4(v4) => {
                     return v4.IsLinkLocal
                 }
-                V6(ref v6) => {
+                V6(v6) => {
                     return v6.IsLinkLocal
                 }
             }

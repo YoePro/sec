@@ -3202,3 +3202,14 @@ calls, ownership transitions) are specified in a versioned dialect module before
 they are implemented, reusing existing canonical operations where they satisfy the
 contract (`rules/memory/unsafe.md` §§ 56.3–56.6). Generic parameters are bound as
 typed values and types.
+
+## Selected processor preservation (2027-01-01)
+
+The current module contract incorporates the processor metadata defined in
+[schema v20 § 1](dialect-versions/sec_mlir_dialect_v20.md#processor-metadata).
+The facts retain the frozen plan's instruction requirements and independent
+tuning choice through final lowering into LLVM per-definition attributes, so
+inlining and LTO preserve the target legality required by
+`rules/platform/inline_assembly.md` §§ 110–117. This metadata selects neither
+another CompilationPlan nor a source-visible execution context, and does not
+permit premature physical call-ABI attributes in high-level Sec IR.

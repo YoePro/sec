@@ -8,6 +8,7 @@ import (
 
 // TestRegistryDoesNotGuessAtomicCapabilities keeps every registered target's
 // missing concrete-operation facts unresolved, regardless of host or width.
+// A verified architecture has facts of its own.
 // Rules: rules/concurrency/atomics.md — §37(1–5);
 // rules/platform/platform_model.md — §9 "Architecture capability".
 func TestRegistryDoesNotGuessAtomicCapabilities(t *testing.T) {
@@ -24,6 +25,9 @@ func TestRegistryDoesNotGuessAtomicCapabilities(t *testing.T) {
 		}
 		if err != nil {
 			t.Fatal(err)
+		}
+		if _, verified := atomicArchitectures[definition.Arch]; verified {
+			continue // TestRegisteredAtomicFacts
 		}
 		fact, err := plan.AtomicCapability(request)
 		if err != nil || fact.Availability != layout.AtomicUnknown {

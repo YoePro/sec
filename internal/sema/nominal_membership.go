@@ -98,7 +98,14 @@ func (a *Analyzer) nominalMemberConstant(expr ast.Expression, context Type) (Def
 		}
 	} else {
 		variant, found := unionVariantByName(typ, name)
-		if !payloadlessUnion(typ) || !found || variant.Payload != nil || len(variant.PayloadFields) > 0 {
+		if !found || variant.Payload != nil || len(variant.PayloadFields) > 0 {
+			return DefaultConstant{}, false
+		}
+		if !payloadlessUnion(typ) && aggregateMembershipType(typ) {
+			// Beside variants with payloads an empty one is a value with parts.
+			return variantValue(typ, name, nil), true
+		}
+		if !payloadlessUnion(typ) {
 			return DefaultConstant{}, false
 		}
 	}

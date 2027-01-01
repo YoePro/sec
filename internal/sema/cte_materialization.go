@@ -45,6 +45,10 @@ func (g *cteMaterializationGraph) value(value DefaultConstant, typ Type, path st
 	if g.nodes > cteMaxAggregateValueSize {
 		return g.reject(cteResourceLimit, path, "materialization graph traversal reached the AggregateValueSize compiler budget")
 	}
+	if element, atomic := AtomicElementType(typ); atomic {
+		// Static atomic storage starts as its element (atomics.md § 11(1), (4)).
+		return g.value(value, element, path, depth+1)
+	}
 	switch typ.Kind {
 	case "", InvalidType, GenericType, GenericTypePackType, AnyType, InterfaceType, ErrorRootType:
 		return g.reject(cteImplementationGap, path, "no concrete static value representation for "+typeDisplayName(typ))

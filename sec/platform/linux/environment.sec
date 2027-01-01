@@ -1,4 +1,4 @@
-@target(os: "linux")
+#target(os: "linux")
 module linux
 
 /*
@@ -7,7 +7,7 @@ module linux
  * File:        platform/linux/environment.sec
  * Module:      linux
  * Revision:    1
- * Updated:     2026-12-05
+ * Updated:     2027-01-01
  *
  * Purpose:
  * Provides native Linux process environment operations.
@@ -58,6 +58,165 @@ fn EnvironmentNameEqual(left: ref string, right: ref string) bool {
 }
 
 /**
+ * Describes why the process environment could not be read.
+ */
+type EnvironmentReadError union error {
+    /** The copy of the native text could not be stored. */
+    Storage(CollectionError)
+
+    /** The C library of the process does not expose its environment. */
+    Unavailable
+}
+
+/**
+ * Determines whether the process environment has a variable.
+ *
+ * Parameters:
+ * - name: A nonempty name without NUL.
+ *
+ * Returns:
+ * True when the variable is present, also with an empty value.
+ *
+ * Errors:
+ * - EnvironmentReadError.Storage: The name could not be copied.
+ *
+ * Allocation:
+ * Allocates a terminated copy of the name.
+ *
+ * Concurrency:
+ * Foreign code must not change the environment during the call.
+ */
+fn HasEnvironment(name: ref string) Result[bool, EnvironmentReadError] {
+    let terminated := try _terminated(name)
+    unsafe {
+        let native := _getenv(RawPtr[c::char](terminated.Ptr))
+        return Ok(!(native is null))
+    }
+}
+
+/**
+ * Copies the value of a variable in the process environment.
+ *
+ * Parameters:
+ * - name: A nonempty name without NUL.
+ *
+ * Returns:
+ * Some(bytes) without the terminating NUL when present, otherwise None.
+ * The bytes are not checked to be UTF-8.
+ *
+ * Errors:
+ * - EnvironmentReadError.Storage: The name or value could not be copied.
+ *
+ * Ownership:
+ * The caller owns the returned bytes.
+ *
+ * Allocation:
+ * Allocates a terminated copy of the name and the returned bytes.
+ *
+ * Concurrency:
+ * Foreign code must not change the environment during the call.
+ */
+fn FindEnvironment(name: ref string) Result[Option[byte[]], EnvironmentReadError] {
+    let terminated := try _terminated(name)
+    let mut value: byte[]
+    unsafe {
+        let native := _getenv(RawPtr[c::char](terminated.Ptr))
+        if native is null {
+            return Ok(None)
+        }
+        value = try _appendText(<-value, RawPtr[byte](native))
+    }
+    return Ok(Some(value))
+}
+
+/**
+ * Copies every entry of the process environment.
+ *
+ * Returns:
+ * The entries in native order, each followed by one NUL. An entry normally has
+ * the form name=value, but that is not checked.
+ *
+ * Errors:
+ * - EnvironmentReadError.Storage: The entries could not be copied.
+ * - EnvironmentReadError.Unavailable: The C library does not expose environ.
+ *
+ * Ownership:
+ * The caller owns the returned bytes.
+ *
+ * Allocation:
+ * Allocates the returned bytes.
+ *
+ * Concurrency:
+ * Foreign code must not change the environment during the call.
+ */
+fn EnvironmentEntries() Result[byte[], EnvironmentReadError] {
+    // environ is an object, not a function, and is found by its symbol name.
+    let symbol := "environ\0"
+    let mut entries: byte[]
+    unsafe {
+        let object := _dlsym(null, RawPtr[c::char](symbol.Ptr))
+        if object is null {
+            return Err(EnvironmentReadError.Unavailable)
+        }
+        let mut entry := RawPtr[RawPtr[RawPtr[byte]]](object).Read()
+        if entry is null {
+            return Ok(entries)
+        }
+        while true {
+            let text := entry.Read()
+            if text is null {
+                break
+            }
+            entries = try _appendText(<-entries, text)
+            try entries.Append(0) {
+                Err(cause) => return Err(EnvironmentReadError.Storage(cause))
+            }
+            entry = entry.Offset(1)
+        }
+    }
+    return Ok(entries)
+}
+
+/** Copies a string and adds the NUL that C expects. */
+fn _terminated(text: ref string) Result[byte[], EnvironmentReadError] {
+    let mut bytes: byte[]
+    let mut index: uint := 0
+    while index < text.SizeOf {
+        try bytes.Append(text.ByteAt(index)) {
+            Err(cause) => return Err(EnvironmentReadError.Storage(cause))
+        }
+        index += 1
+    }
+    try bytes.Append(0) {
+        Err(cause) => return Err(EnvironmentReadError.Storage(cause))
+    }
+    return Ok(bytes)
+}
+
+/**
+ * Appends native text without its terminating NUL.
+ *
+ * Returns:
+ * The same array with the text added.
+ *
+ * Safety:
+ * - text must point to NUL-terminated storage that stays valid for the call.
+ */
+unsafe fn _appendText(->target: byte[], text: RawPtr[byte]) Result[byte[], EnvironmentReadError] {
+    let mut bytes :<- target
+    unsafe {
+        let mut position := text
+        while position.Read() != 0 {
+            try bytes.Append(position.Read()) {
+                Err(cause) => return Err(EnvironmentReadError.Storage(cause))
+            }
+            position = position.Offset(1)
+        }
+    }
+    return Ok(bytes)
+}
+
+/**
  * Native C environment lookup.
  *
  * Safety:
@@ -71,3 +230,17 @@ fn EnvironmentNameEqual(left: ref string, right: ref string) bool {
  */
 @link_name("getenv")
 unsafe extern "C" fn _getenv(name: RawPtr[c::char]) RawPtr[c::char]
+
+/**
+ * Native lookup of a symbol in the running process.
+ *
+ * Safety:
+ * - handle null searches the objects loaded at startup.
+ * - symbol must point to a valid NUL-terminated C string.
+ * - The returned address must only be used as the type the symbol has.
+ *
+ * Standards:
+ * - POSIX: dlsym
+ */
+@link_name("dlsym")
+unsafe extern "C" fn _dlsym(handle: RawPtr[void], symbol: RawPtr[c::char]) RawPtr[void]

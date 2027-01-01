@@ -708,12 +708,17 @@ func (p *Parser) parseErrorSelection(pattern *ast.MatchPattern) bool {
 		}
 		pattern.ContextualErrorVariant = &ast.Identifier{Token: p.curToken, Value: p.curToken.Lexeme}
 	} else {
-		owner := &ast.Identifier{Token: p.curToken, Value: p.curToken.Lexeme}
-		p.nextToken()
-		if !p.expectPeek(lexer.IDENT) {
-			return false
+		// The owner is a QualifiedIdentifier, so it may name an imported type.
+		start := p.curToken
+		var owner ast.Expression = &ast.Identifier{Token: start, Value: start.Lexeme}
+		for p.peekToken.Type == lexer.DOT {
+			p.nextToken()
+			if !p.expectPeek(lexer.IDENT) {
+				return false
+			}
+			pattern.ErrorVariant = &ast.MemberExpression{Token: start, Object: owner, Property: &ast.Identifier{Token: p.curToken, Value: p.curToken.Lexeme}}
+			owner = pattern.ErrorVariant
 		}
-		pattern.ErrorVariant = &ast.MemberExpression{Token: owner.Token, Object: owner, Property: &ast.Identifier{Token: p.curToken, Value: p.curToken.Lexeme}}
 	}
 	variant := p.curToken
 	switch p.peekToken.Type {
@@ -745,7 +750,7 @@ func (p *Parser) parseErrorSelection(pattern *ast.MatchPattern) bool {
 
 // looksLikeStructuredErrPattern reports, at `Err` with `(` as the peek token,
 // an MD-029 selection that the expression grammar cannot carry: a leading
-// `.Variant`, or `ErrorType.Variant` followed by `(` or `{`.
+// `.Variant`, or a qualified `ErrorType.Variant` followed by `(` or `{`.
 func (p *Parser) looksLikeStructuredErrPattern() bool {
 	if p.curToken.Type != lexer.IDENT || p.curToken.Lexeme != "Err" || p.peekToken.Type != lexer.LPAREN {
 		return false
@@ -756,11 +761,17 @@ func (p *Parser) looksLikeStructuredErrPattern() bool {
 	if first.Type == lexer.DOT {
 		return true
 	}
-	if first.Type != lexer.IDENT || p.l.NextToken().Type != lexer.DOT || p.l.NextToken().Type != lexer.IDENT {
+	if first.Type != lexer.IDENT {
 		return false
 	}
-	next := p.l.NextToken().Type
-	return next == lexer.LPAREN || next == lexer.LBRACE
+	next, qualified := p.l.NextToken().Type, false
+	for next == lexer.DOT {
+		if p.l.NextToken().Type != lexer.IDENT {
+			return false
+		}
+		next, qualified = p.l.NextToken().Type, true
+	}
+	return qualified && (next == lexer.LPAREN || next == lexer.LBRACE)
 }
 
 // Recovery audit: A failed payload binding invalidates the outer pattern. The arm or

@@ -1,0 +1,30 @@
+#target(os: "linux")
+
+module main
+
+// The group adds a condition, not a scope.
+@target(arch: "amd64") {
+    fn Width() int {
+        return 64
+    }
+
+    @target(cpu: "x86-64-v3") {
+        fn Wide() int {
+            return 256 // bits
+        }
+    }
+
+    @noAlloc
+    fn Name() int {
+        return 1
+    }
+}
+
+@target(arch: "arm64")
+fn Width() int {
+    return 65
+}
+
+fn After() int {
+    return Width()
+}

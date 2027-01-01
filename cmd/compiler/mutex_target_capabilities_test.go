@@ -24,7 +24,7 @@ func TestMutexTargetCapabilityJSON(t *testing.T) {
 	if len(p.Errors()) != 0 {
 		t.Fatal(p.Errors())
 	}
-	base := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "no-locks", PointerWidthBits: 64, Endianness: layout.LittleEndian}
+	base := layout.ResolvedScalarPlan{TargetOS: "test", TargetArch: "test", Profile: "no-locks", Allocation: layout.AssumedAllocation("no-locks"), PointerWidthBits: 64, Endianness: layout.LittleEndian}
 	var facts []layout.MutexCapability
 	for _, mode := range []layout.MutexAcquisition{layout.MutexBlocking, layout.MutexTry, layout.MutexTimeout, layout.MutexContext} {
 		facts = append(facts, layout.MutexCapability{Acquisition: mode, Availability: layout.MutexUnsupported, Provenance: "test contract", Reason: "no conforming lock"})

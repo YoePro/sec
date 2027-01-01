@@ -1,0 +1,3 @@
+module arm
+
+fn Value() int { return 32 }

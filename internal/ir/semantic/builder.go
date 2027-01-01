@@ -583,6 +583,9 @@ type functionBuilder struct {
 	// fallibleWrite is the fallible element replacement whose element Place
 	// is being formed (MD-124): its index takes the typed failure edge.
 	fallibleWrite *fallibleElementWrite
+	// placeTrace collects the Places of a destination path while a write to a
+	// part of a constrained value forms it (contracts.md § 17.1).
+	placeTrace map[ast.Expression]tracedPlace
 	// prebuilt holds values already built for an expression: a lowering
 	// that synthesizes an assignment (the decimal Scale setter's store of
 	// its rescaled value) supplies its value through it.
@@ -1754,7 +1757,8 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 		initialization = InitializationDefault
 	}
 	defer fb.markDeclarationInitialization(value.id, initialization)
-	if stmt.Mutable || fb.addressedBindings[fact.ID] && fb.owner.maxPackage >= 3 && rawPointeeAdmitted(fb.owner.module, value.typ) && fb.storageAllowed(value.typ) {
+	atomic := holdsAtomicObject(fb.owner.module, value.typ)
+	if stmt.Mutable || atomic || fb.addressedBindings[fact.ID] && fb.owner.maxPackage >= 3 && rawPointeeAdmitted(fb.owner.module, value.typ) && fb.storageAllowed(value.typ) {
 		if fb.owner.maxPackage < 3 {
 			return fb.unsupported("mutable local storage", stmt.Token)
 		}
@@ -1769,7 +1773,7 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 		if definition, ok := fb.owner.structDefinition(value.typ); ok && fb.owner.lowersOwnership() {
 			movesOnly = definition.TriviallyDestructible
 		}
-		if !fb.storageAllowed(value.typ) && !movesOnly {
+		if !fb.storageAllowed(value.typ) && !movesOnly && !atomic {
 			return fb.unsupported("non-trivial mutable local storage", stmt.Token)
 		}
 		id := fb.nextStorage
@@ -1794,8 +1798,8 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 }
 
 func (fb *functionBuilder) buildAssignment(stmt *ast.AssignmentStatement) error {
-	if err := fb.partWriteAllowed(stmt.Target); err != nil {
-		return err
+	if plan, partial := fb.owner.analyzer.ResolvedPartialWriteOf(stmt); partial {
+		return fb.buildPartialWrite(stmt, plan, partialWriteChecks{check: &ast.CallExpression{Token: stmt.Token}})
 	}
 	if _, appended := fb.owner.analyzer.ResolvedStringAppendOf(stmt.Value); appended {
 		return fb.buildStringAppend(stmt, nil)
@@ -3533,7 +3537,7 @@ func (fb *functionBuilder) buildStructLiteral(expr *ast.StructLiteral, plan sema
 		op.Operands = append(op.Operands, value.id)
 		op.StructActions = append(op.StructActions, action)
 	}
-	return fb.result(op, resultType), nil
+	return fb.checkConstruction(expr, fb.result(op, resultType))
 }
 
 func semanticStructAction(action sema.ResolvedStructFieldAction) (StructFieldAction, bool) {

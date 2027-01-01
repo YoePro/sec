@@ -2,6 +2,7 @@ package project
 
 import (
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -17,7 +18,7 @@ type VersionDiagnostic struct {
 	Line, Column, EndColumn int
 }
 
-// ValidateVersionSnapshot validates TOML, required version fields and Target
+// ValidateVersionSnapshot validates required version fields and Target
 // inheritance independently of unrelated project identity fields. Explicit
 // unsupported-form errors remain owned by the shared version reader.
 // Rules: rules/projects/projects.md — §§5(2),8–11,48(1–3).
@@ -26,6 +27,10 @@ func ValidateVersionSnapshot(text string) []VersionDiagnostic {
 	if document, err := ParseManifestDocument(text); err != nil {
 		var syntax toml.ParseError
 		if errors.As(err, &syntax) {
+			if !slices.ContainsFunc(failures, func(failure ManifestError) bool { return failure.Line == syntax.Position.Line }) {
+				// ValidateManifestShape reports text that is not TOML.
+				return nil
+			}
 			failures = []ManifestError{{Line: syntax.Position.Line, Message: "invalid manifest TOML: " + syntax.Message}}
 		}
 	} else if _, err := document.Table("version"); err != nil {

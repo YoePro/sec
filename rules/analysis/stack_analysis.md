@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-08
-- **Last updated:** 2026-12-08 (§ 95 callable stack and reentry guarantees; §§ 30, 32, 33, 85); 2026-12-03 (§ 59(8), Amendment stack budgets, MD-044); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2027-01-01 (inline assembly stack bounds); 2026-12-08 (§ 95 callable stack and reentry guarantees; §§ 30, 32, 33, 85); 2026-12-03 (§ 59(8), Amendment stack budgets, MD-044); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/analysis/stack_analysis.md`
@@ -2404,3 +2404,12 @@ internal recursion with no-reentry; rejection of circular self-justification;
 callback reentry into the caller chain; open and known-target composition;
 imported proofs with trusted dependencies and stale imports; disabled
 reporting; check-only operation without final frames.
+
+---
+
+## § 96 Inline assembly stack bounds
+
+§ 96(1) A `stack: N` contract of structured assembly
+(`rules/platform/inline_assembly.md` § 158.3) contributes its bound to the frame of
+the enclosing function with inline-assembly trust provenance. Without it no stack
+use by assembly is proven.

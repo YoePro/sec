@@ -30,6 +30,9 @@ func TestLSPProjectBoundaryOverlayPublicationAndClearing(t *testing.T) {
 		t.Fatal(err)
 	}
 	child := filepath.Join(root, "unsaved", ".sec", "sec.toml")
+	// Both manifests declare the Target cmd/sec, which has to exist.
+	writeWorkspaceSource(t, root, "cmd/sec/main.sec", string(source))
+	writeWorkspaceSource(t, root, "unsaved/cmd/sec/main.sec", string(source))
 	uri := uriFromPath(filepath.Join(root, "cmd", "sec", "main.sec"))
 	childURI := uriFromPath(child)
 	var out bytes.Buffer

@@ -19,6 +19,7 @@ const maxCodePoint = 0x10FFFF
 // accepts for unicodeVersion. A different file, even one with a matching
 // version header, is rejected so generated tables never drift silently.
 var ucdFileHashes = map[string]string{
+	"CompositionExclusions.txt":       "c759b100e9ae8960ae6b50fc5765950a7581fd9f30d4ef95f68f25a6d97e818e",
 	"UnicodeData.txt":                 "0736451de439ae7baf1425136617da495e09ee5afbe6e394374db7009ea08950",
 	"SpecialCasing.txt":               "8538dea57c184f1ef3783885ea79677b10f6efa06423717157e63712f14d1ad2",
 	"DerivedCoreProperties.txt":       "09c928886a178fcafd93c29e4bd59073a058e5a100b716d425cb563ab50f68c9",
@@ -61,6 +62,13 @@ type ucdDatabase struct {
 	simpleLower map[rune]rune
 	simpleTitle map[rune]rune
 
+	// combiningClass holds the non-zero Canonical_Combining_Class values,
+	// decomposition each explicit Decomposition_Mapping (Hangul syllables are
+	// algorithmic) and compositionExclusion the script-specific exclusions.
+	combiningClass       map[rune]uint8
+	decomposition        map[rune]decompositionMapping
+	compositionExclusion map[rune]bool
+
 	specialCasing []specialCasing
 
 	cased         []codePointRange
@@ -85,6 +93,7 @@ func loadUCD(dir string, version string) (*ucdDatabase, error) {
 		parse func(io.Reader) error
 	}{
 		{"UnicodeData.txt", db.parseUnicodeData},
+		{"CompositionExclusions.txt", func(r io.Reader) error { return db.parseCompositionExclusions(r, version) }},
 		{"SpecialCasing.txt", func(r io.Reader) error { return db.parseSpecialCasing(r, version) }},
 		{"DerivedCoreProperties.txt", func(r io.Reader) error { return db.parseDerivedCoreProperties(r, version) }},
 		{"CaseFolding.txt", func(r io.Reader) error { return db.parseCaseFolding(r, version) }},
@@ -201,6 +210,8 @@ func (db *ucdDatabase) parseUnicodeData(r io.Reader) error {
 	db.simpleUpper = map[rune]rune{}
 	db.simpleLower = map[rune]rune{}
 	db.simpleTitle = map[rune]rune{}
+	db.combiningClass = map[rune]uint8{}
+	db.decomposition = map[rune]decompositionMapping{}
 	var rangeStart rune = -1
 	_, err := ucdLines(r, func(_ int, fields []string) error {
 		if len(fields) != 15 {
@@ -231,6 +242,9 @@ func (db *ucdDatabase) parseUnicodeData(r io.Reader) error {
 			return fmt.Errorf("range First entry %04X is not followed by its Last entry", rangeStart)
 		}
 		db.generalCategory[codePoint] = category
+		if err := db.parseNormalizationFields(codePoint, fields[3], fields[5]); err != nil {
+			return err
+		}
 		for index, mapping := range []map[rune]rune{db.simpleUpper, db.simpleLower, db.simpleTitle} {
 			text := fields[12+index]
 			if text == "" {

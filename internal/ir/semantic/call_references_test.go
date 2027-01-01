@@ -60,7 +60,7 @@ fn Make() Result[int, AllocationError] {
 `
 		parsed := parser.New(lexer.NewWithFile(source, "call.sec")).Parse()
 		a := sema.NewAnalyzerWithScalarPlan(plan)
-		a.SetAllocationProfile("hosted")
+		a.AssumeAllocationPolicy("hosted")
 		if errs := a.Analyze(parsed.Program); len(errs) != 0 {
 			t.Fatal(errs)
 		}

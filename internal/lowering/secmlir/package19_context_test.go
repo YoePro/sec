@@ -111,7 +111,7 @@ func TestPackage19MissingContextDiagnostics(t *testing.T) {
 					t.Fatal(parsed.Diagnostics)
 				}
 				analyzer := sema.NewAnalyzerWithScalarPlan(plan)
-				analyzer.SetAllocationProfile(profile)
+				analyzer.AssumeAllocationPolicy(profile)
 				errors := analyzer.Analyze(parsed.Program)
 				if profile == "noalloc" {
 					if len(errors) == 0 || errors[0].ID != diagnostics.NoAllocViolation || !strings.Contains(errors[0].Message, "main -> Outer -> Middle -> Grow") {

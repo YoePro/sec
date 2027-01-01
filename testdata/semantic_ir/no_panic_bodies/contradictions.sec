@@ -1,0 +1,18 @@
+module main
+
+type Counter struct { Value: bool }
+impl Counter {
+    init(value: bool) {
+        if value { panic "init failure" }
+        self.Value = value
+    }
+}
+
+fn Use(value: bool) bool {
+    let counter := new Counter(value)
+    let fail := fn(item: bool) bool {
+        if item { panic "lambda failure" }
+        return item
+    }
+    return fail(counter.Value)
+}

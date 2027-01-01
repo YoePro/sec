@@ -162,6 +162,12 @@ func (a *Analyzer) inferValidatedCompilerKnownMemberCall(expr *ast.CallExpressio
 		a.explainAuthority(diagnostics.BorrowMutableAuthority, memberExpr.Property.Token, memberExpr.Object)
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 	}
+	if member.MutatesReceiver() {
+		place, placed := a.resolvePlace(memberExpr.Object)
+		if a.rejectContractBypass(receiverType, place, placed, member, memberExpr.Property.Token) {
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
+		}
+	}
 	if member.StructuralMutation && a.structurallyMutatesIteratedCollection(memberExpr.Object, member.Name, memberExpr.Property.Token) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}, true
 	}

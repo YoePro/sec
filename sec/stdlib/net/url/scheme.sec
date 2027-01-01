@@ -25,15 +25,15 @@ module url
 type Scheme string
 
 impl Scheme {
-    static let Http: Scheme := "http"
-    static let Https: Scheme := "https"
-    static let Ws: Scheme := "ws"
-    static let Wss: Scheme := "wss"
-    static let Ftp: Scheme := "ftp"
-    static let File: Scheme := "file"
+    static let Http:   Scheme := "http"
+    static let Https:  Scheme := "https"
+    static let Ws:     Scheme := "ws"
+    static let Wss:    Scheme := "wss"
+    static let Ftp:    Scheme := "ftp"
+    static let File:   Scheme := "file"
     static let Mailto: Scheme := "mailto"
-    static let Data: Scheme := "data"
-    static let Urn: Scheme := "urn"
+    static let Data:   Scheme := "data"
+    static let Urn:    Scheme := "urn"
 
     /**
      * Parses and canonicalizes one RFC 3986 scheme name.
@@ -55,7 +55,7 @@ impl Scheme {
             return Err(ParseError.InvalidScheme(0))
         }
 
-        let first := value.CharAt(0)
+        let first := char(value.ByteAt(0))
 
         if !first.IsLetter {
             return Err(ParseError.InvalidScheme(0))
@@ -64,7 +64,7 @@ impl Scheme {
         let mut index: uint := 1
 
         while index < value.SizeOf {
-            let current := value.CharAt(index)
+            let current := char(value.ByteAt(index))
 
             if !current.IsLetterOrDigit && current not in [char('+'), char('-'), char('.')] {
                 return Err(ParseError.InvalidScheme(index))
@@ -73,7 +73,10 @@ impl Scheme {
             index += 1
         }
 
-        return Ok(Scheme(value.ToLower()))
+        let canonical := try _Lowercase(value) {
+            Err(cause) => return Err(ParseError.Allocation(cause))
+        }
+        return Ok(Scheme(canonical))
     }
 
     /**
@@ -85,11 +88,12 @@ impl Scheme {
      * - RFC 3986 section 3.1.
      */
     fn IsValid() bool {
-        if self.SizeOf == 0 {
+        let text := string(self)
+        if text.SizeOf == 0 {
             return false
         }
 
-        let first := char(self.ByteAt(0))
+        let first := char(text.ByteAt(0))
 
         if !first.IsLetter {
             return false
@@ -97,11 +101,11 @@ impl Scheme {
 
         let mut index: uint := 1
 
-        while index < self.SizeOf {
-            let current := char(self.ByteAt(index))
+        while index < text.SizeOf {
+            let current := char(text.ByteAt(index))
 
             if !current.IsLetterOrDigit &&
-            current not in [char('+'), char('-'), char('.')] {
+                current not in [char('+'), char('-'), char('.')] {
                 return false
             }
 
@@ -152,3 +156,20 @@ impl Scheme {
  *
  * It must not guess security properties for arbitrary schemes.
  */
+
+/**
+ * Lowercases ASCII letters and keeps every other byte.
+ */
+fn _Lowercase(value: string) Result[string, CollectionError] {
+    let mut bytes: byte[]
+    let mut index: uint := 0
+    while index < value.SizeOf {
+        let mut current := value.ByteAt(index)
+        if current in byte('A')..byte('Z') {
+            current += 32
+        }
+        try bytes.Append(current)
+        index += 1
+    }
+    return _FinishBytes(ref bytes)
+}

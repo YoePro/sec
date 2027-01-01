@@ -81,6 +81,7 @@ func (a *Analyzer) TrustProvenance(id CallableID) TrustProvenance {
 		direct[site.Callable] = true
 		if site.Callable == id {
 			site.Obligations = slices.Clone(site.Obligations)
+			site.TrustedClaims = slices.Clone(site.TrustedClaims)
 			provenance.Direct = append(provenance.Direct, site)
 		}
 	}

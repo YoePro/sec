@@ -1,7 +1,7 @@
 # Collections
 
 **Created:** 2026-08-11  
-**Last updated:** 2026-12-30 (slice descriptor and validity); 2026-12-28 (§ 3.1 `len` receiver families); 2026-12-03 (§§ 8.3–8.4 fallible element replacement, MD-124); 2026-12-01 (§§ 5.6b, 15.1A set literals and protected collection literals, MD-137, Sec 0.1.1); 2026-11-30 (§ 6.7A transactional element ownership, MD-135); 2026-11-08 (§ 14.4 missing-key failure: panic, or IndexError.OutOfBounds under try); 2026-10-19 (P16-04 canonical slice normalization, failure and classification synchronization)
+**Last updated:** 2027-01-01 (element writes into constrained collections); 2026-12-30 (slice descriptor and validity); 2026-12-28 (§ 3.1 `len` receiver families); 2026-12-03 (§§ 8.3–8.4 fallible element replacement, MD-124); 2026-12-01 (§§ 5.6b, 15.1A set literals and protected collection literals, MD-137, Sec 0.1.1); 2026-11-30 (§ 6.7A transactional element ownership, MD-135); 2026-11-08 (§ 14.4 missing-key failure: panic, or IndexError.OutOfBounds under try); 2026-10-19 (P16-04 canonical slice normalization, failure and classification synchronization)
 **Document revision:** 1  
 **Language version:** Sec 0.1  
 **Status:** Draft for Sec 0.1
@@ -2875,3 +2875,15 @@ The physical descriptor of a slice is owned by `rules/memory/layout.md` §§ 21(
 and `epoch` added when it is checked dynamically, joined from mixed origins or
 stored in a value. Its validity rules are `rules/memory/reference_model.md` § 91.
 None of this changes source-level slice behavior.
+
+---
+
+# 27. Element writes into constrained collections
+
+An element write into a value with contracts is a checked partial write
+(`rules/types/contracts.md` § 17.1): the candidate is validated before it is
+committed, a failed check keeps the old element, and no whole-collection copy or
+allocation is introduced. A mutable reference or mutable slice of elements is
+rejected when writing through it could break a contract of the constrained value
+(§ 17.2); a fixed array with only length contracts still allows it. Collection
+operations that mutate the value keep the same contracts.

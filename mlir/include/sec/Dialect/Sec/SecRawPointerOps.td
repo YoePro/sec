@@ -154,11 +154,22 @@ def Sec_StorageAddressOp : Sec_Op<"storage.address", [Pure]> {
 // the declared clobbers ("memory" included). Nothing is implied: no default
 // clobber, no width conversion. It has unknown side effects, so it is never
 // removed because its outputs are unused.
+// The operands are the inputs, then the address and the size of each memory
+// range. An input is a register or an operand class (reg, mem, addr), and
+// {alias} in the text names an input, an output, an immediate or a symbol.
+// An asm with noreturn is the last operation that its block can reach.
 def Sec_AsmOp : Sec_Op<"asm"> {
-  let summary = "Structured inline assembly with fixed-register operands";
+  let summary = "Structured inline assembly";
   let arguments = (ins Variadic<AnyType>:$operands, StrAttr:$text,
                        StrArrayAttr:$inputs, StrArrayAttr:$outputs,
-                       StrArrayAttr:$clobbers);
+                       StrArrayAttr:$clobbers,
+                       OptionalAttr<StrArrayAttr>:$input_aliases,
+                       OptionalAttr<StrArrayAttr>:$output_aliases,
+                       OptionalAttr<DictionaryAttr>:$immediates,
+                       OptionalAttr<DictionaryAttr>:$symbols,
+                       OptionalAttr<StrArrayAttr>:$memory,
+                       OptionalAttr<StrArrayAttr>:$trusted_claims,
+                       OptionalAttr<I64Attr>:$stack, UnitAttr:$noreturn);
   let results = (outs Variadic<AnyType>:$results);
   let hasVerifier = 1;
 }

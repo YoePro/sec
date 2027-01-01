@@ -27,7 +27,7 @@ func TestEveryAcceptedOperatorIsDescribed(t *testing.T) {
 			t.Errorf("%s: %s", op, parsed.Diagnostics[0].Message)
 			continue
 		}
-		analyzer := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: "amd64", Profile: "hosted", PointerWidthBits: 64})
+		analyzer := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: "amd64", Profile: "hosted", Allocation: layout.AssumedAllocation("hosted"), PointerWidthBits: 64})
 		analyzer.Analyze(parsed.Program)
 		for _, finding := range analyzer.errors {
 			if finding.ID != "S3103" {
@@ -67,7 +67,7 @@ func TestQuantityArithmeticMayPanic(t *testing.T) {
 			source = strings.Replace(source, " discard b\n", "", 1)
 		}
 		parsed := parser.New(lexer.NewWithFile(source, "q.sec")).Parse()
-		analyzer := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: "amd64", Profile: "hosted", PointerWidthBits: 64})
+		analyzer := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: "amd64", Profile: "hosted", Allocation: layout.AssumedAllocation("hosted"), PointerWidthBits: 64})
 		analyzer.Analyze(parsed.Program)
 		found := false
 		for _, finding := range analyzer.errors {

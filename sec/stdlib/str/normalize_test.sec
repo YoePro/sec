@@ -1,0 +1,943 @@
+module str
+
+/*
+ * Tests for normalize.sec.
+ *
+ * The conformance rows are a sample of NormalizationTest.txt from the
+ * Unicode Character Database, version 18.0.0.
+ */
+
+/**
+ * Returns the first normalization that differs from the expected form, or an
+ * empty string when every form matches.
+ */
+fn _Mismatch(source: string, nfc: string, nfd: string, nfkc: string, nfkd: string) Result[string, CollectionError] {
+    let form1 := try NormalizeNFC(source)
+    if form1 != nfc {
+        return Ok("NFC of source")
+    }
+    let form2 := try NormalizeNFC(nfc)
+    if form2 != nfc {
+        return Ok("NFC of nfc")
+    }
+    let form3 := try NormalizeNFC(nfd)
+    if form3 != nfc {
+        return Ok("NFC of nfd")
+    }
+    let form4 := try NormalizeNFD(source)
+    if form4 != nfd {
+        return Ok("NFD of source")
+    }
+    let form5 := try NormalizeNFD(nfc)
+    if form5 != nfd {
+        return Ok("NFD of nfc")
+    }
+    let form6 := try NormalizeNFD(nfd)
+    if form6 != nfd {
+        return Ok("NFD of nfd")
+    }
+    let form7 := try NormalizeNFKC(source)
+    if form7 != nfkc {
+        return Ok("NFKC of source")
+    }
+    let form8 := try NormalizeNFKC(nfkd)
+    if form8 != nfkc {
+        return Ok("NFKC of nfkd")
+    }
+    let form9 := try NormalizeNFKD(source)
+    if form9 != nfkd {
+        return Ok("NFKD of source")
+    }
+    let form10 := try NormalizeNFKD(nfkc)
+    if form10 != nfkd {
+        return Ok("NFKD of nfkc")
+    }
+    return Ok("")
+}
+
+test "Normalize keeps empty and ASCII text" {
+    testing.ExpectEqual("", try _Mismatch("", "", "", "", ""))
+    testing.ExpectEqual("", try _Mismatch("plain text", "plain text", "plain text", "plain text", "plain text"))
+}
+
+test "Normalize composes and decomposes letters" {
+    testing.ExpectEqual("", try _Mismatch("\u{212B}", "\u{C5}", "A\u{30A}", "\u{C5}", "A\u{30A}"))
+    testing.ExpectEqual("", try _Mismatch("\u{FB01}", "\u{FB01}", "\u{FB01}", "fi", "fi"))
+}
+
+test "Normalize orders combining characters by class" {
+    testing.ExpectEqual("", try _Mismatch("q\u{307}\u{323}", "q\u{323}\u{307}", "q\u{323}\u{307}", "q\u{323}\u{307}", "q\u{323}\u{307}"))
+}
+
+test "Normalize does not compose excluded characters" {
+    testing.ExpectEqual("", try _Mismatch("\u{958}", "\u{915}\u{93C}", "\u{915}\u{93C}", "\u{915}\u{93C}", "\u{915}\u{93C}"))
+}
+
+test "Normalize handles Hangul syllables" {
+    testing.ExpectEqual("", try _Mismatch("\u{AC01}", "\u{AC01}", "\u{1100}\u{1161}\u{11A8}", "\u{AC01}", "\u{1100}\u{1161}\u{11A8}"))
+    testing.ExpectEqual("", try _Mismatch("\u{D7A3}", "\u{D7A3}", "\u{1112}\u{1175}\u{11C2}", "\u{D7A3}", "\u{1112}\u{1175}\u{11C2}"))
+    // U+11A7 is not a trailing consonant.
+    testing.ExpectEqual("\u{AC00}\u{11A7}", try NormalizeNFC("\u{AC00}\u{11A7}"))
+}
+
+test "Normalize keeps a leading combining character" {
+    testing.ExpectEqual("\u{301}a", try NormalizeNFC("\u{301}a"))
+}
+
+test "Normalize matches the Unicode conformance data, part 1" {
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{CC11}",
+        "\u{CC11}",
+        "\u{110D}\u{1175}\u{11AC}",
+        "\u{CC11}",
+        "\u{110D}\u{1175}\u{11AC}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{B5ED}",
+        "\u{B5ED}",
+        "\u{1104}\u{1167}\u{11BC}",
+        "\u{B5ED}",
+        "\u{1104}\u{1167}\u{11BC}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{D527}",
+        "\u{D527}",
+        "\u{1111}\u{1174}\u{11AE}",
+        "\u{D527}",
+        "\u{1111}\u{1174}\u{11AE}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{2F55}",
+        "\u{2F55}",
+        "\u{2F55}",
+        "\u{706B}",
+        "\u{706B}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{33F1}",
+        "\u{33F1}",
+        "\u{33F1}",
+        "\u{31}\u{38}\u{65E5}",
+        "\u{31}\u{38}\u{65E5}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{61A}\u{651}\u{61A}\u{619}\u{62}",
+        "\u{61}\u{619}\u{61A}\u{61A}\u{651}\u{62}",
+        "\u{61}\u{619}\u{61A}\u{61A}\u{651}\u{62}",
+        "\u{61}\u{619}\u{61A}\u{61A}\u{651}\u{62}",
+        "\u{61}\u{619}\u{61A}\u{61A}\u{651}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{AEAA}",
+        "\u{AEAA}",
+        "\u{1101}\u{1164}\u{11B1}",
+        "\u{AEAA}",
+        "\u{1101}\u{1164}\u{11B1}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{D16C}",
+        "\u{D16C}",
+        "\u{1110}\u{1167}\u{11AB}",
+        "\u{D16C}",
+        "\u{1110}\u{1167}\u{11AB}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{315}\u{300}\u{5AE}\u{1E017}\u{62}",
+        "\u{E0}\u{5AE}\u{1E017}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{300}\u{1E017}\u{315}\u{62}",
+        "\u{E0}\u{5AE}\u{1E017}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{300}\u{1E017}\u{315}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{320E}",
+        "\u{320E}",
+        "\u{320E}",
+        "\u{28}\u{AC00}\u{29}",
+        "\u{28}\u{1100}\u{1161}\u{29}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{1F232}",
+        "\u{1F232}",
+        "\u{1F232}",
+        "\u{7981}",
+        "\u{7981}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{BE19}",
+        "\u{BE19}",
+        "\u{1107}\u{1173}\u{11B4}",
+        "\u{BE19}",
+        "\u{1107}\u{1173}\u{11B4}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{212F}",
+        "\u{212F}",
+        "\u{212F}",
+        "\u{65}",
+        "\u{65}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{AD9E}",
+        "\u{AD9E}",
+        "\u{1100}\u{116F}\u{11BD}",
+        "\u{AD9E}",
+        "\u{1100}\u{116F}\u{11BD}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{FBE7}",
+        "\u{FBE7}",
+        "\u{FBE7}",
+        "\u{6D0}",
+        "\u{6D0}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{F980}",
+        "\u{5442}",
+        "\u{5442}",
+        "\u{5442}",
+        "\u{5442}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{339D}",
+        "\u{339D}",
+        "\u{339D}",
+        "\u{63}\u{6D}",
+        "\u{63}\u{6D}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{C16C}",
+        "\u{C16C}",
+        "\u{1109}\u{1167}\u{11BF}",
+        "\u{C16C}",
+        "\u{1109}\u{1167}\u{11BF}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{AE3A}",
+        "\u{AE3A}",
+        "\u{1100}\u{1175}\u{11B1}",
+        "\u{AE3A}",
+        "\u{1100}\u{1175}\u{11B1}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{315}\u{300}\u{5AE}\u{1A7A}\u{62}",
+        "\u{E0}\u{5AE}\u{1A7A}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{300}\u{1A7A}\u{315}\u{62}",
+        "\u{E0}\u{5AE}\u{1A7A}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{300}\u{1A7A}\u{315}\u{62}",
+    ))
+}
+
+test "Normalize matches the Unicode conformance data, part 2" {
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{FA5C}",
+        "\u{81ED}",
+        "\u{81ED}",
+        "\u{81ED}",
+        "\u{81ED}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{3233}",
+        "\u{3233}",
+        "\u{3233}",
+        "\u{28}\u{793E}\u{29}",
+        "\u{28}\u{793E}\u{29}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{315}\u{300}\u{5AE}\u{2DFE}\u{62}",
+        "\u{E0}\u{5AE}\u{2DFE}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{300}\u{2DFE}\u{315}\u{62}",
+        "\u{E0}\u{5AE}\u{2DFE}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{300}\u{2DFE}\u{315}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{B276}",
+        "\u{B276}",
+        "\u{1102}\u{1172}\u{11A9}",
+        "\u{B276}",
+        "\u{1102}\u{1172}\u{11A9}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{BF31}",
+        "\u{BF31}",
+        "\u{1108}\u{1168}\u{11B4}",
+        "\u{BF31}",
+        "\u{1108}\u{1168}\u{11B4}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{1E01C}\u{315}\u{300}\u{5AE}\u{62}",
+        "\u{61}\u{5AE}\u{1E01C}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{1E01C}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{1E01C}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{1E01C}\u{300}\u{315}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{3297}",
+        "\u{3297}",
+        "\u{3297}",
+        "\u{795D}",
+        "\u{795D}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{3099}\u{93C}\u{16FF0}\u{11943}\u{62}",
+        "\u{61}\u{16FF0}\u{93C}\u{11943}\u{3099}\u{62}",
+        "\u{61}\u{16FF0}\u{93C}\u{11943}\u{3099}\u{62}",
+        "\u{61}\u{16FF0}\u{93C}\u{11943}\u{3099}\u{62}",
+        "\u{61}\u{16FF0}\u{93C}\u{11943}\u{3099}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{1E8D5}\u{59A}\u{316}\u{1DFA}\u{62}",
+        "\u{61}\u{1DFA}\u{1E8D5}\u{316}\u{59A}\u{62}",
+        "\u{61}\u{1DFA}\u{1E8D5}\u{316}\u{59A}\u{62}",
+        "\u{61}\u{1DFA}\u{1E8D5}\u{316}\u{59A}\u{62}",
+        "\u{61}\u{1DFA}\u{1E8D5}\u{316}\u{59A}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{D564}",
+        "\u{D564}",
+        "\u{1112}\u{1161}\u{11B3}",
+        "\u{D564}",
+        "\u{1112}\u{1161}\u{11B3}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{2F7F}",
+        "\u{2F7F}",
+        "\u{2F7F}",
+        "\u{8033}",
+        "\u{8033}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{BEEA}",
+        "\u{BEEA}",
+        "\u{1108}\u{1165}\u{11C1}",
+        "\u{BEEA}",
+        "\u{1108}\u{1165}\u{11C1}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{2F1D}",
+        "\u{2F1D}",
+        "\u{2F1D}",
+        "\u{53E3}",
+        "\u{53E3}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{59A}\u{316}\u{1DFA}\u{1CD8}\u{62}",
+        "\u{61}\u{1DFA}\u{316}\u{1CD8}\u{59A}\u{62}",
+        "\u{61}\u{1DFA}\u{316}\u{1CD8}\u{59A}\u{62}",
+        "\u{61}\u{1DFA}\u{316}\u{1CD8}\u{59A}\u{62}",
+        "\u{61}\u{1DFA}\u{316}\u{1CD8}\u{59A}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{B3A9}",
+        "\u{B3A9}",
+        "\u{1103}\u{1168}\u{11A8}",
+        "\u{B3A9}",
+        "\u{1103}\u{1168}\u{11A8}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{C7AF}",
+        "\u{C7AF}",
+        "\u{110C}\u{1162}\u{11AA}",
+        "\u{C7AF}",
+        "\u{110C}\u{1162}\u{11AA}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{F9A0}",
+        "\u{88C2}",
+        "\u{88C2}",
+        "\u{88C2}",
+        "\u{88C2}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{B514}",
+        "\u{B514}",
+        "\u{1103}\u{1175}",
+        "\u{B514}",
+        "\u{1103}\u{1175}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{7FD}\u{59A}\u{316}\u{1DFA}\u{62}",
+        "\u{61}\u{1DFA}\u{7FD}\u{316}\u{59A}\u{62}",
+        "\u{61}\u{1DFA}\u{7FD}\u{316}\u{59A}\u{62}",
+        "\u{61}\u{1DFA}\u{7FD}\u{316}\u{59A}\u{62}",
+        "\u{61}\u{1DFA}\u{7FD}\u{316}\u{59A}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{B1B1}",
+        "\u{B1B1}",
+        "\u{1102}\u{116B}\u{11A8}",
+        "\u{B1B1}",
+        "\u{1102}\u{116B}\u{11A8}",
+    ))
+}
+
+test "Normalize matches the Unicode conformance data, part 3" {
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{10A38}\u{315}\u{300}\u{5AE}\u{62}",
+        "\u{61}\u{5AE}\u{10A38}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{10A38}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{10A38}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{10A38}\u{300}\u{315}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{CA1A}",
+        "\u{CA1A}",
+        "\u{110D}\u{1163}\u{11AD}",
+        "\u{CA1A}",
+        "\u{110D}\u{1163}\u{11AD}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{315}\u{300}\u{5AE}\u{1DE7}\u{62}",
+        "\u{E0}\u{5AE}\u{1DE7}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{300}\u{1DE7}\u{315}\u{62}",
+        "\u{E0}\u{5AE}\u{1DE7}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{300}\u{1DE7}\u{315}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{B9C0}",
+        "\u{B9C0}",
+        "\u{1105}\u{1175}\u{11BB}",
+        "\u{B9C0}",
+        "\u{1105}\u{1175}\u{11BB}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{AFCE}",
+        "\u{AFCE}",
+        "\u{1101}\u{116E}\u{11BD}",
+        "\u{AFCE}",
+        "\u{1101}\u{116E}\u{11BD}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{1E002}\u{315}\u{300}\u{5AE}\u{62}",
+        "\u{61}\u{5AE}\u{1E002}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{1E002}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{1E002}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{1E002}\u{300}\u{315}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{10AE6}\u{59A}\u{316}\u{1DFA}\u{62}",
+        "\u{61}\u{1DFA}\u{10AE6}\u{316}\u{59A}\u{62}",
+        "\u{61}\u{1DFA}\u{10AE6}\u{316}\u{59A}\u{62}",
+        "\u{61}\u{1DFA}\u{10AE6}\u{316}\u{59A}\u{62}",
+        "\u{61}\u{1DFA}\u{10AE6}\u{316}\u{59A}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{BAAA}",
+        "\u{BAAA}",
+        "\u{1106}\u{1169}\u{11A9}",
+        "\u{BAAA}",
+        "\u{1106}\u{1169}\u{11A9}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{D248}",
+        "\u{D248}",
+        "\u{1110}\u{116F}",
+        "\u{D248}",
+        "\u{1110}\u{116F}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{AF16}",
+        "\u{AF16}",
+        "\u{1101}\u{1168}\u{11AD}",
+        "\u{AF16}",
+        "\u{1101}\u{1168}\u{11AD}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{EB8}\u{E48}\u{E38}\u{E48}\u{62}",
+        "\u{61}\u{E38}\u{E48}\u{E48}\u{EB8}\u{62}",
+        "\u{61}\u{E38}\u{E48}\u{E48}\u{EB8}\u{62}",
+        "\u{61}\u{E38}\u{E48}\u{E48}\u{EB8}\u{62}",
+        "\u{61}\u{E38}\u{E48}\u{E48}\u{EB8}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{32B5}",
+        "\u{32B5}",
+        "\u{32B5}",
+        "\u{34}\u{30}",
+        "\u{34}\u{30}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{2DEC}\u{315}\u{300}\u{5AE}\u{62}",
+        "\u{61}\u{5AE}\u{2DEC}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{2DEC}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{2DEC}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{2DEC}\u{300}\u{315}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{3244}",
+        "\u{3244}",
+        "\u{3244}",
+        "\u{554F}",
+        "\u{554F}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{BCFA}",
+        "\u{BCFA}",
+        "\u{1107}\u{1169}\u{11AD}",
+        "\u{BCFA}",
+        "\u{1107}\u{1169}\u{11AD}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{1DFD5}",
+        "\u{1DFD5}",
+        "\u{1DFD5}",
+        "\u{142}",
+        "\u{142}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{483}\u{315}\u{300}\u{5AE}\u{62}",
+        "\u{61}\u{5AE}\u{483}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{483}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{483}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{483}\u{300}\u{315}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{FAC3}",
+        "\u{9072}",
+        "\u{9072}",
+        "\u{9072}",
+        "\u{9072}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{CAD3}",
+        "\u{CAD3}",
+        "\u{110D}\u{1169}\u{11BE}",
+        "\u{CAD3}",
+        "\u{110D}\u{1169}\u{11BE}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{1D1BD}",
+        "\u{1D1B9}\u{1D165}\u{1D16E}",
+        "\u{1D1B9}\u{1D165}\u{1D16E}",
+        "\u{1D1B9}\u{1D165}\u{1D16E}",
+        "\u{1D1B9}\u{1D165}\u{1D16E}",
+    ))
+}
+
+test "Normalize matches the Unicode conformance data, part 4" {
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{FED6}",
+        "\u{FED6}",
+        "\u{FED6}",
+        "\u{642}",
+        "\u{642}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{D0E6}",
+        "\u{D0E6}",
+        "\u{1110}\u{1162}\u{11B1}",
+        "\u{D0E6}",
+        "\u{1110}\u{1162}\u{11B1}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{C8FC}",
+        "\u{C8FC}",
+        "\u{110C}\u{116E}",
+        "\u{C8FC}",
+        "\u{110C}\u{116E}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{C26A}",
+        "\u{C26A}",
+        "\u{1109}\u{1170}\u{11C1}",
+        "\u{C26A}",
+        "\u{1109}\u{1170}\u{11C1}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{B9A0}",
+        "\u{B9A0}",
+        "\u{1105}\u{1174}\u{11B7}",
+        "\u{B9A0}",
+        "\u{1105}\u{1174}\u{11B7}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{C1DC}",
+        "\u{C1DC}",
+        "\u{1109}\u{116B}\u{11BF}",
+        "\u{C1DC}",
+        "\u{1109}\u{116B}\u{11BF}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{AD18}",
+        "\u{AD18}",
+        "\u{1100}\u{116B}",
+        "\u{AD18}",
+        "\u{1100}\u{116B}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{315}\u{300}\u{5AE}\u{11101}\u{62}",
+        "\u{E0}\u{5AE}\u{11101}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{300}\u{11101}\u{315}\u{62}",
+        "\u{E0}\u{5AE}\u{11101}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{300}\u{11101}\u{315}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{C90C}",
+        "\u{C90C}",
+        "\u{110C}\u{116E}\u{11B7}",
+        "\u{C90C}",
+        "\u{110C}\u{116E}\u{11B7}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{304}\u{315}\u{300}\u{5AE}\u{62}",
+        "\u{101}\u{5AE}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{304}\u{300}\u{315}\u{62}",
+        "\u{101}\u{5AE}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{304}\u{300}\u{315}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{1D7DE}",
+        "\u{1D7DE}",
+        "\u{1D7DE}",
+        "\u{36}",
+        "\u{36}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{CE95}",
+        "\u{CE95}",
+        "\u{110F}\u{1162}\u{11AC}",
+        "\u{CE95}",
+        "\u{110F}\u{1162}\u{11AC}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{FE3E}",
+        "\u{FE3E}",
+        "\u{FE3E}",
+        "\u{300B}",
+        "\u{300B}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{C779}",
+        "\u{C779}",
+        "\u{110B}\u{1175}\u{11AC}",
+        "\u{C779}",
+        "\u{110B}\u{1175}\u{11AC}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{1FCC}\u{343}\u{342}",
+        "\u{1F9E}",
+        "\u{397}\u{313}\u{342}\u{345}",
+        "\u{1F9E}",
+        "\u{397}\u{313}\u{342}\u{345}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{AB5D}",
+        "\u{AB5D}",
+        "\u{AB5D}",
+        "\u{AB37}",
+        "\u{AB37}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{B1BA}",
+        "\u{B1BA}",
+        "\u{1102}\u{116B}\u{11B1}",
+        "\u{B1BA}",
+        "\u{1102}\u{116B}\u{11B1}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{2F875}",
+        "\u{5C22}",
+        "\u{5C22}",
+        "\u{5C22}",
+        "\u{5C22}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{F97F}",
+        "\u{52F5}",
+        "\u{52F5}",
+        "\u{52F5}",
+        "\u{52F5}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{B7BB}",
+        "\u{B7BB}",
+        "\u{1105}\u{1163}\u{11AE}",
+        "\u{B7BB}",
+        "\u{1105}\u{1163}\u{11AE}",
+    ))
+}
+
+test "Normalize matches the Unicode conformance data, part 5" {
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{CE66}",
+        "\u{CE66}",
+        "\u{110E}\u{1175}\u{11B5}",
+        "\u{CE66}",
+        "\u{110E}\u{1175}\u{11B5}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{B612}",
+        "\u{B612}",
+        "\u{1104}\u{1169}\u{11A9}",
+        "\u{B612}",
+        "\u{1104}\u{1169}\u{11A9}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{1D713}",
+        "\u{1D713}",
+        "\u{1D713}",
+        "\u{3C8}",
+        "\u{3C8}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{F9F4}",
+        "\u{6797}",
+        "\u{6797}",
+        "\u{6797}",
+        "\u{6797}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{2173}",
+        "\u{2173}",
+        "\u{2173}",
+        "\u{69}\u{76}",
+        "\u{69}\u{76}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{AC8D}",
+        "\u{AC8D}",
+        "\u{1100}\u{1166}\u{11A8}",
+        "\u{AC8D}",
+        "\u{1100}\u{1166}\u{11A8}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{1DC3}\u{315}\u{300}\u{5AE}\u{62}",
+        "\u{61}\u{5AE}\u{1DC3}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{1DC3}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{1DC3}\u{300}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{1DC3}\u{300}\u{315}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{59A}\u{316}\u{1DFA}\u{10EFE}\u{62}",
+        "\u{61}\u{1DFA}\u{316}\u{10EFE}\u{59A}\u{62}",
+        "\u{61}\u{1DFA}\u{316}\u{10EFE}\u{59A}\u{62}",
+        "\u{61}\u{1DFA}\u{316}\u{10EFE}\u{59A}\u{62}",
+        "\u{61}\u{1DFA}\u{316}\u{10EFE}\u{59A}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{CAC6}",
+        "\u{CAC6}",
+        "\u{110D}\u{1169}\u{11B1}",
+        "\u{CAC6}",
+        "\u{110D}\u{1169}\u{11B1}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{CE27}",
+        "\u{CE27}",
+        "\u{110E}\u{1173}\u{11AE}",
+        "\u{CE27}",
+        "\u{110E}\u{1173}\u{11AE}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{CF70}",
+        "\u{CF70}",
+        "\u{110F}\u{116A}",
+        "\u{CF70}",
+        "\u{110F}\u{116A}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{14D}\u{340}",
+        "\u{1E51}",
+        "\u{6F}\u{304}\u{300}",
+        "\u{1E51}",
+        "\u{6F}\u{304}\u{300}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{1DFDE}",
+        "\u{1DFDE}",
+        "\u{1DFDE}",
+        "\u{238}",
+        "\u{238}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{59A}\u{316}\u{1DFA}\u{1D180}\u{62}",
+        "\u{61}\u{1DFA}\u{316}\u{1D180}\u{59A}\u{62}",
+        "\u{61}\u{1DFA}\u{316}\u{1D180}\u{59A}\u{62}",
+        "\u{61}\u{1DFA}\u{316}\u{1D180}\u{59A}\u{62}",
+        "\u{61}\u{1DFA}\u{316}\u{1D180}\u{59A}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{FF3D}",
+        "\u{FF3D}",
+        "\u{FF3D}",
+        "\u{5D}",
+        "\u{5D}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{3379}",
+        "\u{3379}",
+        "\u{3379}",
+        "\u{64}\u{6D}\u{33}",
+        "\u{64}\u{6D}\u{33}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{AE98}",
+        "\u{AE98}",
+        "\u{1101}\u{1163}\u{11BB}",
+        "\u{AE98}",
+        "\u{1101}\u{1163}\u{11BB}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{C52B}",
+        "\u{C52B}",
+        "\u{110A}\u{1175}\u{11AA}",
+        "\u{C52B}",
+        "\u{110A}\u{1175}\u{11AA}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{1D524}",
+        "\u{1D524}",
+        "\u{1D524}",
+        "\u{67}",
+        "\u{67}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{32FD}",
+        "\u{32FD}",
+        "\u{32FD}",
+        "\u{30F1}",
+        "\u{30F1}",
+    ))
+}
+
+test "Normalize matches the Unicode conformance data, part 6" {
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{326F}",
+        "\u{326F}",
+        "\u{326F}",
+        "\u{B098}",
+        "\u{1102}\u{1161}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{CA3F}",
+        "\u{CA3F}",
+        "\u{110D}\u{1164}\u{11B6}",
+        "\u{CA3F}",
+        "\u{110D}\u{1164}\u{11B6}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{16FF0}\u{334}\u{16AF1}\u{62}",
+        "\u{61}\u{334}\u{16AF1}\u{16FF0}\u{62}",
+        "\u{61}\u{334}\u{16AF1}\u{16FF0}\u{62}",
+        "\u{61}\u{334}\u{16AF1}\u{16FF0}\u{62}",
+        "\u{61}\u{334}\u{16AF1}\u{16FF0}\u{62}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{FD82}",
+        "\u{FD82}",
+        "\u{FD82}",
+        "\u{644}\u{62D}\u{649}",
+        "\u{644}\u{62D}\u{649}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{C70B}",
+        "\u{C70B}",
+        "\u{110B}\u{1171}\u{11AE}",
+        "\u{C70B}",
+        "\u{110B}\u{1171}\u{11AE}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{D3FF}",
+        "\u{D3FF}",
+        "\u{1111}\u{1169}\u{11BA}",
+        "\u{D3FF}",
+        "\u{1111}\u{1169}\u{11BA}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{CF08}",
+        "\u{CF08}",
+        "\u{110F}\u{1166}\u{11AF}",
+        "\u{CF08}",
+        "\u{110F}\u{1166}\u{11AF}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{1E63}",
+        "\u{1E63}",
+        "\u{73}\u{323}",
+        "\u{1E63}",
+        "\u{73}\u{323}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{1078F}",
+        "\u{1078F}",
+        "\u{1078F}",
+        "\u{25E}",
+        "\u{25E}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{D01D}",
+        "\u{D01D}",
+        "\u{110F}\u{1170}\u{11AC}",
+        "\u{D01D}",
+        "\u{110F}\u{1170}\u{11AC}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{B820}",
+        "\u{B820}",
+        "\u{1105}\u{1166}\u{11BF}",
+        "\u{B820}",
+        "\u{1105}\u{1166}\u{11BF}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{1FFC}\u{343}",
+        "\u{1FA8}",
+        "\u{3A9}\u{313}\u{345}",
+        "\u{1FA8}",
+        "\u{3A9}\u{313}\u{345}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{FDFA}",
+        "\u{FDFA}",
+        "\u{FDFA}",
+        "\u{635}\u{644}\u{649}\u{20}\u{627}\u{644}\u{644}\u{647}\u{20}\u{639}\u{644}\u{64A}\u{647}\u{20}\u{648}\u{633}\u{644}\u{645}",
+        "\u{635}\u{644}\u{649}\u{20}\u{627}\u{644}\u{644}\u{647}\u{20}\u{639}\u{644}\u{64A}\u{647}\u{20}\u{648}\u{633}\u{644}\u{645}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{5B8}\u{5B9}\u{5B1}\u{591}\u{5C3}\u{5B0}\u{5AC}\u{59F}",
+        "\u{5B1}\u{5B8}\u{5B9}\u{591}\u{5C3}\u{5B0}\u{5AC}\u{59F}",
+        "\u{5B1}\u{5B8}\u{5B9}\u{591}\u{5C3}\u{5B0}\u{5AC}\u{59F}",
+        "\u{5B1}\u{5B8}\u{5B9}\u{591}\u{5C3}\u{5B0}\u{5AC}\u{59F}",
+        "\u{5B1}\u{5B8}\u{5B9}\u{591}\u{5C3}\u{5B0}\u{5AC}\u{59F}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{592}\u{5B7}\u{5BC}\u{5A5}\u{5B0}\u{5C0}\u{5C4}\u{5AD}",
+        "\u{5B0}\u{5B7}\u{5BC}\u{5A5}\u{592}\u{5C0}\u{5AD}\u{5C4}",
+        "\u{5B0}\u{5B7}\u{5BC}\u{5A5}\u{592}\u{5C0}\u{5AD}\u{5C4}",
+        "\u{5B0}\u{5B7}\u{5BC}\u{5A5}\u{592}\u{5C0}\u{5AD}\u{5C4}",
+        "\u{5B0}\u{5B7}\u{5BC}\u{5A5}\u{592}\u{5C0}\u{5AD}\u{5C4}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{FDFB}",
+        "\u{FDFB}",
+        "\u{FDFB}",
+        "\u{62C}\u{644}\u{20}\u{62C}\u{644}\u{627}\u{644}\u{647}",
+        "\u{62C}\u{644}\u{20}\u{62C}\u{644}\u{627}\u{644}\u{647}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{3307}\u{334}",
+        "\u{3307}\u{334}",
+        "\u{3307}\u{334}",
+        "\u{30A8}\u{30B9}\u{30AF}\u{30FC}\u{30C9}\u{334}",
+        "\u{30A8}\u{30B9}\u{30AF}\u{30FC}\u{30C8}\u{334}\u{3099}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{3332}\u{334}",
+        "\u{3332}\u{334}",
+        "\u{3332}\u{334}",
+        "\u{30D5}\u{30A1}\u{30E9}\u{30C3}\u{30C9}\u{334}",
+        "\u{30D5}\u{30A1}\u{30E9}\u{30C3}\u{30C8}\u{334}\u{3099}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{321D}",
+        "\u{321D}",
+        "\u{321D}",
+        "\u{28}\u{C624}\u{C804}\u{29}",
+        "\u{28}\u{110B}\u{1169}\u{110C}\u{1165}\u{11AB}\u{29}",
+    ))
+    testing.ExpectEqual("", try _Mismatch(
+        "\u{61}\u{315}\u{300}\u{5AE}\u{344}\u{62}",
+        "\u{E0}\u{5AE}\u{308}\u{301}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{300}\u{308}\u{301}\u{315}\u{62}",
+        "\u{E0}\u{5AE}\u{308}\u{301}\u{315}\u{62}",
+        "\u{61}\u{5AE}\u{300}\u{308}\u{301}\u{315}\u{62}",
+    ))
+}

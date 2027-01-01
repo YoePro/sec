@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-23
-- **Last updated:** 2026-12-30 (§§ 4, 51, 54, 56, 65: missing environments, stripped images, explicit files and the kept plan)
+- **Last updated:** 2027-01-01 (assembly symbol references); 2026-12-30 (§§ 4, 51, 54, 56, 65: missing environments, stripped images, explicit files and the kept plan)
 - **Document revision:** 1.1
 - **Sec language version:** 0.1
 - **Repository baseline reviewed:** `c515862`
@@ -1293,3 +1293,11 @@ debug inputs participate in reproducibility and cache identity; incidental host
 paths, timestamps, and random values do not enter deterministic output where the
 resolved policy excludes them. The canonical semantic contract is owned by
 `rules/compiler/debug_information.md`.
+
+---
+
+## 71. Assembly symbol references
+
+A `symbols:` alias of structured assembly (`rules/platform/inline_assembly.md`
+§ 158.2) is an ordinary reference to a declaration: it creates the link dependency
+and relocation of that BinarySymbolIdentity, and the linker gives the spelling.

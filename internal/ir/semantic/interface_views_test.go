@@ -51,7 +51,7 @@ func interfaceViewModule(t *testing.T) *Module {
 		t.Fatal(parsed.Diagnostics)
 	}
 	analyzer := sema.NewAnalyzer()
-	analyzer.SetAllocationProfile("hosted")
+	analyzer.AssumeAllocationPolicy("hosted")
 	if errors := analyzer.Analyze(parsed.Program); len(errors) != 0 {
 		t.Fatal(errors)
 	}

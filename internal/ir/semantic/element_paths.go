@@ -86,6 +86,7 @@ func (fb *functionBuilder) elementChainPlace(expr ast.Expression) (builtValue, e
 		if err != nil {
 			return builtValue{}, err
 		}
+		fb.tracePlace(step.Object, tracedPlace{place: base})
 		field, resolved := fb.owner.analyzer.ResolvedStructMemberOf(step)
 		if !resolved || field.Kind != sema.MemberStoredField {
 			return builtValue{}, fb.unsupported("element path through a non-stored member", step.Token)
@@ -112,6 +113,7 @@ func (fb *functionBuilder) elementChainPlace(expr ast.Expression) (builtValue, e
 		if err != nil {
 			return builtValue{}, err
 		}
+		fb.tracePlace(step.Left, tracedPlace{place: array})
 		return fb.guardedArrayElement(step, array, plan, fb.fallibleWriteOf(step))
 	}
 	return builtValue{}, fb.unsupported("element path below a non-binding root", expressionToken(expr))

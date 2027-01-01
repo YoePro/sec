@@ -28,7 +28,7 @@ unsafe fn rawSyscall0(number: uint64) int64 {
                 rax(number)
 
             outputs:
-                rax(result)
+                rax(result: int64)
 
             clobbers:
                 rcx
@@ -49,7 +49,7 @@ unsafe fn rawSyscall1(number: uint64, arg1: uint64) int64 {
                 rdi(arg1)
 
             outputs:
-                rax(result)
+                rax(result: int64)
 
             clobbers:
                 rcx
@@ -71,7 +71,7 @@ unsafe fn rawSyscall2(number: uint64, arg1: uint64, arg2: uint64) int64 {
                 rsi(arg2)
 
             outputs:
-                rax(result)
+                rax(result: int64)
 
             clobbers:
                 rcx
@@ -94,7 +94,7 @@ unsafe fn rawSyscall3(number: uint64, arg1: uint64, arg2: uint64, arg3: uint64) 
                 rdx(arg3)
 
             outputs:
-                rax(result)
+                rax(result: int64)
 
             clobbers:
                 rcx
@@ -118,7 +118,7 @@ unsafe fn rawSyscall4(number: uint64, arg1: uint64, arg2: uint64, arg3: uint64, 
                 r10(arg4)
 
             outputs:
-                rax(result)
+                rax(result: int64)
 
             clobbers:
                 rcx
@@ -143,7 +143,7 @@ unsafe fn rawSyscall5(number: uint64, arg1: uint64, arg2: uint64, arg3: uint64, 
                 r8(arg5)
 
             outputs:
-                rax(result)
+                rax(result: int64)
 
             clobbers:
                 rcx
@@ -169,7 +169,7 @@ unsafe fn rawSyscall6(number: uint64, arg1: uint64, arg2: uint64, arg3: uint64, 
                 r9(arg6)
 
             outputs:
-                rax(result)
+                rax(result: int64)
 
             clobbers:
                 rcx

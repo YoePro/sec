@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-07
-- **Last updated:** 2026-12-29 (MLIR body recovery); 2026-11-30 (Amendment block-expression recovery); 2026-11-18 (revision 2.3: MD-132 owner decision of 2026-11-12 synchronized in § 24.2; existing sections retain their numbering); 2026-11-17 (revision 2.2: normative/implementation separation of §§ 14.1, 27, 74, 81 and 82 from `rules/corrections/applied/parser_recovery-revision2-review-and-correction-20261102-20261117.md`; § 27 reconciled with revision 2.1 by keeping § 27(4) and adding §§ 27(5)–(7); no renumbering); 2026-11-07 (revision 2.1: syntax freshness audit of §§ 22–66 against grammar.md and the construct owners — §§ 23, 27, 42–44, 47 and 58 corrected; no renumbering); 2026-10-28 (revision 2.0: first numbered revision; implementation status, fixtures and the implementation plan moved to governance; MD-003, MD-029, MD-042 and MD-102 synchronization; `rules/corrections/applied/sec-compiler-rulebooks-modernization-pass1-20261028-20261107.md`)
+- **Last updated:** 2027-01-01 (§§ 22.3, 27(5), 70(4): `#target` and declaration groups); 2026-12-29 (MLIR body recovery); 2026-11-30 (Amendment block-expression recovery); 2026-11-18 (revision 2.3: MD-132 owner decision of 2026-11-12 synchronized in § 24.2; existing sections retain their numbering); 2026-11-17 (revision 2.2: normative/implementation separation of §§ 14.1, 27, 74, 81 and 82 from `rules/corrections/applied/parser_recovery-revision2-review-and-correction-20261102-20261117.md`; § 27 reconciled with revision 2.1 by keeping § 27(4) and adding §§ 27(5)–(7); no renumbering); 2026-11-07 (revision 2.1: syntax freshness audit of §§ 22–66 against grammar.md and the construct owners — §§ 23, 27, 42–44, 47 and 58 corrected; no renumbering); 2026-10-28 (revision 2.0: first numbered revision; implementation status, fixtures and the implementation plan moved to governance; MD-003, MD-029, MD-042 and MD-102 synchronization; `rules/corrections/applied/sec-compiler-rulebooks-modernization-pass1-20261028-20261107.md`)
 - **Document revision:** 2.3
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/compiler/parser_recovery.md`
@@ -838,7 +838,7 @@ tokens that must not be consumed
 
 ```text
 @target / @when attribute-set start
-legacy #target start (compatibility form, compiler.md § 15)
+#target file directive start
 module
 import
 type
@@ -866,8 +866,8 @@ declaration at brace depth zero.
 
 § 22.3(1) Declaration and statement start sets used for synchronization come from
 canonical grammar and lexer metadata, not from an independently maintained
-list that becomes stale when new syntax is introduced. `#target` is a legacy
-compatibility form and is not advertised as canonical source syntax.
+list that becomes stale when new syntax is introduced. `#target` is the
+canonical file directive, valid only at the start of a file.
 
 ---
 
@@ -1081,11 +1081,10 @@ skipped range, leaves foreign closing delimiters unconsumed, and stops before a
 declaration start on a later line at the list's own depth, so the following
 declaration still parses.
 
-§ 27(5) Legacy `#target(...)` is recognized only under the compatibility contract
-of `rules/compiler/compiler.md` § 15. For this legacy form the parser recovers at
-its own comma, closing `)`, a reliable next top-level declaration or EOF, and it
-retains the focused legacy/compatibility diagnostic required by the canonical
-owner.
+§ 27(5) For `#target(...)` the parser recovers at its own comma, closing `)`, a
+reliable next top-level declaration or EOF. A misplaced, repeated or nested
+directive is diagnosed. A target declaration group recovers per member at the
+ordinary top-level boundaries and at its closing `}`.
 
 § 27(6) Target or configuration inclusion is not decided by parser recovery.
 Malformed source remains invalid even when its declaration would otherwise be
@@ -2373,8 +2372,8 @@ P2035 parser.removed-uppercase-foreign-qualifier
 § 70(3) The registry remains the authority for the complete list
 (§ 10).
 
-§ 70(4) The legacy `#target` directive is a compatibility form governed by
-`rules/compiler/compiler.md` § 15; it is never advertised as canonical syntax.
+§ 70(4) `#target` is the canonical file-level directive
+(`rules/compiler/compiler.md` § 15).
 
 § 70(5) Legacy-form diagnostics or nodes record:
 

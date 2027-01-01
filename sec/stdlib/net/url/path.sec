@@ -26,40 +26,49 @@ type Path string
 impl Path {
     /** Parses and validates one encoded RFC 3986 path component. */
     static fn Parse(value: string) Result[Path, ParseError] {
-        return Err(ParseError.EmptyInput)
+        let invalid := _FirstInvalidByte(value, Component.Path, 0, value.SizeOf)
+        if invalid < value.SizeOf {
+            if value.ByteAt(invalid) == byte('%') {
+                return Err(ParseError.InvalidPercentEncoding(invalid))
+            }
+            return Err(ParseError.InvalidPath(invalid))
+        }
+        return Ok(Path(value))
     }
 
     /**
      * Encodes decoded UTF-8 path text while retaining `/` as path separators.
      */
     static fn FromDecoded(value: string) Path {
-        return Path("")
+        return Path(_EncodeOrPanic(value, Component.Path))
     }
 
     /** Returns true when the encoded path begins with `/`. */
     property IsAbsolute: bool {
         get {
-            return false
+            let text := string(self)
+            return text.SizeOf != 0 && text.ByteAt(0) == byte('/')
         }
     }
 
     /** Returns true when the encoded path is empty. */
     property IsEmpty: bool {
         get {
-            return false
+            return string(self).SizeOf == 0
         }
     }
 
     /** Returns true when a non-empty path ends with `/`. */
     property HasTrailingSlash: bool {
         get {
-            return false
+            let text := string(self)
+            return text.SizeOf != 0 && text.ByteAt(text.SizeOf - 1) == byte('/')
         }
     }
 
     /** Decodes the complete path after preserving its already-parsed boundaries. */
     fn Decode() Result[string, PercentError] {
-        return Err(PercentError.InvalidEscape(0))
+        return PercentDecode(string(self))
     }
 
     /**
@@ -73,7 +82,25 @@ impl Path {
      * A newly allocated owning array of decoded segment strings.
      */
     fn Segments() Result[string[], PercentError] {
-        return Err(PercentError.InvalidEscape(0))
+        let text := string(self)
+        let mut segments: string[]
+        let mut start:    uint := 0
+        let mut index:    uint := 0
+
+        while index <= text.SizeOf {
+            if index == text.SizeOf || text.ByteAt(index) == byte('/') {
+                let encoded := try _Slice(text, start, index) {
+                    Err(cause) => return Err(PercentError.Allocation(cause))
+                }
+                let segment := try PercentDecode(encoded)
+                try segments.Append(segment) {
+                    Err(cause) => return Err(PercentError.Allocation(cause))
+                }
+                start = index + 1
+            }
+            index += 1
+        }
+        return Ok(segments)
     }
 
     /**
@@ -84,7 +111,12 @@ impl Path {
      * to RFC 3986 section 5.2.4.
      */
     fn RemoveDotSegments() Path {
-        return Path("")
+        let text := try _RemoveDotSegments(string(self)) {
+            Err(_) => {
+                panic "net/url: allocation failed"
+            }
+        }
+        return Path(text)
     }
 
     /**
@@ -94,7 +126,8 @@ impl Path {
      * A new syntactically normalized Path.
      */
     fn Normalize() Path {
-        return Path("")
+        let normalized := Path(_NormalizeOrPanic(string(self)))
+        return normalized.RemoveDotSegments()
     }
 
     /**
@@ -107,6 +140,86 @@ impl Path {
      * A new Path with exactly one additional segment.
      */
     fn AppendSegment(segment: string) Path {
-        return Path("")
+        let encoded       := _EncodeOrPanic(segment, Component.PathSegment)
+        let text          := string(self)
+        let mut separator := "/"
+        if self.IsEmpty || self.HasTrailingSlash {
+            separator = ""
+        }
+        let result := try text + separator + encoded {
+            Err(_) => {
+                panic "net/url: allocation failed"
+            }
+        }
+        return Path(result)
     }
+}
+
+/**
+ * Applies remove_dot_segments to encoded path text in one pass.
+ *
+ * Standards:
+ * - RFC 3986 section 5.2.4.
+ */
+fn _RemoveDotSegments(path: string) Result[string, CollectionError] {
+    let mut output: byte[]
+    let mut index:  uint := 0
+
+    while index < path.SizeOf {
+        let remaining := path.SizeOf - index
+
+        // Steps A and D: dot segments before any slash.
+        if _MatchesAt(path, index, "../") {
+            index += 3
+            continue
+        }
+        if _MatchesAt(path, index, "./") {
+            index += 2
+            continue
+        }
+        if (remaining == 1 && _MatchesAt(path, index, ".")) || (remaining == 2 && _MatchesAt(path, index, "..")) {
+            break
+        }
+
+        // Step B: a segment that is one dot. Its slash stays in the input.
+        if _MatchesAt(path, index, "/./") {
+            index += 2
+            continue
+        }
+        if remaining == 2 && _MatchesAt(path, index, "/.") {
+            try output.Append(byte('/'))
+            break
+        }
+
+        // Step C: a segment that is two dots removes the previous segment.
+        let parent := _MatchesAt(path, index, "/../")
+        if parent || (remaining == 3 && _MatchesAt(path, index, "/..")) {
+            let mut removing := output.Len != 0
+            while removing {
+                removing = output[output.Len - 1] != byte('/')
+                output.RemoveAt(output.Len - 1)
+                if output.Len == 0 {
+                    removing = false
+                }
+            }
+            if !parent {
+                try output.Append(byte('/'))
+                break
+            }
+            index += 3
+            continue
+        }
+
+        // Step E: copy one segment with its leading slash.
+        let first := path.ByteAt(index)
+        try output.Append(first)
+        index += 1
+        while index < path.SizeOf && path.ByteAt(index) != byte('/') {
+            let current := path.ByteAt(index)
+            try output.Append(current)
+            index += 1
+        }
+    }
+
+    return _FinishBytes(ref output)
 }

@@ -18,7 +18,7 @@ func TestPlatformCausesInOutput(t *testing.T) {
 		"plain.sec":         "module main\n\nfn main() int { return 0 }\n",
 		"variant.sec":       "module main\n\n@target(os: \"linux\")\nfn Path() int { return 1 }\n\nfn main() int { return Path() }\n",
 		"import.sec":        "module main\n\nimport \"store\"\n\nfn main() int { return store.Path() }\n",
-		"store/store.sec":   "@target(os: \"linux\")\nmodule store\n\nfn Path() int { return 1 }\n",
+		"store/store.sec":   "#target(os: \"linux\")\nmodule store\n\nfn Path() int { return 1 }\n",
 		"impossible.sec":    "module main\n\n@target(os: \"plan9\")\nfn Path() int { return 1 }\n\nfn main() int { return 0 }\n",
 		"contradiction.sec": "module main\n\n@target(arch: \"arm64\", cpu: \"raptorlake\")\nfn Path() int { return 1 }\n\nfn main() int { return 0 }\n",
 		"clock.sec":         "module main\n\nfn main() int {\n    let now := datetime.Now\n    discard now\n    return 0\n}\n",

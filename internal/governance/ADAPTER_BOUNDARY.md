@@ -1,9 +1,9 @@
-# Shared engine and future adapter boundary
+# Shared engine and adapter boundary
 
 The supported engine lives in `internal/governance`. The CLI is an adapter;
 its argument parser, text rendering and exit handling are not prerequisites
 for calling the engine. Contract: governance schema v2 §§8–10 and implementation
-plan V2-11. No MCP transport is implemented here.
+plan V2-11. The optional MCP transport lives in `cmd/sec-mcp`, not this package.
 
 ## Structured operations
 
@@ -14,6 +14,7 @@ plan V2-11. No MCP transport is implemented here.
 | Select effective target versions and compute statistics | `FilterWorkspaceVersions`, `WorkspaceVersionQuery.DetailedStatistics` |
 | Inspect active/archive decision authority | `ReadDecisionRegisters`, `DecisionRegisters.Lookup`, `List`, `Show` |
 | Inspect readiness and advisory reservations | `ReadWorkspaceReadiness`, `PreviewWorkspaceClaim`, `ListWorkspaceClaims` |
+| Select ready implementation work | `SelectWorkspaceWork` |
 | Preview point allocation and changes | `PreviewWorkspacePointAllocation`, `PreviewWorkspacePointChange` |
 | Stage a point operation under exclusive ownership | `AcquireWorkspaceWrite`, `WorkspaceLease.StagePointAllocation`, `StagePointChange` |
 | Publish, abort and recover | `StagedWorkspace.Publish`, `Abort`, `InspectWorkspaceLock`, `RecoverWorkspace` |
@@ -23,6 +24,11 @@ the same preview/stage/publication model. A future adapter translates its typed
 request into these existing request types and returns structured snapshots,
 diagnostics and publication flags. It must not parse CLI output, construct a
 parallel point/status model, bypass global validation or implement another writer.
+
+The preliminary `governance.select` MCP tool calls `SelectWorkspaceWork` directly
+and returns its `WorkSelection` model. Its explicit launch-selected ledger is not
+a request parameter; it adds no governance mutations or reservations. See
+`cmd/sec-mcp/README.md` for filters, all-version defaults and startup.
 
 Coverage markers are narrow: local syntax validity is not workspace integrity,
 statistics are not readiness, and absent archived decisions are not known closed

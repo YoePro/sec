@@ -25,7 +25,7 @@ func TestAllocationCapabilityProfiles(t *testing.T) {
 		{"custom", false, false, AllocationAvailabilityUnknown, AllocationActivationUnknown, AllocationUnknownContext, false},
 	} {
 		t.Run(test.profile, func(t *testing.T) {
-			got := ResolveAllocationCapabilities(test.profile)
+			got := AssumedAllocation(test.profile)
 			if got.Profile != test.profile || got.ProfileKnown != test.known || got.HasActiveArenaContext() != test.active || got.DynamicAllocation.Availability != test.availability || got.DynamicAllocation.Activation != test.activation || got.ContextProvider != test.provider {
 				t.Fatal(got, test)
 			}
@@ -34,29 +34,42 @@ func TestAllocationCapabilityProfiles(t *testing.T) {
 				t.Fatal("invented fixed/supplied Arena support", got)
 			}
 			for _, width := range []uint16{0, 32, 64} {
-				plan := ResolvedScalarPlan{TargetOS: "arbitrary", TargetArch: "arbitrary", Profile: test.profile, PointerWidthBits: width}
+				plan := ResolvedScalarPlan{TargetOS: "arbitrary", TargetArch: "arbitrary", Profile: "hosted", Allocation: got, PointerWidthBits: width}
 				if plan.AllocationCapabilities() != got {
 					t.Fatal("scalar shape changed allocation facts", plan)
 				}
 			}
 			detached := got
 			detached.Profile = "mutated"
-			if ResolveAllocationCapabilities(test.profile) != got {
+			if AssumedAllocation(test.profile) != got {
 				t.Fatal("facts were not detached")
 			}
 		})
 	}
-	disabled := ResolveAllocationCapabilities("noalloc")
+	disabled := AssumedAllocation("noalloc")
 	disabled.DynamicAllocation.Availability = AllocationSupported
 	if disabled.HasActiveArenaContext() {
 		t.Fatal("physical availability overrode disabled policy")
 	}
-	unsupported := ResolveAllocationCapabilities("hosted")
+	unsupported := AssumedAllocation("hosted")
 	unsupported.DynamicAllocation.Availability = AllocationUnsupported
 	if unsupported.HasActiveArenaContext() {
 		t.Fatal("activation enabled unsupported allocation")
 	}
 	if (AllocationCapabilities{}).HasActiveArenaContext() {
 		t.Fatal("zero facts enabled allocation")
+	}
+	// The name of a profile is no allocation fact (target_profiles.md § 41A(10)).
+	if got := (ResolvedScalarPlan{Profile: "hosted"}).AllocationCapabilities(); got != UnresolvedAllocation("hosted") || got.HasActiveArenaContext() {
+		t.Fatal("an unresolved plan allocates because of its profile name", got)
+	}
+	plan := layoutTestPlan(64)
+	plan.Allocation = AssumedAllocation("hosted")
+	denied := plan
+	denied.Allocation = AssumedAllocation("noalloc")
+	explained := plan
+	explained.Allocation.Missing = "text"
+	if plan.Fingerprints().Memory == denied.Fingerprints().Memory || plan.Fingerprints() != explained.Fingerprints() {
+		t.Fatal("the memory fingerprint has to follow the allocation policy and nothing else")
 	}
 }

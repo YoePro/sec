@@ -23,6 +23,7 @@ add_mlir_dialect_library(SecMLIRDialect
   RegisterConversions.cpp
   HardwareBindings.cpp
   RawPointerOps.cpp
+  AtomicOps.cpp
   InterfaceOps.cpp
   CallableOps.cpp
 

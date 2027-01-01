@@ -85,7 +85,10 @@ func (fb *functionBuilder) emitPanic(reason diagnostics.PanicReasonID, message s
 
 // functionNoPanic records the effective @noPanic guarantee Sema verified
 // for a declaration, naming whether it was written, implied, or a trusted
-// foreign contract.
+// foreign contract. Synthesized initializer and lambda declarations pass their
+// own attributes here, so enclosing declarations do not supply a body guarantee.
+// Rules: rules/foundations/attributes.md — Callable-body attachment (MD-030);
+// rules/errors/panic.md §21; rules/compiler/semantic_ir.md §55(3).
 func functionNoPanic(decl *ast.FunctionDeclaration) (bool, string) {
 	guarantee, ok := sema.EffectiveGuaranteeOf(decl.Attributes, sema.GuaranteeNoPanic)
 	if !ok {

@@ -6,8 +6,8 @@ module ip
 
 // Nested register for IPv4 flags.
 type Ipv4Flags register[3] msb-first {
-    Reserved: bit,
-    DontFragment: bit,
+    Reserved:      bit,
+    DontFragment:  bit,
     MoreFragments: bit,
 }
 
@@ -24,19 +24,19 @@ type Ipv4Address register[32] msb-first big-endian {
 // big-endian aligns with network byte order.
 // Total size: 20 bytes (160 bits).
 type Ipv4WireHeader register[160] msb-first big-endian {
-    Version: bit[4],
-    Ihl: bit[4],
-    Dscp: bit[6],
-    Ecn: IpEcn,
-    TotalLength: bit[16],
+    Version:        bit[4],
+    Ihl:            bit[4],
+    Dscp:           bit[6],
+    Ecn:            IpEcn,
+    TotalLength:    bit[16],
     Identification: bit[16],
-    Flags: Ipv4Flags,
+    Flags:          Ipv4Flags,
     FragmentOffset: bit[13],
-    TimeToLive: bit[8],
-    Protocol: IpProtocol,
+    TimeToLive:     bit[8],
+    Protocol:       IpProtocol,
     HeaderChecksum: bit[16],
-    SourceIp: Ipv4Address,
-    DestinationIp: Ipv4Address,
+    SourceIp:       Ipv4Address,
+    DestinationIp:  Ipv4Address,
 }
 
 impl Ipv4WireHeader {
@@ -45,8 +45,20 @@ impl Ipv4WireHeader {
             return Err(NetError.BufferTooSmall)
         }
 
-        // Explicit byte-to-register decoding implementation goes here,
-        // mapping network byte order (big-endian) into the register fields.
+        let header := _ReadIpv4Header(ref buffer)
+        self.Version = header.Version
+        self.Ihl = header.Ihl
+        self.Dscp = header.Dscp
+        self.Ecn = header.Ecn
+        self.TotalLength = header.TotalLength
+        self.Identification = header.Identification
+        self.Flags = header.Flags
+        self.FragmentOffset = header.FragmentOffset
+        self.TimeToLive = header.TimeToLive
+        self.Protocol = header.Protocol
+        self.HeaderChecksum = header.HeaderChecksum
+        self.SourceIp = header.SourceIp
+        self.DestinationIp = header.DestinationIp
     }
 }
 
@@ -77,7 +89,7 @@ impl Ipv4Address {
         }
 
         let mut octets: byte[4]
-        let mut count: uint := 0
+        let mut count:  uint := 0
 
         for part in text.Split(".") {
             if count >= 4 {
@@ -92,7 +104,7 @@ impl Ipv4Address {
             return Err(AddressError.InvalidIpv4)
         }
 
-        return Ok(new Ipv4Address(
+        return Ok(_Ipv4FromOctets(
             octets[0],
             octets[1],
             octets[2],
@@ -102,12 +114,12 @@ impl Ipv4Address {
 
     fn ToString() Result[string, StringError] {
         let text := try byte(self.A).ToString(byte.ByteStringFormat.Decimal)
-        + "."
-        + byte(self.B).ToString(byte.ByteStringFormat.Decimal)
-        + "."
-        + byte(self.C).ToString(byte.ByteStringFormat.Decimal)
-        + "."
-        + byte(self.D).ToString(byte.ByteStringFormat.Decimal)
+            + "."
+            + byte(self.B).ToString(byte.ByteStringFormat.Decimal)
+            + "."
+            + byte(self.C).ToString(byte.ByteStringFormat.Decimal)
+            + "."
+            + byte(self.D).ToString(byte.ByteStringFormat.Decimal)
         return Ok(text)
     }
 
@@ -125,9 +137,9 @@ impl Ipv4Address {
     property IsUnspecified: bool {
         get {
             return byte(self.A) == 0 &&
-            byte(self.B) == 0 &&
-            byte(self.C) == 0 &&
-            byte(self.D) == 0
+                byte(self.B) == 0 &&
+                byte(self.C) == 0 &&
+                byte(self.D) == 0
         }
     }
 
@@ -146,7 +158,7 @@ impl Ipv4Address {
     property IsLinkLocal: bool {
         get {
             return byte(self.A) == 169 &&
-            byte(self.B) == 254
+                byte(self.B) == 254
         }
     }
 
@@ -157,16 +169,16 @@ impl Ipv4Address {
             }
 
             if byte(self.A) == 172 &&
-            byte(self.B) in byte(16)..byte(31) {
+                byte(self.B) in byte(16)..byte(31) {
                 return true
             }
 
             return byte(self.A) == 192 &&
-            byte(self.B) == 168
+                byte(self.B) == 168
         }
     }
 
-    fn _ParseIpv4Octet(text: string) Result[byte, AddressError] {
+    static fn _ParseIpv4Octet(text: string) Result[byte, AddressError] {
         if text.SizeOf == 0 {
             return Err(AddressError.InvalidIpv4)
         }
@@ -186,7 +198,7 @@ impl Ipv4Address {
             // Check the range before performing the arithmetic so the byte
             // value cannot overflow while parsing.
             if value > 25 ||
-            (value == 25 && digit > 5) {
+                (value == 25 && digit > 5) {
                 return Err(AddressError.InvalidIpv4)
             }
 
@@ -198,4 +210,36 @@ impl Ipv4Address {
     }
 }
 
-// Todo: Finish implementation of net/ip/ipv4.sec
+/**
+ * Builds an address without calling the initializer, whose register receiver
+ * the native track cannot lower yet.
+ */
+fn _Ipv4FromOctets(a: byte, b: byte, c: byte, d: byte) Ipv4Address {
+    let mut address := Ipv4Address(0)
+    address.A = bit[8](a)
+    address.B = bit[8](b)
+    address.C = bit[8](c)
+    address.D = bit[8](d)
+    return address
+}
+
+/**
+ * Decodes the fixed 20-byte header. The caller checks the length.
+ */
+fn _ReadIpv4Header(buffer: ref byte[]) Ipv4WireHeader {
+    let mut header := Ipv4WireHeader(0)
+    header.Version = bit[4](buffer[0] >> 4)
+    header.Ihl = bit[4](buffer[0] & 0x0F)
+    header.Dscp = bit[6](buffer[1] >> 2)
+    header.Ecn = _EcnFromBits(buffer[1] & 0x03)
+    header.TotalLength = _ReadUint16(ref buffer, 2)
+    header.Identification = _ReadUint16(ref buffer, 4)
+    header.Flags = Ipv4Flags(bit[3](buffer[6] >> 5))
+    header.FragmentOffset = bit[13](_ReadUint16(ref buffer, 6) & 0x1FFF)
+    header.TimeToLive = buffer[8]
+    header.Protocol = IpProtocol(bit[8](buffer[9]))
+    header.HeaderChecksum = _ReadUint16(ref buffer, 10)
+    header.SourceIp = _Ipv4FromOctets(buffer[12], buffer[13], buffer[14], buffer[15])
+    header.DestinationIp = _Ipv4FromOctets(buffer[16], buffer[17], buffer[18], buffer[19])
+    return header
+}

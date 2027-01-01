@@ -1,0 +1,29 @@
+// inline_assembly.md § 158.7: the operands, symbols and stack of linux/armv7.
+module main
+let mut Counter: int32 := 0
+fn Bump() void { Counter = Counter + 1 }
+fn F(value: int32, small: int32, ratio: float64, half: float32) int32 {
+  let mut cell: int32 := 5
+  unsafe {
+    asm {
+      "add {dst}, {src}, {n}\nadd {low}, {small}, {src}, lsl {twelve}\nvadd.f64 {wide}, {ratio}, {ratio}\nvadd.f32 {thin}, {half}, {half}\nldr r3, {cell}\nldr r3, [{base}, {zero}]"
+      inputs: reg(src: value), reg(small: small), reg(ratio: ratio), reg(half: half), imm(n: 8), imm(twelve: 12), imm(zero: 0), mem(cell: cell.Ptr), addr(base: cell.Ptr)
+      outputs: reg(dst: int32), reg(low: int32), reg(wide: float64), reg(thin: float32)
+      clobbers: r3
+      memory: read(cell.Ptr, 4)
+    }
+    asm {
+      "sub sp, sp, {size}\nstr r0, [sp]\nadd sp, sp, {size}\nbl {bump}\nldr r3, ={counter}\nldr r3, [r3]"
+      inputs: imm(size: 16)
+      symbols: bump(Bump), counter(Counter)
+      clobbers: r0, r1, r2, r3, ip, lr, flags, memory
+      stack: 16
+    }
+    discard low
+    discard wide
+    discard thin
+    return dst
+  }
+}
+fn Stop() void { unsafe { asm { ".Lagain: b .Lagain" noreturn } } }
+fn main() int { Stop() return int(F(1, 2, 3.0, 4.0)) }

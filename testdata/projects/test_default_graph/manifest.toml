@@ -1,0 +1,27 @@
+[project]
+name = "default test graph"
+uuid = "550e8400-e29b-41d4-a716-446655440000"
+
+[version]
+major = 0
+minor = 1
+revision = 1
+build = 0
+format = "[major].[minor].[revision]"
+
+[target.product]
+kind = "library"
+source = "app"
+variants = ["first", "second", "foreign"]
+
+[variant.first]
+os = "linux"
+arch = "amd64"
+
+[variant.second]
+os = "linux"
+arch = "amd64"
+
+[variant.foreign]
+os = "linux"
+arch = "arm64"

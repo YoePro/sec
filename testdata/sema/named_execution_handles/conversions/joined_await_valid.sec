@@ -1,0 +1,11 @@
+module main
+
+enum Failure error { No }
+type Wrapped[T] T
+type Job Wrapped[Task[int]]
+
+fn Run(-> work: Task[int]) TaskOutcome[int] {
+ join work
+ let job := Job(<-work)
+ return await job
+}

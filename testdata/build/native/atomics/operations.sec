@@ -1,0 +1,71 @@
+module main
+
+type Stats struct {
+    Hits: Atomic[uint64],
+    Flag: Atomic[bool],
+}
+
+// Both outcomes of a compare-exchange, the previous value of each modification
+// and the same object through a reference. The exit status names the failing case.
+let Total: Atomic[uint64] := Atomic(40)
+
+fn Bump(value: ref Atomic[uint64]) uint64 {
+    return value.FetchAdd(1, MemoryOrder.Relaxed)
+}
+
+fn Count(stats: ref Stats) uint64 {
+    stats.Flag.Store(true)
+    return stats.Hits.FetchAdd(2)
+}
+
+fn Check() int {
+    let counter: Atomic[uint64] := Atomic(5)
+    let old := Bump(ref counter)
+    if old != 5 {
+        return 1
+    }
+    if counter.Load() != 6 {
+        return 2
+    }
+    counter.Store(7)
+    Total.FetchAdd(counter.Load(), MemoryOrder.AcqRel)
+    if Total.Load() != 47 {
+        return 3
+    }
+    match counter.CompareExchange(1, 9) {
+        Exchanged => {
+            return 4
+        }
+        NotExchanged(seen) => {
+            if seen != 7 {
+                return 5
+            }
+        }
+    }
+    match counter.CompareExchange(7, 9) {
+        Exchanged => {
+        }
+        NotExchanged(_) => {
+            return 6
+        }
+    }
+    if counter.Swap(3) != 9 {
+        return 7
+    }
+    let stats := Stats { Hits: Atomic(10), Flag: Atomic(false) }
+    if Count(ref stats) != 10 {
+        return 8
+    }
+    if stats.Hits.Load() != 12 {
+        return 9
+    }
+    if !stats.Flag.Swap(false) {
+        return 10
+    }
+    atomic.Fence(MemoryOrder.SeqCst)
+    return 42
+}
+
+fn main() int {
+    return Check()
+}

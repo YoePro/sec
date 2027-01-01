@@ -99,6 +99,8 @@ func structuralBlockEdits(text string, parsed cst.ParsedDocument) []formatterRep
 			expand(node.Token, true)
 		case *ast.InterfaceDeclaration:
 			expand(node.Token, false)
+		case *ast.TargetGroup:
+			expand(node.Token, false)
 		case *ast.ImplStatement:
 			expand(node.Token, false)
 			for _, member := range node.Members {

@@ -1,0 +1,5 @@
+module middle
+
+import "leaf"
+
+fn Value() int { return leaf.Value() }

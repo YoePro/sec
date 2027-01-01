@@ -62,7 +62,7 @@ func TestSchema13FoldedStringTry(t *testing.T) {
 
 	runtime := "module main\n\nfn Tried(name: string) Result[string, StringError] {\n    let s := try \"A\" + name\n    return Ok(s)\n}\n"
 	parsed = parser.New(lexer.NewWithFile(runtime, "runtime.sec")).Parse()
-	analyzer = sema.NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: "amd64", Profile: "hosted", PointerWidthBits: 64})
+	analyzer = sema.NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: "amd64", Profile: "hosted", Allocation: layout.AssumedAllocation("hosted"), PointerWidthBits: 64})
 	if diagnostics := analyzer.Analyze(parsed.Program); len(diagnostics) != 0 {
 		t.Fatal(diagnostics)
 	}

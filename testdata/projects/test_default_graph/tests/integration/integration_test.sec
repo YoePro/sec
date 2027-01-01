@@ -1,0 +1,5 @@
+module integration
+
+import "app"
+
+test "integration only by explicit scope" { assert app.Answer() == 84 }

@@ -1,0 +1,18 @@
+module main
+// want: breaks the Unique contract of Ids
+
+type Ids int[3] unique
+type Pair int[2] notEmpty
+type Box struct {
+    Items: Ids,
+    Count: int,
+}
+
+fn Built(v: int) int {
+    let mut ids := Ids([1, 2, 3])
+    ids[0] = v
+    return ids[0]
+}
+
+static let Good := Built(4)
+static let Bad := Built(2)

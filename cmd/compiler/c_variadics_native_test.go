@@ -21,7 +21,7 @@ func TestCVariadicCallsPerTarget(t *testing.T) {
 	source := "../../testdata/build/native/foreign_variadics.sec"
 	for target, size := range map[string]string{"linux-amd64": "i64", "linux-arm64": "i64", "darwin-arm64": "i64", "linux-armv7": "i32"} {
 		t.Run(target, func(t *testing.T) {
-			text, stderr, code := runCLIForDiagnostics(t, "emit-llvm", source, "--target", target, "-o", "-")
+			text, stderr, code := runCLIWithTestHeap(t, target, "emit-llvm", source, "--target", target, "-o", "-")
 			if code != 0 {
 				t.Fatalf("emit-llvm: %d %s", code, stderr)
 			}

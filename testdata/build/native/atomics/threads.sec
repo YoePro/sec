@@ -1,0 +1,55 @@
+module main
+
+let Entered:     Atomic[int]    := Atomic(0)
+let Added:       Atomic[uint64] := Atomic(0)
+let Exchanged:   Atomic[int32]  := Atomic(0)
+let Lock:        Atomic[bool]   := Atomic(false)
+let mut Guarded: uint64         := 0
+
+fn IncreaseByExchange() void {
+    let mut expected := Exchanged.Load(MemoryOrder.Relaxed)
+    while true {
+        match Exchanged.CompareExchange(expected, expected + 1, MemoryOrder.AcqRel, MemoryOrder.Relaxed) {
+            Exchanged => {
+                return
+            }
+            NotExchanged(seen) => {
+                expected = seen
+            }
+        }
+    }
+}
+
+// The lock orders the ordinary static: an acquire that reads the release
+// store sees every earlier write.
+fn IncreaseLocked() void {
+    while Lock.Swap(true, MemoryOrder.Acquire) {
+    }
+    Guarded += 1
+    Lock.Store(false, MemoryOrder.Release)
+}
+
+// The C side runs this program on four threads at once and then once more: the
+// fifth entry checks that no modification was lost.
+fn main() int {
+    if Entered.FetchAdd(1) < 4 {
+        let mut round := 0
+        while round < 50000 {
+            Added.FetchAdd(1, MemoryOrder.Relaxed)
+            IncreaseByExchange()
+            IncreaseLocked()
+            round += 1
+        }
+        return 0
+    }
+    if Added.Load() != 200000 {
+        return 1
+    }
+    if Exchanged.Load() != 200000 {
+        return 2
+    }
+    if Guarded != 200000 {
+        return 3
+    }
+    return 42
+}

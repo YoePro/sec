@@ -66,7 +66,7 @@ func TestPlatformProjectCLI(t *testing.T) {
 func TestProjectWorkspaceCompilerValidationParity(t *testing.T) {
 	linux, _ := parseCompilerTarget("linux-amd64")
 	definition, _ := findTargetDefinition(linux)
-	for _, extra := range []string{"profile = \"baremetal\"\n", "\n[variant.linux-amd64.allocation]\nmode = \"hosted\"\nprovider = \"sec.system-heap.v1\"\n"} {
+	for _, extra := range []string{"profile = \"baremetal\"\n", "\n[variant.linux-amd64.allocation]\nmode = \"hosted\"\nprovider = \"sec.unknown-heap.v1\"\n"} {
 		data, err := os.ReadFile("../../testdata/projects/model/sec.toml")
 		if err != nil {
 			t.Fatal(err)

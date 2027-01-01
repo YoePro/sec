@@ -125,6 +125,9 @@ integrations:
         description: deterministic same-directory .sec discovery and same-module filtering
       - id: LSP-000018
         description: 'target-aware source selection (2026-10-04): sibling and imported files whose #target selects another platform are left out of the analysis, using the compiler''s selection rule (OS equal, architecture equal or any) through lspserver.ProgramMatchesTarget; the active target is the document''s own #target, else the unambiguous project target, else the host, so same-named declarations in platform-specific files of one module no longer collide. Tests: internal/lsp/server/source_target_test.go'
+        notes:
+          - kind: status
+            text: 'Target selection scope decided 2027-01-01 (attributes.md §§ 15-17): source assembly must use the canonical selection engine instead of the #target-only filter. The earlier evidence stands for the behavior it verified; the new behavior is tracked by ATTR-000031.'
       - id: LSP-000019
         description: active in-memory source retained while assembling sibling AST statements
       - id: LSP-000020
@@ -370,6 +373,9 @@ integrations:
         description: foreign modules remain separate and unsaved overlays remain authoritative
       - id: LSP-000053
         description: 'per-target batching (2026-10-04): the batch key is directory, module, and the document''s effective target (its `#target` or the manifest/host target), so open platform files of one module for different targets get separate Sema runs; previously the module was assembled for the first document''s target and every other platform file in the group silently received no semantic diagnostics (for example `let mode := ...` followed by `mode = ...` in file.linux.any.sec while file.freebsd.any.sec was open) (TestDiagnosticBatchAnalyzesEachPlatformFileForItsTarget)'
+        notes:
+          - kind: status
+            text: 'Target selection scope decided 2027-01-01 (attributes.md §§ 15-17): the batch target and selection facts must include declaration groups and the file directive. The earlier evidence stands for the behavior it verified; the new behavior is tracked by ATTR-000031.'
       - id: LSP-000054
         description: Shared immutable compiler snapshots now serve ordinary, expected-value and subject completion alongside hover, navigation and semantic tokens; active-document roots retain analyzed AST identities, recovery text has a separate content identity, and completion reads recorded types without fallback inference. Cache tests verify cross-feature reuse, dependency-epoch invalidation and concurrent read leases.
       - id: LSP-000055

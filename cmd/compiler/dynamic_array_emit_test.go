@@ -31,7 +31,7 @@ func TestDynamicArraysReachTheInspectionBoundaries(t *testing.T) {
 		t.Skip("SEC_MLIR_BIN is not set")
 	}
 	for _, target := range []string{"linux-amd64", "linux-armv7"} {
-		stdout, stderr, code := runCLIForDiagnostics(t, "emit-sec-mlir", file, "--target", target, "--mlir-bin", bin)
+		stdout, stderr, code := runCLIWithTestHeap(t, target, "emit-sec-mlir", file, "--target", target, "--mlir-bin", bin)
 		if code != 0 {
 			t.Fatal(target, code, stderr)
 		}

@@ -192,7 +192,7 @@ fn main() int {
 	p := parser.New(lexer.NewWithFile(source, "main.sec"))
 	program := p.ParseProgram()
 	noalloc := NewAnalyzer()
-	noalloc.SetAllocationProfile("noalloc")
+	noalloc.AssumeAllocationPolicy("noalloc")
 	if errors := noalloc.Analyze(program); len(errors) == 0 {
 		t.Fatal("noalloc profile accepted reachable allocation")
 	}
@@ -200,7 +200,7 @@ fn main() int {
 
 // Statics whose type is not trivially destructible are recorded as static
 // lifetime facts and shutdown destruction requirements, with the profile's
-// deterministic static destruction capability left unresolved (MD-034).
+// deterministic static destruction capability unproven without a target plan.
 // Rules: rules/compiler/initialization.md — §§ 9, 33, 37.
 func TestProgramShutdownPlanRecordsStaticDestruction(t *testing.T) {
 	analyzer := analyzePlanSource(t, `module main
@@ -298,7 +298,7 @@ fn main() int {
 	analyze := func(width uint16, profile string) (*ProgramInitializationPlan, []Error) {
 		p := parser.New(lexer.NewWithFile(source, "main.sec"))
 		program := p.ParseProgram()
-		analyzer := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: "test", PointerWidthBits: width, Endianness: layout.LittleEndian, Profile: profile})
+		analyzer := NewAnalyzerWithScalarPlan(layout.ResolvedScalarPlan{TargetOS: "linux", TargetArch: "test", PointerWidthBits: width, Endianness: layout.LittleEndian, Profile: profile, Allocation: layout.AssumedAllocation(profile)})
 		if errors := analyzer.Analyze(program); len(errors) != 0 {
 			return nil, errors
 		}
@@ -316,6 +316,55 @@ fn main() int {
 	unknown, errors := analyze(64, "")
 	if len(errors) != 0 || !strings.Contains(unknown.String(), "runtime AllocatorRuntime (dynamic allocation in Alloc, unresolved)") {
 		t.Fatalf("unresolved profile plan: %v\n%v", errors, unknown)
+	}
+}
+
+// An allocator serves several threads only when its record was qualified for
+// that. A program with one thread, or with child processes, asks for no such
+// evidence.
+// Rules: rules/platform/target_profiles.md — § 41A(8).
+func TestConcurrentAllocationNeedsAQualifiedHeap(t *testing.T) {
+	const allocate = `module main
+fn Work() void {
+}
+fn Alloc() Result[void, AllocationError] {
+    let mem := try Arena.WithCapacity(64u)
+    return Ok()
+}
+fn main() int {
+    BODY
+    match Alloc() {
+        Ok(_) => return 0
+        Err(_) => return 1
+    }
+}
+`
+	const thread = "let worker := try spawn thread Work() { Err(_) => { return 1 } }\n    detach worker"
+	const task = "let job := try spawn task Work() { Err(_) => { return 1 } }\n    await job"
+	single := layout.HeapProvider{Contract: "sec.test-heap.v1"}
+	shared := single
+	shared.ConcurrentCalls = true
+	for _, test := range []struct {
+		name, source, other string
+		heap                layout.HeapProvider
+	}{
+		{"one thread", strings.Replace(allocate, "BODY", "", 1), "", single},
+		{"qualified", strings.Replace(allocate, "BODY", thread, 1), "", shared},
+		{"thread", strings.Replace(allocate, "BODY", thread, 1), "a thread started in main", single},
+		{"task", strings.Replace(allocate, "BODY", task, 1), "a task spawned in main", single},
+		{"no allocation", "module main\nfn Work() void {\n}\nfn main() int {\n    " + thread + "\n    return 0\n}\n", "", single},
+	} {
+		analyzer := analyzePlanSource(t, test.source, func(a *Analyzer) { a.targetCapabilityPlan.Heap = test.heap })
+		_, _, errors := analyzer.ProgramPlans(ProgramTargetCommand, "main", lexer.Token{})
+		if test.other == "" {
+			if len(errors) != 0 {
+				t.Errorf("%s: %v", test.name, errors)
+			}
+			continue
+		}
+		if len(errors) != 1 || errors[0].ID != diagnostics.ProgramRuntimeUnsupported || !strings.Contains(errors[0].Message, test.other) || !strings.Contains(errors[0].Message, "sec.test-heap.v1 is not qualified") {
+			t.Errorf("%s: %v", test.name, errors)
+		}
 	}
 }
 

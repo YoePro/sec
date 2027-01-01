@@ -41,6 +41,7 @@ integrations:
       - internal/sema/atomic_memory_model.go
       - internal/sema/generic_substitution.go
       - internal/sema/generic_type_instances.go
+      - internal/sema/cte_atomic_storage.go
     tests:
       - cmd/compiler/atomic_formatter_test.go
       - cmd/lsp/atomic_fence_completion_test.go
@@ -91,6 +92,7 @@ integrations:
       - testdata/sema/atomic_fence_effects_unreachable_invalid.sec
       - internal/sema/atomic_carrier_identity_test.go
       - testdata/sema/atomics/carrier_identity.sec
+      - internal/sema/cte_atomic_storage_test.go
     implemented:
       - id: ATOM-000001
         description: 'MD-095 step 3 context requirement derivation (2026-11-26; atomics.md § 37A(8); target_profiles.md § 19): internal/sema/atomic_capability.go derives each callable''s invocation contracts from the call graph over same-execution edges only (synchronous and deferred; a spawn starts its own root): program and test roots give Ordinary, spawned task entries Task and thread entries Thread, an @isr/@interrupt function Interrupt (always NoBlocking and InterruptSafe); @noBlock (including implied) and @interruptSafe/ISR flow NoBlocking/InterruptSafe to what they reach; a callable reached from several roots keeps one requirement per contract; a callable no root reaches keeps an unresolved-reachability obligation, never an assumed Ordinary. Tests: TestAtomicCapabilityContexts, TestAtomicCapabilityTaskContext (T22, T24, T25).'
@@ -120,11 +122,21 @@ integrations:
         description: Atomic fences now publish a distinct ordered direct EffectAtomicFence event with the established MemoryOrder and canonical source position after successful reachable validation. Repeated equal-order fences remain separate; ordinary memory reads/writes retain their position around the fence. These events do not imply object access, volatile access, allocation, blocking, I/O, panic or a synchronizes-with proof. Effect summaries expose detached direct facts without inventing unrelated may-domains; invalid, shadowed and unreachable calls publish no fence event. Workspace checkpoint version 6 preserves ordering facts and validates cached orders against the canonical Fence order row.
       - id: ATOM-000014
         description: 'MD-095 step 1 Sema carrier identity completed 2026-11-24 (atomics.md section 37A(4)-(6)): each validated atomic object operation records immutable SemanticTypeID/CarrierTypeID and symbolic state from the shared AtomicValueTypeIdentity type service. It preserves defining module, nominal layers, contracts and resolved generic arguments; named representations unwrap recursively, enums retain their resolved EnumCarrier through substitution/instantiation, and raw-pointer pointee identity stays semantic while the currently represented pointer carrier is distinct from any integer. int/uint retain canonical source identity and plan-sized layout requirements; no host or width-to-type fallback, capability support or second layout calculator is introduced. Enum applicability consumes the same carrier authority. Unresolved generic and missing/cyclic base facts acquire no concrete carrier. Source-backed 32/64-bit tests cover 16 operations, distinct generic instances, named/enum backing, pointers, detached snapshots and negative operation facts; module identity, symbolic substitution and resolved enum chains are tested directly. Declaration-resolution gaps preceding an operation are not reclassified as resolved identities.'
-    partial:
       - id: ATOM-000015
         description: 'atomic.Fence integration is partial: source validation, Semantic IR and direct ordering effects are implemented; below-IR lowering remains blocked by the explicit package-specification gate in atomics.md § 40(7), and no native fence support is claimed.'
+        verifications:
+          - command: SEC_MLIR_BIN=build/sec-mlir/bin go test ./cmd/compiler -run ^TestNativeAtomic|^TestAtomicFenceEmitRoutes$
+            result: PASS atomic.Fence keeps its order from Semantic IR through sec.atomic.fence to an LLVM fence; an unverified target stops with S1265
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: ATOM-000016
         description: 'Started (moved to partial 2026-11-20; the text records the done part and what remains): Implement atomic.Fence lowering below Semantic IR after a Sec MLIR package specifies it, as explicitly required by atomics.md § 40(7). Name resolution, order validation, Semantic IR and direct call-graph ordering effects are implemented; the native emission gate remains mandatory.'
+        verifications:
+          - command: sec-mlir-opt mlir/test/Conversion/SecToLLVM/atomics.mlir --sec-lower-to-llvm | FileCheck --check-prefix=LLVM
+            result: PASS schema 20 § 16 specifies sec.atomic.fence and it lowers to fence acquire/release/acq_rel/seq_cst
+            date: "2027-01-01"
+        completed: "2027-01-01"
+    partial: []
     remaining:
       - id: ATOM-000017
         description: 'MD-095 step 3 remainder: the Interrupt category and InterruptSafe derivation from @isr/@interrupt/@interruptSafe roots are implemented but untested until Sema accepts those attributes (Sec 0.5 interrupts); Startup and Shutdown categories need initialization/shutdown roots in the call graph; canonical target refinements (vector, priority, masking domain, core) need target facts. Tests T26-T28 refinement rows when available.'
@@ -417,14 +429,39 @@ integrations:
     implemented:
       - id: ATOM-000032
         description: 'MD-095 emission gate (2026-11-26; atomics.md §§ 37A(12)-(13), 47(9)-(10)): EmitWithOptions consumes the plan''s capability facts through the Semantic IR evidence and runs VerifyAtomicEmissionEvidence first; any open obligation (incomplete atomic layout, unresolved reachability, missing plan fact, including every ISR/nonblocking one) stops emission with AtomicCapabilityEvidenceError naming the operation, context and missing fact and no output; fully supported atomics still stop at the missing atomic lowering as the existing UnsupportedLoweringError implementation limitation, so nothing is ever emitted as an ordinary, volatile, weaker or blocking substitute. The CLI fence route now reports the missing evidence on registered targets. Tests: TestAtomicEmissionGate (T52, T55, T58, T59), TestAtomicFenceEmitRoutes.'
-    remaining:
       - id: ATOM-000033
         description: 'Preserve or strengthen requested order; never weaken. MD-095 T57: a stronger implementation order only with an atomics.md § 47 compatibility proof that keeps the source orders in the evidence.'
+        verifications:
+          - command: sec-mlir-opt mlir/test/Conversion/SecToLLVM/atomics.mlir --sec-lower-to-llvm | FileCheck --check-prefix=LLVM
+            result: PASS every load, store, read-modify-write and compare-exchange order reaches LLVM unchanged; Sec never strengthens or weakens one
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: ATOM-000034
         description: Return failed CompareExchange observed value from the same atomic operation (MD-095 T63).
+        verifications:
+          - command: SEC_MLIR_BIN=build/sec-mlir/bin go test ./cmd/compiler -run ^TestNativeAtomic|^TestAtomicFenceEmitRoutes$
+            result: PASS the NotExchanged value and the flag come from the one cmpxchg, with no later load
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: ATOM-000035
         description: Preserve fence and release-sequence semantics.
+        verifications:
+          - command: SEC_MLIR_BIN=build/sec-mlir/bin go test ./cmd/compiler -run ^TestNativeAtomic|^TestAtomicFenceEmitRoutes$
+            result: PASS four system threads lose no modification, and an acquire that reads a release store sees the earlier ordinary writes
+            date: "2027-01-01"
+        completed: "2027-01-01"
+    remaining: []
     partial: []
+    code:
+      - mlir/include/sec/Dialect/Sec/SecAtomicOps.td
+      - mlir/lib/Dialect/Sec/AtomicOps.cpp
+      - mlir/lib/Conversion/SecToLLVM/Atomics.cpp
+      - internal/lowering/secmlir/atomic_emit.go
+      - internal/ir/semantic/atomic_receivers.go
+    tests:
+      - mlir/test/Conversion/SecToLLVM/atomics.mlir
+      - mlir/test/Dialect/Sec/invalid-atomics.mlir
+      - cmd/compiler/atomic_native_test.go
   - id: platform.atomics-v2
     area: compilation-plan-atomic-capability
     lifecycle:
@@ -441,6 +478,8 @@ integrations:
       - internal/layout/atomic_realization.go
       - internal/layout/atomic_context.go
       - internal/layout/atomic_producer.go
+      - internal/platform/target/atomic_facts.go
+      - internal/layout/atomic_table.go
     tests:
       - internal/layout/atomic_capabilities_test.go
       - internal/platform/target/atomic_capabilities_test.go
@@ -450,6 +489,7 @@ integrations:
       - testdata/sema/atomics/realization_invalid.sec
       - internal/layout/atomic_context_test.go
       - internal/layout/atomic_producer_test.go
+      - internal/platform/target/atomic_facts_test.go
     implemented:
       - id: ATOM-000036
         description: 'MD-095 step 1 capability key migration (2026-11-24; atomics.md § 37A(4)-(9); correction § 9(2)): internal/layout AtomicRequirement now carries SemanticTypeID (validation/diagnostics only), source Provenance and an AtomicCapabilityKey (CarrierTypeID, IntegerStorage representation whose width is the access extent, power-of-two guaranteed alignment, operation, orders, canonical AtomicContext Ordinary/Task/Thread/Interrupt/Startup/Shutdown, NoBlocking, InterruptSafe, AtomicContextRefinement); facts and lookups are keyed by the carrier key, so equivalent nominal, named-layer, generic and RawPtr-pointee types share one entry while raw-pointer, bool and signed carriers stay distinct; free-string contexts, Interrupt without InterruptSafe, a vector outside Interrupt, zero or mismatched size/alignment, float representations and semantic identity on a Fence are rejected. AtomicContextViolation reports the key. Tests: TestAtomicCapabilitiesExactKeys, TestAtomicCapabilitiesShareCarrier, TestAtomicCapabilitiesRejectIncompleteFacts, TestAtomicCapabilitiesUnknownAndFence (T01-T04, T08, T10-T12, T20, T23, T45, T50), registry and Sema fixtures migrated. Refinement derivation is completed by step 4 below.'
@@ -463,9 +503,17 @@ integrations:
         description: Plan freezing rejects a supported realization unless Blocking is proven No when NoBlocking or InterruptSafe is required, and InterruptSafe is separately proven Yes when required. Known violations and missing property proofs are distinct typed AtomicContextViolation errors retaining exact requirement/implementation evidence; errors include target/profile context and preserve every failed guarantee. Native, intrinsic, primitive and emulated mechanisms use the same checks; a lock-free claim or interrupt-related name never substitutes for context proof. Validation occurs before publishing the immutable table and never selects a fallback. Unknown or denied capability facts remain non-affirmative without inventing Sema's Unknown policy. This completes the represented plan model and context checks; source-to-requirement production, source diagnostics and concrete registered-target guarantees remain under concurrency.atomics-v2/tooling.atomics-v2 and MD-095, and backend consumption/lowering remains under lowering.atomics-v2.
       - id: ATOM-000041
         description: 'MD-095 step 4, producer derivation and lookup validation (2026-11-24; atomics.md § 37A(8)-(14); platform_model.md §§ 9, 14, 21): WithAtomicCapabilityRules expands a verified representation/operation fact over its explicitly covered finite context refinements into the same validated immutable exact-key snapshot. Each derived key retains the exact carrier, representation, access extent, guaranteed alignment, operation, orders, context constraints, implementation identity and provenance; no wildcard, similarly sized carrier, stronger order or category-only fallback. Missing or partial refinement evidence stays Unknown, explicit vector denials remain Unsupported, and duplicate/conflicting derivations fail before publication. AtomicProfilePolicy supplies independent plan-wide Enabled/Disabled/NotApplicable activation (missing evidence remains unknown); operation/context facts cannot override it. Queries retain physical availability and profile activation separately even on an optional capability miss. Schema /3 and fingerprints cover activation and all derived key meanings; producer order and descriptive provenance do not affect identity. Registry projection preserves derived facts and activation. Tests T26-T28, T34-T38, T48-T50, T62 use synthetic proofs and cover 64-bit operations on a 32-bit plan, independent equal-width targets, operation-specific denial, unknown optional entries versus invalid required plan facts, immutable producer/query data and cross-plan rejection. Registered target support/alignment, source evidence production and executable gates remain their separately tracked steps.'
-    remaining:
       - id: ATOM-000042
         description: 'MD-095 step 7, real-target verification (correction §§ 9(3), 11(3)): establish atomic capability facts and atomic storage-alignment facts (ResolvedScalarPlan.AtomicAlignments; until then every registered Atomic[T] layout is incomplete) for registered targets only from verified producer data or derivation rules, with provenance; synthetic fixtures test the model and never establish support; no fabricated default support.'
+        verifications:
+          - command: go test ./internal/platform/target -run ^TestAtomicFactsMatchCodeGeneration$|^TestRegisteredAtomicFacts$
+            result: PASS facts and alignments for amd64, arm64 and armv7, each operation compiled for every registered triple without a helper call; other architectures stay Unknown
+            date: "2027-01-01"
+        completed: "2027-01-01"
+    remaining:
+      - id: ATOM-000043
+        description: 'Verified atomic facts for what is still Unknown: raw-pointer carriers (Atomic[RawPtr[T]] needs an atomic representation in the layout service and a pointer access in the lowering), and the architectures armv6, riscv64 and Cortex-M (in-line widths only, chosen by CPU features). Until then these requests stay unproven and emission stops with S1265 or S1266.'
+        created: "2027-01-01"
     verifications:
       - command: go test -race -p 4 ./internal/layout ./internal/platform/target -count=1; go vet ./internal/layout ./internal/platform/target ./internal/codegen/targetplan
         result: passed on 2026-11-24; immutable producer and query snapshots, profile-bound evidence and fingerprints

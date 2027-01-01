@@ -187,3 +187,32 @@ fn Inspect() int {
 		})
 	}
 }
+
+// An enum error beside an owning success value is read as a copy, because it is
+// compared by value; the owning value stays in its place.
+// Rules: rules/errors/errorhandling.md — §§ 15.3, 27.2b.
+func TestEnumErrorPatternBesideAnOwnedValueLowers(t *testing.T) {
+	module, err := analyzedModule(t, `module main
+enum IOError error { InvalidValue, NotFound }
+fn Read(fail: bool) Result[int[], IOError] {
+  if fail { return Err(IOError.NotFound) }
+  let mut values: int[]
+  return Ok(<-values)
+}
+fn Classify(fail: bool) int {
+  match Read(fail) {
+    Ok(_) => return 1
+    Err(IOError.InvalidValue) => return 10
+    Err(.NotFound) => return 20
+  }
+}`, 26)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(module); err != nil {
+		t.Fatal(err)
+	}
+	if text := Format(module); !strings.Contains(text, "enum.compare") || !strings.Contains(text, "place.union-payload") {
+		t.Fatal(text)
+	}
+}

@@ -1,0 +1,41 @@
+module main
+
+type Point struct {
+    X: int,
+    Y: int,
+}
+type Corner Point in [Point { X: 0, Y: 0 }, Point { X: 1, Y: 1 }]
+type Pair int[2] in [[1, 2], [3, 4]]
+type Figure union {
+    Dot,
+    Circle(int),
+    Box { W: int, H: int },
+}
+type Known Figure in [Figure.Dot, Figure.Circle(3), Figure.Box { W: 1, H: 2 }]
+
+type Row struct {
+    At: Corner,
+    Two: Pair,
+}
+static let Home: Corner := Corner { X: 1, Y: 1 }
+
+@noPanic
+fn Build(c: Corner) int {
+    let a := Corner { X: 1, Y: 1 }
+    let b := Corner(Point { X: 0, Y: 0 })
+    let p: Pair := [3, 4]
+    let q := Pair([1, 2])
+    let r: Pair := [1..2]
+    let k := Known.Circle(3)
+    let d := Known(Figure.Dot)
+    let w := Row { At: Corner { X: 0, Y: 0 } }
+    discard k
+    discard d
+    discard a
+    discard b
+    discard p
+    discard q
+    discard r
+    discard w
+    return c.X
+}

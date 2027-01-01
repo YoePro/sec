@@ -50,8 +50,12 @@ type ResolvedContractPredicate struct {
 	// Variants are the declared positions of the members of an In check on a
 	// union without payloads.
 	Variants []int
-	// Equality compares two direct elements of a Unique check with their own
-	// `==`; nil when that equality has no runtime plan.
+	// Members are the values of an In check on a struct, fixed array or union
+	// with payloads, as resolved construction trees in declaration order.
+	Members []DefaultResolution
+	// Equality compares two direct elements of a Unique check, or the whole
+	// value of an In check over Members, with their own `==`; nil when that
+	// equality has no runtime plan.
 	Equality *ResolvedStructEqualityField
 }
 
@@ -107,6 +111,9 @@ func (a *Analyzer) recordNamedContractConversion(call *ast.CallExpression, targe
 		// A constant argument was already proved against every contract
 		// (contracts.md § 12(1)); its plan has no runtime predicate.
 		decided := len(call.Arguments) == 1 && fixedArrayContractsDecided(target)
+		if !decided && len(call.Arguments) == 1 && hasContracts(target) {
+			_, decided = a.constantAggregateConversion(target, call.Arguments[0])
+		}
 		if !decided && (len(call.Arguments) != 1 || !hasContracts(target) || !isIntegerType(target) && target.Kind != FloatType) {
 			return
 		}
@@ -141,6 +148,15 @@ func (a *Analyzer) recordNamedContractConversion(call *ast.CallExpression, targe
 	}
 	if payloadlessUnion(carrier) {
 		recordUnionContractConversion(&plan, a.namedRepresentation(source))
+		a.publishNamedContractProofs(call, plan)
+		return
+	}
+	if carrier.Kind == StructType || carrier.Kind == UnionType {
+		if !sameConcreteType(a.namedRepresentation(source), carrier) {
+			plan.Unavailable = "intrinsic conversion from " + typeDisplayName(source) + " to " + typeDisplayName(carrier)
+		} else if runtime {
+			a.completeAggregateContractPlan(&plan)
+		}
 		a.publishNamedContractProofs(call, plan)
 		return
 	}
@@ -202,11 +218,11 @@ func (a *Analyzer) completeScalarContractPlan(plan *ResolvedNamedContractConvers
 	switch {
 	case floating && format != 32 && format != 64:
 		plan.Unavailable = "float carrier without a resolved binary format"
-	case floating && !sameConcreteType(source, carrier):
+	case floating && !sameConcreteType(source, carrier) && !a.namedOverCarrier(source, carrier):
 		plan.Unavailable = "intrinsic conversion from " + typeDisplayName(source) + " to " + typeDisplayName(carrier)
 	case !floating && !isBuiltinConversionInteger(carrier) && carrier.Name != "byte":
 		plan.Unavailable = "constrained " + typeDisplayName(carrier) + " carrier"
-	case sameConcreteType(source, carrier):
+	case sameConcreteType(source, carrier) || a.namedOverCarrier(source, carrier):
 	case isBuiltinConversionInteger(source) || source.Name == "byte":
 		var constant *big.Int
 		if value, ok := a.integerConstantValue(argument); ok {
@@ -262,6 +278,13 @@ func (a *Analyzer) completeScalarContractPlan(plan *ResolvedNamedContractConvers
 		}
 		plan.Predicates = append(plan.Predicates, predicate)
 	}
+}
+
+// namedOverCarrier reports a unit-free named source of the target's carrier: its
+// value is read as the carrier before the contracts apply.
+// Rules: rules/types/contracts.md — §§ 12, 13; rules/types/types.md — Named types.
+func (a *Analyzer) namedOverCarrier(source, carrier Type) bool {
+	return source.Named && !hasUnitSemantics(source) && source.Dimension.IsZero() && sameConcreteType(a.namedRepresentation(source), carrier)
 }
 
 // recordFixedScaleDecimalConversion completes the plan of a runtime
@@ -442,11 +465,11 @@ func baseFloatBits(bound *big.Rat, format uint16) uint64 {
 // constrained named fixed array (contracts.md § 9). The source must already
 // be the carrier array. Its extent is part of the type, so every length and
 // notEmpty contract is decided here (an unsatisfied one was rejected as an
-// unsatisfiable contract set); only unique needs a runtime predicate, which
-// compares every pair of direct elements (§ 9(8)).
+// unsatisfiable contract set); unique compares every pair of direct elements
+// (§ 9(8)) and membership the whole value (§ 5(3)).
 // Rules: rules/types/contracts.md — §§ 9(4), 9(6)-(8), 13.1.
 func (a *Analyzer) recordFixedArrayContractConversion(call *ast.CallExpression, plan *ResolvedNamedContractConversion, source Type, runtime bool) {
-	length, fixed := FixedArrayLength(plan.CarrierType)
+	_, fixed := FixedArrayLength(plan.CarrierType)
 	switch {
 	case !fixed:
 		plan.Unavailable = "constrained " + typeDisplayName(plan.CarrierType) + " carrier requires named collection length/equality and failure-ownership plans"
@@ -457,38 +480,7 @@ func (a *Analyzer) recordFixedArrayContractConversion(call *ast.CallExpression, 
 	case !runtime:
 		return
 	}
-	for index, contract := range plan.TargetType.Contracts {
-		switch c := contract.(type) {
-		case LengthContract:
-			if c.Value == nil || !knownLengthSatisfiesContract(length, c) {
-				plan.Unavailable = c.Name + " contract not proved by the fixed extent"
-				return
-			}
-		case MarkerContract:
-			switch c.Name {
-			case "notEmpty":
-				if length.Sign() == 0 {
-					plan.Unavailable = "notEmpty contract on an empty fixed array"
-					return
-				}
-			case "unique":
-				if length.Cmp(big.NewInt(1)) > 0 {
-					predicate := resolvedContractPredicate(plan.TargetType, index)
-					predicate.Kind = "Unique"
-					if part, unavailable := a.equalityPart(0, "element", *plan.CarrierType.Element, 0); unavailable == "" {
-						predicate.Equality = &part
-					}
-					plan.Predicates = append(plan.Predicates, predicate)
-				}
-			default:
-				plan.Unavailable = c.Name + " contract on a fixed-array carrier"
-				return
-			}
-		default:
-			plan.Unavailable = "contract family without a runtime fixed-array plan"
-			return
-		}
-	}
+	a.completeAggregateContractPlan(plan)
 }
 
 // fixedArrayContractsDecided reports a constrained named fixed array whose

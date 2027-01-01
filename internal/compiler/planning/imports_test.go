@@ -82,7 +82,7 @@ func TestImportsLoadOneModuleGraph(t *testing.T) {
 		"app/app.sec":             "module app\n\nimport \"orders\"\n\nfn Main() int { return orders.Total() }\n",
 		"orders/orders.sec":       "module orders\n\nimport \"rates\"\n\nfn Total() int { return rates.Rate() }\n",
 		"orders/orders_test.sec":  "module orders\n\nfn Helper() int { return 1 }\n",
-		"orders/windows_only.sec": "@target(os: \"windows\")\nmodule orders\n\nfn Total() int { return 2 }\n",
+		"orders/windows_only.sec": "#target(os: \"windows\")\nmodule orders\n\nfn Total() int { return 2 }\n",
 		"rates/rates.sec":         "module rates\n\nfn Rate() int { return 3 }\n",
 	})
 	command, issues := loadImports(root, nil, func(imports *Imports) { imports.StopAtFirst = true })
@@ -122,7 +122,7 @@ func TestImportsReportProblems(t *testing.T) {
 	root := writeProject(t, map[string]string{
 		".sec/sec.toml":     importProject,
 		"app/app.sec":       "module app\n\nimport \"missing\"\nimport \"windows\"\nimport \"tests/tools\"\nimport \"rates\"\n",
-		"windows/win.sec":   "@target(os: \"windows\")\nmodule windows\n",
+		"windows/win.sec":   "#target(os: \"windows\")\nmodule windows\n",
 		"tests/tools/a.sec": "module tools\n",
 		"rates/rates.sec":   "module rates\n\nfn Rate() int { return 3 }\n",
 	})

@@ -1,0 +1,85 @@
+#target(os: "linux")
+module dirs
+
+/*
+ * Sec Standard Library - os/dirs
+ *
+ * File:        stdlib/os/dirs/directories.linux.any.sec
+ * Module:      dirs
+ * Revision:    1
+ * Updated:     2027-01-01
+ *
+ * Purpose:
+ * Applies the XDG Base Directory Specification and the POSIX variables HOME and
+ * TMPDIR.
+ *
+ * Standards:
+ * - XDG Base Directory Specification 0.8
+ *     https://specifications.freedesktop.org/basedir-spec/0.8/
+ * - POSIX.1-2024 section 8.3
+ *     https://pubs.opengroup.org/onlinepubs/9799919799/basedefs/V1_chap08.html
+ *
+ * Rulebook:
+ * stdlib/os/dirs/std-os-dirs.md § 5
+ */
+
+let _homeVariable:      string := "HOME"
+let _configVariable:    string := "XDG_CONFIG_HOME"
+let _cacheVariable:     string := "XDG_CACHE_HOME"
+let _dataVariable:      string := "XDG_DATA_HOME"
+let _temporaryVariable: string := "TMPDIR"
+let _configSuffix:      string := ".config"
+let _cacheSuffix:       string := ".cache"
+let _dataSuffix:        string := ".local/share"
+
+/** Returns an absolute HOME. Empty and relative values are not usable. */
+fn _HomePath(home: Option[string]) Result[string, DirectoryError] {
+    return match _Absolute(home) {
+        Some(path) => Ok(path)
+        None       => Err(DirectoryError.NotAvailable)
+    }
+}
+
+/** Returns an XDG directory, or its default below the home directory. */
+fn _BasePath(configured: Option[string], home: Option[string], suffix: string) Result[string, DirectoryError] {
+    match _Absolute(configured) {
+        Some(path) => {
+            return Ok(path)
+        }
+        None => {
+        }
+    }
+
+    let base          := try _HomePath(home)
+    let mut separator := "/"
+    if base.ByteAt(base.SizeOf - 1) == byte('/') {
+        separator = ""
+    }
+    let path := try base + separator + suffix {
+        Err(cause) => return Err(DirectoryError.Allocation(cause))
+    }
+    return Ok(path)
+}
+
+/** Returns an absolute TMPDIR, or the directory every Linux system has. */
+fn _TemporaryPath(configured: Option[string]) Result[string, DirectoryError] {
+    return match _Absolute(configured) {
+        Some(path) => Ok(path)
+        None       => Ok("/tmp")
+    }
+}
+
+/** Keeps only an absolute path; the XDG specification ignores others. */
+fn _Absolute(value: Option[string]) Option[string] {
+    match value {
+        Some(path) => {
+            if path.SizeOf != 0 && path.ByteAt(0) == byte('/') {
+                return Some(path)
+            }
+            return None
+        }
+        None => {
+            return None
+        }
+    }
+}

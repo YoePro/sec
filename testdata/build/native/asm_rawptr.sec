@@ -13,7 +13,7 @@ unsafe fn write(fd: uint64, ptr: RawPtr[byte], len: uint64) int64 {
                 rsi(ptr)
                 rdx(len)
             outputs:
-                rax(result)
+                rax(result: int64)
             clobbers:
                 rcx
                 r11

@@ -1,0 +1,9 @@
+module main
+// want: join requires
+
+enum Failure error { No }
+type Wrapped[T] T
+type Inner Task[int]
+type Job Wrapped[Inner]
+
+fn Run(work: ref Job) void { join work }

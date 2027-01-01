@@ -1,0 +1,23 @@
+// Rules: rules/declarations/lambda-functions.md § 16
+// want: cannot copy-capture move-only value r
+module main
+
+type Res struct {
+    N: int,
+}
+
+let mut Log := 0
+
+impl Res {
+    free {
+        Log += self.N
+    }
+}
+
+fn main() int {
+    let r := Res { N: 1 }
+    let f := capture(r) fn() int {
+        return r.N
+    }
+    return f()
+}

@@ -1,0 +1,16 @@
+// Rules: rules/declarations/generics.md § 3
+// want: Pair
+module main
+
+type Pair[A, B] struct {
+    A: A,
+    B: B,
+}
+
+fn Use(p: Pair[int]) int {
+    return 0
+}
+
+fn main() int {
+    return 0
+}

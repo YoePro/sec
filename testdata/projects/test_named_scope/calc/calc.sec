@@ -1,0 +1,3 @@
+module calc
+
+fn Answer() int { return 42 }

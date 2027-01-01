@@ -1,0 +1,8 @@
+// Rules: rules/declarations/lambda-functions.md § 29
+// want: null
+module main
+
+fn main() int {
+    let f: fn() int := null
+    return f()
+}

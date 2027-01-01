@@ -98,12 +98,20 @@ fn Shared() int {
 	return f()
 }
 
-fn Each(f: mut fn(int) void) void {
+// A closure that changes what it borrows may not be copied, so it travels
+// under a type that forbids copies (lambda-functions.md § 48).
+@noCopy
+type Step mut fn(int) void
+
+@noCopy
+type Visit[T] mut fn(ref T) void
+
+fn Each(-> f: Step) void {
 	let mut g :<- f
 	for i in 1..4 { g(i) }
 }
 
-fn Fold[T](xs: ref T[], f: mut fn(ref T) void) void {
+fn Fold[T](xs: ref T[], -> f: Visit[T]) void {
 	let mut g :<- f
 	for ref x in xs { g(x) }
 }
@@ -116,9 +124,9 @@ fn Changed() int {
 		add(5)
 		add(6)
 	}
-	Each(capture(ref mut sum) fn(v: int) void { *sum += v })
+	Each(Step(capture(ref mut sum) fn(v: int) void { *sum += v }))
 	let items := [Item{ Count: 1, Name: "a" }, Item{ Count: 2, Name: "b" }]
-	Fold(ref items[..], capture(ref mut sum) fn(p: ref Item) void { *sum += p.Count })
+	Fold(ref items[..], Visit[Item](capture(ref mut sum) fn(p: ref Item) void { *sum += p.Count }))
 	return sum
 }
 

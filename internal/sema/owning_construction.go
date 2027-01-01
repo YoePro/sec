@@ -136,7 +136,8 @@ func (a *Analyzer) checkUnionPayloadOperand(owner Type, variant UnionVariant, fi
 	}
 	if !a.canInitialize(expected, actual, value) {
 		if field == "" {
-			if !a.reportCallableRequirementErasure(expressionToken(value), expected, actual, value, "%s variant %s.%s payload must be %s, got %s", sumSourceKind(owner), typeDisplayName(owner), variant.Name, typeDisplayName(expected), typeDisplayName(actual)) {
+			if !a.reportCallableRequirementErasure(expressionToken(value), expected, actual, value, "%s variant %s.%s payload must be %s, got %s", sumSourceKind(owner), typeDisplayName(owner), variant.Name, typeDisplayName(expected), typeDisplayName(actual)) &&
+				!a.reportCallableCopyErasure(expressionToken(value), expected, actual, value, "%s variant %s.%s payload must be %s, got %s", sumSourceKind(owner), typeDisplayName(owner), variant.Name, typeDisplayName(expected), typeDisplayName(actual)) {
 				a.addTaskCategoryError(expressionToken(value), owner, "%s variant %s.%s payload must be %s, got %s", sumSourceKind(owner), typeDisplayName(owner), variant.Name, typeDisplayName(expected), typeDisplayName(actual))
 			}
 		} else {

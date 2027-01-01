@@ -37,7 +37,8 @@ func TestInterfaceCallSelectionBecomesASlotCall(t *testing.T) {
 		call := fn.Body.Statements[0].(*ast.ReturnStatement).Value.(*ast.CallExpression)
 		target, _ := analyzer.ResolvedCallTarget(call)
 		owner, _ := analyzer.TypeOf(call.Callee.(*ast.MemberExpression).Object)
-		b := &builder{analyzer: analyzer, maxPackage: 19, module: &Module{Types: NewTypeTable()}}
+		b := &builder{analyzer: analyzer, maxPackage: 19, module: &Module{Types: NewTypeTable()},
+			definedEnums: map[TypeID]bool{}, definedUnions: map[TypeID]bool{}, definedStructs: map[TypeID]bool{}}
 		fb := functionBuilder{owner: b}
 		slot, _, err := fb.interfaceSlotCall(owner, sema.InterfaceSlotMethod, target.Function, call.Token)
 		if err != nil {

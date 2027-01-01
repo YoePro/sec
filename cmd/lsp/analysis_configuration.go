@@ -84,6 +84,7 @@ func lspPlanRequest(sourcePath string, overlay sourceOverlay, platform platformt
 	}
 	if plan, resolved := selectedLSPPlan(sourcePath, overlay); !resolved || plan.TargetOS == platform.OS && plan.TargetArch == platform.Arch {
 		request.Target, request.Variant = selected.LogicalTarget, selected.Variant
+		request.BuildProfile = selected.Profile
 	}
 	return request
 }

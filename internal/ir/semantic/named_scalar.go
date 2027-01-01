@@ -20,6 +20,9 @@ func (b *builder) internNamedScalar(t sema.Type) (TypeID, error) {
 		underlying, found = *t.NamedBase, true
 	} else if isQuantitySemaType(t) {
 		underlying, found = sema.UnnamedQuantity(t), true
+	} else if t.Kind == sema.FunctionType && t.FunctionReturnType != nil {
+		// A detached type argument keeps the whole signature with the name.
+		underlying, found = callableCarrier(t), true
 	}
 	if !found || t.Underlying == t.Name {
 		return 0, &UnsupportedFeatureError{Feature: "unresolved scalar base for " + t.Name, Package: b.maxPackage}

@@ -1,0 +1,14 @@
+// Rules: rules/declarations/lambda-functions.md § 4
+module main
+
+fn main() int {
+    let bump := fn(value: ref mut int) void {
+        *value += 1
+    }
+    let read := fn(value: ref int) int {
+        return *value
+    }
+    let mut n := 4
+    bump(ref mut n)
+    return read(ref n) - 5
+}

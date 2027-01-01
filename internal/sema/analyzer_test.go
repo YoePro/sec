@@ -7414,7 +7414,7 @@ fn MissingArgs(value: Box) void {
 
 	_, errors := analyzeSourceWithAnalyzerRaw(t, input)
 	expected := []string{
-		`duplicate generic parameter "T" at 4:19`,
+		"duplicate generic parameter T at 4:19",
 		"Box requires 1 generic arguments, got 2 at 12:20",
 		"int is not generic at 15:22",
 		"Box requires 1 generic arguments, got 0 at 18:23",
@@ -7637,7 +7637,7 @@ fn Test() int {
 
 	errors := analyzeSourceRaw(t, input)
 	expected := []string{
-		"cannot infer generic arguments for Same at 9:9",
+		"cannot infer generic parameter T for Same: argument 2 gives string, but it is already int at 9:9",
 	}
 	assertSemaErrors(t, errors, expected)
 }
@@ -7712,7 +7712,7 @@ fn Use() int {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"cannot infer remaining generic arguments for Phantom at 9:9",
+		"cannot infer generic parameter Second for Phantom at 9:9",
 	})
 }
 
@@ -7744,7 +7744,7 @@ fn GenericArgumentsOnNonGenericFunction() int {
 	errors := analyzeSourceRaw(t, input)
 	expected := []string{
 		"argument 1 to Identity must be int, got string at 13:23",
-		"Identity requires 1 explicit generic arguments, got 2 at 17:9",
+		"too many explicit generic arguments for Identity: it has 1, got 2 at 17:9",
 		"function NonGeneric is not generic at 21:9",
 	}
 	assertSemaErrors(t, errors, expected)
@@ -8590,7 +8590,7 @@ func TestGenericsInvalidFixture(t *testing.T) {
 
 	errors := analyzeSourceRaw(t, supportedGenericsInvalidFixture(string(input)))
 	expected := []string{
-		`duplicate generic parameter "T" at 11:19`,
+		"duplicate generic parameter T at 11:19",
 		"unknown generic parameter U in impl target Box at 105:10",
 		"Box requires 1 generic arguments, got 0 at 108:6",
 		"Invalid: recursive by-value struct layout has infinite size: Node[T].next (stores Node[T]) -> Node[T] at 98:5, layout declaration Node[T] at 97:6",
@@ -8599,9 +8599,9 @@ func TestGenericsInvalidFixture(t *testing.T) {
 		"Box requires 1 generic arguments, got 2 at 64:35",
 		"int is not generic at 67:44",
 		"function DifferentInstantiations must return Box[string], got Box[int] at 71:12",
-		"cannot infer generic arguments for Same at 76:12",
+		"cannot infer generic parameter T for Same: argument 2 gives string, but it is already int at 76:12",
 		"argument 1 to Identity must be int, got string at 82:26",
-		"Identity requires 1 explicit generic arguments, got 2 at 86:12",
+		"too many explicit generic arguments for Identity: it has 1, got 2 at 86:12",
 		"function NonGeneric is not generic at 94:12",
 	}
 	assertSemaErrors(t, errors, expected)

@@ -1,0 +1,13 @@
+// Rules: rules/declarations/lambda-functions.md § 32
+module main
+
+fn main() int {
+    @noPanic
+    let same := fn(value: bool) bool {
+        return value
+    }
+    if same(true) {
+        return 0
+    }
+    return 1
+}

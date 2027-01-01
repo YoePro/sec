@@ -277,6 +277,8 @@ type CallableCapabilityFact struct {
 	Spelling              string
 	InvocationRequirement string
 	ConsumesCallable      bool
+	// CopyRestriction says why a value may move but not be copied, or is empty.
+	CopyRestriction string
 }
 
 // ResolvedConstruction records the init overload selected by a new
@@ -1184,6 +1186,7 @@ func CallableCapabilityFactOf(typ Type) (CallableCapabilityFact, bool) {
 			Capability:            CallableMutable,
 			Spelling:              "mut fn",
 			InvocationRequirement: "mutable/exclusive callable access",
+			CopyRestriction:       callableCopyRestriction(typ),
 		}, true
 	case CallableConsuming:
 		return CallableCapabilityFact{
@@ -1191,12 +1194,14 @@ func CallableCapabilityFactOf(typ Type) (CallableCapabilityFact, bool) {
 			Spelling:              "-> fn",
 			InvocationRequirement: "owned callable access",
 			ConsumesCallable:      true,
+			CopyRestriction:       callableCopyRestriction(typ),
 		}, true
 	default:
 		return CallableCapabilityFact{
 			Capability:            CallableShared,
 			Spelling:              "fn",
 			InvocationRequirement: "shared reusable callable access",
+			CopyRestriction:       callableCopyRestriction(typ),
 		}, true
 	}
 }

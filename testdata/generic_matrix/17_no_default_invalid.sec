@@ -1,0 +1,12 @@
+// Rules: rules/declarations/generics.md § 17
+// want: default
+module main
+
+fn Make[T]() T {
+    let mut value: T
+    return <-value
+}
+
+fn main() int {
+    return 0
+}

@@ -1,0 +1,14 @@
+// Rules: rules/declarations/lambda-functions.md § 35
+// want: break is only valid inside a loop
+module main
+
+fn main() int {
+    for i in 0..<3 {
+        let f := fn() void {
+            break
+        }
+        f()
+        discard i
+    }
+    return 0
+}

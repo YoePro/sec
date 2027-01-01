@@ -1,0 +1,11 @@
+// Rules: rules/declarations/lambda-functions.md § 13
+// want: cannot access outer variable factor without explicit capture
+module main
+
+fn main() int {
+    let factor := 2
+    let f := fn(v: int) int {
+        return v * factor
+    }
+    return f(1)
+}

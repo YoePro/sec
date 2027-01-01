@@ -1,0 +1,35 @@
+// Rules: rules/declarations/generics.md § 22
+module main
+
+interface From[T] {
+    fn Take(value: T) int
+}
+
+type P struct {
+    N: int,
+}
+
+impl P implements From[int], From[bool] {
+    fn Take(value: int) int {
+        return value + self.N
+    }
+    fn Take(value: bool) int {
+        if value {
+            return 50
+        }
+        return self.N
+    }
+}
+
+fn Ints(f: ref From[int]) int {
+    return f.Take(2)
+}
+
+fn Any[T, F: From[T]](f: ref F, ->v: T) int {
+    return f.Take(<-v)
+}
+
+fn main() int {
+    let p := P { N: 1 }
+    return Ints(ref p) + Any[int](ref p, 3) + Any[bool](ref p, true) - 57
+}

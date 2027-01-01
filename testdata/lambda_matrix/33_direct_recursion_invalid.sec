@@ -1,0 +1,10 @@
+// Rules: rules/declarations/lambda-functions.md § 33
+// want: lambda cannot refer to factorial, the binding its let is initializing
+module main
+
+fn main() int {
+    let factorial := fn(value: int) int {
+        return value * factorial(value - 1)
+    }
+    return factorial(3)
+}

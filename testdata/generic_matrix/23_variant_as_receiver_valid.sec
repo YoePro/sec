@@ -1,0 +1,42 @@
+// Rules: rules/declarations/generics.md § 23
+module main
+
+enum Mode[T] {
+    Low  = 1
+    High = 2
+}
+
+impl Mode[T] {
+    fn Level() int {
+        return int(self)
+    }
+}
+
+type Opt[T] union {
+    Full(T)
+    Empty
+}
+
+impl Opt[T] {
+    fn Missing() bool {
+        return match self {
+            Full(_) => false
+            Empty   => true
+        }
+    }
+}
+
+fn Level[T](m: ref Mode[T]) int {
+    return m.Level() * 10
+}
+
+fn Missing[T](o: ref Opt[T]) bool {
+    return o.Missing()
+}
+
+fn main() int {
+    if !Opt[bool].Empty.Missing() || !Missing(Opt[int].Empty) || Missing(Opt[int].Full(3)) {
+        return 1
+    }
+    return Mode[bool].High.Level() + Level(Mode[int].Low) - 12
+}

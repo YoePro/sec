@@ -1,0 +1,5 @@
+module unselected
+
+fn Broken() int {
+    return "invalid"
+}

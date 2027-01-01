@@ -206,6 +206,10 @@ func (a *Analyzer) appendEscapeExpressionSteps(path *EscapeCausePath, expr ast.E
 		walk(expr.Left)
 		add("projection", "reference dependency is accessed through "+expr.String(), expr.Token)
 	case *ast.CallExpression:
+		if operand, converted := a.borrowKeepingConversion(expr); converted {
+			walk(operand)
+			return
+		}
 		resolved, known := a.resolvedCalls[expr]
 		if !known || !resolved.Function.HasReturnOrigin {
 			path.Incomplete = true

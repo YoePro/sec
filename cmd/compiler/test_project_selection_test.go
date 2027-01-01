@@ -15,9 +15,14 @@ import (
 // manifest into the repository's own source tree.
 // Rules: rules/tooling/cli.md §12; rules/projects/projects.md §4.
 func selectorProject(t *testing.T) string {
+	return projectSelectorFixture(t, "../../testdata/projects/test_selectors")
+}
+
+// projectSelectorFixture activates the supplied fixture's inert manifest.
+// Rules: rules/projects/projects.md §4; rules/tooling/cli.md §12.
+func projectSelectorFixture(t *testing.T, fixture string) string {
 	t.Helper()
 	root := t.TempDir()
-	const fixture = "../../testdata/projects/test_selectors"
 	if err := filepath.WalkDir(fixture, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err

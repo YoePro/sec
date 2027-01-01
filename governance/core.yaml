@@ -377,6 +377,10 @@ integrations:
     partial:
       - id: CORE-000082
         description: 'MD-091 stdlib execution (started 2026-12-28; narrowed 2026-12-29): the decoding, lossy, ownership and round-trip tests of stdlib/str run natively in builder, collect, edit, escape, join, naming, replace, split, transform and whitespace; split (35 tests) and transform (14) pass since tests keep the code they reach through function values. Left: the parts of case.sec, normalize.sec and whitespace.sec the owner has not implemented yet; the errors of net/http and its malformed-input tests'
+        verifications:
+          - command: SEC_MLIR_BIN="$PWD/build/sec-mlir/bin" go run -trimpath ./cmd/compiler test --json sec/stdlib/str/edit_test.sec (resource-scoped; complete original suite)
+            result: 'FAIL before execution, with a narrowed observed boundary. First retry reports three bare rune[] arguments to ref rune[] parameters in case.sec at72:39,141:47,145:47. With explicit owner authorization, those arguments now use ref runes[..] at the two _AppendLowercase calls and unicode.NextWordBoundary. Second complete-module retry emits none of those mismatches, but compilation still exits3 (go run wrapper1) on four pre-existing diagnostics: S3101 whitespace.sec389:9 and477:9; S3103 Normalize.value/form at normalize.sec54:14/29. JSON: one compilation-failed module, diagnostics4, selected0/passed0/skipped0/executed0. No native rune-edit conformance or point closure claimed. No other Sec files changed. TEST-000057 remains Remaining; CORE-000082 retains the broader owner-library work.'
+            date: "2026-12-31"
     remaining:
       - id: CORE-000083
         description: decimal/decimal128 ToString(format) and ToString(format, decimalSeparator, groupSeparator) are still placeholders returning ""; implement G, F<n>, N<n> and E<n> once MD-147 fixes the shared numeric format language, display precision and RoundingMode use

@@ -33,9 +33,10 @@ func (a *Analyzer) analyzeReturnStatement(functionName string, returnType Type, 
 	a.terminalReturnDepth++
 	defer func() { a.terminalReturnDepth-- }()
 	defer a.recordReferenceReturnUse(stmt.Value, returnType)
-	previousLambda := a.returnedLambda
+	previousLambda, previousReturned := a.returnedLambda, a.returnedValue
+	a.returnedValue = stmt.Value
 	a.returnedLambda, _ = stmt.Value.(*ast.LambdaExpression)
-	defer func() { a.returnedLambda = previousLambda }()
+	defer func() { a.returnedLambda, a.returnedValue = previousLambda, previousReturned }()
 
 	if a.currentFunctionMetadata.Initializer && functionName != "lambda" {
 		if stmt.Value == nil {

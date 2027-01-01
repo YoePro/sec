@@ -1,0 +1,46 @@
+// Rules: rules/declarations/generics.md § 9
+module main
+
+type Box[T] struct {
+    V: T,
+}
+
+impl Box[T] {
+    fn Map[U](f: fn(ref T) U) Box[U] {
+        return Box[U] { V: f(ref self.V) }
+    }
+    static fn Of[U](a: ref T, ->b: U) Box[U] {
+        discard a
+        return Box[U] { V: <-b }
+    }
+}
+
+type Plain struct {
+    N: int,
+}
+
+impl Plain {
+    fn Pick[T](on: bool, a: ref T) int {
+        discard a
+        if on {
+            return self.N
+        }
+        return 0
+    }
+}
+
+fn Even(n: ref int) bool {
+    return *n % 2 == 0
+}
+
+fn main() int {
+    let yes := true
+    let b   := Box[int] { V: 4 }
+    if !b.Map(Even).V {
+        return 1
+    }
+    if Box[bool].Of(ref yes, 9).V != 9 {
+        return 2
+    }
+    return Plain { N: 5 }.Pick(true, ref yes) - 5
+}

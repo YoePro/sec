@@ -12,7 +12,8 @@ import (
 
 // reportUnusedDeclarations runs every non-use proof (S3101-S3107) once the
 // analysis has otherwise succeeded: unresolved uses in invalid code are no
-// proof of non-use, and one proof must not suppress another (§ 22(5)).
+// proof of non-use, and one proof must not suppress another (§ 22(5)). A part
+// the parser recovered from is such code: its uses were never resolved.
 // Rules: rules/tooling/diagnostics.md — §§ 22(5), 22(5a).
 func (a *Analyzer) reportUnusedDeclarations(program *ast.Program) {
 	if a == nil || program == nil {
@@ -20,6 +21,11 @@ func (a *Analyzer) reportUnusedDeclarations(program *ast.Program) {
 	}
 	for _, err := range a.errors {
 		if err.Severity == diagnostics.SeverityError || err.Severity == "" {
+			return
+		}
+	}
+	for _, recovered := range a.recoveryAdmission {
+		if recovered {
 			return
 		}
 	}
@@ -186,7 +192,7 @@ func destructionIsObservable(typ Type) bool {
 // unused closure releases that value (§ 22(3)).
 // Rules: rules/tooling/diagnostics.md — § 22(3); rules/analysis/closure_analysis.md — § 24.
 func (a *Analyzer) closureEnvironmentDestructionIsObservable(value ast.Expression) bool {
-	lambda, ok := value.(*ast.LambdaExpression)
+	lambda, ok := a.convertedOperand(value).(*ast.LambdaExpression)
 	if !ok || lambda == nil {
 		return false
 	}

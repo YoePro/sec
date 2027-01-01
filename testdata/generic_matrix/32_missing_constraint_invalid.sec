@@ -1,0 +1,7 @@
+// Rules: rules/declarations/generics.md § 32
+// want: constraint
+module main
+
+fn Use[T: ](v: ref T) int { return 0 }
+
+fn main() int { return 0 }

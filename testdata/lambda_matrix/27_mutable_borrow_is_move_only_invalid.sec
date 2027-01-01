@@ -1,0 +1,13 @@
+// Rules: rules/declarations/lambda-functions.md § 27
+// want: cannot copy move-only value f
+module main
+
+fn main() int {
+    let mut n := 1
+    let mut f := capture(ref mut n) fn() void {
+        *n += 1
+    }
+    let mut g := f
+    g()
+    return 0
+}

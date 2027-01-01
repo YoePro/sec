@@ -1,0 +1,40 @@
+// Rules: rules/declarations/generics.md § 12
+module main
+
+interface Sized {
+    fn Size() int
+}
+
+interface Ranked {
+    fn Rank() int
+}
+
+interface Named {
+    fn Id() int
+}
+
+type P struct {
+    N: int,
+}
+
+impl P implements Sized, Ranked, Named {
+    fn Size() int {
+        return self.N
+    }
+    fn Rank() int {
+        return 10
+    }
+    fn Id() int {
+        return 100
+    }
+}
+
+fn All[T: Sized & Ranked & Named, U: Sized](a: ref T, b: ref U) int {
+    return a.Size() + a.Rank() + a.Id() + b.Size()
+}
+
+fn main() int {
+    let p := P { N: 1 }
+    let q := P { N: 2 }
+    return All(ref p, ref q) - 113
+}

@@ -50,7 +50,7 @@ func carrierTryHelp(actual Type, success Type, family string, expr ast.Expressio
 // Rules: rules/tooling/lsp.md — Unit actions; rules/types/units.md — LSP requirements;
 // rules/errors/error-handling.md — Simple try propagation.
 func (a *Analyzer) addTypeMismatchError(token lexer.Token, expected Type, actual Type, expr ast.Expression, format string, args ...any) {
-	if a.reportCallableRequirementErasure(token, expected, actual, expr, format, args...) {
+	if a.reportCallableRequirementErasure(token, expected, actual, expr, format, args...) || a.reportCallableCopyErasure(token, expected, actual, expr, format, args...) {
 		return
 	}
 	if help := taskFailureMismatchHelp(expected, actual); help != "" {

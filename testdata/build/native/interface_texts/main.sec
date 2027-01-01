@@ -1,0 +1,24 @@
+// Rules: rules/compiler/compiler_known_members.md §§ 15(3), 61A(3);
+// rules/declarations/interfaces.md § 7.2(3)-(5), (8).
+// A view made in one module answers ToString() in another: both build the same
+// table shape, also for an interface whose own module never asks for a text.
+module main
+
+import "lib"
+
+type Mine struct {
+    N: int,
+}
+
+impl Mine implements lib.Item {
+    fn Size() int {
+        return self.N
+    }
+}
+
+fn main() int {
+    let own  := lib.Own { N: 1 }
+    let told := lib.Told { N: 1 }
+    let mine := Mine { N: 1 }
+    return lib.Here("lib.Own") + lib.Differs(ref own, "lib.Own") * 4 + lib.Differs(ref told, "told") * 8 + lib.Differs(ref mine, "main.Mine") * 16
+}

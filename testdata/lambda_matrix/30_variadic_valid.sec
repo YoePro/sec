@@ -1,0 +1,13 @@
+// Rules: rules/declarations/lambda-functions.md § 30
+module main
+
+fn main() int {
+    let sum := fn(values: ...int) int {
+        let mut total := 0
+        for value in values {
+            total += value
+        }
+        return total
+    }
+    return sum(1, 2, 3) + sum() - 6
+}

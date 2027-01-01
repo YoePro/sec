@@ -103,11 +103,12 @@ fn NamedGuard(-> guard: Held) void {
     discard guard
 }
 
-type CallbackBox struct { Callback: fn() void, }
+type CallbackBox struct { Callback: GuardedCallback, }
+@noCopy type GuardedCallback fn() void
 fn ConsumeCallbackBox(-> value: CallbackBox) void { discard value }
 fn FreshAggregateClosure(value: ref Mutex[int]) void {
     let guard := value.Lock()
     let callback := capture(<-guard) fn() void { discard guard }
-    let work := try spawn ConsumeCallbackBox(CallbackBox { Callback: <-callback }) { Err(_) => { return } }
+    let work := try spawn ConsumeCallbackBox(CallbackBox { Callback: GuardedCallback(<-callback) }) { Err(_) => { return } }
     callback()
 }

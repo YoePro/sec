@@ -242,6 +242,9 @@ func (a *Analyzer) checkAssignmentEscapesMatchPayload(target ast.Expression, val
 // Rules: rules/analysis/escape_analysis.md — "Diagnostic categories", "Diagnostic quality";
 // rules/memory/lifetime_analysis.md — §§1–4; rules/declarations/lambda-functions.md — §24.
 func (a *Analyzer) checkReturningLambdaCapturingLocalReference(functionName string, expr ast.Expression) bool {
+	if operand, converted := a.borrowKeepingConversion(expr); converted {
+		return a.checkReturningLambdaCapturingLocalReference(functionName, operand)
+	}
 	lambda, ok := expr.(*ast.LambdaExpression)
 	if !ok {
 		return false
@@ -345,7 +348,7 @@ func (a *Analyzer) rejectFreeSelfReferenceEscape(target ast.Expression, value as
 // origin is self, or a closure capturing either.
 // Rules: rules/memory/destruction.md — § 15.3(2).
 func (a *Analyzer) selfReferenceIn(value ast.Expression) (lexer.Token, bool) {
-	switch value := value.(type) {
+	switch value := a.convertedOperand(value).(type) {
 	case *ast.RefExpression:
 		if place, ok := a.resolvePlace(value.Value); ok && place.Root == "self" && !placeHasDereference(place) {
 			return value.Token, true

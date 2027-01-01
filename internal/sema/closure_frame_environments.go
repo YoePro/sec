@@ -117,7 +117,7 @@ func (a *Analyzer) closureUsesIn(body *ast.BlockStatement) *closureUses {
 			}
 			found.deferred[binding.ID] = inDefer[node]
 			found.positions[node.Name] = closureUse{kind: closureCalled} // the declaration itself is no use
-			if lambda, literal := node.Value.(*ast.LambdaExpression); literal {
+			if lambda, literal := a.convertedOperand(node.Value).(*ast.LambdaExpression); literal {
 				found.bound[lambda] = binding.ID
 			} else {
 				found.positions[node.Value] = closureUse{kind: closureCopied, into: binding.ID}

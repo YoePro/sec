@@ -1,0 +1,16 @@
+// Rules: rules/declarations/lambda-functions.md § 12
+// want: ambiguous function value pick
+module main
+
+fn pick(x: int) int {
+    return x + 1
+}
+
+fn pick(x: bool) int {
+    return 9
+}
+
+fn main() int {
+    let f := pick
+    return f(1)
+}

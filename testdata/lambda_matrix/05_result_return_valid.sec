@@ -1,0 +1,20 @@
+// Rules: rules/declarations/lambda-functions.md § 5
+module main
+
+fn main() int {
+    let half := fn(v: int) Result[int, error] {
+        if v % 2 != 0 {
+            return Err(ArithmeticError.DivisionByZero)
+        }
+        return Ok(v / 2)
+    }
+    let good := try half(8) {
+        Err(_) => {
+            return 1
+        }
+    }
+    let bad := try half(7) {
+        Err(_) => -4
+    }
+    return good + bad
+}

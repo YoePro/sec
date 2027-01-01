@@ -78,7 +78,7 @@ func TestUnitCarrierActionsUseSelectedTarget(t *testing.T) {
 	root, uri, _ := targetSelectionFixture(t)
 	text := unitActionFixture(t, "target_carrier")
 	for _, variant := range []string{"small", "large"} {
-		overlay := sourceOverlay{Targets: map[string]lspTargetSelection{normalizedSourcePath(root): {"app", variant}}}
+		overlay := sourceOverlay{Targets: map[string]lspTargetSelection{normalizedSourcePath(root): {LogicalTarget: "app", Variant: variant}}}
 		reported := analyze(uri, text, overlay)
 		actions := unitConversionCodeActions(uri, text, reported, overlay)
 		want := 0

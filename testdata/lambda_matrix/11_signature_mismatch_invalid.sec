@@ -1,0 +1,13 @@
+// Rules: rules/declarations/lambda-functions.md § 11
+// want: argument 1 to Apply must be fn(int) int
+module main
+
+fn Apply(f: fn(int) int) int {
+    return f(1)
+}
+
+fn main() int {
+    return Apply(fn(v: bool) int {
+        return 1
+    })
+}

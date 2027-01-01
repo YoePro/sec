@@ -1,0 +1,11 @@
+// Rules: rules/declarations/generics.md § 15
+// want: generic operation requires capability not guaranteed for T: no constraint declares New
+module main
+
+fn Make[T]() T {
+    return T.New()
+}
+
+fn main() int {
+    return 0
+}

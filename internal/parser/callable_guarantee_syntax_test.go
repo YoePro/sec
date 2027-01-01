@@ -23,13 +23,13 @@ func TestCallableGuaranteeSyntax(t *testing.T) {
 	if len(declaration.Attributes[0].Arguments) != 2 || len(declaration.Attributes[1].Arguments) != 1 {
 		t.Fatal("stack measurement syntax lost")
 	}
-	for _, name := range []string{"noAlloc", "noPanic", "noBlock", "stackBound", "noReentry"} {
+	for _, name := range []string{"noCopy", "noAlloc", "noPanic", "noBlock", "stackBound", "noReentry"} {
 		info, ok := CompilerKnownAttribute(name)
 		if !ok || !info.AllowedOn(AttributeTargetCallableType) {
 			t.Fatalf("%s absent from callable registry", name)
 		}
 	}
-	for _, name := range []string{"isr", "interrupt", "interruptSafe", "noCopy", "when", "target"} {
+	for _, name := range []string{"isr", "interrupt", "interruptSafe", "when", "target"} {
 		info, _ := CompilerKnownAttribute(name)
 		if info.AllowedOn(AttributeTargetCallableType) {
 			t.Fatalf("%s accepted on callable type", name)
@@ -97,7 +97,8 @@ func TestCallableGuaranteeInvalidRecovery(t *testing.T) {
 		"@target(os: \"linux\") type C fn() void",
 		"@noReentry type C ref fn() void",
 		"@noReentry type C ref mut fn() void",
-		"@noCopy type C fn() void",
+		"type C @noCopy fn() void",
+		"fn Bad(value: @noCopy fn() void) void {}",
 		"@noReentry\n@noReentry\ntype C fn() void",
 		"@stackBound(bytes: , measurement: \"machine\")\ntype C fn() void",
 	} {

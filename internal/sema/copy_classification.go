@@ -34,6 +34,10 @@ func requiresOwnershipTransfer(typ Type) bool {
 // guard; genuine recursive/unresolved ownership remains conditional.
 // Rules: rules/memory/copy_move.md — §§3–4; rules/declarations/generics.md — §16 "Ownership, copying and borrowing".
 func copyClassificationOf(typ Type, visiting map[string]bool) CopyClassification {
+	// MD-166: naming an execution owner cannot remove move-only policy.
+	if _, ok := executionHandleCarrier(typ); ok {
+		return CopyMoveOnly
+	}
 	// owner.md §2(5), §4(5): ownership/reservation carriers move once.
 	if _, ok := ownerCarrierType(typ); ok {
 		return CopyMoveOnly

@@ -1,0 +1,11 @@
+// Rules: rules/declarations/lambda-functions.md § 13
+// want: duplicate capture factor
+module main
+
+fn main() int {
+    let factor := 2
+    let f := capture(factor, factor) fn(v: int) int {
+        return v * factor
+    }
+    return f(1)
+}

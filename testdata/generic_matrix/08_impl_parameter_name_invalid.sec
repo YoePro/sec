@@ -1,0 +1,17 @@
+// Rules: rules/declarations/generics.md § 8
+// want: U
+module main
+
+type Box[T] struct {
+    V: T,
+}
+
+impl Box[U] {
+    fn One() int {
+        return 1
+    }
+}
+
+fn main() int {
+    return 0
+}

@@ -512,6 +512,9 @@ func (a *Analyzer) inferExpressionWithExpected(expr ast.Expression, expected Typ
 		a.expressionTypes[expr] = typ
 		return typ, value
 	}
+	if typ, selected := a.overloadedFunctionValue(expr, expected); selected {
+		return typ, expressionValue{Display: expr.String()}
+	}
 	if expected.Kind == ResultType {
 		if typ, resolved := a.resolveResultValueInitializer(expected, expr); resolved {
 			a.expressionTypes[expr] = typ
@@ -586,7 +589,8 @@ func (a *Analyzer) inferAwaitExpression(expr *ast.AwaitExpression) (Type, expres
 	// never erases cancellation, panic, or task-execution failure. The complete
 	// task return T remains nested in TaskOutcome[T]. Runtime commit/cancellation
 	// cleanup remains a later Semantic IR and lowering responsibility.
-	return a.intrinsicGenericType("TaskOutcome", valueType.TypeArgs[0]), expressionValue{Display: expr.String()}
+	carrier, _ := executionHandleCarrier(valueType)
+	return a.intrinsicGenericType("TaskOutcome", carrier.TypeArgs[0]), expressionValue{Display: expr.String()}
 }
 
 // inferStructLiteral resolves compiler-owned literals before ordinary aggregate
@@ -1510,7 +1514,9 @@ func (a *Analyzer) inferConversionExpression(expr *ast.ConversionExpression) (re
 	}
 
 	if !a.canExplicitConvert(targetType, valueType) {
-		a.reportUnavailableConversion(expr.Token, targetType, valueType)
+		if !a.reportCallableCopyErasure(expr.Token, targetType, valueType, expr.Value, "cannot convert %s to %s", typeDisplayName(valueType), typeDisplayName(targetType)) {
+			a.reportUnavailableConversion(expr.Token, targetType, valueType)
+		}
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	if !a.checkRawAddressWidth(expr.Token, targetType, valueType, expr.Value) {
@@ -1986,12 +1992,14 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 		if name == "" {
 			return a.inferFunctionValueCall(expr, Type{Kind: InvalidType})
 		}
-		if symbol, exists := a.symbols.lookup(name); exists && symbol.Type.Kind == FunctionType {
+		if symbol, exists := a.symbols.lookup(name); exists && dereferenceType(symbol.Type).Kind == FunctionType {
 			// rules/declarations/lambda-functions.md: retain the callable value's
 			// resolved capability on the callee expression so LSP and later
 			// compiler stages do not reconstruct it from source spelling.
 			a.recordFunctionValueCalleeBinding(expr.Callee, symbol)
-			return a.inferFunctionValueCall(expr, symbol.Type)
+			// A callable reached through `ref` or `ref mut` is called in place;
+			// applyCallableInvocationAuthority checks what the reference allows.
+			return a.inferFunctionValueCall(expr, dereferenceType(symbol.Type))
 		}
 		if symbol, exists := a.symbols.lookup(name); exists && symbol.Type.Kind == InvalidType {
 			a.bindDefinition(expressionToken(expr.Callee), symbol.Token)
@@ -2073,6 +2081,7 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 	hadGenericFunctionForExplicitCall := false
 	hadExplicitGenericArityMatch := false
 	hadExplicitGenericInferenceFailure := false
+	uninferred := []uninferredGenericCall{}
 	for _, function := range arityMatches {
 		// A pack method infers its own parameters with the owner's already fixed.
 		if isMethodCall && function.GenericTypePack != "" {
@@ -2093,6 +2102,7 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 			partial, ok := a.partialGenericOverload(function, expr.GenericArguments, inferenceTypes)
 			if !ok {
 				hadExplicitGenericInferenceFailure = hadExplicitGenericInferenceFailure || hadExplicitGenericCall
+				uninferred = append(uninferred, uninferredGenericCall{function, inferenceTypes})
 				continue
 			}
 			hadGenericInference = true
@@ -2121,6 +2131,7 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 			instantiated, inferenceFailed, ok := a.explicitGenericFunctionInstance(function, expr.GenericArguments, argTypes, expected)
 			if !ok {
 				hadExplicitGenericInferenceFailure = hadExplicitGenericInferenceFailure || inferenceFailed
+				uninferred = append(uninferred, uninferredGenericCall{function, argTypes})
 				continue
 			}
 			if instantiated.GenericConstraintFailure != nil {
@@ -2146,6 +2157,7 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 				instantiated, ok = a.inferGenericFunctionInstanceWithExpected(function, argTypes, a.expectedExpressionTypes[expr])
 			}
 			if !ok {
+				uninferred = append(uninferred, uninferredGenericCall{function, argTypes})
 				continue
 			}
 			hadGenericInference = true
@@ -2226,7 +2238,7 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 		if template, partial := partialTemplates[sourceTokenLocation(best[0].Function.Token)]; partial {
 			completed, known := a.completeGenericOverload(template, best[0].Function.GenericSubstitution, a.expectedExpressionTypes[expr])
 			if !known {
-				a.reportUninferredGenericCall(expr, name)
+				a.reportUninferredGenericCall(expr, name, []uninferredGenericCall{{template, a.callArgumentTypesForFunction(template, sourceArgTypes, methodReceiver, isMethodCall)}})
 				return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 			}
 			if failure := completed.GenericConstraintFailure; failure != nil {
@@ -2371,18 +2383,18 @@ func (a *Analyzer) inferCallExpressionWithConstruction(expr *ast.CallExpression,
 	if hadExplicitGenericCall && !hadExplicitGenericArityMatch {
 		for _, function := range arityMatches {
 			if len(function.GenericParameters) > 0 {
-				a.addErrorAtToken(expr.Token, "%s requires %d explicit generic arguments, got %d", name, len(function.GenericParameters), len(expr.GenericArguments))
+				a.addErrorAtToken(expr.Token, "too many explicit generic arguments for %s: it has %d, got %d", name, len(function.GenericParameters), len(expr.GenericArguments))
 				return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 			}
 		}
 	}
 	if hadExplicitGenericInferenceFailure {
-		a.addErrorAtToken(expr.Token, "cannot infer remaining generic arguments for %s", name)
+		a.reportUninferredGenericCall(expr, name, uninferred)
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 
 	if hadGenericArityMatch && !hadGenericInference {
-		a.reportUninferredGenericCall(expr, name)
+		a.reportUninferredGenericCall(expr, name, uninferred)
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	if receiverError != "" {
@@ -2995,7 +3007,7 @@ func (a *Analyzer) inferCallAsConversion(expr *ast.CallExpression) (result Type,
 					"None is not a function and takes no arguments")
 				return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 			}
-			if a.reportLambdaSelfReference(expr.Token, name) {
+			if a.reportUnguaranteedMember(expr.Token, expr.Callee) || a.reportLambdaSelfReference(expr.Token, name) {
 				return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 			}
 			a.addErrorAtTokenWithMetadata(expr.Token, diagnostics.UnknownCallTarget,
@@ -3038,7 +3050,10 @@ func (a *Analyzer) inferCallAsConversion(expr *ast.CallExpression) (result Type,
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 
-	valueType, _ := a.inferExpression(expr.Arguments[0])
+	valueType, accepted := a.inferConversionOperand(expr, targetType)
+	if !accepted {
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	}
 	if targetType.Kind != ResultType {
 		if success, unwrapped := a.unwrapTryChainReceiver(expr.Arguments[0], valueType); unwrapped {
 			valueType = success
@@ -3059,12 +3074,18 @@ func (a *Analyzer) inferCallAsConversion(expr *ast.CallExpression) (result Type,
 	}
 
 	if !a.canExplicitConvert(targetType, valueType) {
-		a.reportUnavailableConversion(expr.Token, targetType, valueType)
+		if !a.reportCallableCopyErasure(expr.Token, targetType, valueType, expr.Arguments[0], "cannot convert %s to %s", typeDisplayName(valueType), typeDisplayName(targetType)) {
+			a.reportUnavailableConversion(expr.Token, targetType, valueType)
+		}
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
 	if !a.checkRawAddressWidth(expr.Token, targetType, valueType, expr.Arguments[0]) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
 	}
+	if targetType.Kind == FunctionType && !a.commitConstructionMove(expr.Arguments[0], valueType) {
+		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+	}
+	a.recordBorrowKeepingConversion(expr, targetType)
 	a.recordNamedFunctionTypeIntroduction(expr, expr.Token, expr.Arguments[0], targetType, valueType)
 	if (hasUnitSemantics(targetType) || hasUnitSemantics(valueType)) && !a.validateExplicitUnitConversion(expr.Token, targetType, valueType) {
 		return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
@@ -3560,12 +3581,17 @@ func (a *Analyzer) inferInfixExpression(expr *ast.InfixExpression) (Type, expres
 					intent.replacement,
 				)
 			}
+			format := "cannot compare %s and %s"
+			if parameter, generic := genericOperand(leftType, rightType); generic && sameConcreteType(leftType, rightType) {
+				help = unguaranteedCapabilityHelp(parameter)
+				format = "generic operation requires capability not guaranteed for " + parameter + ": " + format
+			}
 			before := len(a.errors)
 			a.addErrorAtTokenWithMetadata(
 				expr.Token,
 				diagnostics.OperatorNonComparable,
 				help,
-				"cannot compare %s and %s",
+				format,
 				typeDisplayName(leftType),
 				typeDisplayName(rightType),
 			)

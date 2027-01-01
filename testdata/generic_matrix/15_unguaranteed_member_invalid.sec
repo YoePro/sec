@@ -1,0 +1,22 @@
+// Rules: rules/declarations/generics.md § 15
+// want: generic operation requires capability not guaranteed for T
+module main
+
+type P struct {
+    N: int,
+}
+
+impl P {
+    fn Size() int {
+        return self.N
+    }
+}
+
+fn Measure[T](a: ref T) int {
+    return a.Size()
+}
+
+fn main() int {
+    let p := P { N: 1 }
+    return Measure(ref p)
+}

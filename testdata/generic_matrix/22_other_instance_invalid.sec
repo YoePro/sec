@@ -1,0 +1,26 @@
+// Rules: rules/declarations/generics.md § 22
+// want: From[bool]
+module main
+
+interface From[T] {
+    fn Take(value: T) int
+}
+
+type P struct {
+    N: int,
+}
+
+impl P implements From[int] {
+    fn Take(value: int) int {
+        return value
+    }
+}
+
+fn Bools(f: ref From[bool]) int {
+    return f.Take(true)
+}
+
+fn main() int {
+    let p := P { N: 1 }
+    return Bools(ref p)
+}

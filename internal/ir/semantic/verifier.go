@@ -442,6 +442,9 @@ func verifyFunction(module *Module, fn *Function, functions map[FunctionID]*Func
 	if err := verifyInterfaceAdapter(fn, functions); err != nil {
 		return err
 	}
+	if err := verifyInterfaceText(module, fn); err != nil {
+		return err
+	}
 	if fn.Extern && fn.Imported {
 		return fmt.Errorf("function is both extern and an imported Sec declaration")
 	}

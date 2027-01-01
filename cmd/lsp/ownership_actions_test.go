@@ -226,7 +226,7 @@ func TestOwnershipCodeActionsSelectedTarget(t *testing.T) {
 	}
 	text := string(data)
 	for _, variant := range []string{"small", "large"} {
-		overlay := sourceOverlay{Targets: map[string]lspTargetSelection{normalizedSourcePath(root): {"app", variant}}}
+		overlay := sourceOverlay{Targets: map[string]lspTargetSelection{normalizedSourcePath(root): {LogicalTarget: "app", Variant: variant}}}
 		reported := analyze(uri, text, overlay)
 		actions := ownershipCodeActions(uri, text, reported, overlay)
 		want := 0

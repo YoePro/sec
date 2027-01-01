@@ -1,0 +1,13 @@
+// Rules: rules/declarations/lambda-functions.md § 20
+// want: cannot read n while it is mutably borrowed
+module main
+
+fn main() int {
+    let mut n := 6
+    let mut f := capture(ref mut n) fn() void {
+        *n += 1
+    }
+    let seen := n
+    f()
+    return seen
+}

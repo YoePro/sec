@@ -1,0 +1,16 @@
+// Rules: rules/declarations/lambda-functions.md § 29
+// want: cannot compare
+module main
+
+fn One() int {
+    return 1
+}
+
+fn main() int {
+    let f := One
+    let g := One
+    if f == g {
+        return 1
+    }
+    return 0
+}

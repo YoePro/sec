@@ -51,16 +51,16 @@ func TestGenericErrorParameters(t *testing.T) {
 		})
 	}
 	for _, test := range []struct{ name, source, want string }{
-		{"no fallback", "fn U() void { let r := Ready() }\n", "cannot infer generic arguments for Ready"},
+		{"no fallback", "fn U() void { let r := Ready() }\n", "cannot infer generic parameter E for Ready"},
 		{"unconstrained", "fn R[E]() Result[void, E] { return Ok() }\n", "Result error type E is not an error type"},
 		{"concrete constraint", "fn R[T: int](v: T) void {}\n", "generic constraint int is not an interface"},
 		{"non-error argument", "fn B(s: ref mut Sink[string]) void {}\n", "type string does not satisfy constraint error for E"},
 		{"bare interface", "fn B(s: ref mut Sink) void {}\n", "Sink requires 1 generic arguments, got 0"},
 		{"no variance", "fn B(s: ref mut Sink[IOError]) void { C(s) }\nfn C(s: ref mut Sink[error]) void {}\n", "must be ref mut Sink[error]"},
-		{"wrong explicit channel", "fn U() void {\n    let mut s := S { N: 1 }\n    let r := Forward[NetError](ref mut s, 1)\n}\n", "cannot infer remaining generic arguments"},
+		{"wrong explicit channel", "fn U() void {\n    let mut s := S { N: 1 }\n    let r := Forward[NetError](ref mut s, 1)\n}\n", "cannot infer generic arguments for Forward: argument 1 has type "},
 		{"contextual variant", "fn A[E: error](c: Result[int, E]) int {\n    match c {\n        Ok(v) => return v\n        Err(.Closed) => return 0\n    }\n}\n", "no variants to select"},
 		{"named variant", "fn A[E: error](c: Result[int, E]) int {\n    match c {\n        Ok(v) => return v\n        Err(E.Closed) => return 0\n    }\n}\n", "no variants to select"},
-		{"member", "fn A[E: error](e: E) void { e.Foo() }\n", "unknown function or type e.Foo"},
+		{"member", "fn A[E: error](e: E) void { e.Foo() }\n", "generic operation requires capability not guaranteed for E: no constraint declares Foo"},
 		{"copy", "fn A[E: error](e: E) E {\n    let c := e\n    return e\n}\n", "generic copyability has not been proven"},
 		{"narrowing", "fn A[E: error](e: E) IOError { return e }\n", "must return IOError, got E"},
 		{"root to parameter", "fn A[E: error](e: error) E { return e }\n", "must return E, got error"},

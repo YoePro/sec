@@ -1,0 +1,47 @@
+// Rules: rules/declarations/generics.md § 16
+module main
+
+type Res struct {
+    N: int,
+}
+
+let mut Log := 0
+
+impl Res {
+    free {
+        Log = Log * 10 + self.N
+    }
+}
+
+type Box[T] struct {
+    V: T,
+}
+
+fn Wrap[T](->v: T) Box[T] {
+    return Box[T] { V: <-v }
+}
+
+fn Drop[T](->v: T) void {
+    discard v
+}
+
+fn Count[T](values: ...T) uint {
+    return values.Len
+}
+
+fn Run() int {
+    let b := Wrap(Res { N: 1 })
+    Drop(Res { N: 2 })
+    Drop(5)
+    return b.V.N
+}
+
+fn main() int {
+    if Run() != 1 || Log != 21 {
+        return 1
+    }
+    if Count(1, 2, 3) + Count(true) != 4 {
+        return 2
+    }
+    return 0
+}

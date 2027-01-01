@@ -1,0 +1,14 @@
+// Rules: rules/declarations/lambda-functions.md § 9
+module main
+
+fn CallShared(f: fn() int) int {
+    return f()
+}
+
+fn main() int {
+    let n := 7
+    let read := capture(n) fn() int {
+        return n
+    }
+    return CallShared(read) + read() - 14
+}

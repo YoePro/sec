@@ -126,26 +126,6 @@ are in the rulebooks. What changes for other work:
   views is dialect schema 24 (`sec_mlir_dialect_v24.md`); every other module
   stays at 21. Lowering is v25. Codex: rebuild `sec-mlir-opt` before native tests.
 
-### Codex release — MD-160 explicit test scope (2026-12-30 UTC)
-
-Files released, uncommitted. TEST-000056 stays Partial (testing: 6 Remaining,
-5 Partial). `planning.Request.ProjectSourceRegistry` produces the disk-backed
-canonical catalog; `sec test --module/--file` uses shared selectors and the
-existing native runner. Full module test helpers survive file selection; scope
-union/deduplication precedes `--run`. JSON adds optional `moduleIdentity`.
-Source-free planning requests now support manifest-backed bindings and omit
-BuildInfo instead of indexing an absent source. No sec/ or MLIR C++ changes.
-
-New CLI suite PASS 0.762s with three actual native runs, plus foreign-target
-no-fallback and scope rejection checks. Planning/selector race suites and vet
-PASS. Focused legacy test/help regression PASS 50.005s; broader compiler test
-selection hit its cumulative 90s timeout, so no whole-suite pass is claimed.
-
-Next: named Target/Variant/Profile execution, overlays, check/analyse, positional
-migration and editor parity. The existing native harness still rejects selecting
-two modules with equal short names together; listing gives distinct canonical
-identities and a standalone integration module runs natively.
-
 ### Claude release — canonical LinkPlan (2026-12-30)
 
 Files released, uncommitted. `compiler.linking` keeps COMP-000148, 000160,
@@ -1154,3 +1134,76 @@ is `S1339`.
   (`compileTestObject`); `withAsmSource` in cmd/compiler gives them their places.
 - MD-177 asks for the source forms of symbol, stack, no-return, effect and memory
   contracts and of output types.
+
+### Claude release — profile requirements and bare metal (2026-12-31)
+
+Closed PLAT-000225, PLAT-000235 and PLAT-000302. Files released, uncommitted.
+
+- `layout.RequirementOutcome` (valid, invalid, unproven) answers a requirement from
+  the frozen capability facts. `RuntimeRequirement.Capability` and
+  `ProgramShutdownPlan.StaticDestructionCapability` are now `layout.CapabilityState`,
+  not text.
+- `inline_assembly.md` §§ 1, 4, 5 and 155 agree with § 156.
+- Nothing in Codex's test, check or analyse command files was changed.
+
+### Claude release — DECL-000300 callable copyability (2027-01-01)
+
+Closed. A closure with a `ref mut` or move-only capture, and a value of a `@noCopy`
+function type, no longer enters a type whose values may be copied: S1339
+(`callable.copy-restriction-erased`). Pass such a closure as `Action(<-closure)`
+with `@noCopy type Action mut fn() ...`, or as `-> fn`. `Type(value)` now keeps the
+borrows of the value, calls work through `ref`/`ref mut` callables, and generic named
+function types (`Visit[int]`) get their signature substituted. Next free ID: S1340.
+
+### Claude release — DECL-000302 lambda test matrix (2027-01-01)
+
+Closed. `testdata/lambda_matrix/` holds 56 programs; `testsupport.LoadSourceMatrix`
+(new file internal/testsupport/source_matrix.go) reads such a directory. Fixed on the way:
+a lambda destroys the `->` parameters it owns; a function name given to a `mut fn`/`-> fn`
+binding is selected (was an internal compiler error) and overloads are chosen by the declared
+callable type; unused-declaration reports wait while the parser has recovered from an error.
+
+### Claude release — GEN-000068 generic regression matrix (2027-01-01)
+
+Closed. `testdata/generic_matrix/` runs beside the lambda matrix; both are read by
+`source_matrix_test.go` in internal/sema, internal/formatter, internal/ir/semantic,
+cmd/lsp and cmd/compiler. Diagnostics of generics.md § 35 now name the type parameter
+(internal/sema/generic_call_diagnostics.go): cannot infer, too many explicit arguments,
+argument holes, and operations no constraint guarantees. An enum case or a variant without
+payload can be a receiver or a `ref` argument (`Mode.High.Level()` broke the build).
+
+### Claude release — GEN-000065 ToString of interface values (2027-01-01)
+
+Closed. Every interface table has a last slot for `ToString()` unless the interface
+requires it itself (interfaces.md § 7.2(3)-(4)); new internal/ir/semantic/interface_tostring.go
+builds the text of a type without its own ToString. `semantic.Function.InterfaceTextOf` marks
+such functions; they are private like adapters, which touched one condition in
+cmd/compiler/link_plan.go and two in internal/lowering/secmlir.
+
+### Claude release — DECL-000301 closures over references (2027-01-01)
+
+Released; the point stays open (MD-178 and returned references). A closure may capture a
+reference, slice or view by value; `sec.callable.closure` takes them with `copy-capture` or
+`move-capture` (CallableOps.cpp, dialect v25 § 6). build/sec-mlir was rebuilt incrementally;
+another build directory needs the same rebuild.
+
+### Codex release — TASK-000036 named handle lifecycle operations (2027-01-01)
+
+Closed TASK-000036. Detach now obtains T from executionHandleCarrier, so a
+Wrapped[Task[void]] or Wrapped[Thread[void]] does not falsely require result
+discard. Explicit cancel runs the existing outgoing-lifecycle check; unresolved
+owners are rejected and registered deferred join satisfies cleanup. Extracted
+both handlers into execution_handle_operations.go and execution_cancel.go.
+
+Twenty fixture programs under testdata/sema/named_execution_handles/operations
+reuse LoadSourceMatrix. Each runs with a nominal owner, its actual carrier and
+fresh nominal analysis: await/join/detach, nested Result, consumption, one-shot
+join, borrowed owners, scope/return/error/cancel exits and deferred cleanup.
+Full Sema 110.311s, traceability 0.652s, focused race 9.274s and vet passed under
+the unchanged 2 GiB/no-swap scope. concurrency_task.yaml Remaining 12 to 11,
+Partial stays 0, Implemented 25 to 26.
+
+TASK-000035 explicit nominal conversion/state transfer and TASK-000037 physical
+IR/lowering synchronization remain open. No new runtime or sec/ changes. Files
+released, no active Codex claim. The older completed TASK-000034 handoff was
+pruned; its durable evidence remains in task governance. Claude's work preserved.

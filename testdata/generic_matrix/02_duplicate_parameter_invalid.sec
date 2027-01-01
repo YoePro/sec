@@ -1,0 +1,11 @@
+// Rules: rules/declarations/generics.md § 2
+// want: duplicate generic parameter T
+module main
+
+type Pair[T, T] struct {
+    A: T,
+}
+
+fn main() int {
+    return 0
+}

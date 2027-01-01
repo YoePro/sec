@@ -324,3 +324,40 @@ module attributes {sec.dialect_version = 25 : i32, sec.semantic_ir_version = 1 :
     return %b : !sec.int
   }
 }
+// -----
+module attributes {sec.dialect_version = 25 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.source_files = ["a.sec"], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", sec.target_data_layout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
+  func.func private @mutable(!sec.alloc_context {sec.hidden_allocation_context = true}, !sec.callable<"mut fn(int) int">, !sec.int) -> !sec.int attributes {sec.function_id = "callable-slot:mut fn(int) int", sec.source_name = "mut fn(int) int", sec.extern = false, sec.unsafe = false, sec.requires_allocation_context = true, sec.callable_slot = "mut fn(int) int"}
+  func.func private @held(%context: !sec.alloc_context {sec.hidden_allocation_context = true}, %environment: !sec.raw_ptr<ui8>, %v: !sec.int) -> !sec.int attributes {sec.function_id = "callable-adapter:main::held", sec.source_name = "held", sec.extern = false, sec.unsafe = false, sec.requires_allocation_context = true} {
+    %x = "sec.callable.capture"(%environment) <{index = 0 : i32, offset = 0 : i64}> {sec.reference = {borrow_id = 1 : i32, lifetime_id = 1 : i32, validity_policy = "proven", validity_proof = "caller-owned-borrow", address_stability = "Stable", provenance = "parameter"}} : (!sec.raw_ptr<ui8>) -> !sec.ref_mut<!sec.int>
+    return %v : !sec.int
+  }
+  func.func @use(%x: !sec.ref_mut<!sec.int> {sec.reference = {borrow_id = 1 : i32, lifetime_id = 1 : i32, validity_policy = "proven", validity_proof = "caller-owned-borrow", address_stability = "Stable", provenance = "parameter"}}) -> () attributes {sec.function_id = "main::use", sec.source_name = "use", sec.extern = false, sec.unsafe = false} {
+    // expected-error @+1 {{has the mode "copy-capture"}}
+    %c = "sec.callable.closure"(%x) <{target = @held, modes = ["copy-capture"], offsets = array<i64: 0>}> : (!sec.ref_mut<!sec.int>) -> !sec.callable<"mut fn(int) int">
+    return
+  }
+}
+// -----
+module attributes {sec.dialect_version = 25 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.source_files = ["a.sec"], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", sec.target_data_layout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
+  func.func private @mutable(!sec.alloc_context {sec.hidden_allocation_context = true}, !sec.callable<"mut fn(int) int">, !sec.int) -> !sec.int attributes {sec.function_id = "callable-slot:mut fn(int) int", sec.source_name = "mut fn(int) int", sec.extern = false, sec.unsafe = false, sec.requires_allocation_context = true, sec.callable_slot = "mut fn(int) int"}
+  func.func private @held(%context: !sec.alloc_context {sec.hidden_allocation_context = true}, %environment: !sec.raw_ptr<ui8>, %v: !sec.int) -> !sec.int attributes {sec.function_id = "callable-adapter:main::held", sec.source_name = "held", sec.extern = false, sec.unsafe = false, sec.requires_allocation_context = true} {
+    %x = "sec.callable.capture"(%environment) <{index = 0 : i32, offset = 0 : i64}> {sec.reference = {borrow_id = 1 : i32, lifetime_id = 1 : i32, validity_policy = "proven", validity_proof = "caller-owned-borrow", address_stability = "Stable", provenance = "parameter"}} : (!sec.raw_ptr<ui8>) -> !sec.ref_mut<!sec.int>
+    return %v : !sec.int
+  }
+  func.func @use(%x: !sec.ref_mut<!sec.int> {sec.reference = {borrow_id = 1 : i32, lifetime_id = 1 : i32, validity_policy = "proven", validity_proof = "caller-owned-borrow", address_stability = "Stable", provenance = "parameter"}}) -> () attributes {sec.function_id = "main::use", sec.source_name = "use", sec.extern = false, sec.unsafe = false} {
+    %c = "sec.callable.closure"(%x) <{target = @held, modes = ["move-capture"], offsets = array<i64: 0>}> : (!sec.ref_mut<!sec.int>) -> !sec.callable<"mut fn(int) int">
+    return
+  }
+}
+// -----
+module attributes {sec.dialect_version = 25 : i32, sec.semantic_ir_version = 1 : i32, sec.module_id = "main", sec.source_files = ["a.sec"], sec.target_os = "linux", sec.target_arch = "amd64", sec.target_triple = "x86_64-pc-linux-gnu", sec.target_abi = "gnu", sec.target_profile = "hosted", sec.target_endianness = "little", sec.target_data_layout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128", dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<index, 64>>} {
+  func.func private @mutable(!sec.alloc_context {sec.hidden_allocation_context = true}, !sec.callable<"mut fn(int) int">, !sec.int) -> !sec.int attributes {sec.function_id = "callable-slot:mut fn(int) int", sec.source_name = "mut fn(int) int", sec.extern = false, sec.unsafe = false, sec.requires_allocation_context = true, sec.callable_slot = "mut fn(int) int"}
+  func.func private @held(%context: !sec.alloc_context {sec.hidden_allocation_context = true}, %environment: !sec.raw_ptr<ui8>, %v: !sec.int) -> !sec.int attributes {sec.function_id = "callable-adapter:main::held", sec.source_name = "held", sec.extern = false, sec.unsafe = false, sec.requires_allocation_context = true} {
+    %x = "sec.callable.capture"(%environment) <{index = 0 : i32, offset = 0 : i64}> {sec.reference = {borrow_id = 1 : i32, lifetime_id = 1 : i32, validity_policy = "proven", validity_proof = "caller-owned-borrow", address_stability = "Stable", provenance = "parameter"}} : (!sec.raw_ptr<ui8>) -> !sec.ref<!sec.int>
+    return %v : !sec.int
+  }
+  func.func @use(%x: !sec.ref<!sec.int> {sec.reference = {borrow_id = 1 : i32, lifetime_id = 1 : i32, validity_policy = "proven", validity_proof = "caller-owned-borrow", address_stability = "Stable", provenance = "parameter"}}) -> () attributes {sec.function_id = "main::use", sec.source_name = "use", sec.extern = false, sec.unsafe = false} {
+    %c = "sec.callable.closure"(%x) <{target = @held, modes = ["copy-capture"], offsets = array<i64: 0>}> : (!sec.ref<!sec.int>) -> !sec.callable<"mut fn(int) int">
+    return
+  }
+}

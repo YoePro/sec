@@ -14,7 +14,7 @@ import (
 func TestStaticDestructionFollowsTheProfile(t *testing.T) {
 	const source = "module main\n\ntype Res struct {\n    Value: int,\n}\n\nimpl Res {\n    free {\n        self.Value = 0\n    }\n}\n\nstatic let Handle := Res { Value: 1 }\n\nfn main() int {\n    return 0\n}\n"
 	for _, test := range []struct{ profile, capability string }{
-		{"hosted", "enabled"}, {"freestanding", ""}, {"embedded", ""}, {"", "unresolved"},
+		{"hosted", "supported"}, {"freestanding", ""}, {"embedded", ""}, {"", "unresolved"},
 	} {
 		a := NewAnalyzer()
 		a.SetAllocationProfile(test.profile)
@@ -29,7 +29,7 @@ func TestStaticDestructionFollowsTheProfile(t *testing.T) {
 			continue
 		}
 		statics, _ := a.StaticsToDestroy(nil)
-		if len(errors) != 0 || shutdown.StaticDestructionCapability != test.capability || len(statics) != 1 {
+		if len(errors) != 0 || facilityCapabilityText(shutdown.StaticDestructionCapability) != test.capability || len(statics) != 1 {
 			t.Errorf("%q: %v, %v, %v", test.profile, errors, shutdown, statics)
 		}
 	}

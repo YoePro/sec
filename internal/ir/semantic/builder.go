@@ -326,6 +326,9 @@ func Build(program *ast.Program, analyzer *sema.Analyzer, options BuildOptions) 
 	if err := b.buildInterfaceAdapters(); err != nil {
 		return nil, err
 	}
+	if err := b.buildInterfaceTexts(); err != nil {
+		return nil, err
+	}
 	if err := b.buildCallableAdapters(); err != nil {
 		return nil, err
 	}
@@ -393,6 +396,8 @@ func firstCustomFreeDeclaration(program *ast.Program) (*ast.FreeDeclaration, boo
 type builder struct {
 	// interfaceAdapters lists the methods whose table entries are adapters.
 	interfaceAdapters []FunctionID
+	// interfaceTexts lists the types whose text a table entry gives.
+	interfaceTexts []interfaceText
 	// callableAdapters lists the functions whose address a value holds.
 	callableAdapters []callableAdapter
 	// lambdaBodies holds what a lambda body takes from where it is written.
@@ -1723,7 +1728,8 @@ func (fb *functionBuilder) buildLet(stmt *ast.LetStatement) error {
 		var bindingType TypeID
 		// A string or array literal bound to a named string or fixed array
 		// keeps the named identity, and a quantity takes the declared unit.
-		if fact.Type.Kind == sema.IntType || fact.Type.Kind == sema.UintType || fact.Type.Kind == sema.DecimalType || fact.Type.Kind == sema.ErrorRootType || isQuantitySemaType(fact.Type) ||
+		// A function value takes the authority its declared callable type asks.
+		if fact.Type.Kind == sema.FunctionType || fact.Type.Kind == sema.IntType || fact.Type.Kind == sema.UintType || fact.Type.Kind == sema.DecimalType || fact.Type.Kind == sema.ErrorRootType || isQuantitySemaType(fact.Type) ||
 			fact.Type.Named && sema.IsStringValueType(fact.Type) || fb.namedArrayLiteral(stmt.Value, fact.Type) || resultLiteral(stmt.Value) {
 			bindingType, err = fb.owner.internType(fact.Type)
 			if err != nil {
@@ -3023,7 +3029,7 @@ func (fb *functionBuilder) buildExpressionValue(expr ast.Expression, expected Ty
 		}
 		if fb.owner.maxPackage >= 13 {
 			if plan, resolved := fb.owner.analyzer.ResolvedStructMemberOf(e); resolved && plan.Kind == sema.MemberStoredField {
-				if plan.Action != sema.StructFieldCopyTrivial && !fb.owner.concreteTriviallyCopyable(plan.MemberType) {
+				if plan.Action != sema.StructFieldCopyTrivial && !fb.owner.concreteTriviallyCopyable(plan.MemberType) && plan.MemberType.Kind != sema.FunctionType {
 					return builtValue{}, fb.unsupported("non-trivial struct field read", e.Token)
 				}
 				if read, captured, err := fb.readCapturedField(e, plan); captured {
@@ -4583,6 +4589,8 @@ func locationFromExpression(e ast.Expression) Location { return location(express
 // Rules: rules/compiler/semantic_ir.md §16; rules/concurrency/await.md §60(2).
 func expressionToken(e ast.Expression) lexer.Token {
 	switch x := e.(type) {
+	case *ast.LambdaExpression:
+		return x.Token
 	case *ast.AwaitExpression:
 		return x.Token
 	case *ast.Identifier:

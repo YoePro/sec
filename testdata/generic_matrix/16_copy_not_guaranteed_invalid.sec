@@ -1,0 +1,16 @@
+// Rules: rules/declarations/generics.md § 16
+// want: use of moved value v
+module main
+
+type Pair[T] struct {
+    A: T,
+    B: T,
+}
+
+fn Twice[T](v: T) Pair[T] {
+    return Pair[T] { A: v, B: v }
+}
+
+fn main() int {
+    return 0
+}

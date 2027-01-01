@@ -1,0 +1,8 @@
+// Rules: rules/declarations/lambda-functions.md § 31
+// want: generic lambdas are not part of Sec 0.1
+module main
+
+fn main() int {
+    let f := fn[T](value: T) T { return value }
+    return 0
+}

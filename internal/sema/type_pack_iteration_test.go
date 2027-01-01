@@ -56,7 +56,7 @@ fn main() int {
 	assertSemaErrors(t, analyzeSourceRaw(t, valid), nil)
 	for _, test := range []struct{ name, source, want string }{
 		{"element arithmetic", "fn F[...Types](values: ...ref Types) void {\n    for ref value in values {\n        let x := value + 1\n    }\n}\n", "operator + requires numeric operands"},
-		{"unknown member", "fn F[...Types](values: ...ref Types) void {\n    for ref value in values {\n        value.Foo()\n    }\n}\n", "unknown function or type value.Foo"},
+		{"unknown member", "fn F[...Types](values: ...ref Types) void {\n    for ref value in values {\n        value.Foo()\n    }\n}\n", "no constraint declares Foo"},
 		{"ref mut over shared pack", "fn F[...Types](values: ...ref Types) void {\n    for ref mut value in values {\n    }\n}\n", "needs a ...ref mut pack"},
 		{"copy of ref mut holder", "fn F[...Types](values: ...ref mut Types) void {\n    for value in values {\n    }\n}\n", "cannot copy a ref mut pack element"},
 		{"nested elements do not unify", "fn Same[T](x: ref T, y: ref T) void {\n}\nfn F[...Types](values: ...ref Types) void {\n    for ref a in values {\n        for ref b in values {\n            Same(a, b)\n        }\n    }\n}\n", "Same"},
@@ -143,7 +143,7 @@ fn main() int {
 		{"runtime", "fn F[...Types](i: int, values: ...ref Types) void {\n    Touch(values[i])\n}\n", "compile-time constant"},
 		{"flow-known mutable", "fn F[...Types](values: ...ref Types) void {\n    let mut j := 0\n    Touch(values[j])\n}\n", "compile-time constant"},
 		{"negative", "fn F[...Types](values: ...ref Types) void {\n    Touch(values[-1])\n}\n", "compile-time constant"},
-		{"different positions", "fn F[...Types](values: ...ref Types) void {\n    Same(values[0], values[1])\n}\n", "cannot infer generic arguments for Same"},
+		{"different positions", "fn F[...Types](values: ...ref Types) void {\n    Same(values[0], values[1])\n}\n", "cannot infer generic parameter T for Same: argument 2 gives Types[1]"},
 		{"out of range", "fn F[...Types](values: ...ref Types) void {\n    Touch(values[2])\n}\nfn main() int {\n    let a := 1\n    F(ref a)\n    return 0\n}\n", "reads pack position 2, but this call passes 1 pack elements"},
 		{"empty pack", "fn F[...Types](values: ...ref Types) void {\n    Touch(values[0])\n}\nfn main() int {\n    F()\n    return 0\n}\n", "reads pack position 0, but this call passes 0 pack elements"},
 		{"move element", "fn F[...Types](values: ...Types) void {\n    let c :<- values[0]\n}\n", "cannot move element out of variadic parameter pack"},

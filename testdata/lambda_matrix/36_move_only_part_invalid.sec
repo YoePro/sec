@@ -1,0 +1,19 @@
+// Rules: rules/declarations/lambda-functions.md § 36
+// want: cannot be copied
+module main
+
+@noCopy
+type Step mut fn() void
+
+type Handler struct {
+    Callback: Step,
+}
+
+fn main() int {
+    let mut n := 2
+    let h := Handler { Callback: Step(capture(ref mut n) fn() void {
+        *n += 1
+    }) }
+    let k := h
+    return 0
+}

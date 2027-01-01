@@ -1,0 +1,26 @@
+// Rules: rules/declarations/generics.md § 14
+// want: P does not satisfy constraint Sized for T
+module main
+
+interface Sized {
+    fn Size() int
+}
+
+type P struct {
+    N: int,
+}
+
+impl P {
+    fn Size() int {
+        return self.N
+    }
+}
+
+fn Measure[T: Sized](a: ref T) int {
+    return a.Size()
+}
+
+fn main() int {
+    let p := P { N: 1 }
+    return Measure(ref p)
+}

@@ -1,0 +1,78 @@
+// Rules: rules/declarations/lambda-functions.md § 4
+module main
+
+type Res struct {
+    N: int,
+}
+
+let mut Log := 0
+
+impl Res {
+    free {
+        Log = Log * 10 + self.N
+    }
+}
+
+fn sink(->r: Res) int {
+    return r.N
+}
+
+fn outer(->r: Res) int {
+    // The parameter of the lambda shares the name of the function's.
+    let inner := fn(->r: Res) int {
+        return r.N
+    }
+    let n := inner(Res { N: 2 })
+    return n + r.N
+}
+
+fn nested() int {
+    let take := fn(->a: Res) int {
+        let deeper := fn(->b: Res) int {
+            return b.N
+        }
+        return deeper(Res { N: 5 }) + a.N
+    }
+    return take(Res { N: 4 })
+}
+
+fn maybe(move: bool) int {
+    let take := fn(->r: Res, away: bool) int {
+        if away {
+            return sink(<-r)
+        }
+        return 0
+    }
+    return take(Res { N: 6 }, move)
+}
+
+fn replaced() int {
+    let take := fn(->r: Res) int {
+        r = Res { N: 8 }
+        return r.N
+    }
+    return take(Res { N: 7 })
+}
+
+fn main() int {
+    if outer(Res { N: 1 }) != 3 || Log != 21 {
+        return 1
+    }
+    Log = 0
+    if nested() != 9 || Log != 54 {
+        return 2
+    }
+    Log = 0
+    if maybe(true) != 6 || Log != 6 {
+        return 3
+    }
+    Log = 0
+    if maybe(false) != 0 || Log != 6 {
+        return 4
+    }
+    Log = 0
+    if replaced() != 8 || Log != 78 {
+        return 5
+    }
+    return 0
+}

@@ -1,0 +1,8 @@
+// Rules: rules/declarations/lambda-functions.md § 3
+// want: lambda return type is required
+module main
+
+fn main() int {
+    let f := fn(value: int) { return value }
+    return 0
+}

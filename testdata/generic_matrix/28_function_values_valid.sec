@@ -1,0 +1,20 @@
+// Rules: rules/declarations/generics.md § 28
+module main
+
+fn Identity[T](->v: T) T {
+    return <-v
+}
+
+fn Apply[T](->v: T, f: fn(->T) T) T {
+    return f(<-v)
+}
+
+type Box[T] struct {
+    F: fn(->T) T,
+}
+
+fn main() int {
+    let f: fn(->int) int := Identity[int]
+    let b := Box[int] { F: Identity[int] }
+    return f(1) + Apply(2, Identity[int]) + b.F(3) - 6
+}

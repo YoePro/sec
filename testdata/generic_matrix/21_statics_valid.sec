@@ -1,0 +1,20 @@
+// Rules: rules/declarations/generics.md § 21
+module main
+
+type Cache[T] struct {
+    V: T,
+}
+
+impl Cache[T] {
+    static let mut Count: int := 0
+    static fn Hit() void {
+        Cache[T].Count += 1
+    }
+}
+
+fn main() int {
+    Cache[int].Hit()
+    Cache[int].Hit()
+    Cache[string].Hit()
+    return Cache[int].Count * 10 + Cache[string].Count - 21
+}

@@ -8,7 +8,7 @@ import (
 
 // TestRuntimeAllocationCapabilityState keeps initialization requirements from
 // enabling unavailable, disabled or unresolved allocation facilities.
-// Rules: rules/platform/target_profiles.md §§3,23; rules/platform/platform_model.md §14;
+// Rules: rules/platform/target_profiles.md §§3,23,29; rules/platform/platform_model.md §14;
 // rules/declarations/static.md (initialization runtime requirements).
 func TestRuntimeAllocationCapabilityState(t *testing.T) {
 	for _, availability := range []layout.CapabilityAvailability{
@@ -23,16 +23,21 @@ func TestRuntimeAllocationCapabilityState(t *testing.T) {
 				DynamicAllocation: layout.CapabilityState{Availability: availability, Activation: activation},
 			}
 			want := "unresolved"
-			if activation == layout.CapabilityDisabled {
+			switch {
+			case availability == layout.CapabilityUnsupported:
+				want = "unsupported"
+			case activation == layout.CapabilityDisabled:
 				want = "disabled"
-			} else if availability == layout.CapabilitySupported && activation == layout.CapabilityEnabled {
+			case activation == layout.CapabilityNotApplicable:
+				want = "not applicable"
+			case availability == layout.CapabilitySupported && activation == layout.CapabilityEnabled:
 				want = "supported"
 			}
-			if got := runtimeCapability(RuntimeAllocator, facts); got != want {
+			if got := facilityCapabilityText(runtimeCapability(RuntimeAllocator, facts)); got != want {
 				t.Fatalf("%q/%q: got %q, want %q", availability, activation, got, want)
 			}
 			facts.ProfileKnown = false
-			if got := runtimeCapability(RuntimeAllocator, facts); got != "unresolved" {
+			if got := facilityCapabilityText(runtimeCapability(RuntimeAllocator, facts)); got != "unresolved" {
 				t.Fatalf("unknown profile established %q", got)
 			}
 		}

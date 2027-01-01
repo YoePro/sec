@@ -137,13 +137,21 @@ func analyseConformanceTargets(command analyseCommand, initial *ast.Program, sum
 	}
 	var primary *sema.Analyzer
 	var result []analyseConformanceTarget
-	roots := collectSourceRootsFromInputs(command.inputs)
 	for index, key := range keys {
 		target := targets[key]
+		inputs := command.inputs
 		program := initial
 		counts := summary
 		if index != 0 || target != command.target {
-			program, counts = parseSourceInputs(command.inputs, target, true)
+			if len(command.modules)+len(command.files) != 0 {
+				var err error
+				inputs, err = selectFrontendCommandInputs(nil, command.modules, command.files, target)
+				if err != nil {
+					reportToolError("source", "%v", err)
+					exitCLI(1)
+				}
+			}
+			program, counts = parseSourceInputs(inputs, target, true)
 		}
 		selected := analyseSelectedFiles(program)
 		// Capture requested interfaces before resolving trusted core/imports.
@@ -153,7 +161,7 @@ func analyseConformanceTargets(command analyseCommand, initial *ast.Program, sum
 				interfaces = append(interfaces, decl.Name.Token)
 			}
 		}
-		analyzer, errors := analyzeProgramWithSourcesForReport(program, target, roots, counts, false, command.depth, true)
+		analyzer, errors := analyzeProgramWithSourcesForReport(program, target, collectSourceRootsFromInputs(inputs), counts, false, command.depth, true)
 		if primary == nil {
 			primary = analyzer
 		}

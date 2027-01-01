@@ -1,0 +1,27 @@
+// Rules: rules/declarations/generics.md § 24
+module main
+
+type Node[T] struct {
+    V:    T,
+    Next: Option[int],
+}
+
+fn Down[T](v: ref T, n: int) int {
+    if n == 0 {
+        return 0
+    }
+    return 1 + Up(v, n - 1)
+}
+
+fn Up[T](v: ref T, n: int) int {
+    if n == 0 {
+        return 0
+    }
+    return 10 + Down(v, n - 1)
+}
+
+fn main() int {
+    let b    := true
+    let node := Node[int] { V: 3, Next: Some(1) }
+    return Down(ref b, 4) + node.V - 25
+}

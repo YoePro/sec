@@ -1,0 +1,11 @@
+// Rules: rules/declarations/generics.md § 31
+// want: T
+module main
+
+fn Use[T](v: ref T[int]) int {
+    return 0
+}
+
+fn main() int {
+    return 0
+}

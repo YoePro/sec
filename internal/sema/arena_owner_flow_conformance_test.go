@@ -15,7 +15,8 @@ interface Cleaner { mut fn Clean(a: ref mut Arena) void }
 type Sweeper struct { N: int }
 impl Sweeper implements Cleaner { fn Clean(a: ref mut Arena) void { self.N = 1 a.Reset() } }
 type Job struct { Do: mut fn() void }
-fn Run(f: mut fn() void) void { let mut g :<- f g() }
+@noCopy type Act mut fn() void
+fn Run(-> f: Act) void { let mut g :<- f g() }
 fn Fill(a: ref mut Arena) void { let mut f := capture(<-a) fn() void { discard a.New[Node]() } f() }
 fn Wash(a: ref mut Arena) void { let mut f := capture(<-a) fn() void { a.Reset() } f() }
 fn Clear(a: ref mut Arena) void { a.Reset() }
@@ -163,8 +164,8 @@ fn F(b: bool) Result[int, AllocationError] {
 		{"joined closures", `fn F(b: bool) Result[int, AllocationError] {
 	let mut a: Arena := Arena {}
 	let r := try a.New[Node]()
-	let mut f: mut fn() void := capture(ref mut a) fn() void { discard a.New[Node]() }
-	if b { f = capture(ref mut a) fn() void { a.Reset() } }
+	let mut f := Act(capture(ref mut a) fn() void { discard a.New[Node]() })
+	if b { f = Act(capture(ref mut a) fn() void { a.Reset() }) }
 	f()
 	return Ok(r.Value)
 }`, "after arena a"},
@@ -173,7 +174,7 @@ fn F(b: bool) Result[int, AllocationError] {
 	let r := try a.New[Node]()
 	discard b
 	let mut f := capture(ref mut a) fn() void { a.Reset() }
-	Run(<-f)
+	Run(Act(<-f))
 	return Ok(r.Value)
 }`, "after arena a"},
 		{"closure in a field", `fn F(b: bool) Result[int, AllocationError] {

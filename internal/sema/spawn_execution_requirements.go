@@ -69,7 +69,7 @@ func (a *Analyzer) checkSpawnExecutionRequirements(invocation resolvedExecutionR
 				fact, err := a.targetCapabilityPlan.PhysicalThreadCapability()
 				if err != nil {
 					reason = "the child has no verified physical-thread target contract: " + err.Error()
-				} else if fact.Availability != layout.PhysicalThreadSupported {
+				} else if fact.Availability.Requirement() != layout.RequirementValid {
 					reason = "the task child has no proven physical-thread context on the selected target/profile"
 				}
 			}

@@ -1,0 +1,22 @@
+// Rules: rules/declarations/generics.md § 23A
+module main
+
+type Box[T] struct {
+    Item: T,
+}
+
+impl Box[T] {
+    type Mark struct {
+        Item: T,
+    }
+
+    fn Marked() Mark {
+        return Mark { Item: self.Item }
+    }
+}
+
+fn main() int {
+    let b := Box[int] { Item: 6 }
+    let mark: Box[int].Mark := b.Marked()
+    return mark.Item - 6
+}

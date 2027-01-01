@@ -1,0 +1,13 @@
+// Rules: rules/declarations/generics.md § 18
+// want: cannot infer generic parameter T for Same: argument 2 gives bool
+module main
+
+fn Same[T](a: ref T, b: ref T) int {
+    return 0
+}
+
+fn main() int {
+    let n := 1
+    let b := true
+    return Same(ref n, ref b)
+}

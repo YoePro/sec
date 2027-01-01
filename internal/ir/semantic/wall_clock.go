@@ -53,7 +53,7 @@ func (e *WallClockCapabilityError) Error() string {
 // Rules: rules/types/temporal.md — §§ 2, 3; rules/platform/platform_model.md — § 14.1.
 func (fb *functionBuilder) buildWallClockRead(expr *ast.Identifier, known sema.CompilerKnownValue) (builtValue, error) {
 	loc := location(expr.Token)
-	if state := fb.owner.analyzer.UTCWallClock(); !state.AllowsUse() {
+	if state := fb.owner.analyzer.UTCWallClock(); state.Requirement() != layout.RequirementValid {
 		return builtValue{}, &WallClockCapabilityError{State: state, Location: loc}
 	}
 	typ := known.Result

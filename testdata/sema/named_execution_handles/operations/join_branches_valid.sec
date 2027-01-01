@@ -1,0 +1,10 @@
+module main
+
+enum Failure error { No }
+type Wrapped[T] T
+type Inner Thread[int]
+type Job Wrapped[Inner]
+
+fn Run(-> work: Job, flag: bool) void {
+ if flag { join work } else { join work }
+}

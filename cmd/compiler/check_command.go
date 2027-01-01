@@ -7,14 +7,16 @@ import (
 )
 
 type checkCommand struct {
-	inputs []string
-	target CompilerTarget
+	inputs  []string
+	modules []string
+	files   []string
+	target  CompilerTarget
 }
 
 // parseCheckCommandArgs selects explicit source inputs and the same target
 // context used by the compiler's other frontend commands.
 // Rules: rules/compiler/compiler.md — §65(1–3);
-// rules/compiler/compiler_pipeline.md — §56(1–3).
+// rules/compiler/compiler_pipeline.md — §56(1–3); rules/tooling/cli.md §12.6.
 func parseCheckCommandArgs(args []string, host CompilerTarget) (checkCommand, error) {
 	command := checkCommand{target: host}
 	literal := false
@@ -25,6 +27,16 @@ func parseCheckCommandArgs(args []string, host CompilerTarget) (checkCommand, er
 			command.inputs = append(command.inputs, arg)
 		case arg == "--":
 			literal = true
+		case arg == "--module" || arg == "--file":
+			value, err := projectSelectorValue(args, &i)
+			if err != nil {
+				return checkCommand{}, err
+			}
+			if arg == "--module" {
+				command.modules = append(command.modules, value)
+			} else {
+				command.files = append(command.files, value)
+			}
 		case arg == "--target" || strings.HasPrefix(arg, "--target="):
 			value := strings.TrimPrefix(arg, "--target=")
 			if arg == "--target" {
@@ -45,8 +57,8 @@ func parseCheckCommandArgs(args []string, host CompilerTarget) (checkCommand, er
 			command.inputs = append(command.inputs, arg)
 		}
 	}
-	if len(command.inputs) == 0 {
-		return checkCommand{}, fmt.Errorf("check requires at least one <file.sec|dir|glob>")
+	if len(command.inputs)+len(command.modules)+len(command.files) == 0 {
+		return checkCommand{}, fmt.Errorf("check requires source inputs or --module/--file selectors")
 	}
 	return command, nil
 }
@@ -56,12 +68,17 @@ func parseCheckCommandArgs(args []string, host CompilerTarget) (checkCommand, er
 // readiness, IR generation, backend-tool discovery, verification and linking:
 // none supplies an additional mandatory source-validity fact in this path.
 // Rules: rules/compiler/compiler.md — §65(1–4);
-// rules/compiler/compiler_pipeline.md — §§26,56(1–3).
+// rules/compiler/compiler_pipeline.md — §§26,56(1–3); rules/tooling/cli.md §12.6.
 func runCheckCommand(args []string, out io.Writer) {
 	command, err := parseCheckCommandArgs(args, hostCompilerTarget())
 	if err != nil {
 		reportToolError("usage", "%v", err)
 		printUsage()
+		exitCLI(1)
+	}
+	command.inputs, err = selectFrontendCommandInputs(command.inputs, command.modules, command.files, command.target)
+	if err != nil {
+		reportToolError("source", "%v", err)
 		exitCLI(1)
 	}
 	program, summary := parseSourceInputs(command.inputs, command.target, true)

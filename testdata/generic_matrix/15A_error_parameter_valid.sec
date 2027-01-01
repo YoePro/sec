@@ -1,0 +1,34 @@
+// Rules: rules/declarations/generics.md § 15A
+module main
+
+type Wet union error {
+    Rain
+    Flood(int)
+}
+
+fn Keep[T, E: error](->r: Result[T, E]) Result[T, E] {
+    let v := try r
+    return Ok(<-v)
+}
+
+fn Ask(n: int) Result[int, Wet] {
+    if n > 9 {
+        return Err(Wet.Flood(n))
+    }
+    return Ok(n)
+}
+
+fn main() int {
+    let good := try Keep(Ask(4)) {
+        Err(_) => {
+            return 1
+        }
+    }
+    let bad := try Keep(Ask(12)) {
+        Err(Wet.Flood(n)) => n
+        Err(_) => {
+            return 2
+        }
+    }
+    return good + bad - 16
+}

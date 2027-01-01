@@ -402,7 +402,7 @@ func (fb *functionBuilder) lowerReferenceUse(expr ast.Expression, use sema.Resol
 				return fb.lowerDynamicArrayIndexRead(index, plan)
 			}
 		}
-		if !use.CopyTrivialRead {
+		if !use.CopyTrivialRead && !fb.holdsFunctionValue(expr) {
 			return builtValue{}, fb.unsupported("non-copy-trivial read through a reference", expressionToken(expr))
 		}
 		if base, plans := fb.registerFieldPath(expr); len(plans) > 0 {

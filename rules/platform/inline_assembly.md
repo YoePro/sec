@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-09-03
-- **Last updated:** 2026-12-30 (§ 157 implementation contract); 2026-12-29 (MLIR bodies and LLVM IR in asm); 2026-09-03
+- **Last updated:** 2026-12-31 (§§ 1, 4, 5, 155 agree with § 156); 2026-12-30 (§ 157 implementation contract); 2026-12-29 (MLIR bodies and LLVM IR in asm); 2026-09-03
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Repository baseline reviewed:** `998d8d1`
@@ -53,7 +53,7 @@ foreign ABI semantics;
 stack-analysis algorithms;
 link reachability or binary symbol identity;
 platform registry syntax;
-Sec MLIR or LLVM IR as source-language syntax.
+MLIR function bodies (rules/memory/unsafe.md § 56).
 ```
 
 Those concerns remain owned by their canonical rulebooks.
@@ -126,28 +126,34 @@ They are not Sec variables and are not LLVM IR syntax.
 
 ---
 
-## 4. Inline assembly is not Sec MLIR
+## 4. Inline assembly is not MLIR
 
-Sec does not define ordinary source syntax for injecting Sec MLIR.
-
-Conceptually:
+MLIR is written as the body of an `unsafe fn ... mlir` function
+(`rules/memory/unsafe.md` § 56), never inside `asm`. The two are separate
+constructs with separate contracts:
 
 ```text
-Sec source inline assembly
-    !=
-direct Sec MLIR injection
+asm { ... }
+    machine instructions, operands and clobbers in a Sec function
+
+unsafe fn F(...) R mlir { ... }
+    a whole function whose body is MLIR
 ```
 
+An `asm` template is never read as MLIR, and an MLIR body is not checked by the
+rules for assembly operands, registers and clobbers.
+
 Compiler tests and development tooling may accept direct Sec MLIR fixtures
-without making MLIR a stable source-language interface.
+without making the Sec dialect a stable source-language interface.
 
 ---
 
 ## 5. Inline assembly is not LLVM IR
 
-Sec does not define ordinary source syntax for direct LLVM IR injection.
-
-Conceptually:
+LLVM IR is not a function body form, a declaration or an expression. By owner
+direction `asm { ... }` is the only place where direct LLVM IR may be allowed,
+and that form is not specified yet (§ 156, MD-175). Until it is, an `asm`
+template holds target assembly only:
 
 ```text
 Sec source inline assembly
@@ -155,7 +161,7 @@ Sec source inline assembly
 LLVM IR
 ```
 
-LLVM IR remains a compiler/backend representation.
+Outside `asm`, LLVM IR remains a compiler/backend representation.
 
 Compiler tests may use LLVM IR fixtures directly.
 
@@ -2839,8 +2845,9 @@ This rulebook does not require:
 
 ```text
 a Sec-written assembler for every target;
-direct Sec MLIR source injection;
-direct LLVM IR source injection;
+MLIR inside `asm` (MLIR has its own function bodies, § 156);
+direct LLVM IR inside `asm` until its form is specified (§ 156, MD-175), and
+direct LLVM IR anywhere else in Sec source;
 LLVM constraint strings in Sec source;
 a general `volatile` keyword or `asm volatile`;
 direct string/aggregate/shaped/user-defined asm operands;

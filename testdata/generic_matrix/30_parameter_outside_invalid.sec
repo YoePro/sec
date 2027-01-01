@@ -1,0 +1,15 @@
+// Rules: rules/declarations/generics.md § 30
+// want: T
+module main
+
+type Box[T] struct {
+    V: T,
+}
+
+fn Use(v: ref T) int {
+    return 0
+}
+
+fn main() int {
+    return 0
+}

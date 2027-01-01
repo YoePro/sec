@@ -148,7 +148,8 @@ impl W { @noPanic init(->v: B) { self.b <- v } }`},
 impl W { @noPanic init(v: int, x: bool) E { if x { return Err(E.Bad) }
  b = B { n: v } } }`},
 	{"loops over a range", `@noPanic fn X() void { for i in 0..<3 { discard i } }`},
-	{"returns the closure", `@noPanic fn X(->b: B) fn() int { return capture(<-b) fn() int { return b.n } }`},
+	{"returns the closure", `@noCopy type Read fn() int
+@noPanic fn X(->b: B) Read { return Read(capture(<-b) fn() int { return b.n }) }`},
 }
 
 // TestDestructionCountsForGuarantees checks that a guarantee covers the

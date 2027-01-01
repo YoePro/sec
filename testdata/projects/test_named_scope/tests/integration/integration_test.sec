@@ -1,0 +1,10 @@
+module integration
+import "calc"
+
+test "integration" {
+    let info := BuildInfo.Current()
+    assert info.TargetName == "app"
+    assert info.BuildProfile == "checked"
+    assert info.VariantName == "first"
+    assert calc.Answer() == 42
+}

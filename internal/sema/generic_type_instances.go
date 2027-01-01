@@ -25,6 +25,9 @@ func (a *Analyzer) instantiateGenericType(typ Type) Type {
 		base := substituteGenericType(*typ.NamedBase, substitution)
 		out.NamedBase = &base
 	}
+	if typ.Kind == FunctionType || typ.Kind == ForeignFunctionType {
+		out = substituteCallableSignature(out, substitution)
+	}
 	memberTemplate := typ
 	// A named template whose representation is its own type parameter, such as
 	// `type Wrapped[T] T`, initially has GenericType as its carrier. Substitute

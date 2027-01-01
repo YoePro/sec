@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"sec/internal/ir/semantic"
+	"sec/internal/layout"
 	"sec/internal/linking"
 	secmlirlowering "sec/internal/lowering/secmlir"
 	"sec/internal/sema"
@@ -97,7 +98,7 @@ func functionSymbol(module *semantic.Module, function *semantic.Function) (linki
 	}
 	// Every module that needs a specialization or an adapter makes its own.
 	linkage := linking.IdentityFact[linking.RequiredLinkageIdentity]{State: linking.IdentityAbsent}
-	if function.Specialization != nil || function.TypePack != nil || function.InterfaceAdapterOf != "" || function.CallableAdapterOf != "" || function.CallbackOf != "" {
+	if function.Specialization != nil || function.TypePack != nil || function.InterfaceAdapterOf != "" || function.InterfaceTextOf != 0 || function.CallableAdapterOf != "" || function.CallbackOf != "" {
 		linkage = linking.IdentityFact[linking.RequiredLinkageIdentity]{State: linking.IdentityResolved, Value: linking.RequiredLinkageIdentity("private to " + module.Identity)}
 	}
 	return linking.NewBinarySymbolIdentity(linking.BinarySymbolInput{Module: linking.ModuleIdentity(owner), Declaration: linking.SemanticDeclarationIdentity(function.ID),
@@ -241,7 +242,7 @@ func linkRequirements(job linkJob, environment linking.LinkEnvironment) ([]linki
 				root = linking.LinkRequirement{ID: "entry:source", Kind: linking.LinkRootExecutable, Reason: "the program's main"}
 			case unit.entry != "" && function.StaticTeardown:
 				root = linking.LinkRequirement{ID: "shutdown:static-destruction", Kind: linking.LinkRootShutdown, Reason: "destruction of static storage at normal shutdown"}
-				if job.shutdown != nil && job.shutdown.StaticDestructionCapability == "unsupported" {
+				if job.shutdown != nil && job.shutdown.StaticDestructionCapability.Requirement() == layout.RequirementInvalid {
 					return nil, fmt.Errorf("the target ends no program normally, but static storage needs destruction")
 				}
 			default:

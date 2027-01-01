@@ -1,0 +1,11 @@
+// Rules: rules/declarations/generics.md § 10
+// want: generic
+module main
+
+interface Mapper[T] {
+    fn Map[U](value: T) U
+}
+
+fn main() int {
+    return 0
+}

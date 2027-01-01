@@ -336,8 +336,11 @@ func lspActiveTarget(program *ast.Program, sourcePath string, overlays ...source
 
 // lspProfileScalarPlan projects the same frozen manifest policy as the compiler.
 // Rules: rules/platform/target_profiles.md §41B; rules/tooling/lsp.md — Target-aware analysis.
-func lspProfileScalarPlan(definition platformtarget.Definition, manifest, target, variant string) (layout.ResolvedScalarPlan, error) {
+func lspProfileScalarPlan(definition platformtarget.Definition, manifest, target, variant string, profiles ...string) (layout.ResolvedScalarPlan, error) {
 	request := planning.Request{Platform: platformtarget.Target{OS: definition.OS, Arch: definition.Arch}, Manifest: manifest, ManifestPath: ".sec/sec.toml", Target: target, Variant: variant}
+	if len(profiles) != 0 {
+		request.BuildProfile = profiles[0]
+	}
 	plan, problems := request.ScalarPlan(definition)
 	if len(problems) != 0 {
 		return layout.ResolvedScalarPlan{}, errors.New(problems[0].Message)

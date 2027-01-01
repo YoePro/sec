@@ -1,0 +1,19 @@
+// Rules: rules/declarations/generics.md § 5.3
+// want: ID
+module main
+
+type User struct {
+    N: int,
+}
+
+type Product struct {
+    N: int,
+}
+
+type ID[T] int
+
+fn main() int {
+    let u := ID[User](3)
+    let p: ID[Product] := u
+    return int(p)
+}

@@ -1,0 +1,12 @@
+module main
+// want: discard
+
+enum Failure error { No }
+type Wrapped[T] T
+type Inner Thread[int]
+type Job Wrapped[Inner]
+
+fn Run(-> work: Job) void {
+ detach work
+ join work
+}

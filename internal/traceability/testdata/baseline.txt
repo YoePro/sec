@@ -1870,10 +1870,8 @@ internal/sema:isShapedMetadataLiteralName
 internal/sema:isSubscriptionType
 internal/sema:isSupportedExternABI
 internal/sema:isTargetSizedInteger
-internal/sema:isTaskType
 internal/sema:isTestSourceFile
 internal/sema:isTextConcatKind
-internal/sema:isThreadType
 internal/sema:isToStringResultType
 internal/sema:isTypePackElement
 internal/sema:isUnitIdentifierContinue

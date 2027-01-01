@@ -1,0 +1,10 @@
+// Rules: rules/declarations/lambda-functions.md § 4
+module main
+
+fn main() int {
+    let f := fn(value: int) int {
+        value += 1
+        return value
+    }
+    return f(1) - 2
+}

@@ -1,0 +1,12 @@
+// Rules: rules/declarations/lambda-functions.md § 5
+// want: lambda must return int
+module main
+
+fn main() int {
+    let f := fn(b: int) int {
+        if b > 0 {
+            return 1
+        }
+    }
+    return f(1)
+}

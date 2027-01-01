@@ -618,6 +618,9 @@ Project tests can be scoped with explicit module and file selectors:
 sec test --module compiler/parser --json
 sec test --module compiler/... --run 'Token'
 sec test --file compiler/parser/parser_test.sec --run '^one case$'
+sec test MyApp --module tests/parser --variant host --profile debug
+sec check --module compiler/parser
+sec analyse pitfalls --file compiler/parser/parser.sec --depth standard
 ```
 
 Modules use canonical project import paths; file paths start at the project
@@ -627,9 +630,23 @@ is compiled, including helpers in other test files. Imported dependencies' own
 tests are not selected. JSON module results include the compiler's
 `moduleIdentity`, independently of the short module declaration.
 
-Named Target/Variant/Profile test execution and editor integration remain under
-development. Legacy positional filesystem inputs remain compatibility forms;
-they cannot be mixed with these explicit project selectors.
+`check` and `analyse` share these project selectors for production sources.
+Module/file scope is a deduplicated union; mandatory checks still include the
+whole semantic module and dependencies. Analysis names, function focus, depth
+and JSON output compose with explicit source scope. Selectors cannot be mixed
+with positional source inputs. Existing standalone source commands remain.
+
+A declared Target can supply the context for an explicit module/file scope.
+`--variant` chooses one declared Variant; without it all declared Variants run.
+`--target` filters the declared set, and `--profile` selects the ordinary build
+profile. JSON includes the configuration of every selected plan and module.
+Unavailable execution stays visible; no host configuration is substituted. Tests
+read stored build metadata and never increment build counters.
+
+Named Target default production-graph discovery remains under development.
+Editor Run supports explicit named Target/Variant/Profile test scope through the
+same CLI; its compiler metadata is revalidated before launch. Legacy positional filesystem inputs remain
+compatibility forms; they cannot be mixed with these project selectors.
 
 Editor clients can request `sec/tests` with `textDocument.uri` and an optional
 `run` regex matching `sec test --run`. The LSP returns the active file's

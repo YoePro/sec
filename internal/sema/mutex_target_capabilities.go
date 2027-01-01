@@ -32,7 +32,7 @@ func (a *Analyzer) resolveMutexTargetCapability(call *ast.CallExpression, mode l
 			return false
 		}
 	}
-	if fact.Availability == layout.MutexUnsupported {
+	if fact.Availability.Requirement() == layout.RequirementInvalid {
 		a.addErrorAtTokenWithMetadata(call.Token, diagnostics.MutexTargetCapability,
 			fmt.Sprintf("Select a target/profile with a conforming %s mutex contract. Evidence: %s. This is a compile-time capability failure, not a runtime lock error.", mode, fact.Provenance),
 			"target %s/%s profile %s does not support %s mutex acquisition: %s", plan.TargetOS, plan.TargetArch, plan.Profile, mode, fact.Reason)

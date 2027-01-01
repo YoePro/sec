@@ -231,14 +231,14 @@ func TestLSPTestDiscoveryTargetContext(t *testing.T) {
 		t.Fatal(directed, err)
 	}
 	selection = directed.Tests[0].Actions[0].Selection
-	if selection.LogicalTarget != "" || selection.Variant != "" || selection.TargetOS != "linux" || selection.TargetArch != "amd64" {
-		t.Fatal("source directive attributed to manifest variant", selection)
+	if selection.LogicalTarget != "app" || selection.Variant != "large" || selection.TargetOS != "linux" || selection.TargetArch != "amd64" {
+		t.Fatal("same-platform directive lost the actual named configuration", selection)
 	}
 }
 
 // TestLSPTestRunActionNeedsCanonicalPlan keeps Run unavailable, with its
 // reason and without a command, when the editor selected a logical
-// Target/Variant sec test cannot select, or no target is known; it never
+// Target/Variant without canonical project scope, or no target is known; it never
 // substitutes another plan (testing.md §§ 26.4, 39.5-39.7).
 func TestLSPTestRunActionNeedsCanonicalPlan(t *testing.T) {
 	base := testDiscoverySelection{Scope: "test", Module: "m", Identity: []string{"t"}, Files: []string{"/p/m_test.sec"}, Run: "^(?:t)$", TargetOS: "linux", TargetArch: "amd64"}

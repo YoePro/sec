@@ -1,0 +1,25 @@
+// Rules: rules/declarations/lambda-functions.md § 10
+module main
+
+fn double(x: int) int {
+    return x * 2
+}
+
+fn keep(->x: int) int {
+    return x
+}
+
+fn apply[T](->value: T, f: fn(->T) T) T {
+    let g: fn(->T) T := f
+    return g(<-value)
+}
+
+fn main() int {
+    let mut total := 0
+    let mut f: mut fn(int) int := double
+    total += f(3)
+    let g: -> fn(int) int := double
+    total += g(4)
+    total += apply[int](5, keep)
+    return total - 19
+}

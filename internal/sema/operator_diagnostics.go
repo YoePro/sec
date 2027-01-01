@@ -23,7 +23,7 @@ func (a *Analyzer) addOperatorOperandTypeError(expr *ast.InfixExpression, left, 
 
 // addOperatorRequirementError reports an operator whose operands belong to the
 // wrong family and names the types that were found.
-// Rules: rules/foundations/operators.md — §§ 15, 16, 33, 75, 108.
+// Rules: rules/foundations/operators.md — §§ 15, 16, 33, 75, 108; rules/declarations/generics.md — § 35.
 func (a *Analyzer) addOperatorRequirementError(token lexer.Token, operator, requirement string, operands ...Type) {
 	found := typeDisplayName(operands[0])
 	if len(operands) == 2 {
@@ -32,6 +32,11 @@ func (a *Analyzer) addOperatorRequirementError(token lexer.Token, operator, requ
 	help := "Got " + found + ". Convert explicitly to a type the operator accepts, or use a method of the type."
 	if requirement == "bool operand" || requirement == "bool operands" {
 		help = "Got " + found + ". Sec has no truthiness: write the comparison that gives a bool."
+	}
+	if parameter, generic := genericOperand(operands...); generic {
+		a.addErrorAtTokenWithMetadata(token, diagnostics.OperatorIncompatibleOperands, unguaranteedCapabilityHelp(parameter),
+			"generic operation requires capability not guaranteed for %s: operator %s requires %s", parameter, operator, requirement)
+		return
 	}
 	a.addErrorAtTokenWithMetadata(token, diagnostics.OperatorIncompatibleOperands, help, "operator %s requires %s", operator, requirement)
 }

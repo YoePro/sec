@@ -391,12 +391,14 @@ public object layout, an FFI contract or a promise about pointer size.
    every property accessor that is dispatched at run time; getter and setter are
    separate slots. Static requirements, consuming receivers, generic methods,
    requirements that need a known `Self`, nested types and events have none.
-   Destruction, size, ownership and type information are not added.
+   Every table also has a slot for the universal `ToString()` of an interface
+   value (`rules/compiler/compiler_known_members.md` § 15(3)), unless the
+   interface or a parent requires that member itself. Destruction, size, ownership and type information are not added.
 4. **Order.** The requirements of the parents come first, in the declared parent
    order and recursively, then the interface's own in declaration order; a getter
    precedes its setter. A requirement inherited more than once has one slot,
    decided by the resolved requirement and not by its spelling. Overloads keep
-   separate slots. Conflicting requirements stay errors (§ 5).
+   separate slots. The universal `ToString()` comes last. Conflicting requirements stay errors (§ 5).
 5. **Ownership.** The module of the explicit conformance owns the table. A table
    is emitted when a reachable view or a child's table needs it; a constraint used
    for static specialization needs none. There is no runtime registry, type search
@@ -405,7 +407,9 @@ public object layout, an FFI contract or a promise about pointer size.
    independent of the implementing type. An implementation with the same ABI is
    referenced directly; any other is reached through a compiler-generated adapter
    that keeps receiver authority, ownership, context, error channel and contract,
-   and that neither checks a type nor allocates.
+   and that neither checks a type nor allocates. The `ToString()` slot of a type
+   without its own `ToString` refers to a compiler-generated function that gives
+   the type's compiler-known text.
 7. **Upcast.** A table refers to the table of each direct parent for the same
    concrete type. Converting a view to a parent interface follows that path and
    keeps the reference, its lifetime and at most its authority. Every path to the

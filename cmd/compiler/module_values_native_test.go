@@ -50,6 +50,17 @@ func TestInterfaceInheritanceAcrossModulesRuns(t *testing.T) {
 	}
 }
 
+// A view made in one module answers ToString() in another: both modules build
+// the same table shape, and the text names the type's own module.
+// Rules: rules/compiler/compiler_known_members.md — §§ 15(3), 61A(3);
+// rules/declarations/interfaces.md — § 7.2(3)-(5), (8).
+func TestInterfaceTextsAcrossModulesRun(t *testing.T) {
+	testsupport.RequireSecMLIROptPath(t)
+	if err := runNativeProgram(t, "../../testdata/build/native/interface_texts/main.sec"); err != nil {
+		t.Fatalf("interface_texts: status = %v, want 0 (another status names the failing case)", err)
+	}
+}
+
 // An array length may be a constant expression over module constants, also of
 // another module, and a binding larger than any object of the target is an
 // error in its source.

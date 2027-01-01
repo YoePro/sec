@@ -1,0 +1,29 @@
+// Rules: rules/declarations/lambda-functions.md § 12
+module main
+
+type Step mut fn(int) int
+
+type Table struct {
+    F: fn(bool) int,
+}
+
+fn pick(x: int) int {
+    return x + 1
+}
+
+fn pick(x: bool) int {
+    return 9
+}
+
+fn chosen() fn(int) int {
+    return pick
+}
+
+fn main() int {
+    let mut f: mut fn(int) int := pick
+    let g:     -> fn(bool) int := pick
+    let mut h := Step(pick)
+    let t     := Table { F: pick }
+    let c     := chosen()
+    return f(1) + g(true) + h(1) + t.F(false) + c(4) - 27
+}

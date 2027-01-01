@@ -21,14 +21,16 @@ func toStringResultType() Type {
 
 // isToStringResultType reports whether typ is exactly
 // Result[string, StringError]: built-in string, never a named string type,
-// and the compiler-known StringError.
+// and the compiler-known StringError. An interface is analysed before core's
+// union has its variants; its registered declaration is then the same type.
+// Rules: rules/compiler/compiler_known_members.md — §§ 52.1, 58.
 func isToStringResultType(typ Type) bool {
 	if typ.Kind != ResultType || len(typ.TypeArgs) != 2 {
 		return false
 	}
 	value, failure := typ.TypeArgs[0], typ.TypeArgs[1]
 	return value.Kind == StringType && !value.Named &&
-		failure.Kind == UnionType && failure.Name == "StringError" && failure.Intrinsic
+		(failure.Kind == UnionType || failure.Kind == InvalidType) && failure.Name == "StringError" && failure.Intrinsic
 }
 
 // checkToStringSignature rejects a declared ToString member, in an impl or an

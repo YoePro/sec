@@ -23,6 +23,16 @@ func TestCapabilityStateMatrix(t *testing.T) {
 				if state.AllowsUse() != want {
 					t.Fatalf("AllowsUse(%+v) != %v", state, want)
 				}
+				outcome := RequirementUnproven
+				switch {
+				case want:
+					outcome = RequirementValid
+				case availability == CapabilityUnsupported || activation == CapabilityDisabled || activation == CapabilityNotApplicable:
+					outcome = RequirementInvalid
+				}
+				if got := state.Requirement(); got != outcome {
+					t.Fatalf("requirement of %+v is %s, want %s", state, got, outcome)
+				}
 				if state != before {
 					t.Fatal("a capability query changed the plan facts")
 				}

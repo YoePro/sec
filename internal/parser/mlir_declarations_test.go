@@ -117,3 +117,28 @@ func TestMalformedMLIRImport(t *testing.T) {
 		t.Errorf("a dialect import inside a function was accepted: %v", p.Errors())
 	}
 }
+
+// LLVM IR is no function body, declaration or statement. The parser reports it
+// and continues with the next declaration.
+// Rules: rules/platform/inline_assembly.md — §§ 5, 156; rules/memory/unsafe.md — § 56.1(2).
+func TestRawLLVMIsNoSourceForm(t *testing.T) {
+	for name, source := range map[string]string{
+		"llvm body":        "unsafe fn F(a: int32) int32 llvm {\n    %r = add i32 %a, %a\n    ret i32 %r\n}",
+		"llvm ir body":     "unsafe fn F() void llvm ir {\n    ret void\n}",
+		"llvm declaration": "llvm {\n    declare void @abort()\n}",
+		"define":           "define i32 @f() {\n    ret i32 0\n}",
+		"statement":        "unsafe fn F() void {\n    %r = add i32 1, 2\n}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := New(lexer.New("module main\n" + source + "\nfn After() void {}\n"))
+			program := p.ParseProgram()
+			if len(p.Errors()) == 0 {
+				t.Fatal("raw LLVM IR is accepted")
+			}
+			last, ok := program.Statements[len(program.Statements)-1].(*ast.FunctionDeclaration)
+			if !ok || last.Name.Value != "After" {
+				t.Errorf("the next declaration is lost: %v", p.Errors())
+			}
+		})
+	}
+}

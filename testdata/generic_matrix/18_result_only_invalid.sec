@@ -1,0 +1,12 @@
+// Rules: rules/declarations/generics.md § 18
+// want: cannot infer generic parameter T
+module main
+
+fn Empty[T]() Option[T] {
+    return None
+}
+
+fn main() int {
+    let v := Empty()
+    return 0
+}

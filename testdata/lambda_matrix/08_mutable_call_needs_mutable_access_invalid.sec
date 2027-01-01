@@ -1,0 +1,12 @@
+// Rules: rules/declarations/lambda-functions.md § 8
+// want: requires mutable access
+module main
+
+fn main() int {
+    let mut n := 0
+    let next := capture(ref mut n) fn() int {
+        *n += 1
+        return *n
+    }
+    return next()
+}

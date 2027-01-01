@@ -317,11 +317,13 @@ func (a *Analyzer) defineLambdaCaptures(expr *ast.LambdaExpression, outerSymbols
 				a.addErrorAtToken(capture.Name.Token, "cannot capture non-local declaration %s; reference it directly", name)
 			} else {
 				a.addErrorAtToken(capture.Name.Token, "undefined capture %s", name)
+				a.recoverCapture(capture.Name)
 			}
 			continue
 		}
 		if assigned, exists := outerAssigned[name]; exists && !assigned {
 			a.reportUnassignedUse(capture.Name.Token, name, &symbol.Token, "cannot capture unassigned variable %s", name)
+			a.recoverCapture(capture.Name)
 			continue
 		}
 		// The capture name is a use of the outer binding: tooling navigates
@@ -365,6 +367,14 @@ func (a *Analyzer) defineLambdaCaptures(expr *ast.LambdaExpression, outerSymbols
 		}
 		a.recordCaptureEscapeFact(name, capture.Name.Token, outer)
 	}
+}
+
+// recoverCapture binds a rejected capture without a type, so that the uses of
+// its name in the body are not reported again.
+// Rules: rules/declarations/lambda-functions.md — § 45; rules/tooling/diagnostics.md — follow-on errors.
+func (a *Analyzer) recoverCapture(name *ast.Identifier) {
+	a.symbols.set(name.Value, Symbol{Name: name.Value, Type: Type{Kind: InvalidType}, Token: name.Token, Local: true})
+	a.assigned[name.Value] = true
 }
 
 // ResolvedLambdaCapturesOf returns a defensive snapshot of the capture facts

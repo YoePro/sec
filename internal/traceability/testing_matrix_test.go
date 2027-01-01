@@ -111,7 +111,7 @@ var testingMatrix = []testingMatrixRow{
 	// metadata comes from the test-discovery request.
 	{"43.6", "test discovery from compiler workspace", []string{"cmd/lsp.TestLSPTestDiscoveryMetadata"}, nil},
 	{"43.6", "test CodeLens metadata where supported", []string{"cmd/lsp.TestLSPTestDiscoveryMetadata", "cmd/lsp.TestLSPTestDiscoveryTargetContext"}, nil},
-	{"43.6", "Run Test selection", []string{"cmd/lsp.TestLSPTestDiscoveryMetadata", "cmd/lsp.TestLSPTestSelectionMatchesCLI", "cmd/lsp.TestLSPTestRunActionNeedsCanonicalPlan"}, []string{"TEST-000054"}},
+	{"43.6", "Run Test selection", []string{"cmd/lsp.TestLSPTestDiscoveryMetadata", "cmd/lsp.TestLSPTestSelectionMatchesCLI", "cmd/lsp.TestLSPTestRunActionNeedsCanonicalPlan", "cmd/lsp.TestEditorRunNamedContext", "cmd/lsp.TestEditorRunUnavailableProjectSnapshot"}, nil},
 	{"43.6", "Debug Test selection", []string{"cmd/lsp.TestLSPTestDiscoveryMetadata"}, []string{"TEST-000055"}},
 	{"43.6", "same-module test diagnostics", []string{"cmd/lsp.TestTestPlanBoundaryLSP", "cmd/lsp.TestTestSourceHelperVisibilityLSP"}, nil},
 	{"43.6", "integration-test diagnostics", []string{"cmd/lsp.TestLSPProjectTestsTreeImports", "cmd/lsp.TestLSPIntegrationTestDiscovery"}, nil},

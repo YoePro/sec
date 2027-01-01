@@ -36,7 +36,7 @@ fn Invalid[T](value: T) int {
 
 	errors := analyzeSourceRaw(t, input)
 	assertSemaErrors(t, errors, []string{
-		"unknown function or type value.FirstValue at 18:17",
+		"generic operation requires capability not guaranteed for T: no constraint declares FirstValue at 18:17",
 	})
 }
 

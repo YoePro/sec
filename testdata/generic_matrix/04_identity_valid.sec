@@ -1,0 +1,28 @@
+// Rules: rules/declarations/generics.md § 4
+module main
+
+type Pair[A, B] struct {
+    A: A,
+    B: B,
+}
+
+type Meters int
+
+fn Kind(p: Pair[int, bool]) int {
+    return p.A
+}
+
+fn Kind(p: Pair[bool, int]) int {
+    return p.B + 1
+}
+
+fn Kind(p: Pair[Meters, bool]) int {
+    return int(p.A) + 2
+}
+
+fn main() int {
+    let a := Kind(Pair[int, bool] { A: 1, B: true })
+    let b := Kind(Pair[bool, int] { A: true, B: 1 })
+    let c := Kind(Pair[Meters, bool] { A: Meters(1), B: true })
+    return a * 100 + b * 10 + c - 123
+}

@@ -112,6 +112,7 @@ type Analyzer struct {
 	currentInitializer        *initializerState
 	integerLiteralContexts    map[ast.Expression]Type
 	returnedLambda            *ast.LambdaExpression
+	returnedValue             ast.Expression
 	unavailableAtLoopEntry    map[string]bool
 	initializerFields         map[sourceTokenKey][]ResolvedInitializerField
 	initializerDefaults       map[BindingID]bool
@@ -419,6 +420,9 @@ type Analyzer struct {
 	// Accepted explicit conversion call identities; ordinary/intrinsic calls are excluded.
 	// Rules: rules/declarations/enums.md — §12; rules/tooling/lsp.md — Hover.
 	enumConversionCalls map[*ast.CallExpression]bool
+	// borrowKeepingConversions maps an accepted call-form conversion to its
+	// operand when the converted value may hold what the operand borrows.
+	borrowKeepingConversions map[*ast.CallExpression]ast.Expression
 
 	resolvedNumericConversionPlans map[*ast.CallExpression]ResolvedNumericConversionPlan
 	resolvedDecimalConversionPlans map[ast.Expression]ResolvedDecimalConversionPlan
@@ -508,6 +512,12 @@ type Analyzer struct {
 	// lambdaInitializerNames holds the bindings a let is initializing with a
 	// lambda, for the direct-recursion diagnostic.
 	lambdaInitializerNames map[string]bool
+	// declaringNestedType holds while a type declared in an impl is resolved,
+	// whose generic parameters are not those of a method.
+	declaringNestedType bool
+	// lambdaParameters are the parameters of the lambda body being analysed,
+	// which its root cleanup scope owns.
+	lambdaParameters []FunctionParameter
 	// lambdaEnvironment is the environment use of the lambda body being
 	// analyzed, nil outside lambdas.
 	lambdaEnvironment          *lambdaEnvironmentState
@@ -1382,6 +1392,7 @@ func (a *Analyzer) analyzeProgram(program *ast.Program) []Error {
 	a.resolvedEnumConstants = map[ast.Expression]*big.Int{}
 	a.resolvedEnumConversions = map[ast.Expression]ResolvedEnumConversion{}
 	a.enumConversionCalls = nil
+	a.borrowKeepingConversions = nil
 	a.provenEnumStrings = nil
 	a.resolvedNumericConversionPlans = map[*ast.CallExpression]ResolvedNumericConversionPlan{}
 	a.resolvedDecimalConversionPlans = map[ast.Expression]ResolvedDecimalConversionPlan{}
@@ -2700,7 +2711,7 @@ func (a *Analyzer) genericParameterNames(parameters []*ast.GenericParameter) []s
 		}
 		if previous, exists := seen[param.Name.Value]; exists {
 			_ = previous
-			a.addErrorAtToken(param.Name.Token, "duplicate generic parameter %q", param.Name.Value)
+			a.addErrorAtToken(param.Name.Token, "duplicate generic parameter %s", param.Name.Value)
 			continue
 		}
 		a.checkConfusableInDomains(param.Name.Value, param.Name.Token, seen)
@@ -3409,62 +3420,6 @@ func (a *Analyzer) analyzeUnreachableStatement(stmt *ast.UnreachableStatement) {
 		return
 	}
 	a.callGraph.addEffect(a.currentCallable, EffectSite{Kind: EffectMayPanicUnreachable, Source: stmt.Token, PanicReasonIDs: []diagnostics.PanicReasonID{diagnostics.PanicReasonCheckedUnreachableReached}})
-}
-
-// analyzeDetachStatement requires a successfully created lifecycle owner before
-// applying explicit relinquishment of its eventual result observation.
-// Rules: rules/control-flow/discard.md §§23–24; rules/concurrency/tasks.md §22;
-// rules/concurrency/threads.md — "Detach".
-func (a *Analyzer) analyzeDetachStatement(stmt *ast.DetachStatement) {
-	if stmt.Value == nil {
-		a.addErrorAtToken(stmt.Token, "detach requires task or thread handle")
-		return
-	}
-	valueType, _ := a.inferExpression(stmt.Value)
-	if valueType.Kind == InvalidType {
-		return
-	}
-	if _, creation := creationOwnerType(valueType); creation {
-		a.addErrorAtTokenWithMetadata(expressionToken(stmt.Value), diagnostics.DetachBeforeCreationHandled,
-			"Handle creation failure with try or match first, then detach the successful Task or Thread handle. The discard modifier relinquishes the eventual result; it never handles the creation error.",
-			"cannot detach %s before handling creation failure", typeDisplayName(valueType))
-		return
-	}
-	if !isTaskType(valueType) && !isThreadType(valueType) {
-		a.addErrorAtToken(expressionToken(stmt.Value), "detach requires Task[T] or Thread[T], got %s", typeDisplayName(valueType))
-		return
-	}
-	if len(valueType.TypeArgs) != 1 {
-		return
-	}
-	resultType := valueType.TypeArgs[0]
-	if resultType.Kind != VoidType && !stmt.DiscardResult {
-		a.reportDetachWithoutResultDiscard(expressionToken(stmt.Value), valueType)
-		return
-	}
-	if a.markMoveSource(stmt.Value) {
-		if ident, ok := stmt.Value.(*ast.Identifier); ok {
-			a.renameAvailabilityEnd(ident.Value, "detached")
-		}
-	}
-	a.noteDetachSite(stmt.Token)
-}
-
-func (a *Analyzer) analyzeCancelStatement(stmt *ast.CancelStatement) {
-	if a.inDeferBlock {
-		a.reportInvalidDeferredCleanup(stmt.Token, "cancel")
-		return
-	}
-	if a.cancellableDepth > 0 {
-		return
-	}
-	if a.currentCallable == "" {
-		a.addErrorAtToken(stmt.Token, "cancel is not valid outside a task or explicit thread context")
-		return
-	}
-	// cancellation.md §§ 19–22: the callable requires a cancellable
-	// execution; roots without one are rejected after the call graph exists.
-	a.recordExecutionRequirement(requiresCancellableExecution, "cancel", stmt.Token)
 }
 
 func (a *Analyzer) bindAvailabilityPlaceRoot(expr ast.Expression) {
@@ -5135,7 +5090,7 @@ func uniquePlaces(places []Place) []Place {
 }
 
 func (a *Analyzer) localReferenceOriginInExpression(expr ast.Expression) (string, lexer.Token, bool) {
-	switch expr := expr.(type) {
+	switch expr := a.convertedOperand(expr).(type) {
 	case *ast.TryExpression, *ast.MatchExpression:
 		if origin, ok := a.expressionReferenceOrigins[expr]; ok && origin.Local {
 			return origin.Name, origin.Token, true
@@ -6297,6 +6252,9 @@ func (a *Analyzer) analyzeTypeDeclarationBody(stmt *ast.TypeDeclStatement) {
 // Rules: rules/declarations/impl.md — Associated declarations;
 // rules/foundations/names_scopes_visibility.md — §8 Shadowing, §15 Generic parameters.
 func (a *Analyzer) analyzeNestedTypeDeclaration(qualifiedName string, stmt *ast.TypeDeclStatement) {
+	previousNested := a.declaringNestedType
+	a.declaringNestedType = true
+	defer func() { a.declaringNestedType = previousNested }()
 	a.validateGenericTypeParameterNames(stmt.GenericParameters)
 	a.validateGenericParameterTypeShadowing(stmt.GenericParameters)
 	a.validateGenericParameterConstraints(stmt.GenericParameters)
@@ -10050,6 +10008,10 @@ func functionDeclarationIdentity(function Function) string {
 	return fmt.Sprintf("%s:fn:%s:%s:%d:%d", function.Module, function.Name, function.Token.File, function.Token.Line, function.Token.Column)
 }
 
+// resolveFunctionValueInitializer selects the function a name means where a
+// callable type is declared: the one of exactly that type, or else the one whose
+// value may take it because the type only asks more of its caller.
+// Rules: rules/declarations/functions.md — § 25; rules/declarations/lambda-functions.md — §§ 10, 12.
 func (a *Analyzer) resolveFunctionValueInitializer(target Type, expr ast.Expression) (Type, bool) {
 	ident, functions := a.namedFunctionValues(expr)
 	if len(functions) == 0 {
@@ -10058,9 +10020,15 @@ func (a *Analyzer) resolveFunctionValueInitializer(target Type, expr ast.Express
 
 	matches := []Function{}
 	for _, function := range functions {
-		fnType := functionTypeFromFunction(function)
-		if sameFunctionType(target, fnType) {
+		if sameFunctionType(target, functionTypeFromFunction(function)) {
 			matches = append(matches, function)
+		}
+	}
+	if len(matches) == 0 && target.Kind == FunctionType {
+		for _, function := range functions {
+			if canInitialize(target, functionTypeFromFunction(function), expr) {
+				matches = append(matches, function)
+			}
 		}
 	}
 
@@ -10890,6 +10858,10 @@ func (a *Analyzer) analyzeMatch(expr *ast.MatchExpression, valueContext bool) Ty
 		if !hasResultType {
 			resultType = armType
 			hasResultType = true
+			return
+		}
+		if joined, callable := joinedCallableType(resultType, armType); callable {
+			resultType = joined
 			return
 		}
 		if !a.canInitializeUnrecorded(resultType, armType, body) && !a.canInitializeUnrecorded(armType, resultType, body) {
@@ -12528,14 +12500,6 @@ func receiverType(message Type) Type {
 
 func messageTicketType(message Type) Type {
 	return Type{Name: "MessageTicket", Kind: StructType, Intrinsic: true, TypeArgs: []Type{message}}
-}
-
-func isTaskType(typ Type) bool {
-	return typ.Name == "Task" && len(typ.TypeArgs) == 1
-}
-
-func isThreadType(typ Type) bool {
-	return typ.Name == "Thread" && len(typ.TypeArgs) == 1
 }
 
 func isChannelType(typ Type) bool {

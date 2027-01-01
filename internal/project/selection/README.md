@@ -26,9 +26,17 @@ facts. `sec test --module/--file` consumes it, retains all test support files an
 applies `--run` after scope union. The existing static harness executes the
 selection; no alternate runner is introduced.
 
+`check` and `analyse` use the same command adapter and registry, selecting
+production sources (`ProductionOnly`) while `test` selects test sources
+(`TestsOnly`). Explicit frontend file scope still checks mandatory module
+siblings. Analysis family/function/depth filters compose with source scope.
+When conformance analysis visits another physical target, it resolves the
+original selectors again against that target's catalog.
+
 TEST-000056 remains Partial. Remaining work includes workspace overlays,
-check/analyse command wiring, named Target graph defaults, Variant/Profile
-execution, positional-input migration and TEST-000054 editor Run parity.
+named Target graph defaults, positional-input migration and TEST-000054 editor
+Run parity. Named Target/Variant/Profile execution with explicit module/file
+scope is implemented through the ordinary plan configuration and native runner.
 Existing default/legacy filesystem discovery remains a compatibility path.
 Listing distinguishes canonical identities with equal short module names; the
 existing native harness still rejects selecting those modules together.

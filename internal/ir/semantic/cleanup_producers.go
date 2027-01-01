@@ -1077,6 +1077,10 @@ func (fb *functionBuilder) moveOwnedField(member *ast.MemberExpression) (builtVa
 		return builtValue{}, true, fb.unsupported("P17 field move out of a computed owner", member.Token)
 	}
 	owned, stored := fb.ownedStorageOf(root)
+	if !stored && fb.holdsFunctionValue(member) {
+		// Nothing of the owner needs cleanup, so the move is a plain read.
+		return builtValue{}, false, nil
+	}
 	if !stored {
 		return builtValue{}, true, fb.unsupported("P17 field move out of an owner without storage", member.Token)
 	}

@@ -1,0 +1,28 @@
+// Rules: rules/declarations/generics.md § 8
+module main
+
+type Box[T] struct {
+    V: T,
+    N: int,
+}
+
+impl Box[T] {
+    fn Get() T {
+        return self.V
+    }
+    fn Bump() int {
+        self.N += 1
+        return self.N
+    }
+}
+
+impl extends Box[T] {
+    fn Both() int {
+        return self.Bump() + self.Bump()
+    }
+}
+
+fn main() int {
+    let mut b := Box[int] { V: 4, N: 0 }
+    return b.Both() + b.Get() - 7
+}

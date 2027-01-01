@@ -69,7 +69,7 @@ fn ToLower(value: string) Result[string, CollectionError] {
     let mut index: uint := 0
 
     while index < runes.Len {
-        try _AppendLowercase(builder, runes, index)
+        try _AppendLowercase(builder, ref runes[..], index)
         index += 1
     }
 
@@ -138,11 +138,11 @@ fn ToTitle(value: string) Result[string, CollectionError] {
     let mut index: uint := 0
 
     while index < runes.Len {
-        let limit := unicode.NextWordBoundary(runes, index)
+        let limit := unicode.NextWordBoundary(ref runes[..], index)
         let mut foundCased := false
         while index < limit {
             if foundCased {
-                try _AppendLowercase(builder, runes, index)
+                try _AppendLowercase(builder, ref runes[..], index)
             } else {
                 let character := runes[index]
                 if character.IsCased {

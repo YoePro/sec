@@ -1,0 +1,14 @@
+module main
+// want: unresolved at scope exit
+
+enum Failure error { No }
+type Wrapped[T] T
+type Inner Task[int]
+type Job Wrapped[Inner]
+
+fn Maybe() Result[void, Failure] { return Err(Failure.No) }
+fn Run(-> work: Job) Result[void, Failure] {
+ try Maybe()
+ join work
+ return Ok()
+}

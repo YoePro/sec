@@ -67,6 +67,10 @@ integrations:
       - internal/sema/return_ownership.go
       - internal/sema/analyzer_blocks.go
       - internal/sema/cleanup_exits.go
+      - internal/sema/execution_handle_carrier.go
+      - internal/sema/copy_classification.go
+      - internal/sema/execution_handle_operations.go
+      - internal/sema/execution_cancel.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/concurrency_test.go
@@ -112,6 +116,10 @@ integrations:
       - testdata/sema/join_unresolved_returning_handler_invalid.sec
       - internal/sema/call_graph_test.go
       - internal/sema/thread_join_test.go
+      - testdata/sema/named_execution_handles/identity.sec
+      - internal/sema/execution_handle_carrier_test.go
+      - internal/sema/execution_handle_operations_test.go
+      - testdata/sema/named_execution_handles/operations
     implemented:
       - id: TASK-000001
         description: 'MD-133 T42 creation failure for a value-returning block (2026-12-01; spawn.md §§ 3A(6), 6(7), 10(8), 11(7)): source-backed tests show that match and try-handler forms over value-returning task/thread blocks receive only TaskSpawnError/ThreadSpawnError on Err (never the inferred T: binding it to int is rejected), bind no handle there (worker is undefined in the Err arm), keep the creator''s owned local available on both paths since a bare block acquires no enclosing local, and keep the raw Result[Task[int], TaskSpawnError] creation layer (internal/sema/spawn_block_creation_failure_test.go TestSpawnBlockCreationFailure). No compiler change was needed.'
@@ -161,6 +169,20 @@ integrations:
         description: 'BUG-000071: returning and terminating try handlers restore incoming closed-resource state after local cleanup and diagnostics, so their joins do not leak into success continuations or later returning handlers. Shared Result/Option analysis covers Task and Thread, nested returns and panic termination; continuing-handler effects, repeated-join diagnostics and pre-existing join state remain enforced. The all-control-flow lifecycle Remaining remains open; BUG-000072 separately tracks missing unresolved-handle diagnostics on a returning handler.'
       - id: TASK-000024
         description: 'BUG-000072: shared exit checks include unwrapped Task/Thread owners alongside creation Results on explicit returns, invocation fallthrough and implicit propagated failure. Return-value transfers are checked first; pending failure snapshots cannot be discharged by a later success-path join. Mandatory ownership.unresolved-child-handle S1280 identifies the binding and explains legal lifecycle actions, deduplicated across exit checks. Result/Option handlers, ordinary returns, Task/Thread, nested callable isolation, borrowed parameters and legal return transfers have regressions; compiler JSON/LSP agree and IR emission is blocked. Existing valid test fixtures resolve earlier children when later creation fails. BUG-000071 remains fixed; all-control-flow lifecycle analysis remains separately open.'
+      - id: TASK-000034
+        description: 'MD166-000001: Resolve the owning Task[T]/Thread[T] carrier through nominal chains and generic substitution; preserve nominal identity, move-only classification and all underlying lifecycle restrictions in named types. (types.md § 22.1; rules/corrections/applied/MD-166-MD-169-named-handles-and-literal-conversion-correction-20261229-20261229.md)'
+        verifications:
+          - command: systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 env GOMAXPROCS=2 GOMEMLIMIT=384MiB go test -p 1 ./internal/sema ./internal/traceability -count=1 -timeout=120s; go test -race -p 1 ./internal/sema -run 'TestExecutionHandleCarrier|TestNamedExecutionHandle|TestSpawnAwait|TestTask|TestThread|TestCompilerKnownNonCopyable|TestCopyClassification|TestCompilerKnown.*Destruct' -count=1 -timeout=90s; go vet -p 1 ./internal/sema ./internal/traceability
+            result: 'PASS: complete existing TASK-000034 carrier-resolution obligation. A shared cycle-safe canonical Task/Thread carrier resolver follows retained nominal representations and generic substitution without changing source type identity, accepting borrowed holders, or granting execution authority to same-spelled user structs. Copy classification and opaque destruction preserve owning-handle restrictions. Existing lifecycle predicates use that same resolver; await obtains its result T from the carrier rather than the wrapper''s generic arguments. Source-backed tests cover chained names, Task and Thread, generic named carriers and Wrapped[Task[int]], identity separation, move-only/destruction classification, unresolved owners, copy/discard rejection, one-shot join, consuming transfer and TaskOutcome[int]. Invalid/unresolved/cyclic and borrowed carrier inputs are rejected by resolution. Full Sema passed 114.528s and full traceability 0.667s; focused new/existing Task/Thread/copy/destruction race suite passed 4.152s; vet clean. All Go verification commands were individually resource-scoped with MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2 and GOMEMLIMIT=384MiB. Extracted isTaskType/isThreadType from analyzer.go into the focused carrier file, added rule comments and removed their two obsolete traceability-baseline entries. TASK-000035 nominal conversion state transfer, TASK-000036 full operation acceptance and TASK-000037 IR/lowering synchronization remain open; no new runtime, scheduling semantics or sec/ changes claimed.'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+      - id: TASK-000036
+        description: 'MD166-000003: Recognize named handles in the existing carrier-appropriate await, join, detach, scope-exit and discard analysis; preserve one-shot lifecycle state, consumption, result contracts and error/cancellation behavior, without new implicit conversions or execution categories. (types.md § 22.1; rules/corrections/applied/MD-166-MD-169-named-handles-and-literal-conversion-correction-20261229-20261229.md)'
+        verifications:
+          - command: systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0 env GOMAXPROCS=2 GOMEMLIMIT=384MiB go test -p 1 ./internal/sema ./internal/traceability -count=1 -timeout=180s; go test -race -p 1 ./internal/sema -run 'TestNamedExecutionHandle|TestExecutionHandleCarrier|TestTask|TestThread|Test.*Cancel|Test.*Join|Test.*Detach' -count=1 -timeout=90s; go vet -p 1 ./internal/sema ./internal/traceability
+            result: 'PASS: complete existing TASK-000036 semantic lifecycle-operation obligation. Await/join/detach, one-shot join state, owner consumption, scope exit and explicit return/error/cancellation exits use canonical Task/Thread carrier facts through named and generic wrappers. Detach now checks the carrier''s T rather than the wrapper''s generic argument, accepting Wrapped[Task[void]] and Wrapped[Thread[void]] without fabricated value-discard requirements while retaining explicit discard for value-producing owners. Explicit cancel now invokes the existing outgoing-lifecycle check; an unresolved owner is diagnosed, whereas registered deferred join satisfies cleanup. Extracted detach and cancellation handlers from analyzer.go into focused files with rule references. Twenty source fixtures use the existing LoadSourceMatrix; each checks independent valid/invalid expectations, equivalent raw-carrier operation behavior and repeated fresh analysis (60 observations), including nested Result outcomes, join followed by await, conditional joins, borrowed-handle rejection, double join, use after await/detach and deferred cleanup on error/cancel. Full Sema passed 110.311s; full traceability 0.652s; targeted existing/new task/thread/join/detach/cancel race suite 9.274s; vet passed. Every Go command was individually run under systemd MemoryMax=2G, MemorySwapMax=0, GOMAXPROCS=2 and GOMEMLIMIT=384MiB. No new implicit conversion, execution category, physical synchronization or runtime behavior is claimed. TASK-000035 nominal conversions and TASK-000037 IR/lowering synchronization remain open. No sec/ changes.'
+            date: "2027-01-01"
+        completed: "2027-01-01"
     partial: []
     remaining:
       - id: TASK-000025
@@ -181,12 +203,8 @@ integrations:
         description: represent task creation, lifecycle, outcome, cancellation, panic, failure, await, join, and detach explicitly in Semantic IR
       - id: TASK-000033
         description: lower task operations through the selected target/runtime model without host leakage or a mandatory universal runtime
-      - id: TASK-000034
-        description: 'MD166-000001: Resolve the owning Task[T]/Thread[T] carrier through nominal chains and generic substitution; preserve nominal identity, move-only classification and all underlying lifecycle restrictions in named types. (types.md § 22.1; rules/corrections/applied/MD-166-MD-169-named-handles-and-literal-conversion-correction-20261229-20261229.md)'
       - id: TASK-000035
         description: 'MD166-000002: Record authorized explicit nominal conversions as owning transfers, requiring the ordinary move marker on reusable sources; propagate the exact lifecycle state to the destination and preserve availability, cleanup and transfer rules. Diagnose copy-like conversions and unresolved named handles. (types.md § 22.1; rules/corrections/applied/MD-166-MD-169-named-handles-and-literal-conversion-correction-20261229-20261229.md)'
-      - id: TASK-000036
-        description: 'MD166-000003: Recognize named handles in the existing carrier-appropriate await, join, detach, scope-exit and discard analysis; preserve one-shot lifecycle state, consumption, result contracts and error/cancellation behavior, without new implicit conversions or execution categories. (types.md § 22.1; rules/corrections/applied/MD-166-MD-169-named-handles-and-literal-conversion-correction-20261229-20261229.md)'
       - id: TASK-000037
         description: 'MD166-000004: Synchronize type-compatibility matrix cases, Semantic IR and supported lowering with the same resolved transfer and lifecycle facts; retain unsupported boundaries for genuinely unsupported carrier operations. Coordinate Thread coverage with concurrency.thread-v2. (types.md § 22.1; rules/corrections/applied/MD-166-MD-169-named-handles-and-literal-conversion-correction-20261229-20261229.md)'
     specification:

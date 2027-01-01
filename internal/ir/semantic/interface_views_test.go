@@ -78,7 +78,7 @@ func TestInterfaceTablesFollowTheRequirementOrder(t *testing.T) {
 	for _, slot := range names["Both"].Slots {
 		slots = append(slots, string(slot.Kind)+" "+slot.Name)
 	}
-	if want := []string{"method Id", "method A", "method B", "method C", "getter Level", "setter Level"}; !slices.Equal(slots, want) {
+	if want := []string{"method Id", "method A", "method B", "method C", "getter Level", "setter Level", "method ToString"}; !slices.Equal(slots, want) {
 		t.Fatalf("slots %v, want %v", slots, want)
 	}
 	if parents := names["Both"].Parents; !slices.Equal(parents, []TypeID{names["Left"].TypeID, names["Right"].TypeID}) {
@@ -145,6 +145,9 @@ func TestInterfaceVerifierRejectsForeignFacts(t *testing.T) {
 			table.ID = InterfaceTableID(len(m.InterfaceTables) + 1)
 			m.InterfaceTables = append(m.InterfaceTables, &table)
 		}, "repeats a conformance"},
+		"text of another type": {func(m *Module) {
+			m.function(full(m).Slots[len(full(m).Slots)-1]).InterfaceTextOf = m.InterfaceTables[0].Interface
+		}, "the type it describes"},
 		"missing slot":      {func(m *Module) { full(m).Slots = full(m).Slots[1:] }, "does not have the shape"},
 		"undefined method":  {func(m *Module) { full(m).Slots[0] = "main::absent" }, "not a Sec method"},
 		"another signature": {func(m *Module) { full(m).Slots[3] = full(m).Slots[0] }, "does not have the slot's signature"},
@@ -249,8 +252,12 @@ fn main() int {
 		"dropped guarantee": {func(m *Module) {
 			slot(m, "Value").InterfaceSlot.Guarantees = slot(m, "Value").InterfaceSlot.Guarantees[1:]
 		}, "other effect facts"},
-		"added guarantee":   {func(m *Module) { slot(m, "Plain").NoPanic = true }, "other effect facts"},
-		"reordered":         {func(m *Module) { slices.Reverse(slot(m, "Value").InterfaceSlot.Guarantees) }, "canonical guarantee set"},
+		"added guarantee": {func(m *Module) { slot(m, "Plain").NoPanic = true }, "other effect facts"},
+		"reordered":       {func(m *Module) { slices.Reverse(slot(m, "Value").InterfaceSlot.Guarantees) }, "canonical guarantee set"},
+		"text that calls": {func(m *Module) {
+			text := m.function(m.InterfaceTables[0].Slots[2])
+			text.Blocks[0].Operations = slices.Insert(text.Blocks[0].Operations, 0, Operation{Kind: OpDirectCall, Callee: target(m).ID})
+		}, "calls no function"},
 		"allocating target": {func(m *Module) { target(m).MayAllocate = string(sema.AllocationMayAllocate) }, "may allocate"},
 		"panicking new body": {func(m *Module) {
 			for _, fn := range m.Functions {

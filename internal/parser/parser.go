@@ -3747,8 +3747,9 @@ func (p *Parser) parseSignatureParameters(allowVariadic bool, cVariadic **lexer.
 				return nil
 			}
 			if consuming {
+				// The declaration is otherwise whole: keep it as a borrowed pack.
 				p.addError("consuming variadic parameters are not supported at %d:%d", p.peekToken.Line, p.peekToken.Column)
-				return nil
+				parameter.Consuming = false
 			}
 			if ref || mutableRef {
 				p.addError("variadic parameter cannot use ref type at %d:%d", p.peekToken.Line, p.peekToken.Column)
@@ -5644,6 +5645,15 @@ func (p *Parser) parseTypeArgs() []*ast.TypeReference {
 			return typeArgs
 		}
 
+		if hole := p.peekToken; hole.Type == lexer.COMMA || hole.Type == lexer.UNDERSCORE {
+			p.addError("generic argument holes are not supported; write every argument up to the last one you give, at %d:%d", hole.Line, hole.Column)
+			typeArgs = append(typeArgs, p.invalidTypeReference(hole, ""))
+			p.nextToken()
+			if hole.Type == lexer.UNDERSCORE && p.peekToken.Type == lexer.COMMA {
+				p.nextToken()
+			}
+			continue
+		}
 		if !p.expectPeekTypeStart() {
 			unexpected := p.peekToken
 			typeArgs = append(typeArgs, p.invalidTypeReference(unexpected, ""))

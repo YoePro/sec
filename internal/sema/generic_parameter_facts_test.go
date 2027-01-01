@@ -112,7 +112,7 @@ impl Pair[K, V] {
 	impl := program.Statements[4].(*ast.ImplStatement)
 	analyzer := NewAnalyzer()
 	errors := analyzer.Analyze(program)
-	assertSemaErrors(t, errors, []string{"unknown function or type extra.Name at 19:22"})
+	assertSemaErrors(t, errors, []string{"generic operation requires capability not guaranteed for V: no constraint declares Name at 19:22"})
 
 	fact, ok := analyzer.GenericParameterFactAt(impl.Target.TypeArgs[0].Token)
 	if !ok || fact.ImplTarget != "Pair" {

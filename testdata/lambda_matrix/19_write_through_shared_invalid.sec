@@ -1,0 +1,12 @@
+// Rules: rules/declarations/lambda-functions.md § 19
+// want: cannot assign through shared reference n
+module main
+
+fn main() int {
+    let mut n := 6
+    let f := capture(ref n) fn() void {
+        *n = 1
+    }
+    f()
+    return 0
+}

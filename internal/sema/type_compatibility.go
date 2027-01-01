@@ -223,7 +223,10 @@ func canUntypedNumericInitializeNominal(target Type, value Type, expr ast.Expres
 // canExplicitConvert checks parameterized representation identity for aggregate
 // conversions and follows named wrappers only through their declared base chain.
 // Equal struct fields or equal ABI layout introduce no conversion relation.
+// A callable converts to a contract that grants at least its authority and
+// keeps its copy restriction.
 // Rules: rules/types/types.md — Named types, Explicit conversions;
+// rules/declarations/lambda-functions.md — §§ 10, 48.2;
 // rules/declarations/struct.md — Identity and nominal semantics.
 func (a *Analyzer) canExplicitConvert(target, value Type) bool {
 	if target.Kind == RawPtrType || value.Kind == RawPtrType {
@@ -248,8 +251,17 @@ func (a *Analyzer) canExplicitConvert(target, value Type) bool {
 		if target.Kind != value.Kind {
 			return false
 		}
+		if target.Kind == FunctionType && !callableCopyAdmitted(target, value) {
+			return false
+		}
 		target = a.namedRepresentation(target)
 		value = a.namedRepresentation(value)
+		if target.Kind == FunctionType {
+			// The nominal target has accepted the value's copy restriction; its
+			// representation is the ordinary function type.
+			value.FunctionEnvironmentMoveOnly = target.FunctionEnvironmentMoveOnly
+			return sameConcreteType(target, value) || callableCapabilityStrengthens(target, value)
+		}
 		return sameConcreteType(target, value)
 	}
 	return canExplicitConvert(target, value)
@@ -526,6 +538,9 @@ func sameFunctionType(left Type, right Type) bool {
 	if normalizedCallableCapability(left.FunctionCapability) != normalizedCallableCapability(right.FunctionCapability) {
 		return false
 	}
+	if left.FunctionEnvironmentMoveOnly != right.FunctionEnvironmentMoveOnly {
+		return false
+	}
 	if !sameCallableParameterModes(left, right) {
 		return false
 	}
@@ -652,7 +667,11 @@ func canonicalTypeIdentity(typ Type) string {
 		case len(typ.FunctionRequirements) > 0:
 			requirements = ":require(" + strings.Join(typ.FunctionRequirements, ",") + ")"
 		}
-		return string(normalizedCallableCapability(typ.FunctionCapability)) + ":fn:" + shape + ":(" + strings.Join(params, ",") + ")->" + returnType + requirements
+		environment := ""
+		if typ.FunctionEnvironmentMoveOnly {
+			environment = "move-only:"
+		}
+		return environment + string(normalizedCallableCapability(typ.FunctionCapability)) + ":fn:" + shape + ":(" + strings.Join(params, ",") + ")->" + returnType + requirements
 	default:
 		identity := typeDeclarationIdentity(typ)
 		if identity == "::" || typ.Name == "" {

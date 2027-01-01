@@ -1,0 +1,195 @@
+// Function values that may not be copied, native. A closure with a `ref mut`
+// capture, or one named by a @noCopy function type, moves between owners and is
+// called through `ref mut` without giving up its environment. Each failing
+// check returns its own exit status.
+// Rules: rules/declarations/lambda-functions.md §§ 8, 10, 26-27, 48;
+// rules/memory/copy_move.md §§ 4.7, 10.5, 12.1; rules/types/types.md § 22.5.
+module main
+
+@noCopy
+type Action mut fn() int
+
+@noCopy
+type Once -> fn() int
+
+@noCopy
+type Visit[T] mut fn(ref T) void
+
+type Plain mut fn() int
+
+type Box struct {
+    Run: Action,
+    N:   int,
+}
+
+enum Kind {
+    A,
+    B,
+}
+
+fn One() int {
+    return 1
+}
+
+fn Two() int {
+    return 2
+}
+
+fn Execute(action: ref mut Action) int {
+    return action()
+}
+
+fn Twice(action: ref mut Action) int {
+    return Execute(action) + action()
+}
+
+fn RunField(b: ref mut Box) int {
+    return b.Run()
+}
+
+fn Take(->action: Action) int {
+    let mut own :<- action
+    return own()
+}
+
+fn Spend(->action: Once) int {
+    return action()
+}
+
+fn Pick(k: Kind) Action {
+    if k == Kind.A {
+        return Action(One)
+    }
+    return Action(Two)
+}
+
+fn Maybe(some: bool) Option[Action] {
+    if some {
+        return Some(Action(Two))
+    }
+    return None
+}
+
+fn Fold[T](xs: ref T[], ->visit: Visit[T]) void {
+    let mut own :<- visit
+    for ref x in xs {
+        own(x)
+    }
+}
+
+// The converted closure is the same one: every call sees the last change.
+fn Converted() int {
+    let mut count := 0
+    let mut next := capture(ref mut count) fn() int {
+        *count += 1
+        return *count
+    }
+    discard next()
+    let mut action := Action(<-next)
+    discard action()
+    return action() * 100 + Execute(ref mut action) * 10 + Twice(ref mut action) - 9
+}
+
+// A field is called where it lies, moves with its owner and moves out alone.
+fn Fields() int {
+    let mut n := 0
+    let mut b := Box { Run: Action(capture(ref mut n) fn() int {
+        *n += 1
+        return *n
+    }), N: 4 }
+    discard b.Run()
+    let x     := RunField(ref mut b)
+    let mut c :<- b
+    let y     := c.Run()
+    return x * 100 + y * 10 + Take(<-c.Run) * c.N
+}
+
+fn Replaced() int {
+    let mut v := Pick(Kind.A)
+    let a     := v()
+    v = Pick(Kind.B)
+    return a * 10 + v()
+}
+
+fn Payload() int {
+    match Maybe(true) {
+        Some(f) => {
+            let mut own :<- f
+            return own()
+        }
+        None => {
+            return 50
+        }
+    }
+}
+
+// The joined value needs the authority of the arm that asks for most.
+fn Joined(k: Kind) int {
+    let mut n := 4
+    let mut f := match k {
+        Kind.B => One
+        Kind.A => capture(ref mut n) fn() int {
+            *n += 1
+            return *n
+        }
+    }
+    discard f()
+    return f()
+}
+
+fn Strengthened() int {
+    let mut n := 6
+    let once := Once(capture(ref mut n) fn() int {
+        *n += 1
+        return *n
+    })
+    return Spend(<-once)
+}
+
+// A plain named type and its copies stay copyable.
+fn Copied() int {
+    let a     := Plain(Two)
+    let mut b := a
+    let mut c := a
+    return b() + c()
+}
+
+fn Folded() int {
+    let mut sum := 0
+    let items   := [3, 4, 5]
+    Fold(ref items[..], Visit[int](capture(ref mut sum) fn(x: ref int) void {
+        *sum += *x
+    }))
+    return sum
+}
+
+fn main() int {
+    if Converted() != 342 {
+        return 1
+    }
+    if Fields() != 246 {
+        return 2
+    }
+    if Replaced() != 12 {
+        return 3
+    }
+    if Payload() != 2 {
+        return 4
+    }
+    if Joined(Kind.A) != 6 {
+        return 5
+    }
+    if Joined(Kind.B) != 1 {
+        return 6
+    }
+    if Strengthened() != 7 {
+        return 7
+    }
+    if Copied() != 4 {
+        return 8
+    }
+    if Folded() != 12 {
+        return 9
+    }
+    return 0
+}

@@ -256,7 +256,7 @@ fn Calls() int {
 		"argument 1 to Plain must be int, got Some(1) (an Option value)",
 		"argument 1 to Plain must be int, got None (an Option value)",
 		"ambiguous call to Store: None could be Option[int] or Option[string]",
-		"cannot infer generic arguments for Process",
+		"cannot infer generic parameter T for Process",
 		"None is not a function and takes no arguments",
 	} {
 		found := false

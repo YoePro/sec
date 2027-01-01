@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"sec/internal/diagnostics"
+	"sec/internal/layout"
 	"sec/internal/lexer"
 )
 
@@ -122,8 +123,9 @@ func TestVerifyProgramPlans(t *testing.T) {
 		return out
 	}
 	source := lexer.Token{File: "main.sec", Line: 14, Column: 18}
+	unsupported := layout.CapabilityState{Availability: layout.CapabilityUnsupported}
 	unavailable := &ProgramInitializationPlan{Profile: "tiny", TerminationPolicy: "return",
-		Runtime: []RuntimeRequirement{{Facility: RuntimeTaskScheduler, Reason: "a task spawned in main", Source: source, Capability: "unsupported"}}}
+		Runtime: []RuntimeRequirement{{Facility: RuntimeTaskScheduler, Reason: "a task spawned in main", Source: source, Capability: unsupported}}}
 	errors := VerifyProgramPlans(unavailable, nil)
 	if len(errors) != 1 || errors[0].ID != diagnostics.ProgramRuntimeUnsupported || errors[0].Line != 14 ||
 		!strings.Contains(errors[0].Message, "this target cannot provide the task scheduler required by a task spawned in main") {
@@ -157,11 +159,11 @@ func TestVerifyProgramPlans(t *testing.T) {
 		t.Errorf("shutdown cycle = %v", errors)
 	}
 
-	destruction := &ProgramShutdownPlan{StaticDestructionRequirements: []string{"main.Handle: Res"}, StaticDestructionCapability: "unsupported"}
+	destruction := &ProgramShutdownPlan{StaticDestructionRequirements: []string{"main.Handle: Res"}, StaticDestructionCapability: unsupported}
 	if got := ids(VerifyProgramPlans(&ProgramInitializationPlan{TerminationPolicy: "return"}, destruction)); !reflect.DeepEqual(got, []string{diagnostics.ProgramStaticDestructionUnsupported}) {
 		t.Errorf("static destruction = %v", got)
 	}
-	destruction.StaticDestructionCapability = "unresolved"
+	destruction.StaticDestructionCapability = layout.CapabilityState{Availability: layout.CapabilityUnknown}
 	if got := VerifyProgramPlans(&ProgramInitializationPlan{TerminationPolicy: "return"}, destruction); len(got) != 0 {
 		t.Errorf("an unresolved profile capability is not a rejection: %v", got)
 	}
@@ -336,5 +338,42 @@ fn main() int {
 	if len(errors) != 1 || errors[0].ID != diagnostics.ProgramShutdownCycle ||
 		!strings.Contains(errors[0].Message, "static destruction dependency cycle: main.Active -> main.Journal -> main.Active") {
 		t.Errorf("errors = %v", errors)
+	}
+}
+
+// A required facility is valid, invalid or unproven against the frozen
+// profile. Only a proven lack refuses the plan, with the reason for it, and
+// asking changes neither the plan nor its fingerprint.
+// Rules: rules/platform/target_profiles.md — §§ 28, 29, 35.
+func TestProgramRequirementsAgainstTheFrozenProfile(t *testing.T) {
+	for _, test := range []struct {
+		state   layout.CapabilityState
+		outcome layout.RequirementOutcome
+		text    string
+		cause   diagnostics.PlatformCause
+	}{
+		{layout.CapabilityState{Availability: layout.CapabilitySupported, Activation: layout.CapabilityEnabled}, layout.RequirementValid, "supported", ""},
+		{layout.CapabilityState{Availability: layout.CapabilitySupported, Activation: layout.CapabilityDisabled}, layout.RequirementInvalid, "disabled", diagnostics.DisabledCapability},
+		{layout.CapabilityState{Availability: layout.CapabilityUnknown, Activation: layout.CapabilityDisabled}, layout.RequirementInvalid, "disabled", diagnostics.DisabledCapability},
+		{layout.CapabilityState{Availability: layout.CapabilityUnsupported, Activation: layout.CapabilityDisabled}, layout.RequirementInvalid, "unsupported", diagnostics.MissingRequiredCapability},
+		{layout.CapabilityState{Availability: layout.CapabilityUnsupported}, layout.RequirementInvalid, "unsupported", diagnostics.MissingRequiredCapability},
+		{layout.CapabilityState{Availability: layout.CapabilityUnknown}, layout.RequirementUnproven, "unresolved", ""},
+	} {
+		plan := &ProgramInitializationPlan{Profile: "tiny", TerminationPolicy: "return",
+			Runtime: []RuntimeRequirement{{Facility: RuntimeAllocator, Reason: "dynamic allocation in main", Capability: test.state}}}
+		text, fingerprint := plan.String(), ProgramPlanFingerprint(plan, nil)
+		errors := VerifyProgramPlans(plan, nil)
+		if test.state.Requirement() != test.outcome || (len(errors) == 1) != (test.outcome == layout.RequirementInvalid) {
+			t.Errorf("%+v: %s, errors %v", test.state, test.state.Requirement(), errors)
+		}
+		if !strings.Contains(text, "(dynamic allocation in main, "+test.text+")") {
+			t.Errorf("%+v is shown as %s", test.state, text)
+		}
+		if len(errors) == 1 && (errors[0].Arguments[diagnostics.PlatformCauseArgument] != string(test.cause) || !strings.Contains(errors[0].Message, "TargetProfile tiny: "+test.text)) {
+			t.Errorf("%+v: %v %s", test.state, errors[0].Arguments, errors[0].Message)
+		}
+		if plan.Runtime[0].Capability != test.state || plan.String() != text || ProgramPlanFingerprint(plan, nil) != fingerprint {
+			t.Errorf("%+v: the check changed the plan", test.state)
+		}
 	}
 }

@@ -1,0 +1,16 @@
+// Rules: rules/declarations/generics.md § 16
+// want: value v was consumed by call here
+module main
+
+fn Keep[T](->v: T) T {
+    return <-v
+}
+
+fn Both[T](->v: T) T {
+    discard Keep(<-v)
+    return <-v
+}
+
+fn main() int {
+    return Both(1)
+}

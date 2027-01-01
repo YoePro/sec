@@ -97,7 +97,8 @@ func (a *cleanupIdentityAllocator) deferred(scope CleanupScopeID, site lexer.Tok
 
 // enterCleanupScope records a lexical identity while analyzing a block; its
 // returned closure restores the enclosing scope even on early analysis exit.
-// Rules: rules/mlir/packages/sec-mlir-dialect_package17.md — §§36,39.
+// Rules: rules/mlir/packages/sec-mlir-dialect_package17.md — §§36,39;
+// rules/declarations/lambda-functions.md — § 4; rules/memory/destruction.md — § 6.1.
 func (a *Analyzer) enterCleanupScope(block *ast.BlockStatement) func() {
 	previous := a.currentCleanupScope
 	id := a.cleanupIdentities.scope(previous, block.Token)
@@ -107,7 +108,13 @@ func (a *Analyzer) enterCleanupScope(block *ast.BlockStatement) func() {
 	a.cleanupScopes[block] = id
 	a.currentCleanupScope = id
 	a.recordCleanupScope(id, previous, block)
-	if previous == 0 {
+	if a.inLambda {
+		// The lambda's scopes nest in those of the function that writes it, yet
+		// its body is an invocation of its own and owns its own parameters.
+		if a.cleanupFlow.roots[a.currentCallable] == id {
+			a.recordOwnedCleanupParameters(id)
+		}
+	} else if previous == 0 {
 		a.recordOwnedCleanupParameters(id)
 		a.recordInitializerFields(id)
 	}

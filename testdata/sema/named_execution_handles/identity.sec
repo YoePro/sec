@@ -1,0 +1,11 @@
+module main
+type Job Task[int]
+type Renamed Job
+type Worker Thread[int]
+type GenericJob[T] Task[T]
+type GenericWorker[T] Thread[T]
+type Wrapped[T] T
+fn Keep(-> job: Renamed) Renamed { return <-job }
+fn KeepGeneric(-> job: GenericJob[int]) GenericJob[int] { return <-job }
+fn KeepWorker(-> worker: GenericWorker[int]) GenericWorker[int] { return <-worker }
+fn KeepWrapped(-> job: Wrapped[Task[int]]) Wrapped[Task[int]] { return <-job }

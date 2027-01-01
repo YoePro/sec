@@ -222,8 +222,9 @@ type Type struct {
 	FunctionCapability CallableCapability
 	// FunctionEnvironmentMoveOnly marks a closure value whose known
 	// environment makes it move-only: a move-only owned capture or a
-	// `ref mut` capture (lambda-functions.md §27). It is a property of the
-	// value, not part of the function type's identity.
+	// `ref mut` capture (lambda-functions.md §27). It is part of the semantic
+	// type's identity, so no conversion, type argument or join drops it
+	// silently; only the physical representation ignores it (§ 48.1).
 	FunctionEnvironmentMoveOnly bool
 	GenericParameters           []string
 	// OwnerArguments counts the leading parameters or arguments that belong
@@ -1917,6 +1918,10 @@ func triviallyDestructible(typ Type, visiting map[string]bool) bool {
 //   - rules/concurrency/channels.md — §§21, 31, 35, and 36 endpoint/ticket destruction
 //   - rules/concurrency/events.md — "Subscription"
 func compilerKnownRequiresDestruction(typ Type) bool {
+	// MD-166: nominal layers retain the carrier's opaque lifecycle cleanup.
+	if _, ok := executionHandleCarrier(typ); ok {
+		return true
+	}
 	// owner.md §§2,4,6: carrier lifecycle is opaque, not an empty struct.
 	if _, ok := ownerCarrierType(typ); ok {
 		return true

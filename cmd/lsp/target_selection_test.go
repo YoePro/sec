@@ -81,7 +81,7 @@ func TestTargetSelectionProtocol(t *testing.T) {
 			t.Fatal("ambiguous project guessed a variant", options)
 		}
 	}
-	response = request("sec/selectTarget", lspTargetSelection{"app", "small"})
+	response = request("sec/selectTarget", lspTargetSelection{LogicalTarget: "app", Variant: "small"})
 	if response.Error != nil {
 		t.Fatal(response.Error)
 	}
@@ -101,7 +101,7 @@ func TestTargetSelectionProtocol(t *testing.T) {
 	s.timerMu.Lock()
 	oldGeneration := s.diagnosticGeneration[dir]
 	s.timerMu.Unlock()
-	response = request("sec/selectTarget", lspTargetSelection{"app", "large"})
+	response = request("sec/selectTarget", lspTargetSelection{LogicalTarget: "app", Variant: "large"})
 	if response.Error != nil {
 		t.Fatal(response.Error)
 	}
@@ -150,7 +150,7 @@ func TestTargetSelectionProtocol(t *testing.T) {
 	if size != 0 {
 		t.Fatal("obsolete target job published")
 	}
-	response = request("sec/selectTarget", lspTargetSelection{"app", "missing"})
+	response = request("sec/selectTarget", lspTargetSelection{LogicalTarget: "app", Variant: "missing"})
 	if response.Error == nil || response.Error.Code != -32602 {
 		t.Fatal(response)
 	}
@@ -178,7 +178,7 @@ func TestTargetSelectionProtocol(t *testing.T) {
 // Rules: rules/tooling/lsp.md — Multi-target diagnostics, Completion, Snapshots.
 func TestTargetSelectionVariantsAndFeatures(t *testing.T) {
 	root, uri, text := targetSelectionFixture(t)
-	overlay := sourceOverlay{Targets: map[string]lspTargetSelection{normalizedSourcePath(root): {"app", "large"}}}
+	overlay := sourceOverlay{Targets: map[string]lspTargetSelection{normalizedSourcePath(root): {LogicalTarget: "app", Variant: "large"}}}
 	result, ok := computeCrossTargetDiagnostics(uri, text, overlay)
 	if !ok || len(result.targets) != 3 {
 		t.Fatal(result, ok)
@@ -200,7 +200,7 @@ func TestTargetSelectionVariantsAndFeatures(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, variant := range []string{"small", "large"} {
-		overlay.Targets[normalizedSourcePath(root)] = lspTargetSelection{"app", variant}
+		overlay.Targets[normalizedSourcePath(root)] = lspTargetSelection{LogicalTarget: "app", Variant: variant}
 		items := completeSource(uri, string(source), strings.Index(string(source), "value.")+len("value."), overlay)
 		found := map[string]bool{}
 		for _, item := range items {

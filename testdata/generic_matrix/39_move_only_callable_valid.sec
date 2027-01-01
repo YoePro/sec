@@ -1,0 +1,23 @@
+// Rules: rules/declarations/generics.md § 39
+module main
+
+@noCopy
+type Action mut fn() int
+
+type Box[T] struct {
+    V: T,
+}
+
+fn Keep[T](->v: T) T {
+    return <-v
+}
+
+fn main() int {
+    let mut n := 1
+    let mut act := Keep(Action(capture(ref mut n) fn() int {
+        *n += 1
+        return *n
+    }))
+    discard act()
+    return act() - 3
+}

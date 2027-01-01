@@ -1,0 +1,11 @@
+// Rules: rules/declarations/generics.md § 15
+// want: generic operation requires capability not guaranteed for T: cannot compare
+module main
+
+fn Same[T](a: T, b: T) bool {
+    return a == b
+}
+
+fn main() int {
+    return 0
+}

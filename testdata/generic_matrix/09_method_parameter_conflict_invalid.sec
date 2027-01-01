@@ -1,0 +1,17 @@
+// Rules: rules/declarations/generics.md § 9
+// want: method-level generic parameter T conflicts with enclosing generic parameter T
+module main
+
+type Box[T] struct {
+    V: int,
+}
+
+impl Box[T] {
+    fn Map[T](v: int) int {
+        return v
+    }
+}
+
+fn main() int {
+    return 0
+}

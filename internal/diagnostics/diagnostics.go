@@ -716,13 +716,16 @@ const (
 	AsmInvalidRegisterOperandType = "S1207"
 	// The ordinary asm contract (inline_assembly.md §§ 10, 18–20, 37–41 and
 	// 62–93): the names in an asm block, and what its template may not do.
-	AsmInvalidRegister            = "S1332"
-	AsmForbiddenDirective         = "S1333"
-	AsmControlFlow                = "S1334"
-	AsmStackEffect                = "S1335"
-	AsmUndeclaredSymbol           = "S1336"
-	AsmUnavailableInstruction     = "S1337"
-	AsmRejectedByAssembler        = "S1338"
+	AsmInvalidRegister        = "S1332"
+	AsmForbiddenDirective     = "S1333"
+	AsmControlFlow            = "S1334"
+	AsmStackEffect            = "S1335"
+	AsmUndeclaredSymbol       = "S1336"
+	AsmUnavailableInstruction = "S1337"
+	AsmRejectedByAssembler    = "S1338"
+	// A callable that must not be copied enters a function type whose values may
+	// be (lambda-functions.md § 48).
+	CallableCopyErasure           = "S1339"
 	ThreadLocalAutomaticKey       = "S1208"
 	ThreadLocalInitialNotCopyable = "S1209"
 	// StaticTypeQualifiedAccess rejects a static member reached through a
@@ -1017,6 +1020,7 @@ var registry = map[string]Definition{
 	AsmStackEffect:                        {ID: AsmStackEffect, Name: "asm.stack-effect", Family: "asm", DefaultSeverity: SeverityError, Mandatory: true},
 	AsmUndeclaredSymbol:                   {ID: AsmUndeclaredSymbol, Name: "asm.undeclared-symbol", Family: "asm", DefaultSeverity: SeverityError, Mandatory: true},
 	AsmUnavailableInstruction:             {ID: AsmUnavailableInstruction, Name: "asm.unavailable-instruction", Family: "asm", DefaultSeverity: SeverityError, Mandatory: true},
+	CallableCopyErasure:                   {ID: CallableCopyErasure, Name: "callable.copy-restriction-erased", Family: "callable", DefaultSeverity: SeverityError, Mandatory: true},
 	AsmRejectedByAssembler:                {ID: AsmRejectedByAssembler, Name: "asm.rejected-by-assembler", Family: "asm", DefaultSeverity: SeverityError, Mandatory: true},
 	StaticStoreOfShortLivedReference:      {ID: StaticStoreOfShortLivedReference, Name: "escape.static-store-of-short-lived-reference", Family: "escape", DefaultSeverity: SeverityError, Mandatory: true},
 	ThreadLocalStoreOfShortLivedReference: {ID: ThreadLocalStoreOfShortLivedReference, Name: "escape.thread-local-store-of-short-lived-reference", Family: "escape", DefaultSeverity: SeverityError, Mandatory: true},

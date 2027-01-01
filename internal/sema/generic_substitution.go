@@ -43,22 +43,7 @@ func substituteGenericType(typ Type, substitution map[string]Type) Type {
 		return typ
 	}
 	if typ.Kind == FunctionType || typ.Kind == ForeignFunctionType {
-		out := typ
-		out.FunctionRequirements = slices.Clone(typ.FunctionRequirements)
-		out.FunctionParameterConsuming = slices.Clone(typ.FunctionParameterConsuming)
-		out.FunctionParameterTypes = make([]Type, 0, len(typ.FunctionParameterTypes))
-		for _, param := range typ.FunctionParameterTypes {
-			out.FunctionParameterTypes = append(out.FunctionParameterTypes, substituteGenericType(param, substitution))
-		}
-		if typ.FunctionReturnType != nil {
-			returnType := substituteGenericType(*typ.FunctionReturnType, substitution)
-			out.FunctionReturnType = &returnType
-		}
-		if typ.Kind == ForeignFunctionType && !typ.Named {
-			// The unnamed C function type is spelled by its signature.
-			out.Name = foreignFunctionTypeName(out)
-		}
-		typ = out
+		typ = substituteCallableSignature(typ, substitution)
 	}
 	if len(typ.TypeArgs) > 0 {
 		out := typ
@@ -122,6 +107,28 @@ func substituteGenericType(typ Type, substitution map[string]Type) Type {
 	}
 
 	return typ
+}
+
+// substituteCallableSignature substitutes the parameters and result of a
+// function type and keeps its name, capability, modes and requirements.
+// Rules: rules/declarations/generics.md — §§ 5.3, 17; rules/types/types.md — Function types.
+func substituteCallableSignature(typ Type, substitution map[string]Type) Type {
+	out := typ
+	out.FunctionRequirements = slices.Clone(typ.FunctionRequirements)
+	out.FunctionParameterConsuming = slices.Clone(typ.FunctionParameterConsuming)
+	out.FunctionParameterTypes = make([]Type, 0, len(typ.FunctionParameterTypes))
+	for _, param := range typ.FunctionParameterTypes {
+		out.FunctionParameterTypes = append(out.FunctionParameterTypes, substituteGenericType(param, substitution))
+	}
+	if typ.FunctionReturnType != nil {
+		returnType := substituteGenericType(*typ.FunctionReturnType, substitution)
+		out.FunctionReturnType = &returnType
+	}
+	if typ.Kind == ForeignFunctionType && !typ.Named {
+		// The unnamed C function type is spelled by its signature.
+		out.Name = foreignFunctionTypeName(out)
+	}
+	return out
 }
 
 // SubstituteGenericType applies one canonical simultaneous substitution to a

@@ -1,0 +1,20 @@
+// Rules: rules/declarations/lambda-functions.md § 12
+module main
+
+fn Add(a: int, b: int) int {
+    return a + b
+}
+
+fn Pick(value: int) int {
+    return value
+}
+
+fn Pick(value: bool) bool {
+    return value
+}
+
+fn main() int {
+    let add := Add
+    let pick: fn(int) int := Pick
+    return add(1, 2) + pick(4) - 7
+}

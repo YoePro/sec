@@ -1,0 +1,11 @@
+// Rules: rules/declarations/lambda-functions.md § 13
+// want: conflicts with lambda parameter factor
+module main
+
+fn main() int {
+    let factor := 2
+    let f := capture(factor) fn(factor: int) int {
+        return factor
+    }
+    return f(1)
+}

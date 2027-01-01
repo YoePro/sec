@@ -73,7 +73,7 @@ var compilerKnownAttributes = map[string]attributeSpec{
 	"interrupt":      {targets: attributeOnFunction | attributeOnMethod, targetText: "a function or method", shape: attributeNamedArguments, named: []string{"vector"}, required: []string{"vector"}, summary: "Binds the function as the handler of one interrupt vector; implies @isr."},
 	"isr":            {targets: attributeOnFunction | attributeOnMethod, targetText: "a function or method", shape: attributeNoArguments, summary: "Declares and verifies an interrupt service routine without binding a vector; implies @noPanic, @noAlloc, and @noBlock."},
 	"interruptSafe":  {targets: attributeOnFunction | attributeOnMethod, targetText: "a function or method", shape: attributeNoArguments, summary: "Declares that the function may be called from ISR code; implies @noPanic, @noAlloc, and @noBlock."},
-	"noCopy":         {targets: attributeOnNominalType, targetText: "a nominal type declaration", shape: attributeNoArguments, summary: "Makes the nominal type non-copyable: values move or are borrowed, never implicitly copied."},
+	"noCopy":         {targets: attributeOnNominalType | attributeOnCallableType, targetText: "a nominal type declaration", shape: attributeNoArguments, summary: "Makes the nominal type non-copyable: values move or are borrowed, never implicitly copied."},
 	"noAlloc":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod | attributeOnCallableType, targetText: effectGuaranteeTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path allocates; a trusted foreign contract on an extern declaration."},
 	"noPanic":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod | attributeOnCallableType | attributeOnInit | attributeOnFree | attributeOnAccessor | attributeOnLambdaLet, targetText: noPanicTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path panics; a trusted foreign contract on an extern declaration."},
 	"noBlock":        {targets: attributeOnFunction | attributeOnMethod | attributeOnExtern | attributeOnInterfaceMethod | attributeOnCallableType, targetText: effectGuaranteeTargetText, shape: attributeNoArguments, summary: "Compiler-verified guarantee that no reachable path waits or parks the current execution; a trusted foreign contract on an extern declaration."},
@@ -485,11 +485,11 @@ func (p *Parser) attachAttributes(statement ast.Statement, attributes []*ast.Att
 	accepted := []*ast.Attribute{}
 	for _, attribute := range attributes {
 		spec := compilerKnownAttributes[attribute.Name.Value]
-		// §68(8) is a closed guarantee set: general top-level selection
+		// §§ 52(5), 68(8) are a closed set of copy policy and guarantees: general top-level selection
 		// permission does not authorize an attribute on a named callable type.
 		if kind == attributeOnCallableType && spec.targets&kind == 0 {
 			p.addDiagnostic(compilerdiagnostics.AttributeNotAllowedOnTarget, attribute.Token, nil, nil,
-				"@%s cannot annotate a named function type; only @noAlloc, @noPanic, @noBlock, @stackBound and @noReentry are allowed at %d:%d",
+				"@%s cannot annotate a named function type; only @noCopy, @noAlloc, @noPanic, @noBlock, @stackBound and @noReentry are allowed at %d:%d",
 				attribute.Name.Value, attribute.Token.Line, attribute.Token.Column)
 			continue
 		}

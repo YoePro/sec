@@ -131,7 +131,7 @@ func TestMethodGenericScopeFailures(t *testing.T) {
 			if !strings.Contains(diagnostic.Message, "enclosing generic parameter T") || diagnostic.PreviousLine != 5 || diagnostic.PreviousColumn == 0 {
 				t.Errorf("wrong owner conflict: %+v", diagnostic)
 			}
-		case strings.Contains(diagnostic.Message, `duplicate generic parameter "U"`):
+		case strings.Contains(diagnostic.Message, "duplicate generic parameter U"):
 			duplicates++
 		case strings.Contains(diagnostic.Message, "unknown type U"):
 			leaks++

@@ -40,3 +40,22 @@ func TestLSPBuildInfoUsesOverlayManifest(t *testing.T) {
 		t.Fatal("source outside every Target received a snapshot")
 	}
 }
+
+// A selected build profile changes the shared plan and cache input identity.
+// Rules: rules/compiler/compiler_known_members.md §113B; cli.md §12.5;
+// rules/tooling/lsp.md — Snapshots and target-aware analysis.
+func TestLSPBuildInfoSelectedProfile(t *testing.T) {
+	root, source, _ := editorRunProject(t)
+	overlay := sourceOverlay{Targets: map[string]lspTargetSelection{normalizedSourcePath(root): {LogicalTarget: "app", Variant: "first", Profile: "checked"}}}
+	platform := platformtarget.Target{OS: "linux", Arch: "amd64"}
+	first := overlayIdentity(overlay)
+	info := lspPlanRequest(source, overlay, platform).BuildInfo()
+	if info == nil || info.BuildProfile != "checked" {
+		t.Fatal(info)
+	}
+	overlay.Targets[normalizedSourcePath(root)] = lspTargetSelection{LogicalTarget: "app", Variant: "first", Profile: "other"}
+	info = lspPlanRequest(source, overlay, platform).BuildInfo()
+	if info == nil || info.BuildProfile != "other" || overlayIdentity(overlay) == first {
+		t.Fatal("profile selection lost metadata or cache invalidation", info)
+	}
+}

@@ -222,6 +222,9 @@ func formatFunction(out *strings.Builder, fn *Function) {
 	if fn.InterfaceAdapterOf != "" {
 		fmt.Fprintf(out, " interface-adapter-of=%q", fn.InterfaceAdapterOf)
 	}
+	if fn.InterfaceTextOf != 0 {
+		fmt.Fprintf(out, " interface-text-of=!%d", fn.InterfaceTextOf)
+	}
 	if fn.CallableAdapterOf != "" {
 		fmt.Fprintf(out, " callable-adapter-of=%q", fn.CallableAdapterOf)
 	}

@@ -1,0 +1,30 @@
+// Rules: rules/declarations/lambda-functions.md § 35
+module main
+
+let mut Seen := 0
+
+fn Fail(b: bool) Result[int, error] {
+    if b {
+        return Err(ArithmeticError.DivisionByZero)
+    }
+    return Ok(5)
+}
+
+fn main() int {
+    let f := fn(b: bool) Result[int, error] {
+        defer {
+            Seen += 1
+        }
+        let v := try Fail(b)
+        return Ok(v)
+    }
+    let good := try f(false) {
+        Err(_) => {
+            return 1
+        }
+    }
+    let bad := try f(true) {
+        Err(_) => -5
+    }
+    return good + bad + Seen - 2
+}

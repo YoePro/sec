@@ -1,0 +1,34 @@
+// Rules: rules/declarations/generics.md § 29
+module main
+
+interface Ranked {
+    fn Rank() int
+}
+
+type P struct {
+    N: int,
+}
+
+impl P implements Ranked {
+    fn Rank() int {
+        return self.N
+    }
+}
+
+fn Pick(n: int) int {
+    return n - 4
+}
+
+fn Pick[T: Ranked](v: ref T) int {
+    return v.Rank() + 1
+}
+
+fn Pick[T](a: T, b: int) int {
+    discard a
+    return b + 2
+}
+
+fn main() int {
+    let p := P { N: 1 }
+    return Pick(5) * 100 + Pick(ref p) * 10 + Pick(true, 1) - 123
+}

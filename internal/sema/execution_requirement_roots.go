@@ -21,7 +21,7 @@ func (a *Analyzer) physicalThreadRootDenial() string {
 	if err != nil {
 		return "invalid selected physical-thread capability: " + err.Error()
 	}
-	if fact.Availability == layout.PhysicalThreadUnsupported {
+	if fact.Availability.Requirement() == layout.RequirementInvalid {
 		return fmt.Sprintf("target %s/%s profile %s does not provide physical-thread identity: %s (evidence: %s)", plan.TargetOS, plan.TargetArch, plan.Profile, fact.Reason, fact.Provenance)
 	}
 	return ""

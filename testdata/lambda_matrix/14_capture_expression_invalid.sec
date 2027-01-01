@@ -1,0 +1,11 @@
+// Rules: rules/declarations/lambda-functions.md § 14
+// want: capture entries name a local binding
+module main
+
+type P struct { X: int }
+
+fn main() int {
+    let p := P{ X: 1 }
+    let f := capture(p.X) fn() int { return 1 }
+    return f() + p.X
+}

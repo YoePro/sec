@@ -1,0 +1,32 @@
+// Rules: rules/declarations/generics.md § 23
+module main
+
+type Pair[A, B] struct {
+    A: A,
+    B: B,
+}
+
+type Tree[A, B] union {
+    Left(A)
+    Right(B)
+    Both(Pair[A, B])
+}
+
+fn Turn[A, B](->t: Tree[A, B]) Tree[B, A] {
+    match t {
+        Left(a)  => return Tree[B, A].Right(<-a)
+        Right(b) => return Tree[B, A].Left(<-b)
+        Both(p) => {
+            let whole :<- p
+            return Tree[B, A].Both(Pair[B, A] { A: <-whole.B, B: <-whole.A })
+        }
+    }
+}
+
+fn main() int {
+    return match Turn(Tree[int, bool].Both(Pair[int, bool] { A: 7, B: true })) {
+        Left(_)  => 1
+        Right(_) => 2
+        Both(p)  => p.B - 7
+    }
+}

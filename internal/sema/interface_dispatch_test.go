@@ -43,12 +43,70 @@ fn Read(from: ref Source[string]) string { return from.Get() }
 	}
 	view := analyzer.functions["Read"][0].Parameters[0].Type
 	dispatch, ok := analyzer.InterfaceDispatchOf(view)
-	if !ok || len(dispatch.Slots) != 2 {
+	if !ok || len(dispatch.Slots) != 3 || !dispatch.Slots[2].Implicit {
 		t.Fatalf("dispatch %v %+v", ok, dispatch.Slots)
 	}
-	for index, slot := range dispatch.Slots {
+	for index, slot := range dispatch.Slots[:2] {
 		if slot.Name != "Get" || slot.Requirement.ReturnType.Kind != StringType || len(slot.Requirement.Parameters) != index {
 			t.Fatalf("slot %d: %+v", index, slot)
+		}
+	}
+}
+
+// TestInterfaceDispatchEndsWithToString checks that every interface has one
+// ToString slot: the last one, or the requirement the interface or a parent
+// states itself, which an overload with arguments is not.
+// Rules: rules/declarations/interfaces.md — § 7.2(3)–(4);
+// rules/compiler/compiler_known_members.md — § 15(3).
+func TestInterfaceDispatchEndsWithToString(t *testing.T) {
+	analyzer, errors := analyzeSourceWithAnalyzer(t, `module main
+interface Plain { fn A() int }
+interface Child implements Plain { fn B() int }
+interface Told implements Plain {
+    fn ToString() Result[string, StringError]
+    fn C() int
+}
+interface Below implements Told { fn D() int }
+interface Formatted { fn ToString(format: string) Result[string, StringError] }
+fn Use(a: ref Plain, b: ref Child, c: ref Told, d: ref Below, e: ref Formatted) void {
+    discard a.ToString()
+    discard b.ToString()
+    discard c.ToString()
+    discard d.ToString()
+    discard e.ToString("x")
+}
+`)
+	if len(errors) != 0 {
+		t.Fatal(errors)
+	}
+	for index, want := range []string{"A ToString*", "A B ToString*", "A ToString C", "A ToString C D", "ToString ToString*"} {
+		dispatch, ok := analyzer.InterfaceDispatchOf(analyzer.functions["Use"][0].Parameters[index].Type)
+		var names []string
+		for _, slot := range dispatch.Slots {
+			name := slot.Name
+			if slot.Implicit {
+				name += "*"
+			}
+			names = append(names, name)
+		}
+		if got := strings.Join(names, " "); !ok || got != want {
+			t.Errorf("slots %q, want %q", got, want)
+		}
+	}
+}
+
+// TestInterfaceToStringHasUnknownEffects checks that the text of an interface
+// value proves neither @noAlloc nor @noPanic.
+// Rules: rules/compiler/compiler_known_members.md — § 15(3).
+func TestInterfaceToStringHasUnknownEffects(t *testing.T) {
+	for _, guarantee := range []string{"@noAlloc", "@noPanic"} {
+		errors := analyzeSourceRaw(t, `module main
+interface Plain { fn A() int }
+`+guarantee+`
+fn Use(a: ref Plain) void { discard a.ToString() }
+`)
+		if len(errors) != 1 || !strings.Contains(errors[0].Error(), "does not satisfy "+guarantee) {
+			t.Errorf("%s: %v", guarantee, errors)
 		}
 	}
 }

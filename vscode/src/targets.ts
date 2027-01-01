@@ -8,6 +8,8 @@ interface TargetOption {
   arch: string;
   pointerWidthBits: number;
   active: boolean;
+  profile?: string;
+  profiles?: string[];
 }
 
 // Keep project target selection visible and switch using the server's canonical
@@ -29,7 +31,7 @@ export function registerTargetSelection(context: vscode.ExtensionContext, getCli
       const options = await client.sendRequest<TargetOption[]>("sec/targets", { uri });
       if (generation !== refreshGeneration || activeURI() !== uri) { return; }
       const selected = options.find(option => option.active);
-      status.text = selected ? `SEC: ${selected.logicalTarget}/${selected.variant}` : "SEC: automatic target";
+      status.text = selected ? `SEC: ${selected.logicalTarget}/${selected.variant}${selected.profile ? ` [${selected.profile}]` : ""}` : "SEC: automatic target";
       status.tooltip = selected ? `${selected.os}/${selected.arch}, ${selected.pointerWidthBits}-bit` : "Select the active SEC project target";
       status.show();
     } catch { if (generation === refreshGeneration) { status.hide(); } }
@@ -44,7 +46,14 @@ export function registerTargetSelection(context: vscode.ExtensionContext, getCli
         ...options.map(option => ({ label: `${option.logicalTarget}/${option.variant}`, description: `${option.os}/${option.arch}, ${option.pointerWidthBits}-bit${option.active ? " (active)" : ""}`, option }))];
       const choice = await vscode.window.showQuickPick(choices, { title: "SEC: Select project target", placeHolder: "Select a declared output variant" });
       if (!choice) { return; }
-      await client.sendRequest("sec/selectTarget", { uri, logicalTarget: choice.option?.logicalTarget ?? "", variant: choice.option?.variant ?? "" });
+      let profile = "";
+      if (choice.option?.profiles?.length) {
+        const profiles = [{ label: "Project default profile", profile: "" }, ...choice.option.profiles.map(profile => ({ label: profile, profile }))];
+        const selectedProfile = await vscode.window.showQuickPick(profiles, { title: "SEC: Select build profile" });
+        if (!selectedProfile) { return; }
+        profile = selectedProfile.profile;
+      }
+      await client.sendRequest("sec/selectTarget", { uri, logicalTarget: choice.option?.logicalTarget ?? "", variant: choice.option?.variant ?? "", profile });
       await refresh();
       await vscode.commands.executeCommand("sec.refreshTargetStatus");
       await vscode.commands.executeCommand("sec.refreshTests");

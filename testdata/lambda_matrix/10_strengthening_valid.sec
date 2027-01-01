@@ -1,0 +1,24 @@
+// Rules: rules/declarations/lambda-functions.md § 10
+module main
+
+fn RunMutable(f: mut fn() int) int {
+    let mut own := f
+    return own()
+}
+
+fn RunOnce(->f: -> fn() int) int {
+    return f()
+}
+
+fn Two() int {
+    return 2
+}
+
+fn main() int {
+    let mut n := 2
+    let next := capture(ref mut n) fn() int {
+        *n += 1
+        return *n
+    }
+    return RunMutable(Two) + RunOnce(Two) + RunOnce(<-next) - 7
+}

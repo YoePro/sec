@@ -229,8 +229,8 @@ fn main() int {
 		strings.Contains(initialization.String(), "static main.Count mutable=false init=3 destruction") {
 		t.Errorf("static lifetime facts:\n%s", initialization)
 	}
-	if len(shutdown.StaticDestructionRequirements) != 1 || shutdown.StaticDestructionRequirements[0] != "main.Handle: Res" || shutdown.StaticDestructionCapability != "unresolved" {
-		t.Errorf("static destruction = %v (%s)", shutdown.StaticDestructionRequirements, shutdown.StaticDestructionCapability)
+	if len(shutdown.StaticDestructionRequirements) != 1 || shutdown.StaticDestructionRequirements[0] != "main.Handle: Res" || shutdown.StaticDestructionCapability.Requirement() != layout.RequirementUnproven {
+		t.Errorf("static destruction = %v (%s)", shutdown.StaticDestructionRequirements, facilityCapabilityText(shutdown.StaticDestructionCapability))
 	}
 }
 

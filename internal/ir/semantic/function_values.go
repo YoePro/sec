@@ -280,7 +280,7 @@ func (fb *functionBuilder) functionValueCallee(call *ast.CallExpression, callabl
 	if err != nil {
 		return "", builtValue{}, err
 	}
-	value, err := fb.buildExpr(call.Callee, 0)
+	value, err := fb.readCallee(call.Callee)
 	if err != nil {
 		return "", builtValue{}, err
 	}
@@ -302,6 +302,47 @@ func (fb *functionBuilder) strengthenCallable(value builtValue, expected TypeID,
 		return value
 	}
 	return fb.result(Operation{Kind: OpCallableStrengthen, Operands: []ValueID{value.id}, Location: loc}, expected)
+}
+
+// holdsFunctionValue reports an expression whose value is a function value. Its
+// descriptor owns nothing, so a read Sema accepted for a value that may not be
+// copied is a call or a move, and both take the descriptor as it lies.
+// Rules: rules/declarations/lambda-functions.md — §§ 27, 38, 48.3.
+func (fb *functionBuilder) holdsFunctionValue(expr ast.Expression) bool {
+	typ, ok := fb.owner.analyzer.ResolvedTypeOf(expr)
+	return ok && typ.Kind == sema.FunctionType
+}
+
+// readCallee reads the function value a call goes through. A callee reached
+// through `ref` or `ref mut` is called where it lies: its referent is read for
+// the call and stays with its owner.
+// Rules: rules/declarations/lambda-functions.md — §§ 8, 26, 48.3; rules/memory/references.md — § 3.
+func (fb *functionBuilder) readCallee(callee ast.Expression) (builtValue, error) {
+	typ, ok := fb.owner.analyzer.ResolvedTypeOf(callee)
+	if !ok || typ.Kind != sema.ReferenceType {
+		return fb.buildExpr(callee, 0)
+	}
+	return fb.lowerValueDereference(&ast.PrefixExpression{Token: expressionToken(callee), Operator: "*", Right: callee})
+}
+
+// nameCallable gives a function value another name over the same signature, or
+// one that asks more of its caller; Sema accepted the conversion and the move
+// of a value that may not be copied.
+// Rules: rules/declarations/lambda-functions.md — §§ 10, 48.2; rules/compiler/semantic_ir.md — § 59(2)–(3).
+func (fb *functionBuilder) nameCallable(value builtValue, target TypeID, token lexer.Token) (builtValue, error) {
+	types, loc := fb.owner.module.Types, location(token)
+	rename := func(to TypeID) {
+		if value.typ != to {
+			value = fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: loc}, to)
+		}
+	}
+	rename(integerCarrierOf(types, value.typ))
+	value = fb.strengthenCallable(value, integerCarrierOf(types, target), loc)
+	if value.typ != integerCarrierOf(types, target) {
+		return builtValue{}, fb.unsupported("conversion between function values of different signatures", token)
+	}
+	rename(target)
+	return value, nil
 }
 
 // strengthensCallable reports whether two callable types differ only in that

@@ -1,0 +1,24 @@
+// Rules: rules/declarations/generics.md § 3
+module main
+
+type Box[T] struct {
+    V: T,
+}
+
+type Opt[T] union {
+    Full(T)
+    Empty
+}
+
+fn Deep[T](b: Box[Opt[Box[T]]], other: T) T {
+    return match b.V {
+        Full(inner) => inner.V
+        Empty       => other
+    }
+}
+
+fn main() int {
+    let a := Box[Opt[Box[int]]] { V: Opt[Box[int]].Full(Box[int] { V: 7 }) }
+    let b := Box[Opt[Box[int]]] { V: Opt[Box[int]].Empty }
+    return Deep(a, 1) * 10 + Deep(b, 2) - 72
+}

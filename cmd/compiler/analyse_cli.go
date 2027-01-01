@@ -126,6 +126,13 @@ Options:
   --json                Print one versioned machine-readable report
                         (sec.analysis-report) instead of the human layout.
   --target OS-ARCH      Analyse for another target.
+  --module PATH        Select an exact canonical project module or prefix/...;
+                        repeat to union scopes. Production sources only.
+  --file PATH          Select an exact production file relative to the project
+                        root. Module siblings and dependencies remain checked.
+
+Project selectors share the test/check resolver and cannot be mixed with
+positional source inputs. Analysis names, --function and --depth still apply.
 
 --info and --verbose change how much is shown, not how much is analysed, and
 they are not the INFO diagnostic severity. To analyse a directory whose name is
@@ -147,6 +154,8 @@ Examples:
   sec analyse --info
   sec analyse --verbose
   sec analyse --json
+  sec analyse --module compiler/... --json
+  sec analyse pitfalls --file compiler/parser/parser.sec --depth standard
 `)
 	return out.String()
 }

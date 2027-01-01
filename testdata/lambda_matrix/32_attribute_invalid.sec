@@ -1,0 +1,8 @@
+// Rules: rules/declarations/lambda-functions.md § 32
+// want: cannot prefix a lambda expression
+module main
+
+fn main() int {
+    let f := @noPanic fn(value: int) int { return value }
+    return 0
+}

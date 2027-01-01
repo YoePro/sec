@@ -1,0 +1,12 @@
+// Rules: rules/declarations/lambda-functions.md § 18
+module main
+
+fn main() int {
+    let n := 10
+    let mut next := capture(n) fn() int {
+        n += 1
+        return n
+    }
+    discard next()
+    return next() + n - 22
+}

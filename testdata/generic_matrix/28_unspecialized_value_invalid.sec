@@ -1,0 +1,12 @@
+// Rules: rules/declarations/generics.md § 28
+// want: Identity
+module main
+
+fn Identity[T](->v: T) T {
+    return <-v
+}
+
+fn main() int {
+    let f := Identity
+    return f(1)
+}

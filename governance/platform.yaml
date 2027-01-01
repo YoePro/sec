@@ -1104,6 +1104,7 @@ integrations:
       - internal/platform/target/ownership_bookkeeping.go
       - internal/layout/ownership_bookkeeping.go
       - internal/platform/target/provenance.go
+      - internal/layout/requirement_outcome.go
     tests:
       - internal/project/bounded_memory_test.go
       - cmd/compiler/c_bindings_plan_test.go
@@ -1126,6 +1127,7 @@ integrations:
       - internal/sema/atomic_context_policy_test.go
       - internal/lowering/secmlir/atomic_evidence_test.go
       - internal/project/plan_provenance_test.go
+      - cmd/compiler/runtime_free_native_test.go
     implemented:
       - id: PLAT-000196
         description: 'MD-152 bounded-memory policy resolution (2026-12-13; projects.md § 19(14a), target_profiles.md § 41B): canonical manifest parsing and scope precedence freeze permissive or strict with provenance, rejecting invalid values and any scope that weakens mandatory strict. Profile identity, allocation and scalar-plan memory fingerprints include both fields. Compiler and LSP plan consumers share profile resolution; Sema and serialized Semantic IR carry the resolved facts into lowering. Strict emission stops with the named P19 capacity-verification capability boundary. Demand/capacity verification and its diagnostic matrix remain with lowering.sec-mlir-package19.'
@@ -1220,6 +1222,20 @@ integrations:
             result: 'PASS 2026-12-30: TestPlanPrecedenceAndMutability, TestIncompatibleSelectionsAreRejectedInEveryScope'
             date: "2026-12-30"
         completed: "2026-12-30"
+      - id: PLAT-000235
+        description: "validate program requirements against the frozen profile without mutating it. Done 2026-12-31 (target_profiles.md §§ 28, 29, 35): layout.RequirementOutcome answers a requirement as valid, invalid or unproven from the frozen capability facts. Runtime facilities, static destruction, the UTC wall clock, mutex acquisition and physical threads use it. RuntimeRequirement and StaticDestructionCapability hold typed capability states instead of text; a proven lack is reported with its platform cause (disabled or missing), an unproven facility is carried and refused by lowering or linking. Resolving the remaining facilities against the family baseline stays COMP-000213 and PLAT-000224."
+        verifications:
+          - command: go test ./internal/layout ./internal/sema -run 'Capabilit|Program(Plan|Init|Shutdown|Req|Start|Term|Link)|VerifyProgram|StaticDestruction|Mutex|ThreadCurrent|ExecutionReq|Spawn|WallClock|Alloc' -count=1
+            result: PASS 2026-12-31
+            date: "2026-12-31"
+        completed: "2026-12-31"
+      - id: PLAT-000225
+        description: "keep heap allocation separate from automatic/static storage semantics and support runtime-free BareMetal. Done 2026-12-31 (target_profiles.md §§ 6, 7; allocation.md § 22(7)-(9)): programs over automatic, static and caller-supplied storage lower to LLVM IR for Cortex-M0, M3, M7 and RISC-V32 and declare no function from outside, so no allocator, Sec runtime or C library is needed (TestBareMetalProgramsNeedNoRuntime); such a program also runs on the freestanding 32-bit plan with a heap that traps, and each operation that needs a provider is refused at its place. Objects for these targets are not covered: the LLVM build used lacks ARM and RISC-V."
+        verifications:
+          - command: SEC_MLIR_BIN=build/sec-mlir/bin go test ./cmd/compiler -run '^(TestBareMetalProgramsNeedNoRuntime|TestFixedStorageRunsWithoutHeap|TestTargetsWithoutProviderUseSuppliedStorageOnly|TestProgramsNameOnlyNeededLibrarySymbols)$' -count=1
+            result: PASS 2026-12-31
+            date: "2026-12-31"
+        completed: "2026-12-31"
     partial:
       - id: PLAT-000211
         description: 'Started (moved to partial 2026-11-21; the text records the done part and what remains): MD-139 plan wiring. cmd/compiler resolveCLIPlanProfile calls ResolvePlanSelection for the plan''s Target–Variant (sec build per Variant; check through the unique os/arch Variant, the same selection as the C binding plan) and ResolveTargetProfile for any explicit profile/mode/provider, and reports configuration errors before analysis with exit 3 (TestValidateCLIPlanSelection). Since 2026-11-22 the LSP reports the same errors on the manifest at the owning [variant.V], [target.T.variant.V] or allocation table (cmd/lsp/plan_selection_diagnostics.go; TestPlanSelectionDiagnosticsOnManifest). Remaining: making layout.AllocationCapabilities a projection of the frozen ResolvedTargetProfile instead of the registry profile string (correction § 5(6)) and P18/P19 consumption; until the sec.system-heap.v1 catalog records exist (MD-151 decided 2026-11-24; item "MD-151 catalog records" below), enabling the projection would turn hosted allocation into availability unknown, so it is sequenced after them, not blocked by a decision'
@@ -1246,8 +1262,6 @@ integrations:
         description: 'MD-034 implementation (correction §§ 2(5), 3(4)-(5); allocation.md § 22(9)): ResolveTargetProfile already freezes freestanding/BareMetal and RTOS with heap allocation disabled by default (provider Absent). Remaining, not blocked by a decision: make layout.AllocationCapabilities a projection of that frozen profile for the BareMetal/RTOS families. Mapping the registry label `freestanding` directly is non-conforming (§ 22(9): a registry field is not a resolved policy); tried and reverted 2026-11-23. The projection turns on the strict reachable-graph no-allocation proof (§ 22(9) last sentence) for those targets, which today rejects programs calling compiler-known Task members (Task.Current/Task.Yield) because they lack complete allocation-effect contracts (TestMainTaskIdentityIndependentOfTarget on baremetal/freertos); those contracts belong to the out-of-phase concurrency/task work. MD-151 (decided 2026-11-24) declares no provider for these families, so they stay provider-Absent unless a later decision adds one; the hosted projection follows the MD-151 items below'
       - id: PLAT-000224
         description: implement the Sec 0.1 family baseline matrix for allocation, tasks, scheduler, threads, detached execution, TLS, synchronization, atomics, interrupts, MMIO, dynamic linking, static destruction, safety, and panic
-      - id: PLAT-000225
-        description: keep heap allocation separate from automatic/static storage semantics and support runtime-free BareMetal
       - id: PLAT-000226
         description: require RTOS task/scheduler support without equating Sec tasks with native threads
       - id: PLAT-000227
@@ -1256,8 +1270,6 @@ integrations:
         description: implement typed context-sensitive blocking, cancellation, panic, allocation, interrupt, and safety policies
       - id: PLAT-000231
         description: support derived/custom profiles with one canonical base lineage and no Sec 0.1 multiple inheritance
-      - id: PLAT-000235
-        description: validate program requirements against the frozen profile without mutating it
       - id: PLAT-000236
         description: provide canonical typed capability/policy/context/resource query interfaces to Sema, analyses, initialization, lowering, linking, and LSP
       - id: PLAT-000238
@@ -1826,10 +1838,15 @@ integrations:
       - rules/memory/unsafe.md
       - rules/compiler/compiler_pipeline.md
       - rules/corrections/applied/MD-052-embedded-mlir-correction-20261229-20261229.md
-    implemented: []
-    remaining:
+    implemented:
       - id: PLAT-000302
         description: 'MD052-001001: Record the owner-approved raw-LLVM-IR-only-in-asm direction; synchronize conflicting inline assembly exclusions and distinguish MLIR bodies from asm.'
+        verifications:
+          - command: go test ./internal/parser -run 'RawLLVM|MLIR' -count=1
+            result: 'PASS 2026-12-31: inline_assembly.md §§ 1, 4, 5 and 155 agree with § 156 (MLIR has its own function bodies; LLVM IR only inside asm, form open in MD-175); TestRawLLVMIsNoSourceForm refuses LLVM IR elsewhere'
+            date: "2026-12-31"
+        completed: "2026-12-31"
+    remaining:
       - id: PLAT-000303
         description: 'MD052-001002: Obtain and integrate a separate complete normative contract for LLVM IR in asm (syntax/selection, operand/result binding, clobbers, effect and verification requirements, single-track lowering) before implementing any usable form. Record further missing decisions in the active registry if required. The language-level contract is open in MD-175.'
     specification:

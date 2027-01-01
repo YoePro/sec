@@ -217,7 +217,7 @@ func (e *emitter) emitModule() error {
 func (e *emitter) emitFunction(function *semantic.Function) error {
 	symbol := e.functions[function.ID]
 	e.out.WriteString("  func.func ")
-	if function.DefaultFactory || function.StaticTeardown || function.CallbackOf != "" || function.Extern || function.Imported || function.InterfaceSlot != nil || function.InterfaceAdapterOf != "" || function.CallableSlot != 0 || function.CallableAdapterOf != "" || e.exportSymbols && (function.Specialization != nil || function.TypePack != nil) {
+	if function.DefaultFactory || function.StaticTeardown || function.CallbackOf != "" || function.Extern || function.Imported || function.InterfaceSlot != nil || function.InterfaceAdapterOf != "" || function.InterfaceTextOf != 0 || function.CallableSlot != 0 || function.CallableAdapterOf != "" || e.exportSymbols && (function.Specialization != nil || function.TypePack != nil) {
 		e.out.WriteString("private ")
 	}
 	fmt.Fprintf(&e.out, "@%s(", symbol)

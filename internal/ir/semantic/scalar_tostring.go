@@ -74,21 +74,7 @@ func (fb *functionBuilder) buildScalarToStringOf(call ast.Expression, object ast
 	if err != nil {
 		return builtValue{}, true, err
 	}
-	scalar := TypeInt
-	switch id {
-	case "CKM-TOSTRING-BOOL":
-		scalar = TypeBool
-	case "CKM-TOSTRING-UNSIGNED-INTEGER":
-		scalar = TypeUint
-	case "CKM-TOSTRING-FLOAT":
-		scalar = TypeFloat
-	case "CKM-TOSTRING-DECIMAL":
-		scalar = TypeDecimal
-	case "CKM-TOSTRING-CHAR":
-		scalar = TypeChar
-	case "CKM-TOSTRING-RUNE":
-		scalar = TypeRune
-	}
+	scalar := formattedScalar(id)
 	sequence := id == "CKM-TOSTRING-CHAR-SEQUENCE" || id == "CKM-TOSTRING-RUNE-SEQUENCE"
 	if id == formatterFromByteArray {
 		sequence = true
@@ -114,6 +100,34 @@ func (fb *functionBuilder) buildScalarToStringOf(call ast.Expression, object ast
 	if err != nil {
 		return builtValue{}, true, err
 	}
+	return fb.formatScalar(value, id, carrier, resultType, loc), true, nil
+}
+
+// formattedScalar is the builtin kind the ToString `id` formats.
+// Rules: rules/compiler/compiler_known_members.md — §§ 55-57.
+func formattedScalar(id string) TypeKind {
+	switch id {
+	case "CKM-TOSTRING-BOOL":
+		return TypeBool
+	case "CKM-TOSTRING-UNSIGNED-INTEGER":
+		return TypeUint
+	case "CKM-TOSTRING-FLOAT":
+		return TypeFloat
+	case "CKM-TOSTRING-DECIMAL":
+		return TypeDecimal
+	case "CKM-TOSTRING-CHAR":
+		return TypeChar
+	case "CKM-TOSTRING-RUNE":
+		return TypeRune
+	}
+	return TypeInt
+}
+
+// formatScalar gives the text `id` of a value that is already built. Every text
+// but bool's is materialized with the function's allocation context.
+// Rules: rules/compiler/compiler_known_members.md — §§ 52.1, 55-57, 59-61.
+func (fb *functionBuilder) formatScalar(value builtValue, id string, carrier Type, resultType TypeID, loc Location) builtValue {
+	scalar := formattedScalar(id)
 	// A named numeric receiver formats its carrier value (types.md
 	// § 25.2(1); layout.md § 18): the nominal wrapper is dropped first.
 	for {
@@ -124,7 +138,7 @@ func (fb *functionBuilder) buildScalarToStringOf(call ast.Expression, object ast
 		value = fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: loc}, named.Base)
 	}
 	if scalar == TypeBool {
-		return fb.buildBoolToString(value, carrier.Success, resultType, loc), true, nil
+		return fb.buildBoolToString(value, carrier.Success, resultType, loc)
 	}
 	context := *fb.allocationContext
 	facts := &StringMaterializationFacts{
@@ -142,7 +156,7 @@ func (fb *functionBuilder) buildScalarToStringOf(call ast.Expression, object ast
 		facts.Formatters = nil
 	}
 	op := Operation{Kind: OpStringMaterialize, Operands: []ValueID{context.Value, value.id}, StringMaterialization: facts, AllocationContext: &context, Location: loc}
-	return fb.result(op, resultType), true, nil
+	return fb.result(op, resultType)
 }
 
 // buildBoolToString joins Ok("true") and Ok("false") on the receiver.

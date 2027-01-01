@@ -1,0 +1,25 @@
+// Rules: rules/declarations/generics.md § 16A
+module main
+
+fn Sizes[...Types](values: ...ref Types) uint {
+    let mut total: uint := 0
+    for ref value in values {
+        let text := try value.ToString() {
+            Err(_) => {
+                return 1
+            }
+        }
+        total = total * 10 + text.Len
+    }
+    return total
+}
+
+fn main() int {
+    let n := 12
+    let b := true
+    let s := "abc"
+    if Sizes(ref n, ref b, ref s) + Sizes(ref s) + Sizes() != 246 {
+        return 1
+    }
+    return 0
+}

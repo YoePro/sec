@@ -101,11 +101,12 @@ func callableCapabilityStrengthens(target, value Type) bool {
 	if target.Kind != FunctionType || value.Kind != FunctionType || target.Named || value.Named {
 		return false
 	}
-	if callableCapabilityRank(value.FunctionCapability) > callableCapabilityRank(target.FunctionCapability) {
+	if callableCapabilityRank(value.FunctionCapability) > callableCapabilityRank(target.FunctionCapability) || !callableCopyAdmitted(target, value) {
 		return false
 	}
 	relaxed := value
 	relaxed.FunctionCapability = target.FunctionCapability
+	relaxed.FunctionEnvironmentMoveOnly = target.FunctionEnvironmentMoveOnly
 	return sameFunctionType(target, relaxed)
 }
 
@@ -117,6 +118,7 @@ func callableCapabilityMismatch(target, value Type) (string, bool) {
 	}
 	relaxed := value
 	relaxed.FunctionCapability = target.FunctionCapability
+	relaxed.FunctionEnvironmentMoveOnly = target.FunctionEnvironmentMoveOnly
 	if !sameFunctionType(target, relaxed) {
 		return "", false
 	}

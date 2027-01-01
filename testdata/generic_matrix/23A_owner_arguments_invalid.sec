@@ -1,0 +1,21 @@
+// Rules: rules/declarations/generics.md § 23A
+// want: Mark
+module main
+
+type Box[T] struct {
+    Item: T,
+}
+
+impl Box[T] {
+    type Mark struct {
+        Item: T,
+    }
+}
+
+fn Use(m: ref Box.Mark) int {
+    return 0
+}
+
+fn main() int {
+    return 0
+}

@@ -139,7 +139,7 @@ function registerTesting(context, getClient, compilerPath = () => "sec") {
                 const { start, end } = test.location.range;
                 item.range = new vscode.Range(start.line, start.character, end.line, end.character);
                 const plan = test.actions[0].selection;
-                const target = plan.logicalTarget ? `${plan.logicalTarget}/${plan.variant ?? "?"} (${plan.targetOS}/${plan.targetArch})` : `${plan.targetOS || "?"}/${plan.targetArch || "?"}`;
+                const target = plan.logicalTarget ? `${plan.logicalTarget}/${plan.variant ?? "?"}${plan.profile ? ` [${plan.profile}]` : ""} (${plan.targetOS}/${plan.targetArch})` : `${plan.targetOS || "?"}/${plan.targetArch || "?"}`;
                 item.description = `${test.category} · ${test.module} · ${target} · ${availability(test)}`;
                 item.sortText = `${start.line.toString().padStart(12, "0")}:${start.character.toString().padStart(12, "0")}`;
                 file.children.add(item);
@@ -208,9 +208,32 @@ function registerTesting(context, getClient, compilerPath = () => "sec") {
                 }
                 const files = new Set(planned.tests.flatMap(test => test.actions.find(action => action.kind === "run").selection.files.map(file => path.resolve(file))));
                 for (const document of vscode.workspace.textDocuments) {
-                    if (document.isDirty && document.uri.scheme === "file" && files.has(path.resolve(document.uri.fsPath ?? (0, url_1.fileURLToPath)(document.uri.toString())))) {
-                        await document.save();
+                    const file = document.uri.scheme === "file" ? path.resolve(document.uri.fsPath ?? (0, url_1.fileURLToPath)(document.uri.toString())) : "";
+                    const relative = planned.context.projectRoot && file ? path.relative(planned.context.projectRoot, file) : undefined;
+                    const inProject = relative !== undefined && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+                    if (document.isDirty && (files.has(file) || inProject)) {
+                        if (!await document.save()) {
+                            throw new Error("Test sources could not be saved; no command was executed");
+                        }
                     }
+                }
+                if (planned.context.projectRoot) {
+                    const client = getClient();
+                    if (!client?.isRunning()) {
+                        throw new Error("Compiler discovery is unavailable; no command was executed");
+                    }
+                    const fresh = (0, testingProtocol_1.decodeTestDiscovery)(await client.sendRequest("sec/tests", { textDocument: { uri: planned.tests[0].location.uri }, scope: "module" }, token));
+                    for (const test of planned.tests) {
+                        const current = fresh.tests.find(candidate => (0, testingProtocol_1.compilerTestID)(candidate) === (0, testingProtocol_1.compilerTestID)(test));
+                        const before = test.actions.find(action => action.kind === "run");
+                        const after = current?.actions.find(action => action.kind === "run");
+                        if (!fresh.compilationValid || !after?.available || JSON.stringify(after.selection) !== JSON.stringify(before?.selection)) {
+                            throw new Error(after?.reason || "The selected test plan changed; rediscover tests before running");
+                        }
+                    }
+                }
+                if (token.isCancellationRequested) {
+                    break;
                 }
                 for (const test of planned.tests) {
                     const item = items.get((0, testingProtocol_1.discoveredResultKey)(test));
@@ -218,11 +241,12 @@ function registerTesting(context, getClient, compilerPath = () => "sec") {
                         run.started(item);
                     }
                 }
-                const outcome = await execute(compilerPath(), planned.args, path.dirname(planned.args[planned.args.length - 1]), token, text => run.appendOutput(text.replace(/\r?\n/g, "\r\n")));
+                const outcome = await execute(compilerPath(), planned.args, planned.cwd, token, text => run.appendOutput(text.replace(/\r?\n/g, "\r\n")));
                 const reported = new Set();
                 if (outcome.stdout) {
                     try {
                         const report = (0, testingProtocol_1.decodeSecTestReport)(JSON.parse(outcome.stdout));
+                        (0, testingProtocol_1.validateTestReportContext)(report, planned);
                         for (const module of report.modules) {
                             for (const record of module.tests) {
                                 const key = (0, testingProtocol_1.resultKey)(record.file, record.module, record.identity);
@@ -232,6 +256,7 @@ function registerTesting(context, getClient, compilerPath = () => "sec") {
                                 }
                                 reported.add(key);
                                 apply(run, item, record);
+                                items.delete(key);
                             }
                         }
                     }
@@ -247,6 +272,13 @@ function registerTesting(context, getClient, compilerPath = () => "sec") {
                     }
                     run.errored(item, new vscode.TestMessage(token.isCancellationRequested ? "the test run was cancelled" :
                         outcome.error ?? "sec test reported no result for this test; its test module did not compile (see the test output and Problems)"));
+                }
+            }
+        }
+        catch (error) {
+            for (const { item, test } of selected) {
+                if (items.has((0, testingProtocol_1.discoveredResultKey)(test))) {
+                    run.errored(item, new vscode.TestMessage(error instanceof Error ? error.message : String(error)));
                 }
             }
         }

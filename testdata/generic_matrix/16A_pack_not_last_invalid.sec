@@ -1,0 +1,7 @@
+// Rules: rules/declarations/generics.md § 16A
+// want: pack
+module main
+
+fn Mix[...Types, T](a: T, values: ...Types) uint { return values.Len }
+
+fn main() int { return 0 }

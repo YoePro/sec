@@ -65,6 +65,9 @@ func (a *Analyzer) referencePlaceOrigin(expr ast.Expression) (Place, bool) {
 		}
 		return place, true
 	case *ast.CallExpression:
+		if operand, converted := a.borrowKeepingConversion(expr); converted {
+			return a.referencePlaceOrigin(operand)
+		}
 		origin, ok := a.expressionReferenceOrigins[expr]
 		if !ok || origin.Unknown {
 			return Place{}, false

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"sec/internal/diagnostics"
+	"sec/internal/layout"
 	"sec/internal/lexer"
 )
 
@@ -119,7 +120,8 @@ func (plan *ProgramInitializationPlan) StartupFailureCleanup(failed string) (Sta
 // by the plan order, demanded deterministic static destruction is
 // supported, and the Target has a supported normal termination policy.
 // Facilities whose profile capability is still unresolved (MD-034) are not
-// rejected; only a profile that resolves them as unavailable is.
+// rejected here; the requirement stays unproven and linking refuses it. The
+// plans and the profile facts they hold are only read (target_profiles.md § 29).
 // Rules: rules/compiler/initialization.md — §§ 34, 38, 39, 42.
 func VerifyProgramPlans(initialization *ProgramInitializationPlan, shutdown *ProgramShutdownPlan) []Error {
 	if initialization == nil {
@@ -128,7 +130,7 @@ func VerifyProgramPlans(initialization *ProgramInitializationPlan, shutdown *Pro
 	anchor := initialization.Entry.Token
 	errors := []Error{}
 	for _, requirement := range initialization.Runtime {
-		if requirement.Capability != "disabled" && requirement.Capability != "unsupported" {
+		if requirement.Capability.Requirement() != layout.RequirementInvalid {
 			continue
 		}
 		at := requirement.Source
@@ -138,10 +140,8 @@ func VerifyProgramPlans(initialization *ProgramInitializationPlan, shutdown *Pro
 		errors = append(errors, entryError(at, lexer.Token{}, diagnostics.ProgramRuntimeUnsupported,
 			"Select a TargetProfile that provides this facility, or remove the operation that requires it.",
 			"this target cannot provide the %s required by %s (TargetProfile %s: %s)",
-			runtimeFacilityDisplay(requirement.Facility), requirement.Reason, profileDisplay(initialization.Profile), requirement.Capability))
-		if requirement.Capability == "disabled" {
-			errors[len(errors)-1].Arguments = diagnostics.WithPlatformCause(nil, diagnostics.DisabledCapability)
-		}
+			runtimeFacilityDisplay(requirement.Facility), requirement.Reason, profileDisplay(initialization.Profile), facilityCapabilityText(requirement.Capability)))
+		errors[len(errors)-1].Arguments = diagnostics.WithPlatformCause(nil, capabilityCause(requirement.Capability))
 	}
 	startup := map[string][]string{}
 	for _, action := range initialization.StartupActions {
@@ -177,7 +177,7 @@ func VerifyProgramPlans(initialization *ProgramInitializationPlan, shutdown *Pro
 				"Each static's destruction uses another static that must outlive it; no canonical rule orders this cycle, so shutdown never picks an order.",
 				"static destruction dependency cycle: %s", strings.Join(shutdown.StaticDestructionCycle, " -> ")))
 		}
-		if len(shutdown.StaticDestructionRequirements) > 0 && shutdown.StaticDestructionCapability == "unsupported" {
+		if len(shutdown.StaticDestructionRequirements) > 0 && shutdown.StaticDestructionCapability.Requirement() == layout.RequirementInvalid {
 			errors = append(errors, entryError(anchor, lexer.Token{}, diagnostics.ProgramStaticDestructionUnsupported,
 				"Give these statics trivially destructible types, or select a TargetProfile with deterministic static destruction.",
 				"TargetProfile %s does not support the deterministic static destruction required by %s",
@@ -388,14 +388,14 @@ func ProgramPlanFingerprint(initialization *ProgramInitializationPlan, shutdown 
 			static.Module, static.Name, static.Type, static.Mutable, static.ZeroInit, static.Initial, static.Destruction))
 	}
 	for _, requirement := range initialization.Runtime {
-		lines = append(lines, fmt.Sprintf("runtime %s %s", requirement.Facility, requirement.Capability))
+		lines = append(lines, fmt.Sprintf("runtime %s %s", requirement.Facility, facilityCapabilityText(requirement.Capability)))
 	}
 	for _, action := range initialization.StartupActions {
 		lines = append(lines, fmt.Sprintf("startup %s %s fallible=%t [%s]", action.ID, action.Kind, action.Fallible, strings.Join(action.Requires, ",")))
 	}
 	if shutdown != nil {
 		lines = append(lines, fmt.Sprintf("detached-shutdown %t", shutdown.DetachedExecutionShutdown),
-			fmt.Sprintf("static-destruction %s [%s] order [%s]", shutdown.StaticDestructionCapability, strings.Join(shutdown.StaticDestructionRequirements, ","), strings.Join(shutdown.StaticDestructionOrder, ",")))
+			fmt.Sprintf("static-destruction %s [%s] order [%s]", facilityCapabilityText(shutdown.StaticDestructionCapability), strings.Join(shutdown.StaticDestructionRequirements, ","), strings.Join(shutdown.StaticDestructionOrder, ",")))
 		for _, action := range shutdown.RuntimeTeardown {
 			lines = append(lines, fmt.Sprintf("shutdown %s %s [%s]", action.ID, action.Phase, strings.Join(action.After, ",")))
 		}

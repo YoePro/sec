@@ -1,0 +1,11 @@
+// Rules: rules/declarations/lambda-functions.md § 31
+module main
+
+fn Identity[T](value: T) T {
+    return value
+}
+
+fn main() int {
+    let f := Identity[int]
+    return f(3) - 3
+}

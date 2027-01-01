@@ -26,14 +26,19 @@ import (
 // [--target <os-arch>] [--module <path|prefix/...>]... [--file <path>]...`.
 // Legacy positional filesystem inputs remain a separate compatibility form.
 type testCommand struct {
-	inputs   []string
-	modules  []string
-	files    []string
-	run      *regexp.Regexp
-	list     bool
-	json     bool
-	failFast bool
-	target   CompilerTarget
+	inputs           []string
+	modules          []string
+	files            []string
+	run              *regexp.Regexp
+	list             bool
+	json             bool
+	failFast         bool
+	target           CompilerTarget
+	targetSet        bool
+	logicalTarget    string
+	variant          string
+	profile          string
+	productionModule string
 }
 
 // testStatus keeps completed outcomes (§3.3) apart from selection and
@@ -95,6 +100,7 @@ type testResult struct {
 type testModuleResult struct {
 	Module         string                  `json:"module"`
 	ModuleIdentity *modules.ModuleIdentity `json:"moduleIdentity,omitempty"`
+	Plan           *testPlanContext        `json:"plan,omitempty"`
 	Directory      string                  `json:"directory"`
 	Files          []string                `json:"files"`
 	Compiled       bool                    `json:"compiled"`
@@ -115,6 +121,7 @@ type testRunSummary struct {
 
 type testRunReport struct {
 	Modules []testModuleResult `json:"modules"`
+	Plans   []testPlanContext  `json:"plans,omitempty"`
 	Summary testRunSummary     `json:"summary"`
 	// Filter is the --run pattern; FilteredOut counts discovered tests it
 	// did not select, so an empty selection is reported precisely (§29.4).
@@ -145,52 +152,28 @@ func runTestCommand(args []string, out io.Writer) int {
 		reportToolError("usage", "%v", err)
 		return 1
 	}
-	// § 26.1: sec test builds a TestCompilationPlan, not a production build.
-	cliCompilationMode = sema.CompilationTest
-	defer func() { cliCompilationMode = sema.CompilationProduction }()
-	groups, err := selectTestCommandSources(command)
+	jobs, err := selectTestCommandPlans(command)
 	if err != nil {
 		reportToolError("test", "%v", err)
 		return 1
-	}
-	versionSources := append([]string(nil), command.inputs...)
-	if len(versionSources) == 0 {
-		versionSources = append(versionSources, ".")
-	}
-	for _, group := range groups {
-		versionSources = append(versionSources, group.dir)
-	}
-	if versions := validateDiscoveredProjectManifests(versionSources); versions.Errors > 0 {
-		printDiagnosticSummary(versions)
-		return testExitCompilationFailure
 	}
 	report := testRunReport{}
 	if command.run != nil {
 		report.Filter = command.run.String()
 	}
-	// § 26.3: every compiled test module of the run joins one plan and one
-	// harness artifact; fail-fast and TestIds span the whole plan.
-	units := make([]testPlanUnit, len(groups))
-	var base uint32
-	for index, group := range groups {
-		var result testModuleResult
-		result, units[index] = compileTestGroup(group, command, &report)
-		units[index].base = base
-		if units[index].analyzer != nil {
-			base += uint32(len(units[index].analyzer.ResolvedTests()))
+	for _, job := range jobs {
+		part, status := runTestCommandPlan(job)
+		if status != 0 {
+			return status
 		}
-		report.Modules = append(report.Modules, result)
-	}
-	var executions []testexec.Execution
-	if !command.list {
-		executions = executeTestPlan(units, command)
-	}
-	for index := range report.Modules {
-		var execution testexec.Execution
-		if executions != nil {
-			execution = executions[index]
+		if context := testCommandContext(job); context != nil {
+			report.Plans = append(report.Plans, *context)
+			for index := range part.Modules {
+				part.Modules[index].Plan = context
+			}
 		}
-		completeTestGroup(&report.Modules[index], units[index], execution, command)
+		report.Modules = append(report.Modules, part.Modules...)
+		report.FilteredOut += part.FilteredOut
 	}
 	report.summarize()
 	if command.json {
@@ -216,28 +199,44 @@ func parseTestCommandArgs(args []string, host CompilerTarget) (testCommand, erro
 			command.json = true
 		case arg == "--fail-fast":
 			command.failFast = true
-		case arg == "--run" || arg == "--target" || arg == "--module" || arg == "--file":
+		case arg == "--variant" || arg == "--profile":
+			value, err := projectSelectorValue(args, &index)
+			if err != nil || !project.ValidProjectKey(value) {
+				return testCommand{}, fmt.Errorf("%s requires a project key", arg)
+			}
+			if arg == "--variant" {
+				if command.variant != "" {
+					return testCommand{}, fmt.Errorf("--variant may be specified once")
+				}
+				command.variant = value
+			} else {
+				if command.profile != "" {
+					return testCommand{}, fmt.Errorf("--profile may be specified once")
+				}
+				command.profile = value
+			}
+		case arg == "--module" || arg == "--file":
+			value, err := projectSelectorValue(args, &index)
+			if err != nil {
+				return testCommand{}, err
+			}
+			if arg == "--module" {
+				command.modules = append(command.modules, value)
+			} else {
+				command.files = append(command.files, value)
+			}
+		case arg == "--run" || arg == "--target":
 			if index+1 >= len(args) {
 				return testCommand{}, fmt.Errorf("%s requires a value", arg)
 			}
 			index++
-			if arg == "--module" || arg == "--file" {
-				if args[index] == "" || strings.HasPrefix(args[index], "--") {
-					return testCommand{}, fmt.Errorf("%s requires a nonempty selector", arg)
-				}
-				if arg == "--module" {
-					command.modules = append(command.modules, args[index])
-				} else {
-					command.files = append(command.files, args[index])
-				}
-				continue
-			}
 			if arg == "--target" {
 				target, ok := parseCompilerTarget(args[index])
 				if !ok {
 					return testCommand{}, fmt.Errorf("invalid target %q", args[index])
 				}
 				command.target = target
+				command.targetSet = true
 				continue
 			}
 			pattern, err := regexp.Compile(args[index])
@@ -552,14 +551,24 @@ func validateProductionGraph(testProgram *ast.Program, target CompilerTarget) in
 	cliCompilationMode = sema.CompilationProduction
 	defer func() { cliCompilationMode = mode }()
 	production := &ast.Program{Statements: []ast.Statement{module}}
+	anchorOnly := strings.HasSuffix(module.Token.File, "_test.sec")
+	if !anchorOnly {
+		// A named Target may supply its actual production entry, rather than a
+		// test-file anchor. Keep that file's declarations: sibling assembly
+		// correctly considers its module declaration already loaded.
+		production.Statements = append([]ast.Statement(nil), testProgram.Statements...)
+		production.RecoveredSyntax = append(production.RecoveredSyntax, testProgram.RecoveredSyntax...)
+	}
 	siblings := assembleCLIModuleSources(production, target)
 	if siblings.Errors > 0 {
 		return siblings.Errors
 	}
-	if len(production.Statements) == 1 {
+	if anchorOnly && len(production.Statements) == 1 {
 		return 0
 	}
-	production.Statements = production.Statements[1:]
+	if anchorOnly {
+		production.Statements = production.Statements[1:]
+	}
 	files := []string{}
 	seen := map[string]bool{}
 	for _, statement := range production.Statements {
@@ -636,6 +645,9 @@ func (r testRunReport) exitStatus(list bool) int {
 // summary that keeps every category visible (§30.2, §30.4).
 func (r testRunReport) writeHuman(out io.Writer, list bool) {
 	for _, module := range r.Modules {
+		if module.Plan != nil {
+			fmt.Fprintf(out, "Target %s Variant %s profile %s (%s)\n", module.Plan.Target, module.Plan.Variant, module.Plan.Profile, module.Plan.Platform)
+		}
 		name := module.Module
 		if name == "" {
 			name = module.Directory

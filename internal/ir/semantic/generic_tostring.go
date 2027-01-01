@@ -9,7 +9,8 @@ import (
 // specialization being built. A type's own ToString makes it a direct call,
 // returned as resolved; otherwise the concrete type's compiler-known
 // fallback is built here and handled is true. A concrete receiver reached
-// through a reference takes the same path.
+// through a reference takes the same path, and an interface value calls the
+// ToString slot of its view.
 //
 // Rules:
 //   - rules/compiler/compiler_known_members.md — §§ 11(5), 15(3), 58
@@ -34,6 +35,10 @@ func (fb *functionBuilder) genericToString(call *ast.CallExpression) (resolved *
 		return nil, builtValue{}, false, nil
 	}
 	concrete := fb.owner.substituteTemplateType(receiver, fb.owner.substitution)
+	if concrete.Kind == sema.InterfaceType {
+		// The view's table holds the concrete type's text.
+		return &sema.ResolvedCall{Kind: sema.ResolvedInterfaceMethodCall, Function: fb.owner.analyzer.InterfaceToString()}, builtValue{}, false, nil
+	}
 	selected, ok := fb.owner.analyzer.SelectToString(concrete)
 	if !ok {
 		return nil, builtValue{}, true, fb.unsupported("generic ToString() of "+concrete.Name, site)

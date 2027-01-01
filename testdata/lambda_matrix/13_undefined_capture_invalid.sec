@@ -1,0 +1,10 @@
+// Rules: rules/declarations/lambda-functions.md § 13
+// want: undefined capture factor
+module main
+
+fn main() int {
+    let f := capture(factor) fn(v: int) int {
+        return v * factor
+    }
+    return f(1)
+}

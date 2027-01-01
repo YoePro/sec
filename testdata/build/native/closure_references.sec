@@ -1,0 +1,110 @@
+// Closures whose captured value is itself a reference, a slice or a view
+// (closure_analysis.md §§ 10-11; lambda-functions.md §§ 16-18; layout.md § 23A).
+// Every failed check adds its own power of two to the exit code.
+module main
+
+type Pair struct {
+    A: int,
+    B: int,
+}
+
+impl Pair {
+    fn Sum() int {
+        return self.A + self.B
+    }
+}
+
+fn Call(f: fn(int) int) int {
+    return f(1)
+}
+
+fn At(f: fn(uint) int) int {
+    return f(1)
+}
+
+// The closure leaves the function and still depends on the caller's object.
+fn Make(x: ref int) fn(int) int {
+    return capture(x) fn(v: int) int {
+        return *x + v
+    }
+}
+
+fn Shared() int {
+    let p := Pair { A: 3, B: 4 }
+    let r := ref p
+    let f := capture(r) fn(v: int) int {
+        let g := capture(r) fn(w: int) int {
+            return r.Sum() + w
+        }
+        return Call(g) + r.A + v
+    }
+    return Call(f) + f(0)
+}
+
+fn Slices(xs: ref int[3]) int {
+    let tail := ref xs[1..<3]
+    let f := capture(tail, xs) fn(v: uint) int {
+        return tail[v] * 10 + xs[0]
+    }
+    let copy := f
+    return At(f) + copy(0)
+}
+
+fn List(xs: ref int[]) int {
+    let f := capture(xs) fn(v: uint) int {
+        return xs[v]
+    }
+    return At(f) + f(0)
+}
+
+fn Exclusive(x: ref mut int) void {
+    let mut f := capture(<-x) fn(v: int) void {
+        *x += v
+    }
+    f(10)
+    f(1)
+}
+
+fn Fill(xs: ref mut int[3]) void {
+    let head := ref mut xs[0..<2]
+    let mut f := capture(<-head) fn(v: int) void {
+        head[0] += v
+        head[1] = v
+    }
+    f(10)
+    f(20)
+}
+
+fn Check(ok: bool, weight: int) int {
+    if ok {
+        return 0
+    }
+    return weight
+}
+
+fn main() int {
+    let five      := 5
+    let mut total := 4
+    let mut xs:    int[3] := [1, 2, 3]
+    let mut items: int[]  := []
+    try items.Append(2) {
+        Err(_) => {
+            return 255
+        }
+    }
+    try items.Append(7) {
+        Err(_) => {
+            return 255
+        }
+    }
+    let made       := Make(ref five)
+    let mut failed := Check(made(2) == 7 && Call(made) == 6, 1)
+    failed += Check(Shared() == 23, 2)
+    failed += Check(Slices(ref xs) == 52, 4)
+    failed += Check(List(ref items) == 9, 8)
+    Exclusive(ref mut total)
+    failed += Check(total == 15, 16)
+    Fill(ref mut xs)
+    failed += Check(xs[0] == 31 && xs[1] == 20 && xs[2] == 3, 32)
+    return failed
+}

@@ -77,9 +77,12 @@ LogicalResult CallableClosureOp::verify() {
     auto mode = dyn_cast<StringAttr>(getModes()[index]);
     Type type = value.getType();
     StringRef name = mode ? mode.getValue() : StringRef();
+    // A reference, slice or view may itself be the captured value; one with
+    // exclusive access is only moved.
     bool matches = name == "shared-borrow"    ? isa<RefType>(type)
                    : name == "mutable-borrow" ? isa<RefMutType>(type)
-                                              : (name == "copy-capture" || name == "move-capture") && !isa<RefType, RefMutType, SliceType, SliceMutType, StringViewType>(type);
+                   : name == "copy-capture"   ? !isa<RefMutType, SliceMutType>(type)
+                                              : name == "move-capture";
     if (!matches)
       return emitOpError() << "capture " << index << " of type " << type << " has the mode " << getModes()[index];
   }

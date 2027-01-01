@@ -47,6 +47,13 @@ func (a *Analyzer) freshTemporaryBorrowSource(expr ast.Expression) bool {
 		return true
 	case *ast.PrefixExpression:
 		return expr.Operator == "+" || expr.Operator == "-" || expr.Operator == "!"
+	case *ast.MemberExpression:
+		// An enum case and a variant without a payload are values, not fields.
+		if _, enumCase := a.ResolvedEnumCaseOf(expr); enumCase {
+			return true
+		}
+		_, variant := a.ResolvedUnionConstructionOf(expr)
+		return variant
 	}
 	return false
 }
@@ -107,6 +114,9 @@ func (a *Analyzer) temporaryArgumentOrigin(expr ast.Expression) localReferenceOr
 // temporaryReferenceOrigin reports a retained value whose reference origin is
 // a call-lifetime temporary, directly or through an aggregate or carrier.
 func (a *Analyzer) temporaryReferenceOrigin(expr ast.Expression) (localReferenceOrigin, bool) {
+	if operand, converted := a.borrowKeepingConversion(expr); converted {
+		return a.temporaryReferenceOrigin(operand)
+	}
 	switch expr := expr.(type) {
 	case *ast.CallExpression:
 		if origin, ok := a.expressionReferenceOrigins[expr]; ok {

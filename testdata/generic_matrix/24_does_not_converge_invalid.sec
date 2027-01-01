@@ -1,0 +1,20 @@
+// Rules: rules/declarations/generics.md § 24
+// want: converge
+module main
+
+type Box[T] struct {
+    N: int,
+}
+
+fn Grow[T](b: ref Box[T], n: int) int {
+    if n == 0 {
+        return 0
+    }
+    let next := Box[Box[T]] { N: n }
+    return Grow(ref next, n - 1)
+}
+
+fn main() int {
+    let b := Box[int] { N: 1 }
+    return Grow(ref b, 3)
+}

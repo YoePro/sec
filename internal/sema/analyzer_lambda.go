@@ -108,6 +108,7 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 	previousLoopDepth := a.loopDepth
 	previousTest := a.currentTest
 	previousEnvironment := a.lambdaEnvironment
+	previousParameters := a.lambdaParameters
 	previousBorrows := a.borrows
 	environment := &lambdaEnvironmentState{owned: map[string]bool{}}
 
@@ -169,6 +170,7 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 		a.loopDepth = previousLoopDepth
 		a.currentTest = previousTest
 		a.lambdaEnvironment = previousEnvironment
+		a.lambdaParameters = previousParameters
 		a.borrows = previousBorrows
 	}()
 
@@ -190,6 +192,7 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 	// Environment construction executes in the enclosing callable. Only the
 	// lambda body itself changes the active call-graph caller.
 	a.currentCallable = lambdaCallable
+	a.lambdaParameters = nil
 
 	for i, param := range expr.Parameters {
 		mutableBinding := !param.Ref && !param.MutableRef && params[i].Kind != ReferenceType
@@ -197,10 +200,17 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 		if param.Variadic {
 			bindingType, mutableBinding = NewVariadicPackType(bindingType), false
 		}
+		if capture, conflicting := lambdaCaptureNamed(expr, param.Name.Value); conflicting {
+			a.addErrorAtTokenWithMetadataAndPrevious(capture.Name.Token, param.Name.Token, diagnostics.DuplicateLocalVariable,
+				"Captures and parameters share the scope of the lambda body: rename the parameter, or remove the capture.",
+				"capture %s conflicts with lambda parameter %s", param.Name.Value, param.Name.Value)
+			return Type{Kind: InvalidType}, expressionValue{Display: expr.String()}
+		}
 		if !a.defineSymbol(param.Name.Value, bindingType, mutableBinding, param.Name.Token) {
 			continue
 		}
 		a.assigned[param.Name.Value] = true
+		a.lambdaParameters = append(a.lambdaParameters, lambdaParameter(param, params[i]))
 		if !param.Variadic {
 			a.recordReferenceParameterFacts(lambdaParameter(param, params[i]))
 		}
@@ -228,4 +238,15 @@ func (a *Analyzer) inferLambdaExpression(expr *ast.LambdaExpression) (Type, expr
 	lambdaType.Name = typeDisplayName(lambdaType)
 	lambdaType.FunctionEnvironmentMoveOnly = environment.environmentMoveOnly()
 	return lambdaType, expressionValue{Display: expr.String()}
+}
+
+// lambdaCaptureNamed finds the capture that gives the lambda body a name.
+// Rules: rules/declarations/lambda-functions.md — §§ 14, 34.
+func lambdaCaptureNamed(expr *ast.LambdaExpression, name string) (ast.LambdaCapture, bool) {
+	for _, capture := range expr.Captures {
+		if capture.Name != nil && capture.Name.Value == name {
+			return capture, true
+		}
+	}
+	return ast.LambdaCapture{}, false
 }

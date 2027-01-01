@@ -1,0 +1,6 @@
+#target(os: "windows", arch: "amd64")
+module platforms
+
+fn Platform() int {
+    return 2
+}

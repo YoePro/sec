@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"time"
+
+	"sec/internal/layout"
 )
 
 // NativeProtocol identifies this hosted provider's transport, not a Sec source
@@ -47,8 +49,8 @@ func NewNativeProvider(artifact Artifact) (*NativeProvider, error) {
 	if err := validateRequest(Request{RunID: "native-admission", Artifact: artifact}); err != nil {
 		return nil, err
 	}
-	if !nativeProcessSupported || artifact.Plan.TargetOS != runtime.GOOS || artifact.Plan.TargetArch != runtime.GOARCH || artifact.Plan.Profile != "hosted" {
-		return nil, fmt.Errorf("%w: native provider requires an explicitly qualified hosted artifact for %s/%s", ErrUnavailable, runtime.GOOS, runtime.GOARCH)
+	if err := NativePlanAvailability(artifact.Plan); err != nil {
+		return nil, err
 	}
 	if !filepath.IsAbs(artifact.Path) {
 		return nil, fmt.Errorf("native artifact path must be absolute")
@@ -65,6 +67,17 @@ func NewNativeProvider(artifact Artifact) (*NativeProvider, error) {
 		return nil, err
 	}
 	return &NativeProvider{admission: admission}, nil
+}
+
+// NativePlanAvailability checks this provider's process/target prerequisites.
+// It is shared by CLI execution and editor action availability, and never
+// establishes artifact ABI qualification or substitutes the host's plan.
+// Rules: rules/tooling/testing.md §§26.4,34.2,35.2-35.3.
+func NativePlanAvailability(plan layout.ResolvedScalarPlan) error {
+	if !nativeProcessSupported || plan.TargetOS != runtime.GOOS || plan.TargetArch != runtime.GOARCH || plan.Profile != "hosted" {
+		return fmt.Errorf("%w: no native execution provider for target %s-%s profile %s on %s/%s", ErrUnavailable, plan.TargetOS, plan.TargetArch, plan.Profile, runtime.GOOS, runtime.GOARCH)
+	}
+	return nil
 }
 
 // nativeAdmission snapshots resolved meaning and test metadata without retaining

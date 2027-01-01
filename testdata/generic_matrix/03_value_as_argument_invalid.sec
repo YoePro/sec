@@ -1,0 +1,12 @@
+// Rules: rules/declarations/generics.md § 3
+// want: Box requires 1 generic arguments, got 0
+module main
+
+type Box[T] struct {
+    V: T,
+}
+
+fn main() int {
+    let b: Box[3] := Box[int] { V: 2 }
+    return b.V
+}

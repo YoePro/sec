@@ -2,6 +2,7 @@ package sema
 
 import (
 	"fmt"
+	"reflect"
 
 	"sec/internal/ast"
 )
@@ -74,6 +75,9 @@ func (a *Analyzer) FunctionValueCallOf(call *ast.CallExpression) (Type, bool) {
 		return Type{}, false
 	}
 	typ, ok := a.ResolvedTypeOf(call.Callee)
+	if ok && typ.Kind == ReferenceType && typ.Element != nil {
+		typ = *typ.Element
+	}
 	return typ, ok && typ.Kind == FunctionType && typ.FunctionReturnType != nil
 }
 
@@ -101,4 +105,23 @@ func (a *Analyzer) LambdaChangesCapture(lambda *ast.LambdaExpression, name strin
 		return false
 	}
 	return a.changesCapture(lambda.Body, name)
+}
+
+// LambdaRebindsCapture reports whether the body of a lambda assigns the whole
+// binding it captured under name. A write through a captured reference, slice or
+// view changes its referent and leaves the capture itself alone.
+// Rules: rules/declarations/lambda-functions.md — §§ 18-20;
+// rules/analysis/closure_analysis.md — § 10.
+func (a *Analyzer) LambdaRebindsCapture(lambda *ast.LambdaExpression, name string) bool {
+	if a == nil || lambda == nil {
+		return true
+	}
+	rebinds := false
+	walkASTValue(reflect.ValueOf(lambda.Body), func(node any) {
+		if assignment, ok := node.(*ast.AssignmentStatement); ok && assignment != nil {
+			target, whole := assignment.Target.(*ast.Identifier)
+			rebinds = rebinds || whole && target != nil && target.Value == name
+		}
+	})
+	return rebinds
 }

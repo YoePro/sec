@@ -1,0 +1,16 @@
+// Rules: rules/declarations/generics.md § 15A
+// want: type string does not satisfy constraint error for E
+module main
+
+type Sink[E: error] struct {
+    N:    int,
+    Last: Option[E],
+}
+
+fn Use(s: ref Sink[string]) int {
+    return s.N
+}
+
+fn main() int {
+    return 0
+}

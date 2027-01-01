@@ -1,0 +1,7 @@
+// Rules: rules/declarations/generics.md § 31
+// want: generic
+module main
+
+type Box[T = int] struct { V: T }
+
+fn main() int { return 0 }

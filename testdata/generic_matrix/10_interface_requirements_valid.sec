@@ -1,0 +1,32 @@
+// Rules: rules/declarations/generics.md § 10
+module main
+
+interface Sink[T] {
+    mut fn Write(value: T) void
+}
+
+type Sum struct {
+    N: int,
+}
+
+impl Sum implements Sink[int] {
+    fn Write(value: int) void {
+        self.N += value
+    }
+}
+
+fn Fill[S: Sink[int]](s: ref mut S) void {
+    s.Write(3)
+    s.Write(4)
+}
+
+fn Dynamic(s: ref mut Sink[int]) void {
+    s.Write(5)
+}
+
+fn main() int {
+    let mut s := Sum { N: 0 }
+    Fill(ref mut s)
+    Dynamic(ref mut s)
+    return s.N - 12
+}

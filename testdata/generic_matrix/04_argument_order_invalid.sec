@@ -1,0 +1,13 @@
+// Rules: rules/declarations/generics.md § 4
+// want: Pair
+module main
+
+type Pair[A, B] struct {
+    A: A,
+    B: B,
+}
+
+fn main() int {
+    let p: Pair[int, bool] := Pair[bool, int] { A: true, B: 1 }
+    return p.A
+}

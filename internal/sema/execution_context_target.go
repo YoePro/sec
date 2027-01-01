@@ -34,7 +34,7 @@ func (a *Analyzer) resolveThreadCurrentCapability(call *ast.CallExpression) bool
 			return false
 		}
 	}
-	if fact.Availability == layout.PhysicalThreadUnsupported {
+	if fact.Availability.Requirement() == layout.RequirementInvalid {
 		a.addErrorAtTokenWithMetadata(call.Token, diagnostics.PhysicalThreadCapability,
 			fmt.Sprintf("Choose a target/profile with a physical-thread identity contract. Evidence: %s. Thread.Current() cannot be replaced by Task.Current() or a fabricated host thread.", fact.Provenance),
 			"Thread.Current() requires physical-thread capability; target %s/%s profile %s does not provide it: %s", plan.TargetOS, plan.TargetArch, plan.Profile, fact.Reason)

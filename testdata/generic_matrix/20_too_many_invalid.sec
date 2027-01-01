@@ -1,0 +1,11 @@
+// Rules: rules/declarations/generics.md § 20
+// want: too many explicit generic arguments for Identity
+module main
+
+fn Identity[T](->v: T) T {
+    return <-v
+}
+
+fn main() int {
+    return Identity[int, bool](1)
+}

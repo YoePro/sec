@@ -44,13 +44,13 @@ func TestMethodGenericTemplateContracts(t *testing.T) {
 					}
 					if fixture.count != 0 {
 						want := map[int]string{
-							16: "unknown function or type value.Name",
-							20: "unknown function or type value.Name",
-							24: "unknown function or type value.Extra",
-							28: "unknown function or type value.Name",
+							16: "no constraint declares Name",
+							20: "no constraint declares Name",
+							24: "no constraint declares Extra",
+							28: "no constraint declares Name",
 							32: "operator + requires numeric operands",
 							36: "requires mutable receiver",
-							44: "unknown function or type value.Extra",
+							44: "no constraint declares Extra",
 						}
 						for _, diagnostic := range errors {
 							fragment, ok := want[diagnostic.Line]

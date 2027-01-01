@@ -1,0 +1,31 @@
+// Rules: rules/declarations/lambda-functions.md § 29
+module main
+
+fn Pick(some: bool) Option[fn(int) int] {
+    if some {
+        return Some(fn(v: int) int {
+            return v + 1
+        })
+    }
+    return None
+}
+
+fn main() int {
+    let mut got := 0
+    match Pick(true) {
+        Some(f) => {
+            got = f(1)
+        }
+        None => {
+            return 1
+        }
+    }
+    match Pick(false) {
+        Some(_) => {
+            return 2
+        }
+        None => {
+        }
+    }
+    return got - 2
+}

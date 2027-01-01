@@ -1,0 +1,16 @@
+module calc
+
+test "context" {
+    let info := BuildInfo.Current()
+    assert info.TargetName == "app"
+    assert info.BuildProfile == "checked"
+    assert info.VariantName != ""
+    assert Answer() == 42
+}
+
+test "override" {
+    let info := BuildInfo.Current()
+    assert info.BuildProfile == "other"
+    assert info.TargetName == "app"
+    assert info.VariantName == "first"
+}

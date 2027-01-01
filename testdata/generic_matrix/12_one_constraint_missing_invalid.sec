@@ -1,0 +1,30 @@
+// Rules: rules/declarations/generics.md § 12
+// want: P does not satisfy constraint Ranked for T
+module main
+
+interface Sized {
+    fn Size() int
+}
+
+interface Ranked {
+    fn Rank() int
+}
+
+type P struct {
+    N: int,
+}
+
+impl P implements Sized {
+    fn Size() int {
+        return self.N
+    }
+}
+
+fn Both[T: Sized & Ranked](a: ref T) int {
+    return a.Size() + a.Rank()
+}
+
+fn main() int {
+    let p := P { N: 1 }
+    return Both(ref p)
+}

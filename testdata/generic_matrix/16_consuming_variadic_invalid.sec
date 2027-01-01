@@ -1,0 +1,7 @@
+// Rules: rules/declarations/generics.md § 16
+// want: consuming variadic parameters are not supported
+module main
+
+fn Count[T](->values: ...T) uint { return values.Len }
+
+fn main() int { return 0 }

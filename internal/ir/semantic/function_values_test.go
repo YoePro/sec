@@ -223,6 +223,42 @@ fn main() int {
     return 0
 }
 `, "closure that owns a value with cleanup"},
+		"named, owns a value with cleanup": {`module main
+@noCopy
+type Count fn() uint
+fn make() Count {
+    let mut xs: int[] := []
+    return Count(capture(<-xs) fn() uint { return xs.Len })
+}
+fn main() int {
+    let f := make()
+    discard f()
+    return 0
+}
+`, "closure that owns a value with cleanup"},
+		"returns a reference": {`module main
+fn main() int {
+    let x := 1
+    let r := ref x
+    let f := capture(r) fn(v: ref int) ref int {
+        if *r == 2 { return v }
+        return v
+    }
+    return *f(ref x)
+}
+`, "closure that returns a reference"},
+		"named, copied state": {`module main
+type Counter mut fn() int
+fn main() int {
+    let mut n := 1
+    let mut a := Counter(capture(n) fn() int {
+        n += 1
+        return n
+    })
+    let mut b := a
+    return a() + b()
+}
+`, "closure that changes a value it owns and may be copied"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := functionValueModule(t, test.source)

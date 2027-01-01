@@ -13,7 +13,7 @@ import (
 // Rules: rules/platform/platform_model.md — § 14.1; rules/types/temporal.md — § 3.
 func (a *Analyzer) validateWallClockCapability() {
 	plan := a.targetCapabilityPlan
-	if plan.PointerWidthBits == 0 || plan.Profile == "" || plan.UTCWallClock().AllowsUse() {
+	if plan.PointerWidthBits == 0 || plan.Profile == "" || plan.UTCWallClock().Requirement() == layout.RequirementValid {
 		return
 	}
 	reads := map[CallableID]bool{}
@@ -54,10 +54,11 @@ func (a *Analyzer) validateWallClockCapability() {
 }
 
 // capabilityCause tells a capability that the profile turns off from one that
-// the platform does not have or that nothing shows it has.
+// the platform does not have or that nothing shows it has. An unsupported
+// capability is missing whatever the profile says.
 // Rules: rules/platform/platform_model.md — §§ 14, 24.
 func capabilityCause(state layout.CapabilityState) diagnostics.PlatformCause {
-	if state.Availability == layout.CapabilitySupported && state.Activation == layout.CapabilityDisabled {
+	if state.Availability != layout.CapabilityUnsupported && state.Activation == layout.CapabilityDisabled {
 		return diagnostics.DisabledCapability
 	}
 	return diagnostics.MissingRequiredCapability

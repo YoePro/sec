@@ -1,0 +1,18 @@
+// Rules: rules/declarations/lambda-functions.md § 36
+module main
+
+type Handler struct {
+    Callback: fn(int) int,
+    Id:       int,
+}
+
+fn main() int {
+    let n := 2
+    let h := Handler { Callback: capture(n) fn(v: int) int {
+        return v + n
+    }, Id: 1 }
+    let all := [h, Handler { Callback: fn(v: int) int {
+        return v
+    }, Id: 2 }]
+    return all[0].Callback(1) + all[1].Callback(1) + h.Id - 5
+}

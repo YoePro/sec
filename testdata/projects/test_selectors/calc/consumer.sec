@@ -1,0 +1,5 @@
+module calc
+
+fn Sum(value: int) int {
+    return Add(value, 1)
+}

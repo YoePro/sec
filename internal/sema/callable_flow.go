@@ -150,6 +150,10 @@ func (a *Analyzer) callableContentsOf(expr ast.Expression) callableContents {
 		}
 	case *ast.ConversionExpression:
 		return a.callableContentsOf(expr.Value)
+	case *ast.CallExpression:
+		if operand, converted := a.borrowKeepingConversion(expr); converted {
+			return a.callableContentsOf(operand)
+		}
 	case *ast.MemberExpression:
 		if expr.Property != nil && storedField(a.expressionTypes[expr.Object], expr.Property.Value) {
 			return a.callableContentsOf(expr.Object).part("." + expr.Property.Value)

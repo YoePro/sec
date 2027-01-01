@@ -1,0 +1,15 @@
+// Rules: rules/declarations/lambda-functions.md § 10
+// want: argument 1 to Shared must be fn() int, got mut fn() int
+module main
+
+fn Shared(f: fn() int) int {
+    return f()
+}
+
+fn Weaken(->f: mut fn() int) int {
+    return Shared(f)
+}
+
+fn main() int {
+    return 0
+}

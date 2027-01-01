@@ -69,6 +69,21 @@ func (a *Analyzer) inferNamedFunctionValue(expr ast.Expression) (Type, bool) {
 	return Type{Kind: InvalidType}, true
 }
 
+// overloadedFunctionValue selects the overload a name means where a callable
+// type is expected. A name of one function needs no context, and a named
+// callable type selects by its signature.
+// Rules: rules/declarations/functions.md — §§ 19, 25; rules/declarations/lambda-functions.md — §§ 10, 48.2.
+func (a *Analyzer) overloadedFunctionValue(expr ast.Expression, expected Type) (Type, bool) {
+	if expected.Kind != FunctionType {
+		return Type{}, false
+	}
+	if _, functions := a.namedFunctionValues(expr); len(functions) < 2 {
+		return Type{}, false
+	}
+	expected.Named, expected.Declared, expected.NamedBase, expected.ExplicitlyNonCopyable = false, false, nil, false
+	return a.resolveFunctionValueInitializer(expected, expr)
+}
+
 // selectFunctionValue records the function one expression names as a value. A
 // specialization is a demand like a call of it, and is kept by expression
 // because one that still depends on the enclosing template's parameters has no

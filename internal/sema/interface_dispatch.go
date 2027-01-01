@@ -19,6 +19,9 @@ type InterfaceSlot struct {
 	Kind        InterfaceSlotKind
 	Name        string
 	Requirement Function
+	// Implicit marks the ToString() every interface value answers although the
+	// interface does not require it.
+	Implicit bool
 }
 
 // InterfaceDispatch is the canonical shape of the tables of one complete
@@ -34,8 +37,10 @@ type InterfaceDispatch struct {
 // InterfaceDispatchOf resolves the dispatch shape of a complete interface
 // instance. The slots of the parents come first, in declared parent order and
 // recursively, then the interface's own in source order; a requirement that is
-// inherited more than once, or repeated, keeps its first slot.
-// Rules: rules/declarations/interfaces.md — §§ 5, 7.2(3)–(4).
+// inherited more than once, or repeated, keeps its first slot. The last slot is
+// the universal ToString(), unless the interface requires that member itself.
+// Rules: rules/declarations/interfaces.md — §§ 5, 7.2(3)–(4);
+// rules/compiler/compiler_known_members.md — § 15(3).
 func (a *Analyzer) InterfaceDispatchOf(iface Type) (InterfaceDispatch, bool) {
 	if a == nil {
 		return InterfaceDispatch{}, false
@@ -53,13 +58,23 @@ func (a *Analyzer) InterfaceDispatchOf(iface Type) (InterfaceDispatch, bool) {
 		}
 		dispatch.Parents = append(dispatch.Parents, inherited.Interface)
 		for _, slot := range inherited.Slots {
-			dispatch.add(slot)
+			if !slot.Implicit {
+				dispatch.add(slot)
+			}
 		}
 	}
 	for _, slot := range a.ownInterfaceSlots(iface) {
 		dispatch.add(slot)
 	}
+	dispatch.add(InterfaceSlot{Kind: InterfaceSlotMethod, Name: "ToString", Requirement: a.InterfaceToString(), Implicit: true})
 	return dispatch, true
+}
+
+// InterfaceToString is the contract of ToString() through an interface view:
+// the universal member, which guarantees nothing about its effects.
+// Rules: rules/compiler/compiler_known_members.md — §§ 15(3), 52.1.
+func (a *Analyzer) InterfaceToString() Function {
+	return Function{Name: "ToString", ReturnType: compilerKnownResult(a.types["string"], a.types["StringError"])}
 }
 
 // declaredInterface is the analyzed declaration of an interface, instantiated
@@ -152,11 +167,19 @@ func requirementNeedsSelf(required Function) bool {
 
 // InterfaceSlotImplementation is the callable with which a concrete type
 // implements a slot: the selected method, instantiated for the type's
-// arguments, or the property's accessor, which the caller instantiates.
+// arguments, or the property's accessor, which the caller instantiates. A type
+// without its own ToString has no callable for the implicit slot.
 // Rules: rules/declarations/interfaces.md — §§ 6, 7.2(6), 8.
 func (a *Analyzer) InterfaceSlotImplementation(concrete Type, slot InterfaceSlot) (Function, bool) {
 	if a == nil || concrete.Kind == InterfaceType || concrete.Kind == GenericType {
 		return Function{}, false
+	}
+	if slot.Implicit {
+		selected, ok := a.SelectToString(concrete)
+		if !ok || selected.Method == nil {
+			return Function{}, false
+		}
+		return *selected.Method, true
 	}
 	if slot.Kind == InterfaceSlotMethod {
 		return a.ConstraintMethodOf(concrete, slot.Requirement)

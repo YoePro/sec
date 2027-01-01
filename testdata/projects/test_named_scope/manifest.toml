@@ -1,0 +1,46 @@
+[project]
+name = "named test scope"
+uuid = "550e8400-e29b-41d4-a716-446655440000"
+
+[version]
+major = 0
+minor = 1
+revision = 1
+build = 0
+format = "[major].[minor].[revision]"
+
+[build]
+profile = "checked"
+
+[profile.checked]
+optimization = "none"
+debug = "none"
+
+[profile.unavailable]
+debug = "full"
+
+[profile.other]
+optimization = "none"
+debug = "none"
+
+[target.app]
+kind = "library"
+source = "calc"
+variants = ["first", "second", "foreign"]
+
+[target.broken]
+kind = "library"
+source = "broken"
+variants = ["first"]
+
+[variant.first]
+os = "linux"
+arch = "amd64"
+
+[variant.second]
+os = "linux"
+arch = "amd64"
+
+[variant.foreign]
+os = "linux"
+arch = "arm64"

@@ -208,6 +208,7 @@ func (request Request) BuildInfo() *sema.BuildInfoSnapshot {
 	resolved := buildinfo.Request{
 		ProjectRoot: request.Root(), SourceFile: request.Sources[0], ManifestText: request.Manifest,
 		Target: request.Target, Variant: request.Variant, Platform: request.Platform,
+		BuildProfile: request.BuildProfile,
 	}
 	if request.Target != "" {
 		resolved.Invocation = request.Invocation

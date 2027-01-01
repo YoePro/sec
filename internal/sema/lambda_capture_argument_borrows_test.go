@@ -7,16 +7,20 @@ import (
 
 const lambdaCaptureArgumentPrelude = `module main
 
+@noCopy
+type Change mut fn() int
+
 type Holder struct {
-    f: mut fn() int,
+    f: Change,
 }
 
 type Reader struct {
     f: fn() int,
 }
 
-fn Apply(f: mut fn() int, v: int) int {
-    return f() + v
+fn Apply(-> f: Change, v: int) int {
+    let mut own :<- f
+    return own() + v
 }
 
 fn Read(v: int, f: fn() int) int {
@@ -27,8 +31,9 @@ fn Bump(r: ref mut int, f: fn() int) int { discard r
     return f()
 }
 
-fn Call(f: mut fn() int) int {
-    return f()
+fn Call(-> f: Change) int {
+    let mut own :<- f
+    return own()
 }
 
 `
@@ -51,13 +56,13 @@ func lambdaCaptureErrors(t *testing.T, body string) []string {
 // Rules: rules/memory/borrowing.md — § 15.4; rules/declarations/lambda-functions.md — §§ 20, 23-24.
 func TestLambdaCaptureBorrowsBeyondConstruction(t *testing.T) {
 	for name, test := range map[string]struct{ body, want string }{
-		"later argument reads mutable capture": {"fn F() int {\n    let mut x := 1\n    return Apply(capture(ref mut x) fn() int { *x += 1\n return *x }, x)\n}\n",
+		"later argument reads mutable capture": {"fn F() int {\n    let mut x := 1\n    return Apply(Change(capture(ref mut x) fn() int { *x += 1\n return *x }), x)\n}\n",
 			"argument 2 reads x while mutable borrow prepared for argument 1 remains active"},
 		"later capture conflicts with mutable argument": {"fn F() int {\n    let mut x := 1\n    return Bump(ref mut x, capture(ref x) fn() int { return *x })\n}\n",
 			"argument 2 captures x while mutable borrow prepared for argument 1 remains active"},
-		"field of local owner": {"fn F() int {\n    let mut x := 1\n    let mut y := 2\n    let mut h := Holder { f: capture(ref mut y) fn() int { *y += 1\n return *y } }\n    h.f = capture(ref mut x) fn() int { *x += 1\n return *x }\n    x = 5\n    discard h\n    return x\n}\n",
+		"field of local owner": {"fn F() int {\n    let mut x := 1\n    let mut y := 2\n    let mut h := Holder { f: Change(capture(ref mut y) fn() int { *y += 1\n return *y }) }\n    h.f = Change(capture(ref mut x) fn() int { *x += 1\n return *x })\n    x = 5\n    discard h\n    return x\n}\n",
 			"cannot assign to x while it is mutably borrowed"},
-		"field through reference parameter": {"fn F(h: ref mut Holder) int {\n    let mut x := 1\n    h.f = capture(ref mut x) fn() int { *x += 1\n return *x }\n    return 0\n}\n",
+		"field through reference parameter": {"fn F(h: ref mut Holder) int {\n    let mut x := 1\n    h.f = Change(capture(ref mut x) fn() int { *x += 1\n return *x })\n    return 0\n}\n",
 			"cannot store reference to local variable x into h"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -76,8 +81,8 @@ func TestLambdaCaptureBorrowsBeyondConstruction(t *testing.T) {
 func TestLambdaCaptureBorrowsAccepted(t *testing.T) {
 	for name, body := range map[string]string{
 		"read before capture":   "fn F() int {\n    let x := 1\n    return Read(x, capture(ref x) fn() int { return *x })\n}\n",
-		"call then later write": "fn F() int {\n    let mut x := 1\n    let r := Call(capture(ref mut x) fn() int { *x += 1\n return *x })\n    x = 3\n    return r + x\n}\n",
-		"copy capture argument": "fn F() int {\n    let mut x := 1\n    return Apply(capture(x) fn() int { return x }, x)\n}\n",
+		"call then later write": "fn F() int {\n    let mut x := 1\n    let r := Call(Change(capture(ref mut x) fn() int { *x += 1\n return *x }))\n    x = 3\n    return r + x\n}\n",
+		"copy capture argument": "fn F() int {\n    let mut x := 1\n    return Apply(Change(capture(x) fn() int { return x }), x)\n}\n",
 		"local field then end":  "fn F() int {\n    let mut x := 1\n    let mut y := 2\n    let mut h := Reader { f: capture(ref y) fn() int { return *y } }\n    h.f = capture(ref x) fn() int { return *x }\n    let total := x + y\n    discard h\n    return total\n}\n",
 	} {
 		t.Run(name, func(t *testing.T) {

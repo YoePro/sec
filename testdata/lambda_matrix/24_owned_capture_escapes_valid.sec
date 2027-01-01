@@ -1,0 +1,13 @@
+// Rules: rules/declarations/lambda-functions.md § 24
+module main
+
+fn Make(n: int) fn(int) int {
+    return capture(n) fn(v: int) int {
+        return v + n
+    }
+}
+
+fn main() int {
+    let add := Make(5)
+    return add(2) - 7
+}

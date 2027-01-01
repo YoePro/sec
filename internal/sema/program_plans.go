@@ -55,10 +55,10 @@ type RuntimeRequirement struct {
 	Facility RuntimeFacility
 	Reason   string
 	Source   lexer.Token
-	// Capability is the profile's resolution of the facility: "supported",
-	// "disabled" or "unresolved" when the active TargetProfile does not yet
-	// resolve it (MD-034).
-	Capability string
+	// Capability is the profile's resolution of the facility. It proves
+	// nothing when the active TargetProfile does not resolve the facility yet
+	// (MD-034).
+	Capability layout.CapabilityState
 }
 
 // StartupActionKind categorizes typed startup actions (§ 14).
@@ -143,12 +143,12 @@ type ProgramShutdownPlan struct {
 	DetachedExecutionShutdown bool
 	// StaticDestructionRequirements name the statics whose destruction
 	// shutdown must account for; StaticDestructionCapability is the
-	// TargetProfile's deterministic static destruction resolution: "enabled"
-	// on a hosted profile, "unsupported" on one whose execution environment
-	// defines no return from the program, "unresolved" without a profile
+	// TargetProfile's deterministic static destruction resolution: supported
+	// on a hosted profile, unsupported on one whose execution environment
+	// defines no return from the program, unresolved without a profile
 	// (target_profiles.md § 11).
 	StaticDestructionRequirements []string
-	StaticDestructionCapability   string
+	StaticDestructionCapability   layout.CapabilityState
 	// StaticDestructionOrder is the deterministic destruction order from
 	// dependency and use relations (static.md § 20); StaticDestructionCycle
 	// is set instead when those relations are cyclic (§ 34).
@@ -244,15 +244,28 @@ func (a *Analyzer) ProgramPlans(kind ProgramTargetKind, entryModule string, anch
 // runtimeCapability resolves a facility against the profile. Only heap
 // allocation has a resolved profile capability today; other facilities stay
 // unresolved rather than invented (target_profiles.md § 6; MD-034).
-func runtimeCapability(facility RuntimeFacility, capabilities layout.AllocationCapabilities) string {
+// Rules: rules/platform/target_profiles.md — §§ 6, 29.
+func runtimeCapability(facility RuntimeFacility, capabilities layout.AllocationCapabilities) layout.CapabilityState {
 	if facility != RuntimeAllocator || !capabilities.ProfileKnown {
-		return "unresolved"
+		return layout.CapabilityState{Availability: layout.CapabilityUnknown}
 	}
-	if capabilities.DynamicAllocation.Activation == layout.AllocationDisabled {
-		return "disabled"
-	}
-	if capabilities.DynamicAllocation.AllowsUse() {
+	return capabilities.DynamicAllocation
+}
+
+// facilityCapabilityText names a facility's resolution in plans and messages.
+// Rules: rules/platform/target_profiles.md — §§ 29, 35.
+func facilityCapabilityText(state layout.CapabilityState) string {
+	switch state.Requirement() {
+	case layout.RequirementValid:
 		return "supported"
+	case layout.RequirementInvalid:
+		switch {
+		case state.Availability == layout.CapabilityUnsupported:
+			return "unsupported"
+		case state.Activation == layout.CapabilityNotApplicable:
+			return "not applicable"
+		}
+		return "disabled"
 	}
 	return "unresolved"
 }
@@ -433,14 +446,14 @@ func topologicalStartup(actions map[string]StartupAction) []StartupAction {
 // staticDestructionCapability resolves the profile's deterministic static
 // destruction. Only the hosted startup adapter runs the shutdown phases.
 // Rules: rules/platform/target_profiles.md — § 11; rules/memory/destruction.md — § 23(3)-(4).
-func staticDestructionCapability(profile string) string {
+func staticDestructionCapability(profile string) layout.CapabilityState {
 	switch profile {
 	case "hosted":
-		return "enabled"
+		return layout.CapabilityState{Availability: layout.CapabilitySupported, Activation: layout.CapabilityEnabled}
 	case "":
-		return "unresolved"
+		return layout.CapabilityState{Availability: layout.CapabilityUnknown}
 	}
-	return "unsupported"
+	return layout.CapabilityState{Availability: layout.CapabilityUnsupported, Activation: layout.CapabilityDisabled}
 }
 
 // programShutdownPlan derives normal shutdown from teardown dependencies:
@@ -514,7 +527,7 @@ func (plan *ProgramInitializationPlan) String() string {
 		lines = append(lines, "runtime none")
 	}
 	for _, requirement := range plan.Runtime {
-		lines = append(lines, fmt.Sprintf("runtime %s (%s, %s)", requirement.Facility, requirement.Reason, requirement.Capability))
+		lines = append(lines, fmt.Sprintf("runtime %s (%s, %s)", requirement.Facility, requirement.Reason, facilityCapabilityText(requirement.Capability)))
 	}
 	for _, action := range plan.StartupActions {
 		lines = append(lines, fmt.Sprintf("startup %s %s requires [%s]", action.ID, action.Kind, strings.Join(action.Requires, ", ")))
@@ -547,7 +560,7 @@ func programTerminations(initialization *ProgramInitializationPlan, shutdown *Pr
 		normal.Cleanup = append(normal.Cleanup, "detached-execution shutdown")
 	}
 	if len(shutdown.StaticDestructionRequirements) > 0 {
-		normal.Cleanup = append(normal.Cleanup, "static destruction ("+shutdown.StaticDestructionCapability+")")
+		normal.Cleanup = append(normal.Cleanup, "static destruction ("+facilityCapabilityText(shutdown.StaticDestructionCapability)+")")
 	}
 	for _, action := range shutdown.RuntimeTeardown {
 		if action.Phase == "runtime-teardown" {

@@ -1351,6 +1351,8 @@ integrations:
       - cmd/lsp/callable_parameter_contracts.go
       - cmd/lsp/signature_help.go
       - cmd/lsp/execution_requirement_tooling.go
+      - internal/sema/callable_copyability.go
+      - internal/sema/cleanup_parameters.go
     tests:
       - internal/parser/parser_test.go
       - internal/sema/analyzer_test.go
@@ -1368,6 +1370,15 @@ integrations:
       - testdata/sema/callable_parameter_contracts/valid/main.sec
       - testdata/sema/callable_parameter_contracts/invalid/main.sec
       - testdata/sema/generic_execution_requirements/valid/main.sec
+      - internal/sema/callable_copyability_test.go
+      - cmd/lsp/callable_copyability_test.go
+      - testdata/build/native/callable_copyability.sec
+      - cmd/compiler/source_matrix_test.go
+      - cmd/lsp/source_matrix_test.go
+      - internal/formatter/source_matrix_test.go
+      - internal/ir/semantic/source_matrix_test.go
+      - internal/sema/source_matrix_test.go
+      - testdata/build/native/closure_references.sec
     implemented:
       - id: DECL-000268
         description: anonymous `fn` expressions with explicit typed parameters, explicit result type, and block body
@@ -1433,14 +1444,24 @@ integrations:
         description: 'Function values and closures in Semantic IR (closed 2026-12-29; semantic_ir.md § 74(5)-(7)): one declaration per callable type, one adapter per function, lambda bodies as functions, capture modes, strengthening and the absent context. Capability and ownership follow the callable type; a borrowed capture keeps its reference facts. Tests: TestFunctionValuesUseOneDeclarationPerCallableType, TestFunctionValueVerifierRejectsForeignFacts, TestLambdaFunctionFacts.'
       - id: DECL-000299
         description: 'Native function values, closures and calls through them (closed 2026-12-29; sec_mlir_dialect_v25.md, sec_mlir_lowering_v26.md, layout.md § 23A): a value is a code address and one environment word, which holds the captures or the address of an environment in the frame (large or changed captures); it is no C function pointer. Tests: function_values.sec, function_value_storage.sec, function_value_ownership.sec, closures.sec, closure_frames.sec, TestFrameEnvironments, TestFrameEnvironmentsHoldLargeAndChangedCaptures, schema25-function-values.mlir, TestCallableValuesVerifyWithRealDialect.'
-    remaining:
       - id: DECL-000300
         description: "Callable copyability contract (decided 2026-12-30; lambda-functions.md § 48, types.md § 22.5, copy_move.md § 4.7, attributes.md § 52(5); rules/corrections/applied/MD-127-callable-copyability-correction-2026-12-30-20261230.md § 5): (1) resolve and preserve copy classification in Sema, canonical type identities, named function-type declarations and conversions, generic substitution, overload selection, flow joins, aggregate classification and published analysis and cache facts, distinguishing copyable reusable types, inferred move-only reusable closures, nominal @noCopy callable types and consuming callables; (2) enforce every value-introduction path (arguments, contextual lambda typing, named conversion, storage, assignment, return, generic inference), reject any weakening of copy restrictions including through borrowed views or carrier conversions, and keep the source on a rejected or uncommitted conversion; (3) make Semantic IR, dialect verifiers, native lowering and cleanup keep the same classification, using the named capability boundaries for environments without a representation (the two-word descriptor does not itself authorize copying); (4) accept @noCopy on named function types in parser, formatter and LSP with resolved classification and focused diagnostics, and version or invalidate persisted type facts. Today Sema classifies -> fn and known closure values as move-only and every other function-typed value as copyable."
         expectation: "T01: ordinary named function or non-capturing lambda introduced into plain compatible fn/mut fn -> Accepted, copy remains legal; T02: reusable lambda with trivially copyable owned capture introduced into compatible plain type -> Accepted; where copied and invoked, mutable environment copies have independent state; T03: inferred closure with ref mut capture, or with a move-only owned capture that it does not consume on invocation -> Move-only; ordinary copy rejected, permitted transfer and repeated invocation retain original authority; T04: T03 introduced into explicitly copyable fn/mut fn through binding, contextual expression, argument, field, return, conversion or generic specialization -> Rejected; no erasure or silent duplication; T05: direct CounterAction(<-next) and repeated invocation through ref mut CounterAction -> Legal when lifetime and other contracts permit; original source unavailable after committed transfer; T06: copy of named @noCopy callable, or conversion of that value into plain copyable function type, including via a borrowed referent -> Rejected, even if a particular environment would otherwise be copyable; T07: ordinary move, return and storage in valid aggregates of a named non-copyable callable -> Accepted; aggregate copy rejected and ownership/cleanup preserved; T08: closure with captured borrow escaping through named conversion or aggregate -> Rejected if original borrow cannot live that long; no escape repair; T09: -> fn and legal capability strengthening -> Retain consuming invocation; no inference that ownership transfer of a reusable callable necessarily consumes its invocation; T10: named callable effect/stack/reentry or execution requirements, generic/imported boundaries and reanalysis -> Existing checks preserved; copyability cannot be erased by any boundary or stale metadata; T11: native supported copies, moves, calls and destruction; unsupported environment/representation -> Correct independent state and cleanup, or named fail-closed capability rejection; no partial successful artifact. Tests report actual execution evidence; a frontend-only pass is no proof of native closure support."
-      - id: DECL-000301
-        description: 'compiler-managed environment storage without implicit source-level allocation semantics, for the closures without a form (layout.md § 23A(5)): one that may leave its frame with more captures than one machine word or with captures it changes, one that owns a value with cleanup, one that captures a reference by value, and one that returns a reference. Each is a named boundary today (TestClosureBoundariesAreNamed)'
+        verifications:
+          - command: go test ./internal/sema -run 'Callable(Copyability|Conversion)'; go test ./internal/ir/semantic -run 'Closure|FunctionValue'; go test ./cmd/lsp -run TestCallableCopyPolicyTooling; go test ./internal/parser -run Guarantee; go test ./cmd/compiler -run 'TestNativeTrackBuildsAndRuns/^(callable_copyability|closures|closure_frames)$'
+            result: 'PASS 2027-01-01: MD-127 T01-T10 accepted and rejected in Sema, each analyzed twice by one analyzer (S1339 for an erased copy restriction, borrows followed through Type(value), match joins independent of arm order); T11 native program runs nine checks of moves, calls through ref mut, fields, Option payload, joins, strengthening and copies; environments that own cleanup or copied state stop at named boundaries'
+            date: "2027-01-01"
+        completed: "2027-01-01"
       - id: DECL-000302
         description: complete the revision-2.0 parser, Sema, ownership, borrow, escape, formatter, LSP, analysis, Semantic IR, and backend test matrix
+        verifications:
+          - command: go test ./internal/sema ./internal/formatter ./internal/ir/semantic ./cmd/lsp ./cmd/compiler -run 'LambdaMatrix|LambdaOwns'
+            result: 'PASS: 56 programs of testdata/lambda_matrix through parser, Sema twice, formatter and, when valid, Semantic IR and a native run; one program per rejecting part in the editor'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+    remaining:
+      - id: DECL-000301
+        description: "compiler-managed environment storage without implicit source-level allocation semantics, for the closures without a form (layout.md § 23A(5)). What is left: (1) one that may leave its frame with more captures than one machine word or with captures it changes, and one that owns a value with cleanup (both wait for MD-178); (2) one that returns a reference, which needs the origin of a result through a callable type, also for a lambda without captures. Each is a named boundary today (TestClosureBoundariesAreNamed). Done 2027-01-01: a closure that captures a reference, slice or view by value, also with exclusive access (testdata/build/native/closure_references.sec)"
     verifications:
       - command: go test ./internal/sema ./internal/traceability -run CallableParameter\|NativeVariadicLambda\|CallGraphWorkspace\|RulebookTraceability -count=1
         result: "PASS 2026-12-01: final focused Sema 0.119s and traceability 0.271s after exported-contract validation refinement. Correctly rehashed consuming-reference and consuming-variadic contracts are rejected; workspace cache roundtrips and all callable/pack tests pass. One obsolete traceability baseline entry was removed after extracting and documenting inferFunctionValueCall."

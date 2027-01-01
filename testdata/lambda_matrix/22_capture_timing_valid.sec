@@ -1,0 +1,11 @@
+// Rules: rules/declarations/lambda-functions.md § 22
+module main
+
+fn main() int {
+    let mut n := 1
+    let f := capture(n) fn() int {
+        return n
+    }
+    n = 50
+    return f() + n - 51
+}

@@ -1,0 +1,14 @@
+// Rules: rules/declarations/generics.md § 15A
+// want: E has no variants to select
+module main
+
+fn Look[E: error](r: ref Result[int, E]) bool {
+    return match r {
+        Ok(_)       => true
+        Err(E.Lost) => false
+    }
+}
+
+fn main() int {
+    return 0
+}

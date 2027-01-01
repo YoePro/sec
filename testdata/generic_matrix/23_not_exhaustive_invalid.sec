@@ -1,0 +1,18 @@
+// Rules: rules/declarations/generics.md § 23
+// want: Empty
+module main
+
+type Opt[T] union {
+    Full(T)
+    Empty
+}
+
+fn Open[T](o: ref Opt[T]) int {
+    return match o {
+        Full(_) => 1
+    }
+}
+
+fn main() int {
+    return 0
+}

@@ -1,0 +1,8 @@
+module main
+
+enum Failure error { No }
+type Wrapped[T] T
+type Inner Task[Result[int, Failure]]
+type Job Wrapped[Inner]
+
+fn Run(-> work: Job) TaskOutcome[Result[int, Failure]] { return await work }

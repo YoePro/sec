@@ -28,6 +28,9 @@ func typedHover(rng lspRange, name string, typ sema.Type) hoverResult {
 		if capability.ConsumesCallable {
 			contents += "\n\nA successful invocation consumes the callable value."
 		}
+		if capability.CopyRestriction != "" {
+			contents += "\n\nMay be moved but not copied: " + capability.CopyRestriction + "."
+		}
 	}
 	contents += shapedFactsHoverSuffix(typ)
 	contents += collectionFactsHoverSuffix(typ)

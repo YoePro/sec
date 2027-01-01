@@ -20,14 +20,20 @@ type ownedCleanupParameter struct {
 	source       lexer.Token
 }
 
-// recordOwnedCleanupParameters registers the current function's owned
-// non-trivial by-value parameters when its root cleanup scope opens.
-// Reference, variadic and trivially destructible parameters need none.
+// recordOwnedCleanupParameters registers the owned non-trivial by-value
+// parameters of the current function, or of the lambda whose body is analysed,
+// when its root cleanup scope opens. Reference, variadic and trivially
+// destructible parameters need none.
+// Rules: rules/memory/destruction.md — §§ 6.1, 9.2; rules/declarations/lambda-functions.md — § 4.
 func (a *Analyzer) recordOwnedCleanupParameters(root CleanupScopeID) {
 	if root == 0 || !a.inFunctionBody {
 		return
 	}
-	for _, parameter := range a.currentFunctionMetadata.Parameters {
+	parameters := a.currentFunctionMetadata.Parameters
+	if a.inLambda {
+		parameters = a.lambdaParameters
+	}
+	for _, parameter := range parameters {
 		if element, pack := ownedTypePackElement(parameter); pack && element != "" {
 			if a.ownedPackScopes == nil {
 				a.ownedPackScopes = map[BindingID]CleanupScopeID{}

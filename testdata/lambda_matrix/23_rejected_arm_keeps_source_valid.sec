@@ -1,0 +1,27 @@
+// Rules: rules/declarations/lambda-functions.md § 23
+module main
+
+type Res struct {
+    N: int,
+}
+
+let mut Log := 0
+
+impl Res {
+    free {
+        Log += self.N
+    }
+}
+
+fn main() int {
+    let r := Res { N: 2 }
+    if Log == 0 {
+        let f := capture(ref r) fn() int {
+            return (*r).N
+        }
+        if f() != 2 {
+            return 1
+        }
+    }
+    return r.N - 2
+}

@@ -1,0 +1,14 @@
+// Rules: rules/declarations/lambda-functions.md § 24
+// want: borrowing local variable n
+module main
+
+fn Make() fn() int {
+    let n := 1
+    return capture(ref n) fn() int {
+        return *n
+    }
+}
+
+fn main() int {
+    return Make()()
+}

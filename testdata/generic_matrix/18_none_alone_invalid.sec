@@ -1,0 +1,11 @@
+// Rules: rules/declarations/generics.md § 18.1
+// want: cannot infer generic parameter T for Process: argument 1, None, has no concrete type
+module main
+
+fn Process[T](value: Option[T]) int {
+    return 0
+}
+
+fn main() int {
+    return Process(None)
+}

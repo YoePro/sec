@@ -1,0 +1,31 @@
+// Rules: rules/declarations/generics.md § 6
+module main
+
+type Door struct {
+    N: int,
+}
+
+type Gate struct {
+    N: int,
+}
+
+enum Permission[T] {
+    Read
+    Write
+}
+
+impl Permission[T] {
+    fn Allows(write: bool) bool {
+        return !write || self == Permission[T].Write
+    }
+}
+
+fn main() int {
+    if Permission[Door].Read.Allows(true) {
+        return 1
+    }
+    if !Permission[Gate].Write.Allows(true) {
+        return 2
+    }
+    return 0
+}

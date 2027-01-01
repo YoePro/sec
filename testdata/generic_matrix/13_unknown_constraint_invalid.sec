@@ -1,0 +1,11 @@
+// Rules: rules/declarations/generics.md § 13
+// want: unknown generic constraint Missing for T
+module main
+
+fn Save[T: Missing](value: ref T) int {
+    return 0
+}
+
+fn main() int {
+    return 0
+}

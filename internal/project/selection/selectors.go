@@ -16,6 +16,9 @@ type Request struct {
 	Modules   []string
 	Files     []string
 	TestsOnly bool
+	// ProductionOnly excludes test sources for frontend production plans.
+	// It is mutually exclusive with TestsOnly; with neither set, all sources qualify.
+	ProductionOnly bool
 }
 
 // Scope preserves the complete applicable module source set independently of
@@ -33,6 +36,9 @@ type Scope struct {
 // selection; a missing selector is an error, never a request to broaden scope.
 // Rules: rules/tooling/cli.md §§12.2-12.4; rules/tooling/testing.md §§28.3-28.7.
 func (r *Registry) Select(request Request) ([]Scope, error) {
+	if request.TestsOnly && request.ProductionOnly {
+		return nil, fmt.Errorf("test-only and production-only source selection cannot be combined")
+	}
 	if len(request.Modules)+len(request.Files) == 0 {
 		return nil, fmt.Errorf("explicit module or file selectors are required")
 	}
@@ -55,7 +61,8 @@ func (r *Registry) Select(request Request) ([]Scope, error) {
 				chosen[name] = map[string]bool{}
 			}
 			for _, source := range module.Sources {
-				if !request.TestsOnly || strings.HasSuffix(source, "_test.sec") {
+				test := strings.HasSuffix(source, "_test.sec")
+				if (!request.TestsOnly || test) && (!request.ProductionOnly || !test) {
 					chosen[name][source] = true
 				}
 			}
@@ -70,6 +77,9 @@ func (r *Registry) Select(request Request) ([]Scope, error) {
 		}
 		if request.TestsOnly && !strings.HasSuffix(selector, "_test.sec") {
 			return nil, fmt.Errorf("test file selector %q must name an applicable *_test.sec file", selector)
+		}
+		if request.ProductionOnly && strings.HasSuffix(selector, "_test.sec") {
+			return nil, fmt.Errorf("frontend file selector %q names a test source; use sec test --file for test compilation", selector)
 		}
 		real, err := r.projectFile(filepath.Join(r.root, filepath.FromSlash(selector)))
 		if err != nil {
@@ -86,6 +96,9 @@ func (r *Registry) Select(request Request) ([]Scope, error) {
 			if r.physical[source] == real {
 				if request.TestsOnly && !strings.HasSuffix(source, "_test.sec") {
 					return nil, fmt.Errorf("file alias does not identify a test source")
+				}
+				if request.ProductionOnly && strings.HasSuffix(source, "_test.sec") {
+					return nil, fmt.Errorf("file alias identifies a test source; use sec test --file for test compilation")
 				}
 				chosen[name][source] = true
 			}

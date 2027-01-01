@@ -1,0 +1,21 @@
+// Rules: rules/declarations/generics.md § 6
+// want: Permission
+module main
+
+type Door struct {
+    N: int,
+}
+
+type Gate struct {
+    N: int,
+}
+
+enum Permission[T] {
+    Read
+    Write
+}
+
+fn main() int {
+    let p: Permission[Door] := Permission[Gate].Read
+    return int(p)
+}

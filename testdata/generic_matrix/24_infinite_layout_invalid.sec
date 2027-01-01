@@ -1,0 +1,12 @@
+// Rules: rules/declarations/generics.md § 24
+// want: has infinite size
+module main
+
+type Node[T] struct {
+    V:    T,
+    Next: Node[T],
+}
+
+fn main() int {
+    return 0
+}

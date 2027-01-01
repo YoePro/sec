@@ -229,6 +229,9 @@ func (a *Analyzer) containedReferenceOrigins(expr ast.Expression) map[string]loc
 		}
 		return out
 	}
+	if operand, converted := a.borrowKeepingConversion(expr); converted {
+		return a.containedReferenceOrigins(operand)
+	}
 	switch expr := expr.(type) {
 	case *ast.PrefixExpression:
 		if expr.Operator == "<-" {

@@ -46,7 +46,7 @@ Gives a value a type that asks more of its caller: from `fn` to `mut fn` or `-> 
 
 ## § 6. `sec.callable.closure` and `sec.callable.capture`
 
-`sec.callable.closure` makes the value of a lambda with captures. It has one mode and one offset for each capture, in source order. The modes are `copy-capture`, `move-capture`, `shared-borrow` and `mutable-borrow`. The offsets are the places of the captures in the environment (`rules/memory/layout.md` § 23A).
+`sec.callable.closure` makes the value of a lambda with captures. It has one mode and one offset for each capture, in source order. The modes are `copy-capture`, `move-capture`, `shared-borrow` and `mutable-borrow`. A borrow mode means that the closure borrowed the captured place itself. A reference, slice or view that is itself the captured value has `copy-capture` or `move-capture`; one with exclusive access is only moved. The offsets are the places of the captures in the environment (`rules/memory/layout.md` § 23A).
 
 `sec.callable.capture` reads one capture. It occurs in the adapter of the lambda and takes the adapter's environment input. A borrowed capture is read with reference metadata.
 

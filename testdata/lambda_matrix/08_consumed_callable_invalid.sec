@@ -1,0 +1,25 @@
+// Rules: rules/declarations/lambda-functions.md § 8
+// want: use of moved value once
+module main
+
+type Res struct {
+    N: int,
+}
+
+let mut Log := 0
+
+impl Res {
+    free {
+        Log += self.N
+    }
+}
+
+fn main() int {
+    let r := Res { N: 1 }
+    let once := capture(<-r) fn() Res {
+        return <-r
+    }
+    discard once()
+    discard once()
+    return 0
+}

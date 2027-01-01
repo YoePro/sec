@@ -1,0 +1,27 @@
+// Rules: rules/declarations/generics.md § 20
+module main
+
+interface FromInt {
+    static fn From(n: int) Self
+}
+
+type P struct {
+    N: int,
+}
+
+impl P implements FromInt {
+    static fn From(n: int) P {
+        return P { N: n }
+    }
+}
+
+fn Convert[To: FromInt, Extra](n: int, e: Extra) To {
+    return To.From(n)
+}
+
+fn main() int {
+    let a := Convert[P](3, true)
+    let b := Convert[P, int](4, 1)
+    let c: P := Convert(5, 2)
+    return a.N + b.N + c.N - 12
+}

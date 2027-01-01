@@ -1,0 +1,16 @@
+// Rules: rules/declarations/lambda-functions.md § 34
+module main
+
+let Base := 3
+
+fn Twice(v: int) int {
+    return v * 2
+}
+
+fn main() int {
+    let f := fn(v: int) int {
+        let doubled := Twice(v)
+        return doubled + Base
+    }
+    return f(4) - 11
+}

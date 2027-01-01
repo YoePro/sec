@@ -1,0 +1,7 @@
+// Rules: rules/declarations/generics.md § 20
+// want: generic argument holes are not supported
+module main
+
+fn Make[A, B](a: A, b: B) int { return 0 }
+
+fn main() int { return Make[, bool](1, true) }

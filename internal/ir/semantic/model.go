@@ -425,6 +425,9 @@ type Function struct {
 	// table entry passes its arguments to without the slot's allocation
 	// context.
 	InterfaceAdapterOf FunctionID `json:",omitempty"`
+	// InterfaceTextOf is the concrete type whose compiler-known text a
+	// compiler-made table entry gives (interface_tostring.go).
+	InterfaceTextOf TypeID `json:",omitempty"`
 	// CallableSlot is the callable type whose calls name this body-less
 	// declaration, and CallableAdapterOf the function a value's code address
 	// stands for (function_values.go).

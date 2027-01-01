@@ -1,0 +1,23 @@
+// Rules: rules/declarations/lambda-functions.md § 4
+module main
+
+type Res struct {
+    N: int,
+}
+
+let mut Log := 0
+
+impl Res {
+    free {
+        Log += self.N
+    }
+}
+
+fn main() int {
+    let take := fn(->r: Res) int {
+        return r.N
+    }
+    let r := Res { N: 3 }
+    let n := take(<-r)
+    return n + Log - 6
+}

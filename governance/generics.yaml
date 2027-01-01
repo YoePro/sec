@@ -69,6 +69,9 @@ integrations:
       - internal/sema/cleanup_effect_calls.go
       - internal/sema/call_graph_specializations.go
       - internal/sema/call_graph_workspace.go
+      - internal/sema/generic_call_diagnostics.go
+      - internal/ir/semantic/interface_tostring.go
+      - internal/sema/interface_dispatch.go
     tests:
       - TestModuleConformance
       - testdata/build/native/generic_enum_members.sec
@@ -140,6 +143,15 @@ integrations:
       - testdata/lsp/type_pack_hover/incomplete_invalid.sec
       - internal/sema/generic_interface_effects_test.go
       - cmd/compiler/generic_interface_effects_test.go
+      - cmd/compiler/source_matrix_test.go
+      - cmd/lsp/source_matrix_test.go
+      - internal/formatter/source_matrix_test.go
+      - internal/ir/semantic/source_matrix_test.go
+      - internal/sema/source_matrix_test.go
+      - internal/sema/interface_dispatch_test.go
+      - internal/ir/semantic/interface_views_test.go
+      - testdata/build/native/interface_tostring.sec
+      - testdata/build/native/interface_texts/main.sec
     implemented:
       - id: GEN-000001
         description: 'Constrained generic parameter as a borrowed interface view (2026-11-02; MD-057; MD-120; interfaces.md §§ 7.1, 9): `ref mut W` with `W: I` passes to `ref mut I`, directly, through a child interface, through generic inference of `ref mut I[E]`, and at pack forwarding. An unconstrained parameter, an unrelated constraint and a shared reference to a mutable view stay rejected (TestConstrainedGenericPassesAsBorrowedView). Such a call stops at the same named Semantic IR boundary as any view.'
@@ -267,18 +279,28 @@ integrations:
         description: '2026-12-25: generic identities hold across modules. Imported functions, static and instance methods and property accessors use the defining module''s canonical FunctionID and the deterministic BinarySymbol, specializations are instantiated per module with private linkage, and static storage of a generic type is one location per instance in the whole program. Members named through a generic owner (Counter[T].Count, Counter[T].Next, Choice[int].Full) resolve in the declaring module after an import. No backend needs a symbol for a type. static.md § 14; generics.md §§ 9, 17; sourceimports.QualifyModule; TestSharedStaticsAcrossModulesRunNatively, TestImportedGenericMembersRunNatively'
       - id: GEN-000063
         description: 'types declared inside a generic implementation belong to one instance of their owner (closed 2026-12-28 by owner decision; generics.md § 23A, impl.md § 10): each concrete owner has its own nominal nested type, also when it does not use the parameter, written Box[int].Mark outside and Mark inside; the template name and arguments on a non-generic owner are errors. Code internal/sema/nested_type_instances.go and internal/ast/owner_arguments.go; TestNestedTypesBelongToOneGenericInstance, nested_generic_types.sec'
+      - id: GEN-000068
+        description: add the complete revision-2.0 parser, Sema, formatter, LSP, interface, ownership, recursion, Semantic IR, ABI, and backend regression matrix
+        verifications:
+          - command: go test ./internal/sema ./internal/formatter ./internal/ir/semantic ./cmd/lsp ./cmd/compiler -run 'GenericMatrix|SourceMatrices'
+            result: 'PASS: 66 programs of testdata/generic_matrix through parser, Sema twice, formatter and, when valid, Semantic IR with closed instances and a native run; one program per rejecting part in the editor'
+            date: "2027-01-01"
+        completed: "2027-01-01"
+      - id: GEN-000065
+        description: 'MD-122 interface values: ToString() of an interface value needs a view-table entry for every interface (generics.md § 15; compiler_known_members.md § 15(3))'
+        verifications:
+          - command: go test ./internal/sema ./internal/ir/semantic ./cmd/compiler -run 'InterfaceDispatch|InterfaceToString|InterfaceSlot|InterfaceVerifier|InterfaceTexts|NativeTrack/interface_tostring'
+            result: 'PASS 2027-01-01: every interface table ends with a ToString slot unless the interface requires the member itself; the slot calls the concrete type''s own ToString or a compiler-made function with its compiler-known text (enum member, scalar, type name); the call proves neither @noAlloc nor @noPanic. Native interface_tostring.sec and the two-module interface_texts run. Also fixed: an interface may itself require ToString() Result[string, StringError], and an adapter around a @noAlloc method no longer breaks the build'
+            date: "2027-01-01"
+        completed: "2027-01-01"
     partial:
       - id: GEN-000064
         description: 'Started (moved to partial 2026-11-20; the text records the done part and what remains): complete generic named-type contracts, implementation-member composition, Semantic IR, deterministic symbols, ABI, and lowering beyond the implemented concrete frontend identity, carrier substitution, and ordinary explicit conversions'
     remaining:
-      - id: GEN-000065
-        description: 'MD-122 interface values: ToString() of an interface value needs a view-table entry for every interface (generics.md § 15; compiler_known_members.md § 15(3))'
       - id: GEN-000066
         description: 'MD-117 conformance and acceptance (correction § 14): one regression matrix covering § 14(1) positive syntax/inference, § 14(2) negative checks, § 14(3) iteration, § 14(4) ownership/spread, § 14(5) lifetimes and § 14(6) lowering/tooling; MD-117 may be marked implemented only when every owner item passes (§ 14(7)); the correction itself was archived 2026-11-21 once every point had its own governance item (owner rule: corrections do not track implementation). The matrix also carries the MD-119 conformance cases (applied correction § 8; references.md § 3.4(10)): carried holders keep ref T/ref mut T, explicit *value/projection/reborrow, no implicit deref, no ref ref T, no copied or moved-out ref mut element, origin-preserving returned reborrows, each case distinguishing Sema from Semantic IR/Sec MLIR/executable support. MD-118 (fmt API) stays open separately and is not counted here.'
       - id: GEN-000067
         description: 'events of a constraint in a generic body (narrowed 2026-12-25; methods, properties, Zero and other static requirements work): waits for the event pipeline'
-      - id: GEN-000068
-        description: add the complete revision-2.0 parser, Sema, formatter, LSP, interface, ownership, recursion, Semantic IR, ABI, and backend regression matrix
     verifications:
       - command: go test ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir ./internal/traceability -count=1 -timeout=120s; go test -race ./internal/sema -run '^Test(GenericInterface|InterfaceView|GenericSpecializationsCarryConcreteEffects|ChildPanicDomains|CallGraphWorkspaceIndex)' -count=1 -timeout=90s; go test ./cmd/compiler ./cmd/lsp -run '^Test(GenericInterface|Interface)' -count=1 -timeout=120s; go vet ./internal/sema ./cmd/compiler
         result: "Passed 2026-12-01: final full Sema 42.682s, Semantic IR 14.243s, Sec MLIR emitter 3.629s, traceability 0.359s; focused race 2.930s; CLI 23.814s/LSP 47.977s; vet passes. MD053-T27-T32: eight guarantee subsets at all three depths and repeated analysis; a pure concrete specialization cannot excuse missing explicit template guarantees, while unannotated inferred effects may refine. Generic interface/impl conformance proves the declared contract without demanding a caller; unsupported generic ownership cleanup stays unknown. Concrete cleanup is recomputed per substitution (int clean, Guard.free panic retained); TestChildPanicDomains passes after correcting an initial propagated-unknown regression. Forwarding templates are checked even without concrete demand: new regression initially reproduced a falsely accepted outer guarantee, then passed after finite symbolic call nodes were populated. Growing mutually recursive symbolic type arguments stay at their two source instantiations and four graph nodes. Checkpoint version 11 rejects the previous producer; no serialized contract fields or runtime/ABI effect mechanism added. Public CLI checks accept the declared contract and reject a missing template guarantee before emit-ir output with registered NoPanicViolation and related evidence. New tests reproduced the pre-change ignored guarantees and falsely accepted unknown generic cleanup. Owner Remaining 13 to 12; generics.yaml 53 to 52, exactly one point moved, no new Partial. Generic cleanup scheduling remains conservative; imported semantic proof metadata and new constraint member categories keep their independent owners. No full compiler/LSP/native suite claimed."

@@ -118,6 +118,10 @@ func (b *builder) interfaceDefinition(iface sema.Type, site lexer.Token) (*Inter
 		}
 		definition.Parents = append(definition.Parents, inherited.TypeID)
 	}
+	if last := len(dispatch.Slots) - 1; dispatch.Slots[last].Implicit && b.maxPackage < arenaLoweringPackage {
+		// The text may be materialized, which needs an allocation context.
+		dispatch.Slots = dispatch.Slots[:last]
+	}
 	for index, slot := range dispatch.Slots {
 		callee, err := b.interfaceSlotCallee(id, dispatch.Interface, index, slot, site)
 		if err != nil {
@@ -210,6 +214,7 @@ func (fb *functionBuilder) interfaceTable(concrete, iface sema.Type, site lexer.
 			return table.ID, nil
 		}
 	}
+	dispatch.Slots = dispatch.Slots[:len(definition.Slots)]
 	table := &InterfaceTable{ID: InterfaceTableID(len(b.module.InterfaceTables) + 1), Concrete: object, Interface: definition.TypeID}
 	b.module.InterfaceTables = append(b.module.InterfaceTables, table)
 	for index, slot := range dispatch.Slots {
@@ -230,12 +235,17 @@ func (fb *functionBuilder) interfaceTable(concrete, iface sema.Type, site lexer.
 }
 
 // interfaceSlotTarget demands the function a table refers to for one slot: the
-// implementing method, or an adapter around one that does not take the slot's
-// allocation context.
+// implementing method, an adapter around one that does not take the slot's
+// allocation context, or the compiler-known text of a type without a ToString.
 // Rules: rules/declarations/interfaces.md — § 7.2(6);
 // rules/compiler/monomorphization.md — § 9.3.
 func (fb *functionBuilder) interfaceSlotTarget(concrete sema.Type, slot sema.InterfaceSlot, declared *Function, site lexer.Token) (FunctionID, error) {
 	name := concrete.Name + "." + slot.Name
+	if slot.Implicit {
+		if selected, ok := fb.owner.analyzer.SelectToString(concrete); ok && selected.Method == nil {
+			return fb.owner.interfaceText(concrete, selected.CompilerID, site)
+		}
+	}
 	target, ok := fb.owner.analyzer.InterfaceSlotImplementation(concrete, slot)
 	if !ok {
 		return "", fb.unsupported("interface slot without a resolved implementation in "+name, site)
@@ -297,7 +307,8 @@ func (b *builder) interfaceAdapter(target FunctionID) FunctionID {
 
 // buildInterfaceAdapters builds every registered adapter: the slot's inputs,
 // one call of the method with all but the allocation context, and its result.
-// It checks no type and allocates nothing.
+// It checks no type and allocates nothing; because it takes a context it does
+// not repeat the method's own @noAlloc contract, only that it never allocates.
 // Rules: rules/declarations/interfaces.md — § 7.2(6);
 // rules/mlir/packages/sec-mlir-dialect_package19.md — §§ 56–58.
 func (b *builder) buildInterfaceAdapters() error {
@@ -312,7 +323,7 @@ func (b *builder) buildInterfaceAdapters() error {
 		}
 		at := target.Location
 		fn := &Function{ID: interfaceAdapterPrefix + id, Name: target.Name, ReturnType: target.ReturnType, InterfaceAdapterOf: id, RequiresAllocationContext: true,
-			MayAllocate: target.MayAllocate, NoAlloc: target.NoAlloc, NoPanic: target.NoPanic, NoPanicSource: target.NoPanicSource, Location: at}
+			MayAllocate: target.MayAllocate, NoPanic: target.NoPanic, NoPanicSource: target.NoPanicSource, Location: at}
 		b.module.Functions = append(b.module.Functions, fn)
 		b.forwardCall(fn, target, 0)
 	}

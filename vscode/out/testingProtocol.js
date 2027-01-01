@@ -40,6 +40,7 @@ exports.supportsTestExecution = supportsTestExecution;
 exports.secTestArguments = secTestArguments;
 exports.planTestRuns = planTestRuns;
 exports.decodeSecTestReport = decodeSecTestReport;
+exports.validateTestReportContext = validateTestReportContext;
 exports.resultKey = resultKey;
 exports.discoveredResultKey = discoveredResultKey;
 exports.failureText = failureText;
@@ -94,7 +95,7 @@ function decodeTestDiscovery(value) {
                 throw new Error("Invalid compiler test action metadata");
             }
             const selection = action.selection;
-            if (!record(selection) || selection.scope !== "test" || selection.module !== test.module || !Array.isArray(selection.identity) || JSON.stringify(selection.identity) !== JSON.stringify(test.identity) || !Array.isArray(selection.files) || !selection.files.length || !selection.files.every(text) || typeof selection.run !== "string" || typeof selection.targetOS !== "string" || typeof selection.targetArch !== "string" || (selection.logicalTarget !== undefined && typeof selection.logicalTarget !== "string") || (selection.variant !== undefined && typeof selection.variant !== "string")) {
+            if (!record(selection) || selection.scope !== "test" || selection.module !== test.module || !Array.isArray(selection.identity) || JSON.stringify(selection.identity) !== JSON.stringify(test.identity) || !Array.isArray(selection.files) || !selection.files.length || !selection.files.every(text) || typeof selection.run !== "string" || typeof selection.targetOS !== "string" || typeof selection.targetArch !== "string" || (selection.logicalTarget !== undefined && typeof selection.logicalTarget !== "string") || (selection.variant !== undefined && typeof selection.variant !== "string") || (selection.profile !== undefined && typeof selection.profile !== "string") || (selection.projectRoot !== undefined && !text(selection.projectRoot)) || (selection.projectFiles !== undefined && (!Array.isArray(selection.projectFiles) || selection.projectFiles.length !== selection.files.length || !selection.projectFiles.every(text)))) {
                 throw new Error("Invalid compiler test selection context");
             }
             kinds.add(action.kind);
@@ -102,8 +103,8 @@ function decodeTestDiscovery(value) {
             // its selection; anything else is not executed (no second runner).
             let command;
             if (action.kind === "run" && action.available) {
-                const expected = secTestArguments(selection.targetOS, selection.targetArch, selection.run, selection.files);
-                if (!Array.isArray(action.command) || JSON.stringify(action.command) !== JSON.stringify(expected) || selection.logicalTarget !== undefined || selection.variant !== undefined) {
+                const expected = secTestArguments(selection.targetOS, selection.targetArch, selection.run, selection.files, selection);
+                if (!Array.isArray(action.command) || JSON.stringify(action.command) !== JSON.stringify(expected)) {
                     throw new Error("Invalid sec test command for an available Run action");
                 }
                 command = expected;
@@ -113,7 +114,8 @@ function decodeTestDiscovery(value) {
             }
             actions.push({ kind: action.kind, available: action.available, reason: action.reason, selection: {
                     scope: "test", module: test.module, identity: [...test.identity], files: [...selection.files], run: selection.run,
-                    targetOS: selection.targetOS, targetArch: selection.targetArch, logicalTarget: selection.logicalTarget, variant: selection.variant
+                    targetOS: selection.targetOS, targetArch: selection.targetArch, logicalTarget: selection.logicalTarget, variant: selection.variant, profile: selection.profile,
+                    projectRoot: selection.projectRoot, projectFiles: selection.projectFiles ? [...selection.projectFiles] : undefined
                 }, command });
         }
         if (!kinds.has("run") || !kinds.has("debug")) {
@@ -143,21 +145,38 @@ function supportsTestExecution(capabilities) {
     const value = capabilities.experimental.testDiscovery;
     return record(value) && value.executionAvailable === true;
 }
-// secTestArguments is the canonical sec test invocation of one selection,
-// the same argument list the language server publishes.
-// Rules: rules/tooling/testing.md §§28.1,28.6,31.5,39.5–39.6.
-function secTestArguments(targetOS, targetArch, run, files) {
-    const args = ["test", "--json", "--target", `${targetOS}-${targetArch}`];
+function secTestArguments(targetOS, targetArch, run, files, context = {}) {
+    const args = ["test", "--json"];
+    if (context.logicalTarget) {
+        if (!context.variant || !context.projectRoot || context.projectFiles?.length !== files.length) {
+            throw new Error("Incomplete named test plan");
+        }
+        args.push(context.logicalTarget, "--variant", context.variant);
+        if (context.profile) {
+            args.push("--profile", context.profile);
+        }
+    }
+    else if (context.variant || context.profile) {
+        throw new Error("Profile/Variant without a logical Target");
+    }
+    args.push("--target", `${targetOS}-${targetArch}`);
     if (run) {
         args.push("--run", run);
     }
+    if (context.projectRoot) {
+        if (context.projectFiles?.length !== files.length) {
+            throw new Error("Incomplete project file selection");
+        }
+        for (const file of context.projectFiles) {
+            args.push("--file", file);
+        }
+        return args;
+    }
     return [...args, ...files];
 }
-// planTestRuns merges the Run selections of tests that share a target and a
-// source directory (one sec test compilation) into one invocation whose
-// name filter is the union of their exact filters; tests whose Run action is
-// unavailable keep their reason.
-// Rules: rules/tooling/testing.md §§28.6–28.7,39.5–39.6.
+// Batch only equal compiler plan contexts and module directories. The union of
+// exact name filters and compiler-resolved file selectors uses the same CLI.
+// Rules: rules/tooling/cli.md §§12.4-12.7; rules/tooling/testing.md §39.7.
 function planTestRuns(tests) {
     const groups = new Map();
     const unavailable = [];
@@ -167,25 +186,25 @@ function planTestRuns(tests) {
             unavailable.push({ test, reason: action?.reason || "Run is unavailable" });
             continue;
         }
-        const { targetOS, targetArch, files, run } = action.selection;
-        const key = JSON.stringify([targetOS, targetArch, path.dirname(files[0])]);
+        const selection = action.selection;
+        const key = JSON.stringify([selection.projectRoot, selection.logicalTarget, selection.variant, selection.profile, selection.targetOS, selection.targetArch, path.dirname(selection.files[0])]);
         let group = groups.get(key);
         if (!group) {
-            group = { target: [targetOS, targetArch], runs: [], files: new Set(), tests: [] };
+            group = { selection, runs: [], files: new Map(), tests: [] };
             groups.set(key, group);
         }
-        if (!group.runs.includes(run)) {
-            group.runs.push(run);
+        if (!group.runs.includes(selection.run)) {
+            group.runs.push(selection.run);
         }
-        for (const file of files) {
-            group.files.add(file);
-        }
+        selection.files.forEach((file, index) => group.files.set(file, selection.projectFiles?.[index] ?? file));
         group.tests.push(test);
     }
-    const runs = [...groups.values()].map(group => ({
-        args: secTestArguments(group.target[0], group.target[1], group.runs.map(run => `(?:${run})`).join("|"), [...group.files].sort()),
-        tests: group.tests
-    }));
+    const runs = [...groups.values()].map(group => {
+        const files = [...group.files.keys()].sort();
+        const context = { ...group.selection, projectFiles: group.selection.projectRoot ? files.map(file => group.files.get(file)) : undefined };
+        return { args: secTestArguments(group.selection.targetOS, group.selection.targetArch, (group.runs.length === 1 ? group.runs[0] : group.runs.map(run => `(?:${run})`).join("|")), files, context),
+            tests: group.tests, cwd: context.projectRoot ?? path.dirname(files[0]), context };
+    });
     return { runs, unavailable };
 }
 const statuses = new Set(["passed", "failed", "skipped", "compilation-failed", "execution-unavailable", "execution-failed", "not-run", "listed"]);
@@ -214,8 +233,29 @@ function decodeSecTestReport(value) {
             if (!record(module) || !Array.isArray(module.tests) || typeof module.compiled !== "boolean") {
                 throw new Error("Invalid sec test module record");
             }
-            return { module: String(module.module ?? ""), files: Array.isArray(module.files) ? module.files.filter(text) : [], compiled: module.compiled, diagnostics: Number(module.diagnostics) || 0, tests: module.tests.map(decodeTest) };
+            let plan;
+            if (module.plan !== undefined) {
+                if (!record(module.plan) || !text(module.plan.target) || !text(module.plan.variant) || typeof module.plan.profile !== "string" || !text(module.plan.platform)) {
+                    throw new Error("Invalid test plan result context");
+                }
+                plan = { target: module.plan.target, variant: module.plan.variant, profile: module.plan.profile, platform: module.plan.platform };
+            }
+            return { plan, module: String(module.module ?? ""), files: Array.isArray(module.files) ? module.files.filter(text) : [], compiled: module.compiled, diagnostics: Number(module.diagnostics) || 0, tests: module.tests.map(decodeTest) };
         }) };
+}
+// Validate the full result context before publishing any success from it.
+// Rules: rules/tooling/cli.md §12.5; rules/tooling/testing.md §§31.5,39.7.
+function validateTestReportContext(report, planned) {
+    if (!planned.context.logicalTarget) {
+        return;
+    }
+    const selection = planned.tests[0].actions.find(action => action.kind === "run").selection;
+    for (const module of report.modules) {
+        const plan = module.plan;
+        if (!plan || plan.target !== planned.context.logicalTarget || plan.variant !== planned.context.variant || plan.profile !== (planned.context.profile ?? "") || plan.platform !== `${selection.targetOS}-${selection.targetArch}`) {
+            throw new Error("sec test returned results from a different Target/Variant/Profile");
+        }
+    }
 }
 // resultKey identifies a test across the discovery URI and the sec test
 // report path by its file, module and structured identity.

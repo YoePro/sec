@@ -531,7 +531,7 @@ func (a *Analyzer) validateCallArgumentBorrows(function Function, sourceArgs []a
 			// A borrowing closure argument holds its capture borrows for the
 			// whole invocation, like a reference argument (borrowing.md
 			// § 15.4; lambda-functions.md §§ 20, 23).
-			if lambda, isLambda := arg.(*ast.LambdaExpression); isLambda {
+			if lambda, isLambda := a.convertedOperand(arg).(*ast.LambdaExpression); isLambda {
 				if !a.reserveLambdaArgumentCaptures(lambda, sourceIndex, &reservations) {
 					valid = false
 				}

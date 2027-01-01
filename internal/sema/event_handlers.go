@@ -86,7 +86,9 @@ func (a *Analyzer) checkRetainedEventHandler(reference *ast.RefExpression, expec
 func (a *Analyzer) eventHandlerSignature(argument ast.Expression, handlerType Type, expected Type) bool {
 	comparable := handlerType
 	if comparable.Kind == FunctionType {
+		// The event borrows the handler, so its copy restriction stays with it.
 		comparable.FunctionCapability = expected.FunctionCapability
+		comparable.FunctionEnvironmentMoveOnly = expected.FunctionEnvironmentMoveOnly
 		comparable.Named, comparable.Name = false, expected.Name
 	}
 	if sameFunctionType(comparable, expected) {

@@ -1,0 +1,9 @@
+// Rules: rules/declarations/lambda-functions.md § 28
+module main
+
+fn main() int {
+    let f: -> fn() int := fn() int {
+        return 4
+    }
+    return f() - 4
+}

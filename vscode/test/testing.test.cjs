@@ -251,10 +251,11 @@ test("canonical target selection refreshes native tests before old plan facts ca
   h.vscode.commands.executeCommand = async name => h.commands.get(name)?.();
   h.commands.set("sec.refreshTargetStatus", noop);
   let selected = false;
+  let selectedProfile;
   const send = h.client.sendRequest.bind(h.client);
   h.client.sendRequest = (method, params, token) => {
-    if (method === "sec/targets") { return Promise.resolve([{ logicalTarget: "app", variant: "board", os: "linux", arch: "armv7", pointerWidthBits: 32, active: false }]); }
-    if (method === "sec/selectTarget") { selected = true; return Promise.resolve(null); }
+    if (method === "sec/targets") { return Promise.resolve([{ logicalTarget: "app", variant: "board", os: "linux", arch: "armv7", pointerWidthBits: 32, active: false, profiles: ["checked", "other"] }]); }
+    if (method === "sec/selectTarget") { selected = true; selectedProfile = params.profile; return Promise.resolve(null); }
     return send(method, params, token);
   };
   const original = Module._load;
@@ -269,6 +270,7 @@ test("canonical target selection refreshes native tests before old plan facts ca
   register(context, () => h.client); await settle();
   const switching = h.commands.get("sec.selectTarget")(); await settle();
   assert.equal(selected, true);
+  assert.equal(selectedProfile, "checked", "profile selection reaches the canonical compiler request");
   assert.equal(h.roots().length, 0, "accepted target switch must invalidate old test target facts");
   const next = metadata();
   for (const action of next.actions) { action.selection.targetArch = "armv7"; action.selection.variant = "board"; }
@@ -284,6 +286,10 @@ async function startLSP(directory) {
   const exited = once(child, "exit");
   let buffer = Buffer.alloc(0), serial = 0;
   const requests = new Map();
+  child.once("exit", (code, signal) => {
+    for (const pending of requests.values()) { clearTimeout(pending.timeout); pending.reject(new Error(`LSP exited (${code ?? signal})`)); }
+    requests.clear();
+  });
   child.stderr.resume();
   const send = message => { const body = Buffer.from(JSON.stringify(message)); child.stdin.write(`Content-Length: ${body.length}\r\n\r\n`); child.stdin.write(body); };
   const request = (method, params) => new Promise((resolve, reject) => {
@@ -453,4 +459,97 @@ test("Run executes real tests through sec test --json from real LSP metadata", {
   assert.equal(outcomes.fails.messages[0].message, "expected 3, actual 2 (type int): sum");
   assert.equal(outcomes.fails.messages[0].location.position.line, 7);
   assert.equal(outcomes.skips?.kind, "skipped");
+});
+
+function namedMetadata(name, project = "/workspace/project", variant = "first", profile = "checked") {
+  const protocol = require(path.join(output, "testingProtocol.js"));
+  const file = path.join(project, "calc", "context_test.sec");
+  const value = metadata(name, require("node:url").pathToFileURL(file).toString(), "calc");
+  for (const action of value.actions) {
+    Object.assign(action.selection, { logicalTarget: "app", variant, profile, files: [file], projectRoot: project, projectFiles: ["calc/context_test.sec"], run: `^(?:${name})$` });
+  }
+  value.actions[0].available = true; value.actions[0].reason = "";
+  value.actions[0].command = protocol.secTestArguments("linux", "amd64", value.actions[0].selection.run, [file], value.actions[0].selection);
+  return value;
+}
+
+test("named Run keeps compiler plan, canonical files and project working directory", async () => {
+  const protocol = require(path.join(output, "testingProtocol.js"));
+  const first = namedMetadata("context");
+  const decoded = protocol.decodeTestDiscovery(response([first])).tests[0];
+  const single = protocol.planTestRuns([decoded]).runs[0];
+  assert.deepEqual(single.args, first.actions[0].command, "one Run uses the exact compiler command");
+  assert.equal(single.cwd, "/workspace/project");
+  for (const other of [namedMetadata("other", "/workspace/another"), namedMetadata("other", "/workspace/project", "second"), namedMetadata("other", "/workspace/project", "first", "other")]) {
+    assert.equal(protocol.planTestRuns([first, other]).runs.length, 2, "distinct project/Variant/Profile contexts cannot merge");
+  }
+  const corrupt = structuredClone(first); corrupt.actions[0].command = ["test", "--json", "/workspace/fallback_test.sec"];
+  assert.throws(() => protocol.decodeTestDiscovery(response([corrupt])), /Invalid sec test command/);
+});
+
+test("named Run revalidates snapshots and rejects host-plan result substitution", async t => {
+  const executable = { experimental: { testDiscovery: { ...capabilities.experimental.testDiscovery, executionAvailable: true } } };
+  for (const changed of [true, false]) {
+    const test = namedMetadata("context");
+    let executions = 0;
+    const { EventEmitter } = require("node:events");
+    const childProcess = { compiler: "/tools/sec", spawn() {
+      executions++;
+      const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.kill = () => {};
+      setImmediate(() => {
+        child.stdout.emit("data", Buffer.from(JSON.stringify({ modules: [{ module: "calc", compiled: true, files: test.actions[0].selection.files, diagnostics: 0,
+          plan: { target: "app", variant: "host-fallback", profile: "checked", platform: "linux-amd64" },
+          tests: [{ module: "calc", name: "context", identity: ["context"], file: test.actions[0].selection.files[0], line: 1, column: 1, status: "passed" }] }] })));
+        child.emit("close", 0);
+      });
+      return child;
+    } };
+    const h = harness(t, [document(test.location.uri)], executable, childProcess);
+    h.pending.shift().resolve(response([test])); await settle();
+    h.client.sendRequest = async () => response([changed ? namedMetadata("context", "/workspace/project", "second") : test]);
+    await h.controller.profiles[0].handler({ include: undefined, exclude: [] }, new Cancellation().token);
+    assert.equal(executions, changed ? 0 : 1);
+    assert.ok(!h.runs[0].events.some(([kind]) => kind === "passed"), "wrong/stale context cannot report success");
+    const error = h.runs[0].events.find(([kind]) => kind === "errored");
+    assert.match(error?.[2].message ?? "", changed ? /plan changed/ : /different Target\/Variant\/Profile/);
+  }
+});
+
+test("named editor Run executes an explicit profile through real LSP and native CLI", { timeout: 300000 }, async t => {
+  if (!process.env.SEC_MLIR_BIN || process.platform !== "linux" || process.arch !== "x64") { t.skip("needs SEC_MLIR_BIN on linux/amd64"); return; }
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "sec-named-editor-run-"));
+  let stop = async () => {};
+  t.after(async () => { await stop(); fs.rmSync(directory, { recursive: true, force: true }); });
+  const project = path.join(directory, "project");
+  fs.cpSync(path.join(root, "../testdata/projects/test_named_scope"), project, { recursive: true });
+  fs.mkdirSync(path.join(project, ".sec"));
+  fs.renameSync(path.join(project, "manifest.toml"), path.join(project, ".sec/sec.toml"));
+  const compiler = path.join(directory, "sec");
+  execFileSync("go", ["build", "-trimpath", "-o", compiler, "./cmd/compiler"], { cwd: path.join(root, ".."), timeout: 120000 });
+  const lsp = await startLSP(directory); stop = lsp.stop;
+  const initialized = await lsp.request("initialize", { capabilities: {} });
+  lsp.send({ jsonrpc: "2.0", method: "initialized", params: {} });
+  const file = path.join(project, "calc/context_test.sec");
+  const sourceURI = require("node:url").pathToFileURL(file).toString();
+  const text = fs.readFileSync(file, "utf8");
+  lsp.send({ jsonrpc: "2.0", method: "textDocument/didOpen", params: { textDocument: { uri: sourceURI, languageId: "sec", version: 1, text } } });
+  await lsp.request("sec/selectTarget", { uri: sourceURI, logicalTarget: "app", variant: "first", profile: "other" });
+  const calls = [];
+  const actual = require("node:child_process");
+  const h = harness(t, [document(sourceURI)], initialized.capabilities, { compiler, spawn(command, args, options) {
+    calls.push({ command, args, cwd: options.cwd }); return actual.spawn(command, args, options);
+  } });
+  const waiting = h.pending.shift(); waiting.resolve(await lsp.request("sec/tests", waiting.params)); await settle();
+  h.client.sendRequest = (method, params) => lsp.request(method, params);
+  const chosen = h.leaves().find(item => item.label === "override");
+  assert.ok(chosen, JSON.stringify(h.log));
+  await h.controller.profiles[0].handler({ include: [chosen], exclude: [] }, new Cancellation().token);
+  assert.equal(calls.length, 1, JSON.stringify(h.runs[0]));
+  assert.equal(calls[0].cwd, project);
+  assert.deepEqual(calls[0].args, ["test", "--json", "app", "--variant", "first", "--profile", "other", "--target", "linux-amd64", "--run", "^(?:override)$", "--file", "calc/context_test.sec"]);
+  assert.deepEqual(h.runs[0].events.filter(([kind]) => kind !== "started").map(([kind]) => kind), ["passed"], JSON.stringify(h.runs[0]));
+  await lsp.request("sec/selectTarget", { uri: sourceURI, logicalTarget: "app", variant: "foreign", profile: "checked" });
+  const foreign = await lsp.request("sec/tests", { textDocument: { uri: sourceURI }, scope: "module" });
+  const action = foreign.tests[0].actions.find(action => action.kind === "run");
+  assert.equal(action.available, false); assert.equal(action.command, undefined); assert.match(action.reason, /execution provider.*linux-arm64/);
 });

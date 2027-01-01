@@ -1,0 +1,48 @@
+module lib
+
+interface Item {
+    fn Size() int
+}
+
+type Own struct {
+    N: int,
+}
+
+impl Own implements Item {
+    fn Size() int {
+        return self.N
+    }
+}
+
+type Told struct {
+    N: int,
+}
+
+impl Told implements Item {
+    fn Size() int {
+        return self.N
+    }
+
+    fn ToString() Result[string, StringError] {
+        return Ok("told")
+    }
+}
+
+// Here lib makes the views itself.
+fn Here(want: string) int {
+    let own  := Own { N: 1 }
+    let told := Told { N: 1 }
+    return Differs(ref own, want) + Differs(ref told, "told") * 2
+}
+
+fn Differs(item: ref Item, want: string) int {
+    let text := try item.ToString() {
+        Err(_) => {
+            return 1
+        }
+    }
+    if text == want {
+        return 0
+    }
+    return 1
+}

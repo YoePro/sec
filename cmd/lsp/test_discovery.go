@@ -9,7 +9,6 @@ import (
 	"sec/internal/lexer"
 	lspserver "sec/internal/lsp/server"
 	"sec/internal/parser"
-	"sec/internal/project"
 	"sec/internal/sema"
 	"sort"
 )
@@ -42,6 +41,10 @@ type testDiscoverySelection struct {
 	TargetArch    string   `json:"targetArch"`
 	LogicalTarget string   `json:"logicalTarget,omitempty"`
 	Variant       string   `json:"variant,omitempty"`
+	Profile       string   `json:"profile,omitempty"`
+	ProjectRoot   string   `json:"projectRoot,omitempty"`
+	ProjectFiles  []string `json:"projectFiles,omitempty"`
+	unavailable   string
 }
 
 type testDiscoveryAction struct {
@@ -97,7 +100,6 @@ func discoverTestsInScope(uri, text, pattern, scope string, overlay sourceOverla
 		return result, nil
 	}
 	module := programModulePath(parsed.Program)
-	_, sourceDirected := lspserver.ProgramTarget(parsed.Program)
 	if errors := prepareProgramForLSP(parsed.Program, path, overlay); len(errors) != 0 {
 		return result, nil
 	}
@@ -112,10 +114,9 @@ func discoverTestsInScope(uri, text, pattern, scope string, overlay sourceOverla
 	}
 	result.CompilationValid = true
 	targetOS, targetArch := a.PlanTarget()
-	planSelection := lspTargetSelection{}
-	if plan, ok := selectedLSPPlan(path, overlay); ok && !sourceDirected && plan.TargetOS == targetOS && plan.TargetArch == targetArch {
-		planSelection = overlay.Targets[normalizedSourcePath(project.RootOf(path))]
-	}
+	request := lspPlanRequest(path, overlay, lspActiveTarget(parsed.Program, path, overlay))
+	planSelection := lspTargetSelection{LogicalTarget: request.Target, Variant: request.Variant, Profile: request.BuildProfile}
+	prepareSelection := testRunSelections(request)
 	files := map[string]bool{}
 	for _, metadata := range selected {
 		if metadata.Identity.Module != module || (scope == "file" && normalizedSourcePath(metadata.Source.File) != normalizedSourcePath(path)) {
@@ -133,7 +134,7 @@ func discoverTestsInScope(uri, text, pattern, scope string, overlay sourceOverla
 			sourceURI = uriFromPath(sourcePath)
 		}
 		files[sourcePath] = true
-		selection := testDiscoverySelection{Scope: "test", Module: metadata.Identity.Module, Identity: append([]string(nil), metadata.Identity.Path...), Files: []string{sourcePath}, Run: "^(?:" + regexp.QuoteMeta(metadata.Name) + ")$", TargetOS: targetOS, TargetArch: targetArch, LogicalTarget: planSelection.LogicalTarget, Variant: planSelection.Variant}
+		selection := prepareSelection(testDiscoverySelection{Scope: "test", Module: metadata.Identity.Module, Identity: append([]string(nil), metadata.Identity.Path...), Files: []string{sourcePath}, Run: "^(?:" + regexp.QuoteMeta(metadata.Name) + ")$", TargetOS: targetOS, TargetArch: targetArch, LogicalTarget: planSelection.LogicalTarget, Variant: planSelection.Variant, Profile: planSelection.Profile})
 		point := diagnosticTokenStart(sourceText, lexer.Token{Line: metadata.Source.Line, Column: metadata.Source.Column})
 		end := diagnosticTokenStart(sourceText, lexer.Token{Line: metadata.Source.EndLine, Column: metadata.Source.EndColumn})
 		result.Tests = append(result.Tests, discoveredTest{Module: metadata.Identity.Module,
@@ -146,31 +147,29 @@ func discoverTestsInScope(uri, text, pattern, scope string, overlay sourceOverla
 			paths = append(paths, file)
 		}
 		sort.Strings(paths)
-		result.Actions = testActions(testDiscoverySelection{Scope: scope, Module: module, Files: paths, Run: pattern, TargetOS: targetOS, TargetArch: targetArch, LogicalTarget: planSelection.LogicalTarget, Variant: planSelection.Variant})
+		result.Actions = testActions(prepareSelection(testDiscoverySelection{Scope: scope, Module: module, Files: paths, Run: pattern, TargetOS: targetOS, TargetArch: targetArch, LogicalTarget: planSelection.LogicalTarget, Variant: planSelection.Variant, Profile: planSelection.Profile}))
 	}
 	return result, nil
 }
 
-// testActions describes the Run/Debug actions of a selection. Run is the
-// canonical sec test --json invocation of exactly that selection (no second
-// runner): the selected files, the anchored name filter and the selected
-// target. sec test cannot select a logical Target/Variant yet, so with one
-// selected in the editor Run stays unavailable instead of substituting
-// another plan. Debug needs the debugger integration of LT-K. Each returned
-// action owns its selection slices independently.
-// Rules: rules/tooling/testing.md §§26.4,31.5,35.3,39.5–39.7,46.3.
+// testActions exposes the compiler-admitted CLI Run command or its unavailable
+// reason. Debug remains separately unavailable. Each action owns its slices.
+// Rules: rules/tooling/testing.md §§26.4,31.5,35.3,39.5-39.7,46.3.
 func testActions(selection testDiscoverySelection) []testDiscoveryAction {
 	actions := make([]testDiscoveryAction, 0, 2)
 	for _, kind := range []string{"run", "debug"} {
 		copy := selection
 		copy.Identity = append([]string(nil), selection.Identity...)
 		copy.Files = append([]string(nil), selection.Files...)
+		copy.ProjectFiles = append([]string(nil), selection.ProjectFiles...)
 		action := testDiscoveryAction{Kind: kind, Selection: copy}
 		switch {
 		case kind == "debug":
 			action.Reason = "test debugger integration is not implemented"
-		case selection.LogicalTarget != "" || selection.Variant != "":
-			action.Reason = "sec test cannot select a logical Target/Variant yet; clear the editor's target selection to run through sec test"
+		case selection.unavailable != "":
+			action.Reason = selection.unavailable
+		case (selection.LogicalTarget != "" || selection.Variant != "" || selection.Profile != "") && (selection.LogicalTarget == "" || selection.Variant == "" || selection.ProjectRoot == "" || len(selection.ProjectFiles) != len(selection.Files)):
+			action.Reason = "the selected named plan has no complete canonical project test scope"
 		case selection.TargetOS == "" || selection.TargetArch == "":
 			action.Reason = "the test compilation has no selected target"
 		default:
@@ -185,9 +184,22 @@ func testActions(selection testDiscoverySelection) []testDiscoveryAction {
 // secTestCommand is the sec test argument list of a selection.
 // Rules: rules/tooling/testing.md §§28.1,28.6,31.5,39.5–39.6.
 func secTestCommand(selection testDiscoverySelection) []string {
-	command := []string{"test", "--json", "--target", selection.TargetOS + "-" + selection.TargetArch}
+	command := []string{"test", "--json"}
+	if selection.LogicalTarget != "" {
+		command = append(command, selection.LogicalTarget, "--variant", selection.Variant)
+		if selection.Profile != "" {
+			command = append(command, "--profile", selection.Profile)
+		}
+	}
+	command = append(command, "--target", selection.TargetOS+"-"+selection.TargetArch)
 	if selection.Run != "" {
 		command = append(command, "--run", selection.Run)
+	}
+	if selection.ProjectRoot != "" {
+		for _, file := range selection.ProjectFiles {
+			command = append(command, "--file", file)
+		}
+		return command
 	}
 	return append(command, selection.Files...)
 }

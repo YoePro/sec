@@ -108,7 +108,7 @@ func TestMethodGenericCallFailures(t *testing.T) {
 			t.Errorf("unexpected/duplicate failure: %+v", diagnostic)
 		}
 		seen[diagnostic.Line] = true
-		if diagnostic.Line == 14 && !strings.Contains(diagnostic.Message, "requires 1 explicit generic arguments") {
+		if diagnostic.Line == 14 && !strings.Contains(diagnostic.Message, "too many explicit generic arguments for Box.Pick: it has 1") {
 			t.Errorf("owner parameter counted in method arity: %+v", diagnostic)
 		}
 		if diagnostic.Line == 16 && !strings.Contains(diagnostic.Message, "does not satisfy constraint Named for U") {

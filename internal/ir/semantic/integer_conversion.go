@@ -112,6 +112,9 @@ func (fb *functionBuilder) buildNamedConversion(call *ast.CallExpression, conver
 	if value.typ == targetType {
 		return value, nil
 	}
+	if conversion.TargetType.Kind == sema.FunctionType {
+		return fb.nameCallable(value, targetType, call.Token)
+	}
 	return fb.result(Operation{Kind: OpNamedConvert, Operands: []ValueID{value.id}, Location: location(call.Token)}, targetType), nil
 }
 

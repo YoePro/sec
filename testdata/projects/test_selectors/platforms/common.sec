@@ -1,0 +1,5 @@
+module platforms
+
+fn Common() int {
+    return Platform()
+}

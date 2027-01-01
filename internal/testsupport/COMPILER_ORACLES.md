@@ -696,3 +696,63 @@ SEC_GO_MUTATION_SELFTEST=1 go test -race -p 1 ./internal/testsupport -count=1
 SEC_MUTATION_CAMPAIGN=1 go test -p 1 ./internal/testsupport \
   -run '^TestImplementationMutationCampaign$' -count=1 -v
 ```
+
+## Cold, edit-history and repeated-final comparison
+
+`IncrementalCompilerObserver` is the generic adapter owned by
+`compiler_testing.md` §87. Use an ordinary `CompilerSuite`, fixture filesystem,
+per-case `CompilerHistory` lists and a `CompilerSessionFactory`. Pass the returned
+observer to `RunCompilerSuite` or `RunIsolatedCompilerSuite`; selection, matrices,
+independent expectations, artifact pins, scheduling and regression evidence keep
+using their existing models.
+
+Each invocation creates one fresh cold session at the final fixture. Each named
+history gets a separate fresh stateful session: its prior fixtures, the same
+final invocation and a repeated final invocation run in order. All final paths
+must agree on canonical fact multisets and the case's declared canonical
+artifacts/pins. Other producer artifacts may contain incidental differences.
+The ordinary independent suite oracle still decides correctness, so identical
+wrong cold and warm answers fail. This helper cannot certify a feature merely
+because its two implementations agree.
+
+The factory receives concrete input/configuration without expected facts; its
+boolean argument selects fresh cold (`true`) or stateful incremental (`false`)
+execution. It must create independent state and provide a cleanup callback.
+The observer must honor the deadline and explicitly report completed execution.
+A completed rejection is represented by canonical diagnostic facts; a process,
+I/O, cancellation or other infrastructure failure is returned as an error.
+Adapters own snapshot interpretation (a fixture can describe source, project or
+plan edits), canonical projections and artifact normalization. Test-specific
+reuse/invalidation assertions remain in the adapter, not in this harness.
+
+Construction freezes metadata and fixture bytes and rejects unknown cases,
+missing/duplicate histories, missing/unsafe fixture paths and excessive input.
+Bounds are 16 histories per case, 32 prior states per history and 8 MiB total
+fixture bytes. At least one edit history per case is required; immediate
+repetition alone is insufficient. Fact/artifact admission uses the ordinary
+harness bounds, reserving one of its 16 artifact slots for
+`incremental.trace.json` (64 KiB maximum). That trace retains the concrete history
+paths and SHA-256 digests, final source digest, schedule seed/repeat, actual
+cold/incremental/repeated facts and artifact digests. The ordinary failure writer
+retains it alongside the final input and matrix cell. Keep the matching fixture
+revision for replay. Histories and artifacts exceeding bounds fail explicitly.
+
+When the isolation runner supplies a working directory, every session receives
+its own child directory and temporary-directory environment. Sessions close on
+all paths, including partial factory failure and panic. Observations are detached
+before later edits can mutate producer-owned buffers. Context cancellation,
+incomplete prefixes/final queries, malformed facts, cleanup errors and divergence
+prevent success. One installed adapter can serve independent concurrent runs;
+production cache state must stay session-owned.
+
+`compiler_incremental_test.go` exercises two matrix cells, seeded repetitions,
+independent directories, shared fault injection, concurrent/race execution,
+aliasing, stale/wrong observations and a replayable state-history fuzz target.
+`cmd/lsp/incremental_harness_test.go` is a real adapter: it compares fresh Sema
+analyses with enabled LSP request caching over value edit/revert and type-error
+recovery histories, and separately checks actual final-state cache reuse.
+The existing implementation mutation runner and regression/evidence audit accept
+these ordinary suite cases/results unchanged; broad mutation campaign coverage
+remains tracked separately by TEST-000088. Generic infrastructure completion does
+not close any dependency, invalidation, persistence, history-independence or
+feature-matrix obligation of `compiler.incremental-compilation-v1`.

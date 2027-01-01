@@ -1,0 +1,20 @@
+// Rules: rules/declarations/generics.md § 39
+// want: cop
+module main
+
+@noCopy
+type Action fn() int
+
+type Box[T] struct {
+    V: T,
+}
+
+fn One() int {
+    return 1
+}
+
+fn main() int {
+    let a := Box[Action] { V: Action(One) }
+    let b := a
+    return b.V() + a.V()
+}

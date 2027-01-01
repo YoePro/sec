@@ -22,6 +22,34 @@ build = 0
 format = "[major].[minor].[revision]"
 `
 
+// TestSelectorsProductionScope preserves production/test plan boundaries and
+// validates aliases against the registered source, not their apparent suffix.
+// Rules: rules/tooling/cli.md §12.6; rules/tooling/testing.md §§26,28.
+func TestSelectorsProductionScope(t *testing.T) {
+	root, entries := fixture(t)
+	registry, err := New(root, "plan-a", entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopes, err := registry.Select(Request{Modules: []string{"compiler/..."}, Files: []string{"compiler/parser/parser.sec"}, ProductionOnly: true})
+	if err != nil || len(scopes) != 2 || len(scopes[0].SelectedSources) != 0 || len(scopes[1].SelectedSources) != 1 || len(scopes[1].ModuleSources) != 3 {
+		t.Fatal(scopes, err)
+	}
+	for _, request := range []Request{
+		{Modules: []string{"compiler/parser"}, TestsOnly: true, ProductionOnly: true},
+		{Files: []string{"compiler/parser/first_test.sec"}, ProductionOnly: true},
+	} {
+		if _, err := registry.Select(request); err == nil {
+			t.Fatal("accepted incompatible source mode", request)
+		}
+	}
+	if err := os.Symlink(filepath.Join(root, "compiler/parser/first_test.sec"), filepath.Join(root, "test_alias.sec")); err == nil {
+		if _, err := registry.Select(Request{Files: []string{"test_alias.sec"}, ProductionOnly: true}); err == nil {
+			t.Fatal("alias bypassed production source mode")
+		}
+	}
+}
+
 // sourceFile creates only filesystem membership, not fake executed Sec tests.
 // Rules: rules/tooling/cli.md §12.2.3.
 func sourceFile(t *testing.T, root, name string) string {

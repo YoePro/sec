@@ -121,7 +121,8 @@ preserve unspecified choices; unsupported values preserve previous choices.
 
 Run **SEC: Select Project Target** from the Command Palette or click the SEC
 status-bar item. The choices come from the project's `.sec/sec.toml` targets
-and declared variants. Selecting a variant immediately refreshes analysis and
+and declared variants. The picker also offers declared build profiles (or the
+project default). Selecting a variant/profile immediately refreshes analysis and
 platform member completion without restarting the server. Selection is scoped
 to the project; an explicit source `#target` keeps precedence for that document.
 **Automatic target** restores the existing source/project default resolution.
@@ -134,8 +135,9 @@ invalidated until the next save.
 
 Other clients can call `sec/targets` with `{ "uri": "file:///…/main.sec" }` to
 receive options containing `logicalTarget`, `variant`, `os`, `arch`,
-`pointerWidthBits`, and `active`. Call `sec/selectTarget` with the same URI and
-the chosen `logicalTarget` and `variant`; empty strings for both restore automatic
+`pointerWidthBits`, `active`, and declared `profiles`. Call `sec/selectTarget` with the same URI and
+the chosen `logicalTarget`, `variant`, and optional `profile` override; empty
+strings for all three restore automatic
 resolution. Invalid choices return JSON-RPC `-32602` and preserve the selection.
 The initialize response advertises `experimental.targetSelection`.
 
@@ -192,15 +194,18 @@ all SEC documents clears this discovered view. Older servers without the
 advertised discovery capability leave the tree empty and explain why in the
 **SEC Tests** output channel.
 
-Run and Debug are currently unavailable: the static compiler-generated test
-harness, test-boundary lowering and canonical `sec test` execution wiring remain
-open compiler work. The extension advertises no enabled run/debug profiles,
-launches no shell/compiler/debugger and assigns no fabricated Passed/Failed/
-Skipped outcomes. Backend availability reasons and invalid compilation/protocol
-errors appear in **SEC Tests** output; source errors remain in Problems. A future
-execution adapter must use the canonical TestCompilationPlan and result path,
-including provider faults; this discovery UI is not evidence that Sec test
-bodies execute yet.
+Run is available for compiler-admitted plans and uses the existing `sec test`
+native pipeline. Named Target/Variant/Profile selections use explicit canonical
+project file selectors and the compiler-provided project working directory. Before
+launch, dirty project documents are saved and the compiler revalidates the selected
+snapshot. Changed plans prevent execution; foreign or otherwise unavailable plans
+retain their reason without falling back to the host. Results must match the
+requested named plan before the UI publishes success.
+
+Run commands do not use a shell. The compiler's JSON reports map passed, failed,
+skipped, not-run, unavailable and execution-fault outcomes. Debug remains separately
+unavailable until the debugger integration exists. Compilation errors remain in
+Problems and the SEC Tests output; no skipped/unavailable result becomes a pass.
 
 Validation:
 
@@ -213,5 +218,7 @@ npm --prefix vscode run test:target-status
 The headless tests exercise the VS Code testing API lifecycle, cancellation,
 stale/invalid/malformed/foreign-target responses and an actual `-trimpath` stdio
 LSP server. They require the checked-out Go toolchain and extension development
-dependencies. They do not launch a graphical Extension Development Host or run
-Sec test bodies.
+dependencies. With `SEC_MLIR_BIN` configured and clang on linux/amd64, they also
+execute actual Sec tests through real LSP metadata, Test Explorer Run and native
+CLI execution, including a non-default build profile. They do not launch a
+graphical Extension Development Host.

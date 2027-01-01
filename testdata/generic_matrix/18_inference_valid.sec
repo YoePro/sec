@@ -1,0 +1,31 @@
+// Rules: rules/declarations/generics.md § 18
+module main
+
+type Box[T] struct {
+    V: T,
+}
+
+fn Open[T](b: Box[T]) T {
+    return b.V
+}
+
+fn Identity[T](->v: T) T {
+    return <-v
+}
+
+fn Empty[T]() Option[T] {
+    return None
+}
+
+fn Unwrap[T](value: Option[T], fallback: T) T {
+    return match value {
+        Some(item) => item
+        None       => fallback
+    }
+}
+
+fn main() int {
+    let none: Option[int] := Empty()
+    let a := Identity(10)
+    return a + Open(Box[int] { V: 3 }) + Unwrap(Some(4), 0) + Unwrap(None, 5) + Unwrap(none, 6) - 28
+}

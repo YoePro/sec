@@ -1,0 +1,16 @@
+// Rules: rules/declarations/generics.md § 2
+module main
+
+type Pair[A, B] struct {
+    A: A,
+    B: B,
+}
+
+fn First[A, B](p: ref Pair[A, B]) ref A {
+    return ref p.A
+}
+
+fn main() int {
+    let p := Pair[int, bool] { A: 3, B: true }
+    return *First(ref p) - 3
+}

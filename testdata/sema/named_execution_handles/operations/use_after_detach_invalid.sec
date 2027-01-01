@@ -1,0 +1,12 @@
+module main
+// want: detached
+
+enum Failure error { No }
+type Wrapped[T] T
+type Inner Thread[void]
+type Job Wrapped[Inner]
+
+fn Run(-> work: Job) void {
+ detach work
+ join work
+}

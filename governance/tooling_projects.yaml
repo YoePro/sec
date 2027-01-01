@@ -301,6 +301,8 @@ integrations:
       - cmd/compiler/build_info_plan_time_test.go
       - cmd/lsp/build_info_plan_time_test.go
       - testdata/sema/build_info_plan_time_invalid.sec
+      - internal/compiler/planning/build_info_profile_test.go
+      - cmd/compiler/test_named_plans_test.go
     implemented:
       - id: PROJ-000025
         description: internal/project ParseManifestVersions reads exactly one `[version]` table and every `[target.<name>.version]` table into structured fields, requiring major, minor, revision, build, and format and rejecting duplicates, unknown fields, and non-decimal, negative, leading-zero, or out-of-range VersionNumbers outside 0..9223372036854775807 (§ 8(1)–(3))
@@ -332,6 +334,10 @@ integrations:
         description: 'MD-143 BuildInfo declaration (core-library.md § 28): core.BuildInfo is a core builtin struct with the 16 canonical fields (uint64 version components, Option[string] VersionUserDefined/SourceRevision, Option[bool] DirtySourceStatus, distinct BuildProfile and TargetProfile, no single Profile), cannot be redeclared, and BuildInfo.Current() is the compiler-known member CKM-BUILDINFO-CURRENT (internal/sema/build_info.go). Test: TestBuildInfoCurrentInCodeAndCTE field types'
       - id: PROJ-000039
         description: 'MD-143 BuildInfo.Current() population (§ 113B(1), (3)): the shared resolver internal/platform/buildinfo fills the snapshot from the manifest Facts, the owning or named Target, the named or unique Variant, the resolved Target version, the selected target OS/arch, [build].profile and the MD-139 resolved target profile; host values are never used and an unresolved Target, Variant or profile leaves Current() to the new mandatory S1258 build-info.unresolved-plan. Tests: TestBuildInfoCurrentRequiresResolvedPlan, TestCLIBuildInfoSnapshot (cross-target linux/arm64, variant-less platform, absent profile)'
+        verifications:
+          - command: Resource-scoped shared planning/BuildInfo race suites; TestNamedTestPlansNative with configured native toolchain; TestLSPBuildInfoUsesOverlayManifest
+            result: 'PASS regression repair: BuildInfo now receives the invocation BuildProfile from planning.Request and uses it before [build].profile, also when the manifest has no default profile. Native named test execution verifies an explicit other profile instead of the default checked profile; manifest bytes and stored build version remain unchanged. Shared planning/BuildInfo race PASS 1.484s/1.065s, LSP overlay metadata PASS 0.007s; existing source-facts behavior retained. Existing implemented point retained; no new completion/count change.'
+            date: "2026-12-31"
       - id: PROJ-000040
         description: 'MD-143 BuildInfo in ordinary code and semantic CTE (§ 113B(2)): string and uint64 fields evaluate in semantic CTE (let constants, type defaults), and Semantic IR materializes each runtime Current() as a constant struct.construct of the snapshot with None/Some union.construct for Option fields, no environment inspection or allocation. Tests: TestBuildInfoCurrentInCodeAndCTE, TestBuildInfoCurrentMaterializesSnapshot'
       - id: PROJ-000041

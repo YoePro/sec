@@ -37,7 +37,7 @@ func TestConstraintMembersConformance(t *testing.T) {
 		{"static property without a constraint", "fn F[T]() int { return T.Max }\n", "undefined variable T"},
 		{"write a read-only static property", "fn F[T: Limits]() void { T.Max = 3 }\n", "property Max has no setter"},
 		{"static method", "fn F[T: Make]() T { return T.New() }\n", ""},
-		{"static method without a constraint", "fn F[T]() T { return T.New() }\n", "unknown function or type T.New"},
+		{"static method without a constraint", "fn F[T]() T { return T.New() }\n", "generic operation requires capability not guaranteed for T: no constraint declares New"},
 		{"member of an implementation", "type W[T: HasLevel] struct { v: T }\nimpl W[T] { fn Go() int { v.Level += 1\n return self.v.Level } }\n", ""},
 		{"inherited method", "fn F[T: Bigger](v: ref T) int { return v.Size() + v.Max() + v.Most() }\n", ""},
 		{"inherited constraint", "fn G[T: Sized](v: ref T) int { return v.Size() }\nfn F[T: Bigger](v: ref T) int { return G(ref v) }\n", ""},

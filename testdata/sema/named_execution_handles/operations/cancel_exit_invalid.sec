@@ -1,0 +1,9 @@
+module main
+// want: unresolved at scope exit
+
+enum Failure error { No }
+type Wrapped[T] T
+type Inner Thread[int]
+type Job Wrapped[Inner]
+
+fn Run(-> work: Job) void require(cancellable) { cancel }

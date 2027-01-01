@@ -1,0 +1,134 @@
+// Rules: rules/compiler/compiler_known_members.md §§ 15(3), 54-61A;
+// rules/declarations/interfaces.md § 7.2(3)-(4), (6)-(7).
+// ToString() of an interface value gives the text of the concrete object. Every
+// failed check adds its own power of two to the exit code.
+module main
+
+interface Root {
+    fn Id() int
+}
+
+interface Named implements Root {
+    fn ToString() Result[string, StringError]
+}
+
+enum Color {
+    Red,
+    Green,
+}
+
+impl Color implements Root {
+    fn Id() int {
+        return 1
+    }
+}
+
+enum Bits bit[3] {
+    One = 1,
+    Two = 2,
+}
+
+impl Bits implements Root {
+    fn Id() int {
+        return 2
+    }
+}
+
+type Meters int
+
+impl Meters implements Root {
+    fn Id() int {
+        return 3
+    }
+}
+
+type Flag bool
+
+impl Flag implements Root {
+    fn Id() int {
+        return 4
+    }
+}
+
+type Box[T] struct {
+    Value: T,
+}
+
+impl Box[T] implements Root {
+    fn Id() int {
+        return 5
+    }
+}
+
+type Quiet struct {
+    N: int,
+}
+
+impl Quiet implements Named {
+    fn Id() int {
+        return 6
+    }
+
+    @noAlloc
+    fn ToString() Result[string, StringError] {
+        return Ok("quiet")
+    }
+}
+
+type Loud struct {
+    N: int,
+}
+
+impl Loud implements Root {
+    fn Id() int {
+        return 7
+    }
+
+    fn ToString() Result[string, StringError] {
+        return self.N.ToString()
+    }
+}
+
+fn Differs(s: ref Root, want: string) int {
+    let text := try s.ToString() {
+        Err(_) => {
+            return 1
+        }
+    }
+    if text == want {
+        return 0
+    }
+    return 1
+}
+
+fn Required(s: ref mut Named, want: string) int {
+    let text := try s.ToString() {
+        Err(_) => {
+            return 1
+        }
+    }
+    if text != want {
+        return 1
+    }
+    return Differs(s, want)
+}
+
+fn main() int {
+    let color   := Color.Green
+    let named   := Bits.Two
+    let unnamed := Bits(0b101)
+    let meters: Meters := Meters(-42)
+    let flag:   Flag   := Flag(true)
+    let box       := Box[int] { Value: 1 }
+    let mut quiet := Quiet { N: 1 }
+    let loud      := Loud { N: 42 }
+    let mut failed: int := Differs(ref color, "Green")
+    failed += Differs(ref named, "Two") * 2
+    failed += Differs(ref unnamed, "5") * 4
+    failed += Differs(ref meters, "-42") * 8
+    failed += Differs(ref flag, "true") * 16
+    failed += Differs(ref box, "main.Box[int]") * 32
+    failed += Required(ref mut quiet, "quiet") * 64
+    failed += Differs(ref loud, "42") * 128
+    return failed
+}

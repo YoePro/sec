@@ -1,0 +1,14 @@
+// Rules: rules/declarations/lambda-functions.md § 15
+module main
+
+fn main() int {
+    let a     := 1
+    let b     := 2
+    let c     := 3
+    let mut d := 4
+    let mut f := capture(a, <-b, ref c, ref mut d) fn() int {
+        *d += 1
+        return a + b + *c + *d
+    }
+    return f() + f() - 23
+}

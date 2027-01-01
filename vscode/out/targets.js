@@ -59,7 +59,7 @@ function registerTargetSelection(context, getClient) {
                 return;
             }
             const selected = options.find(option => option.active);
-            status.text = selected ? `SEC: ${selected.logicalTarget}/${selected.variant}` : "SEC: automatic target";
+            status.text = selected ? `SEC: ${selected.logicalTarget}/${selected.variant}${selected.profile ? ` [${selected.profile}]` : ""}` : "SEC: automatic target";
             status.tooltip = selected ? `${selected.os}/${selected.arch}, ${selected.pointerWidthBits}-bit` : "Select the active SEC project target";
             status.show();
         }
@@ -83,7 +83,16 @@ function registerTargetSelection(context, getClient) {
             if (!choice) {
                 return;
             }
-            await client.sendRequest("sec/selectTarget", { uri, logicalTarget: choice.option?.logicalTarget ?? "", variant: choice.option?.variant ?? "" });
+            let profile = "";
+            if (choice.option?.profiles?.length) {
+                const profiles = [{ label: "Project default profile", profile: "" }, ...choice.option.profiles.map(profile => ({ label: profile, profile }))];
+                const selectedProfile = await vscode.window.showQuickPick(profiles, { title: "SEC: Select build profile" });
+                if (!selectedProfile) {
+                    return;
+                }
+                profile = selectedProfile.profile;
+            }
+            await client.sendRequest("sec/selectTarget", { uri, logicalTarget: choice.option?.logicalTarget ?? "", variant: choice.option?.variant ?? "", profile });
             await refresh();
             await vscode.commands.executeCommand("sec.refreshTargetStatus");
             await vscode.commands.executeCommand("sec.refreshTests");

@@ -90,7 +90,8 @@ func (fb *functionBuilder) captureValues(lambda *ast.LambdaExpression) ([]captur
 
 // closureCaptures evaluates the captures of a function value and stops at the
 // ones its environment cannot hold yet.
-// Rules: rules/declarations/lambda-functions.md — §§ 18, 25-28.
+// Rules: rules/declarations/lambda-functions.md — §§ 18, 25-28;
+// rules/analysis/closure_analysis.md — §§ 10-11.
 func (fb *functionBuilder) closureCaptures(lambda *ast.LambdaExpression, typ sema.Type) ([]capturedParameter, error) {
 	captures, err := fb.captureValues(lambda)
 	if err != nil {
@@ -100,10 +101,19 @@ func (fb *functionBuilder) closureCaptures(lambda *ast.LambdaExpression, typ sem
 		capture := &captures[index]
 		switch {
 		case capture.reference != nil:
+		case typeHasKind(fb.owner.module.Types, capture.value.typ, TypeReference, TypeSharedSlice, TypeMutableSlice, TypeStringView):
+			facts, known := fb.valueReference(capture.value.id)
+			if !known || facts.Validity != ReferenceProven || fb.owner.analyzer.LambdaRebindsCapture(lambda, capture.name) {
+				return nil, fb.unsupported("closure that captures a reference whose validity is checked when it runs", capture.token)
+			}
+			// The environment holds the descriptor, whose layout follows from
+			// the source type.
+			if _, err := fb.owner.internType(fb.owner.concreteType(capture.typ)); err != nil {
+				return nil, locateUnsupportedType(err, capture.token)
+			}
+			capture.view = true
 		case capture.action != ArgumentCopyTrivial:
 			return nil, fb.unsupported("closure that owns a value with cleanup", capture.token)
-		case typeHasKind(fb.owner.module.Types, capture.value.typ, TypeReference, TypeSharedSlice, TypeMutableSlice, TypeStringView):
-			return nil, fb.unsupported("closure that captures a reference by value", capture.token)
 		case fb.owner.analyzer.LambdaChangesCapture(lambda, capture.name):
 			if !fb.staysInFrame(lambda) {
 				return nil, fb.unsupported("closure that changes a value it owns and may be copied or leave the frame that makes it", capture.token)
@@ -141,7 +151,14 @@ func (fb *functionBuilder) declareCaptures(captures []capturedParameter) {
 			fb.recordReference(value.ID, facts)
 			continue
 		}
-		value := fb.newValue(capture.value.typ, captureOwnership(capture.action), location(capture.token))
+		ownership := captureOwnership(capture.action)
+		if capture.view {
+			ownership = viewOwnership(fb.owner.module.Types, capture.value.typ)
+		}
+		value := fb.newValue(capture.value.typ, ownership, location(capture.token))
+		if capture.view {
+			capture.reference = packReference(packIdentity+uint32(value.ID), sema.ReferenceProvenanceParameter, "caller-owned-borrow")
+		}
 		fb.fn.Parameters = append(fb.fn.Parameters, Parameter{Name: capture.name, Value: value, Location: location(capture.token), Reference: capture.reference})
 		if capture.reference != nil {
 			fb.recordReference(value.ID, capture.reference)
@@ -168,6 +185,15 @@ func (fb *functionBuilder) bindCapturedState(captures []capturedParameter) {
 		place := fb.placeResult(Operation{Kind: OpReferenceDerefPlace, Operands: []ValueID{parameter.Value.ID}, Reference: parameter.Reference, Location: parameter.Location}, placeType)
 		fb.bindings[capture.binding] = binding{typ: capture.value.typ, capture: place.id, mutable: true}
 	}
+}
+
+// viewOwnership is how a holder of a reference, slice or view holds it.
+// Rules: rules/analysis/closure_analysis.md — §§ 10-11; rules/memory/references.md — § 3.
+func viewOwnership(types *TypeTable, id TypeID) OwnershipClass {
+	if typ, _ := types.Lookup(id); typ.Mutable || typ.Kind == TypeMutableSlice {
+		return OwnershipMutableReference
+	}
+	return OwnershipSharedReference
 }
 
 // captureOwnership is how a body holds a capture passed with an action.
@@ -321,6 +347,12 @@ func verifyClosure(module *Module, adapter *Function, op Operation, values map[V
 		want := OwnershipImmediate
 		switch sema.CaptureMode(op.CaptureModes[index]) {
 		case sema.CaptureCopy, sema.CaptureMove:
+			if typeHasKind(module.Types, value.Type, TypeReference, TypeSharedSlice, TypeMutableSlice, TypeStringView) {
+				want = viewOwnership(module.Types, value.Type)
+			}
+			if want == OwnershipMutableReference && op.CaptureModes[index] == string(sema.CaptureCopy) {
+				return fmt.Errorf("capture %d of %s copies exclusive access", index, op.Kind)
+			}
 		case sema.CaptureSharedBorrow:
 			want = OwnershipSharedReference
 		case sema.CaptureMutableBorrow:

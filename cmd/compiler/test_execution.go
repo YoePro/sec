@@ -8,7 +8,6 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -97,8 +96,8 @@ func executeTestPlan(units []testPlanUnit, command testCommand) []testexec.Execu
 	}
 	// § 34.2: the artifact runs only where a provider can execute exactly
 	// this target; it is never rebuilt for the host.
-	if plan.TargetOS != runtime.GOOS || plan.TargetArch != runtime.GOARCH || plan.Profile != "hosted" {
-		return all(unavailable("no execution provider for target %s on this %s/%s host", command.target.String(), runtime.GOOS, runtime.GOARCH))
+	if err := testexec.NativePlanAvailability(plan); err != nil {
+		return all(unavailable("%v", err))
 	}
 	directory, err := os.MkdirTemp("", "sec-test-*")
 	if err != nil {

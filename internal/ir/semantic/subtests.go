@@ -114,6 +114,9 @@ type capturedParameter struct {
 	reference *ReferenceMetadata
 	// mode is the source capture mode.
 	mode string
+	// view is a captured value that is itself a reference, slice or view; the
+	// body holds it as it would hold a parameter of that type.
+	view bool
 	// state is a capture the closure owns and its calls change.
 	state bool
 }

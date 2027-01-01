@@ -63,6 +63,10 @@ func (a *Analyzer) bindBorrowHoldersFromExpression(expr ast.Expression, holder s
 	case *ast.ConversionExpression:
 		a.bindBorrowHoldersFromExpression(expr.Value, holder)
 	case *ast.CallExpression:
+		if operand, converted := a.borrowKeepingConversion(expr); converted {
+			a.bindBorrowHoldersFromExpression(operand, holder)
+			return
+		}
 		if member, ok := expr.Callee.(*ast.MemberExpression); ok && member.Property != nil && member.Property.Value == "FromBuffer" &&
 			a.expressionNamesType(member.Object) && len(expr.Arguments) == 1 {
 			// rules/memory/arena.md; correction29.md: borrowed backing is

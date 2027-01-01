@@ -21,7 +21,9 @@ type Request struct {
 	// reading .sec/sec.toml (the language server's unsaved overlay).
 	ManifestText    string
 	Target, Variant string
-	Platform        platformtarget.Target
+	// BuildProfile is the invocation override; empty uses [build].profile.
+	BuildProfile string
+	Platform     platformtarget.Target
 	// Invocation is the running `sec build`; nil for analysis, which uses
 	// the stored build number.
 	Invocation *project.BuildInvocation
@@ -31,7 +33,7 @@ type Request struct {
 }
 
 // Resolve returns the snapshot, or nil when the plan has no concrete
-// Target, Variant or [build].profile, so BuildInfo.Current() is diagnosed
+// Target, Variant or build profile, so BuildInfo.Current() is diagnosed
 // rather than filled with defaults. Values describe the selected target,
 // never the host; no Git or filesystem source facts are inspected.
 // Rules: rules/compiler/compiler_known_members.md — § 113B(1)-(4);
@@ -84,7 +86,10 @@ func Resolve(request Request) *sema.BuildInfoSnapshot {
 		return nil
 	}
 	build, _ := doc.Table("build")
-	buildProfile, _ := build["profile"].(string)
+	buildProfile := request.BuildProfile
+	if buildProfile == "" {
+		buildProfile, _ = build["profile"].(string)
+	}
 	if buildProfile == "" {
 		return nil
 	}
@@ -92,7 +97,7 @@ func Resolve(request Request) *sema.BuildInfoSnapshot {
 	if !ok {
 		return nil
 	}
-	selection, errs := project.ResolvePlanSelection(string(text), targetName, variant)
+	selection, errs := project.ResolvePlanSelectionForProfile(string(text), targetName, variant, buildProfile)
 	if len(errs) != 0 {
 		return nil
 	}

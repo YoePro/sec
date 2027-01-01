@@ -33,6 +33,8 @@ const (
 //   - rules/corrections/applied/md017-sec-analyse-cli-and-help-correction-20261017.md — §§ 2–7
 type analyseCommand struct {
 	inputs         []string
+	modules        []string
+	files          []string
 	target         CompilerTarget
 	targetExplicit bool
 	all            bool
@@ -47,7 +49,9 @@ type analyseCommand struct {
 // [-d|--depth interactive|standard|deep] [--info|--verbose|--json]
 // [--target <os-arch>] [<inputs>...]`. Without inputs the current directory
 // is analysed. An unknown analysis name or option never falls back to
-// `--all`.
+// `--all`. Project --module/--file selectors replace positional source scope
+// while keeping analysis family/function/depth selection.
+// Rules: rules/tooling/cli.md §§5,12.6.
 func parseAnalyseCommandArgs(args []string, host CompilerTarget) (analyseCommand, error) {
 	command := analyseCommand{target: host, depth: sema.AnalysisDeep, presentation: analysePresentDefault}
 	presentations := map[analysePresentation]bool{}
@@ -66,6 +70,16 @@ func parseAnalyseCommandArgs(args []string, host CompilerTarget) (analyseCommand
 		switch {
 		case arg == "--all":
 			command.all = true
+		case arg == "--module" || arg == "--file":
+			text, err := projectSelectorValue(args, &index)
+			if err != nil {
+				return analyseCommand{}, err
+			}
+			if arg == "--module" {
+				command.modules = append(command.modules, text)
+			} else {
+				command.files = append(command.files, text)
+			}
 		case arg == "--target" || strings.HasPrefix(arg, "--target="):
 			text, err := value(&index, arg, "--target")
 			if err != nil {
@@ -111,7 +125,7 @@ func parseAnalyseCommandArgs(args []string, host CompilerTarget) (analyseCommand
 		case arg == "--json":
 			presentations[analysePresentJSON] = true
 		case strings.HasPrefix(arg, "-"):
-			options := []string{"--all", "--function", "-f", "--depth", "-d", "--info", "--verbose", "--json", "--target"}
+			options := []string{"--all", "--function", "-f", "--depth", "-d", "--info", "--verbose", "--json", "--target", "--module", "--file"}
 			return analyseCommand{}, fmt.Errorf("unknown analyse option %s%s", arg, nearestSuggestion(arg, options))
 		case command.family == "" && len(command.inputs) == 0 && looksLikeAnalysisName(arg):
 			if _, known := findAnalysisFamily(arg); !known {
@@ -136,7 +150,7 @@ func parseAnalyseCommandArgs(args []string, host CompilerTarget) (analyseCommand
 	case presentations[analysePresentInfo]:
 		command.presentation = analysePresentInfo
 	}
-	if len(command.inputs) == 0 {
+	if len(command.inputs)+len(command.modules)+len(command.files) == 0 {
 		command.inputs = []string{"."}
 	}
 	return command, nil
@@ -163,6 +177,11 @@ func runAnalyseCommand(args []string, out io.Writer) {
 			reportToolError("analysis", "the %s analysis cannot run on its own: %s", family.Name, family.Limitation)
 			exitCLI(1)
 		}
+	}
+	command.inputs, err = selectFrontendCommandInputs(command.inputs, command.modules, command.files, command.target)
+	if err != nil {
+		reportToolError("source", "%v", err)
+		exitCLI(1)
 	}
 	var report analyseReport
 	if command.presentation == analysePresentJSON {

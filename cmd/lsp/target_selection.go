@@ -20,14 +20,16 @@ import (
 type lspTargetSelection struct {
 	LogicalTarget string `json:"logicalTarget"`
 	Variant       string `json:"variant"`
+	Profile       string `json:"profile,omitempty"`
 }
 
 type lspTargetOption struct {
 	lspTargetSelection
-	OS               string `json:"os"`
-	Arch             string `json:"arch"`
-	PointerWidthBits uint16 `json:"pointerWidthBits"`
-	Active           bool   `json:"active"`
+	OS               string   `json:"os"`
+	Arch             string   `json:"arch"`
+	PointerWidthBits uint16   `json:"pointerWidthBits"`
+	Active           bool     `json:"active"`
+	Profiles         []string `json:"profiles,omitempty"`
 }
 
 // selectedLSPPlan resolves an immutable request's explicit project selection
@@ -64,7 +66,7 @@ func selectedLSPPlan(path string, overlay sourceOverlay) (layout.ResolvedScalarP
 			return layout.ResolvedScalarPlan{}, false
 		}
 		_, manifest, _ := lspProjectManifest(path, overlay)
-		plan, err := lspProfileScalarPlan(definition, manifest, selection.LogicalTarget, name)
+		plan, err := lspProfileScalarPlan(definition, manifest, selection.LogicalTarget, name, selection.Profile)
 		return plan, err == nil
 	}
 	return layout.ResolvedScalarPlan{}, false
@@ -81,6 +83,16 @@ func lspTargetOptions(path string, overlay sourceOverlay) ([]lspTargetOption, er
 		return nil, err
 	}
 	selection := overlay.Targets[root]
+	_, manifest, _ := lspProjectManifest(path, overlay)
+	doc, _ := project.ParseManifestDocument(manifest)
+	var profiles []string
+	if doc != nil {
+		entries, _ := doc.Table("profile")
+		for name := range entries {
+			profiles = append(profiles, name)
+		}
+		sort.Strings(profiles)
+	}
 	options := []lspTargetOption{}
 	names := []string{}
 	for name := range targets {
@@ -106,7 +118,11 @@ func lspTargetOptions(path string, overlay sourceOverlay) ([]lspTargetOption, er
 				return nil, err
 			}
 			candidate := lspTargetSelection{LogicalTarget: name, Variant: variantName}
-			options = append(options, lspTargetOption{lspTargetSelection: candidate, OS: definition.OS, Arch: definition.Arch, PointerWidthBits: plan.PointerWidthBits, Active: selection == candidate})
+			active := selection.LogicalTarget == name && selection.Variant == variantName
+			if selection.LogicalTarget == name {
+				candidate.Profile = selection.Profile
+			}
+			options = append(options, lspTargetOption{lspTargetSelection: candidate, OS: definition.OS, Arch: definition.Arch, PointerWidthBits: plan.PointerWidthBits, Active: active, Profiles: profiles})
 		}
 	}
 	return options, nil
@@ -137,10 +153,10 @@ func (s *server) handleTargetRequest(message rpcMessage) error {
 	if message.Method == "sec/targets" {
 		return s.respond(message.ID, options)
 	}
-	reset := params.LogicalTarget == "" && params.Variant == ""
+	reset := params.LogicalTarget == "" && params.Variant == "" && params.Profile == ""
 	found := reset
 	for _, option := range options {
-		if option.lspTargetSelection == params.lspTargetSelection {
+		if option.LogicalTarget == params.LogicalTarget && option.Variant == params.Variant && (params.Profile == "" || project.ValidProjectKey(params.Profile)) {
 			found = true
 		}
 	}

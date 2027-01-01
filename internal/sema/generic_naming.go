@@ -54,6 +54,10 @@ func (a *Analyzer) validateGenericParameterTypeShadowing(parameters []*ast.Gener
 	previousModule := a.currentModule
 	a.currentModule = module
 	defer func() { a.currentModule = previousModule }()
+	level := "method-level "
+	if a.declaringNestedType {
+		level = ""
+	}
 	for _, parameter := range parameters {
 		if parameter == nil || parameter.Name == nil {
 			continue
@@ -62,7 +66,7 @@ func (a *Analyzer) validateGenericParameterTypeShadowing(parameters []*ast.Gener
 		if previous, exists := a.genericTypeDefinitions[name]; exists &&
 			validDefinitionToken(previous) && !sameSourceToken(previous, parameter.Name.Token) {
 			a.addErrorAtTokenWithPreviousID(parameter.Name.Token, previous, diagnostics.GenericParameterShadowsDeclaration,
-				"generic parameter %s shadows enclosing generic parameter %s", name, name)
+				"%sgeneric parameter %s conflicts with enclosing generic parameter %s", level, name, name)
 			continue
 		}
 		// Synthetic impl parameters reopen their owner's scope; they are not

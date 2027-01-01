@@ -1,0 +1,26 @@
+// Rules: rules/declarations/generics.md § 5.3
+module main
+
+type User struct {
+    N: int,
+}
+
+type ID[T] int
+
+type Wrapped[T] T
+
+type Step[T] fn(T) T
+
+fn Twice(n: int) int {
+    return n * 2
+}
+
+fn Next[T](id: ID[T]) ID[T] {
+    return ID[T](int(id) + 1)
+}
+
+fn main() int {
+    let w    := Wrapped[int](4)
+    let step := Step[int](Twice)
+    return int(Next(ID[User](3))) + int(w) + step(5) - 18
+}

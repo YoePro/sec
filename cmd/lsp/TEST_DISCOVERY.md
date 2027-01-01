@@ -44,31 +44,50 @@ Per-test selections carry the exact module/path identity, source file and an
 anchored, escaped name filter compatible with the existing CLI selector.
 Aggregate file/module selections retain the caller's name filter and a sorted
 list of selected source files. Selected target OS/architecture are included;
-explicit logical Target/Variant context is retained when it resolves in the
-workspace and has not been superseded by a source target directive. A client must preserve this context and revalidate the current
-snapshot before execution; it must not join identity components into a display
-string, treat the name filter as a module selector or substitute a host build.
-The selection is metadata, not a new CLI argument grammar or a transportable
-proof that the compiled artifact exists.
+explicit logical Target/Variant/Profile context is retained when it is the
+configuration the compiler actually analyzed. A same-platform source directive
+does not discard that named configuration. A directive selecting another physical
+plan keeps its actual source-selected context instead.
 
-A Run action is `available: true` and carries `command`: the arguments of the
-canonical `sec test` invocation of exactly its selection, after the `sec`
-executable —
+Project selections also carry `projectRoot` (the execution working directory) and
+`projectFiles` (canonical root-relative file selectors corresponding to `files`).
+The shared compiler project catalog validates ownership and applicability; the
+editor does not scan for modules or reconstruct these paths. A Run action carries
+exactly the canonical command after the `sec` executable. For example:
 
 ```json
-["test", "--json", "--target", "linux-amd64", "--run", "^(?:addition)$", "/project/calc/calc_test.sec"]
+["test", "--json", "app", "--variant", "first", "--profile", "checked", "--target", "linux-amd64", "--run", "^(?:addition)$", "--file", "calc/calc_test.sec"]
 ```
 
-The client runs that command (no shell), saving edited sources first because
-`sec test` compiles the files on disk, and maps the `--json` report's
-`passed`, `failed` (with failure records), `skipped`, `not-run`,
-`execution-unavailable`, `execution-failed` and missing records of a module
-that did not compile onto its test run. A client may merge the selections of
-one test compilation (same target and directory) into one invocation whose
-`--run` filter is the union of their exact filters. Run is unavailable, with
-its `reason` and without `command`, when a logical Target/Variant is selected
-in the editor (sec test cannot select one yet, so running would substitute
-another plan) or no target is known. Debug always reports `available: false`
+Run this with the supplied `projectRoot`, not the test file's parent directory.
+Project commands always use explicit `--file`; standalone non-project sources
+retain their existing explicit physical-input command. A client may merge exact
+name filters/files only within the same project, Target, Variant, Profile and
+semantic module directory. A single selected test uses the exact command the
+compiler published. Different plans never merge, even on the same OS/architecture.
+
+`sec/selectTarget` accepts an optional `profile` invocation override; its absence
+uses the project default. `sec/targets` exposes declared build `profiles`, and the
+extension's target picker offers them. The same profile reaches the shared
+compiler plan, observable BuildInfo metadata, cache identity and Run command.
+
+Run availability uses the same native-provider prerequisite and build-option
+capability checks as the CLI. A foreign or unsupported plan, stale selection,
+unsupported Target source scope, or project snapshot the disk-backed CLI cannot
+represent returns a reason with no command. Save an unsaved/new project source
+or manifest and rediscover when required; no host/default plan is substituted.
+Availability admits an execution attempt, not a proof that lowering or compilation
+will succeed. Actual compilation/execution failures retain the CLI result model.
+
+The extension saves dirty project documents before execution, asks `sec/tests`
+again and requires the same test identities and plan selections. A changed or
+unavailable snapshot prevents launch. It executes without a shell through the
+existing `sec test --json` pipeline and maps passed/failed/skipped/not-run and
+unavailable/fault outcomes. Named-plan reports must include matching per-module
+`plan` fields before any success is published; missing or different plan metadata
+is rejected. No alternate runner or semantic parser exists in the editor.
+
+Debug always reports `available: false`
 with its reason until debugger integration exists; do not construct debug
 flags or launch another runner from this metadata.
 

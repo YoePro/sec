@@ -1,0 +1,8 @@
+// Rules: rules/declarations/lambda-functions.md § 3
+// want: parameter value needs a type
+module main
+
+fn main() int {
+    let f := fn(value) int { return 1 }
+    return 0
+}

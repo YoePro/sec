@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-31
-- **Last updated:** 2027-01-01 (one target-selection mechanism); 2026-12-29 (MLIR function bodies); 2026-12-10 (owner decision: retire A3001); 2026-12-03 (§ 33(4a) hover detail per lsp_depth); 2026-11-30 (Amendment block-expression tooling); 2026-11-27 (cooperative compiler-work cancellation, § 4.1(12)); 2026-11-27 (MD-109 static materializer hover examples); 2026-11-23 (removed obsolete while-typing comparison deferral; stable chapter, subsection, and paragraph numbering from 2026-11-08)
+- **Last updated:** 2027-01-02 (§ 39 direct LLVM IR payloads); 2027-01-01 (one target-selection mechanism); 2026-12-29 (MLIR function bodies); 2026-12-10 (owner decision: retire A3001); 2026-12-03 (§ 33(4a) hover detail per lsp_depth); 2026-11-30 (Amendment block-expression tooling); 2026-11-27 (cooperative compiler-work cancellation, § 4.1(12)); 2026-11-27 (MD-109 static materializer hover examples); 2026-11-23 (removed obsolete while-typing comparison deferral; stable chapter, subsection, and paragraph numbering from 2026-11-08)
 - **Document revision:** 1
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/tooling/lsp.md`
@@ -4379,3 +4379,14 @@ policy; a partial selector list or `arch: "any"` is not a target identity.
 Excluded source is parsed, shows its exclusion reason and effective selectors and
 keeps its syntax diagnostics, and batch and incremental analysis agree with a
 clean compilation for the same plan.
+
+---
+
+## § 39 Direct LLVM IR payloads
+
+The language server preserves and parses the `llvm` and `declarations` payloads of
+structured assembly as opaque blocks, provides diagnostics, hover, navigation and
+rename for the Sec boundary expressions, output bindings and `symbols:` entries,
+and maps LLVM errors to source spans. Expensive LLVM verification is progressive:
+an unverified payload is shown as pending, never as verified
+(`rules/platform/inline_assembly.md` § 159.12).

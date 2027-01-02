@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-09-03
-- **Last updated:** 2027-01-01 (§ 158 source contracts; §§ 19, 21, 30–31, 35, 49, 68, 74, 79, 157); 2026-12-31 (§§ 1, 4, 5, 155 agree with § 156); 2026-12-30 (§ 157 implementation contract); 2026-12-29 (MLIR bodies and LLVM IR in asm); 2026-09-03
+- **Last updated:** 2027-01-02 (§ 159 direct LLVM IR fragments; §§ 5, 6, 42, 155, 156); 2027-01-01 (§ 158 source contracts; §§ 19, 21, 30–31, 35, 49, 68, 74, 79, 157); 2026-12-31 (§§ 1, 4, 5, 155 agree with § 156); 2026-12-30 (§ 157 implementation contract); 2026-12-29 (MLIR bodies and LLVM IR in asm); 2026-09-03
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Repository baseline reviewed:** `998d8d1`
@@ -150,18 +150,18 @@ without making the Sec dialect a stable source-language interface.
 
 ## 5. Inline assembly is not LLVM IR
 
-LLVM IR is not a function body form, a declaration or an expression. By owner
-direction `asm { ... }` is the only place where direct LLVM IR may be allowed,
-and that form is not specified yet (§ 156, MD-175). Until it is, an `asm`
-template holds target assembly only:
+LLVM IR is not a function body form, a declaration or an expression. The only
+place where Sec source holds direct LLVM IR is the contextual `llvm` payload,
+with its optional `declarations` payload, inside a structured `asm` statement
+(§ 159). An `asm` string template holds target assembly only:
 
 ```text
-Sec source inline assembly
+Sec source inline assembly template
     !=
 LLVM IR
 ```
 
-Outside `asm`, LLVM IR remains a compiler/backend representation.
+Outside those payloads, LLVM IR remains a compiler/backend representation.
 
 Compiler tests may use LLVM IR fixtures directly.
 
@@ -170,7 +170,9 @@ Compiler tests may use LLVM IR fixtures directly.
 ## 6. Backend use of LLVM inline assembly
 
 An LLVM-based backend may lower Sec inline assembly through LLVM inline-assembly
-facilities.
+facilities. This section concerns target-assembly templates. A direct LLVM IR
+payload is integrated as LLVM instructions (§ 159.9), never as an inline-assembly
+template string.
 
 Conceptually:
 
@@ -914,6 +916,9 @@ clobber may additionally require a stronger semantic effect contract.
 ## 42. Ordinary asm is observable by default
 
 An ordinary `asm` operation is observable.
+
+Sections 42–45 govern target-assembly templates. The instructions of a direct
+LLVM IR payload follow ordinary LLVM optimization (§ 159.14).
 
 If execution reaches the operation on a live semantic path, the compiler must
 preserve its occurrence.
@@ -2852,8 +2857,7 @@ This rulebook does not require:
 ```text
 a Sec-written assembler for every target;
 MLIR inside `asm` (MLIR has its own function bodies, § 156);
-direct LLVM IR inside `asm` until its form is specified (§ 156, MD-175), and
-direct LLVM IR anywhere else in Sec source;
+direct LLVM IR anywhere in Sec source other than the payloads of § 159;
 LLVM constraint strings in Sec source;
 a general `volatile` keyword or `asm volatile`;
 direct string/aggregate/shaped/user-defined asm operands;
@@ -2875,10 +2879,8 @@ a particular `#target`/`@target` scope syntax.
 
 An MLIR function body (`rules/memory/unsafe.md` § 56) is a distinct source
 construct and is not inline assembly; §§ 4–5 concern assembly and do not forbid
-it. Direct LLVM IR is allowed nowhere except, by owner direction, inside
-`asm { ... }`. That form (selection, delimiters, operands, clobbers, result,
-ownership and effect contracts, verification and lowering) is not yet specified,
-so no raw LLVM IR grammar exists today. Target assembly is unchanged.
+it. Direct LLVM IR is allowed nowhere except inside `asm { ... }`, in the form
+specified by § 159. Target assembly is unchanged.
 
 ---
 
@@ -3112,3 +3114,345 @@ bounds, restoration and live storage; `noreturn` control flow; effect claims,
 contradictions and provenance; footprints and clobber dominance; named operand
 classes, immediates and aliases; recovery, formatting, CLI and LSP parity, IR and
 MLIR verification and native execution on supported targets.
+
+---
+
+## 159. Direct LLVM IR fragments
+
+### 159.1 Form and selection
+
+A structured `asm` statement selects direct LLVM IR with a contextual `llvm`
+block:
+
+```sec
+unsafe {
+    asm {
+        llvm {
+            %sum = add i64 %a, %b
+        }
+
+        inputs:
+            a(left)
+            b(right)
+
+        outputs:
+            sum(result: int64)
+    }
+}
+```
+
+The example is physical LLVM integer addition, not the checked arithmetic
+contract of a Sec addition.
+
+A structured `asm` has exactly one instruction payload: either a target-assembly
+string template or an `llvm` block. The two forms are never mixed, and a second
+payload is an error. `llvm` and `declarations` are contextual words inside
+structured assembly, not reserved words. Neither a standalone `llvm { ... }` nor
+an LLVM function-body suffix exists. The lexical `unsafe` requirement of `asm`
+applies, also inside an `unsafe fn`.
+
+A payload ends at the closing brace that matches its opening brace under LLVM
+lexical rules, so nested aggregate braces, quoted identifiers, strings and
+comments are part of it. The compiler keeps the source text and its source
+mapping. It does not parse LLVM instructions as Sec syntax and does not decode
+the payload as a Sec string literal.
+
+### 159.2 Typed SSA interface
+
+```text
+inputs:   a(left)              introduces the LLVM value %a
+outputs:  sum(result: int64)   %sum supplies the new Sec binding result: int64
+```
+
+Each input expression is resolved and evaluated once with ordinary Sec semantics
+before the fragment is entered. An input alias creates no Sec declaration and
+imports no ambient LLVM name. Each output names an LLVM value, declares a new
+Sec binding and states its Sec type; the binding is available only on normal
+continuation. There is no inference from the enclosing return type, no implicit
+conversion, no width inference from machine registers and no unnamed output.
+
+The physical type of a boundary value is the compiler's canonical LLVM
+representation of its Sec type for the selected target, concrete specialization
+and layout, and the fragment must agree with it exactly. The author's bit pattern
+never determines it. A boundary may use any Sec type for which such a
+representation and semantic boundary are defined and supported, including
+aggregates, shaped values, pointers and resource representations; the direct
+machine-operand type restrictions do not apply. A type that cannot be
+materialized or verified is diagnosed; no representation is invented.
+
+Input aliases, output sources and internal SSA names follow LLVM definition, use
+and dominance rules inside the fragment. Output binding names follow Sec name
+rules. Duplicate or conflicting definitions and name collisions are resolved or
+rejected before emission. The compiler may rename internal entities; no generated
+symbol or SSA spelling is stable.
+
+### 159.3 Local control flow and continuation
+
+A fragment may contain instructions, internal basic blocks, branches and phi
+nodes. It has one Sec entry and, when it returns, one normal continuation.
+
+The final normal-exit block omits its terminator in the source. Every other block
+has its ordinary LLVM terminator, and every normal path converges on the final
+block. The compiler adds the continuation when it integrates the fragment. There
+is no author-facing exit label.
+
+```sec
+unsafe {
+    asm {
+        llvm {
+            %positive = icmp sgt i64 %a, 0
+            br i1 %positive, label %yes, label %no
+        yes:
+            br label %done
+        no:
+            br label %done
+        done:
+            %selected = phi i64 [ %a, %yes ], [ 0, %no ]
+        }
+
+        inputs:
+            a(value)
+
+        outputs:
+            selected(result: int64)
+    }
+}
+```
+
+Every declared output is available with the correct physical type on every normal
+path. An undefined output, a definition that does not dominate the exit, an
+unterminated internal block and an invalid continuation shape are errors.
+
+With `noreturn` (§ 158.4) there is no normal continuation: no output may be
+declared, every block has a valid terminator and no exit is fabricated. An LLVM
+`unreachable` instruction is not a Sec panic, cleanup or termination operation.
+
+A fragment cannot return from the enclosing Sec function with `ret`, enter Sec
+control-flow blocks or compiler-owned cleanup blocks, or bypass the enclosing
+function's control-flow contract. Other LLVM control flow is admissible only when
+it preserves this boundary and the target, unwind and cleanup rules; an
+unsupported nonlocal transfer fails closed. The compiler owns the enclosing
+control-flow graph, cleanup and return.
+
+### 159.4 Intrinsics and external declarations
+
+LLVM intrinsics are available when the selected LLVM toolchain and target support
+them, with their actual signatures and attributes. They are not Sec
+compiler-known functions and confer no Sec guarantee.
+
+External LLVM functions are declared in a separate `declarations` block of the
+same `asm`:
+
+```sec
+unsafe {
+    asm {
+        declarations {
+            declare i32 @external_transform(i32)
+        }
+
+        llvm {
+            %result = call i32 @external_transform(i32 %a)
+        }
+
+        inputs:
+            a(value)
+
+        outputs:
+            result(transformed: int32)
+    }
+}
+```
+
+The block holds LLVM declaration text, which the compiler places at module scope.
+A declaration executes nothing, supplies no definition and links no library.
+Compatible declarations are merged under LLVM signature, linkage and symbol
+rules; incompatible declarations and collisions with protected or compiler-owned
+symbols are errors. A declaration is not a way to redefine a Sec callable, guess
+internal mangling or avoid visibility, ABI, link, stack or effect obligations.
+
+The block declares only LLVM intrinsics and external callable symbols. It cannot
+add function definitions, global definitions, target triples, data layouts,
+module directives or changes to compiler-owned metadata and linkage. Link
+dependencies are resolved by `rules/compiler/linking.md` and the project
+metadata. The author is responsible for the parts of a low-level signature,
+calling convention and attributes that the compiler cannot establish.
+
+### 159.5 Sec symbol references
+
+`symbols:` (§ 158.2) names Sec, foreign and platform declarations. The fragment
+refers to an alias with LLVM global notation:
+
+```sec
+unsafe {
+    asm {
+        symbols:
+            target(Calculate)
+
+        llvm {
+            %result = call i64 @target(i64 %a)
+        }
+
+        inputs:
+            a(value)
+
+        outputs:
+            result(answer: int64)
+    }
+}
+```
+
+The example assumes that the resolved callable has that physical signature; a Sec
+callable does not in general use a particular LLVM convention or representation.
+Resolution follows ordinary name lookup, specialization and visibility. The
+compiler keeps the link dependency, declaration, type and ABI facts and
+provenance, and the author writes no mangled name. A physical call or address use
+is checked against the canonical ABI and layout of the symbol. A call that needs
+further representation, execution-context or ownership handling is accepted only
+when those contracts are supported; knowing the callee's Sec identity does not
+make it a semantic Sec call, and hidden ABI obligations are never dropped. Local
+aliases are unambiguous against the explicit external declarations.
+
+### 159.6 Ownership and borrowing at the boundary
+
+Sema and the preceding Semantic IR own the Sec boundary facts; they are
+established before LLVM materialization. The compiler does not see the meaning of
+the physical instructions, and the unsafe author is responsible for them.
+
+A plain input supplies its representation without a consuming transfer. It
+duplicates no ownership, widens no borrow right and extends no storage lifetime.
+Explicit `ref` and `ref mut` semantics apply where the boundary supports them,
+and ordinary availability, alias and borrow checks govern the source expression.
+
+A consuming input is written with the move marker:
+
+```sec
+inputs:
+    resource(<-handle)
+```
+
+Ordinary move and availability rules apply at entry and the transfer is part of
+the boundary contract. The original owner is unavailable and is not destroyed by
+the surrounding scope. The fragment is then responsible for the resource: its
+destruction, onward transfer or return to Sec.
+
+An output needs no move marker. Where a supported representation and handoff
+exist, `outputs: resource(handle: File)` creates a new tracked Sec value on normal
+continuation, after which ordinary type, availability, borrowing, ownership and
+destruction rules apply. The author asserts its type invariants, ownership,
+lifetime, provenance and contracts, including exactly-once ownership; an output
+never duplicates an existing owner. The compiler rejects proven violations and
+unsupported transitions. LLVM types and verification prove no contract
+membership, UTF-8 validity, resource validity, borrow right or lifetime, and no
+positive analysis fact is derived from raw instructions. A fragment cannot change
+compiler-owned ownership state silently or bypass required cleanup.
+
+### 159.7 Effects and memory
+
+The attributes of § 158.5 apply to this `asm` operation with the same meaning and
+trust provenance. Effects of input expressions and of resolved calls are kept;
+raw effects that are not established are classified conservatively, known
+contradictions are errors and unknown effects never become verified absence.
+
+The `memory:` section (§ 158.6) and `clobbers: memory` keep their meaning.
+Footprints are no fences, aliasing proofs or exemptions from borrow or memory
+order rules. Physical-register operand constraints and physical-register clobbers
+do not belong to an LLVM fragment: LLVM owns SSA materialization and register
+allocation.
+
+### 159.8 Stack
+
+LLVM stack allocations have ordinary LLVM semantics. An `alloca` may stay live
+after the fragment, until the enclosing function's physical stack lifetime ends.
+This gives no safe-reference provenance and extends no Sec object's lifetime; the
+author is responsible for pointer validity and stack restoration.
+
+Stack analysis accounts for raw allocations as far as they are established. A
+dynamic or repeated allocation without a demonstrated bound is not a finite
+resource proof. `stack:` (§ 158.3) keeps its meaning of temporary use and does not
+show that persistent or unknown allocations are bounded or restored. Where a bound
+or stack property is required and cannot be established, compilation fails closed.
+No raw instruction creates a privilege, interrupt-safety, atomicity or
+synchronization proof.
+
+### 159.9 One compilation track
+
+The payload and its resolved boundary travel through the single pipeline:
+
+```text
+Sec source
+    -> Semantic IR
+    -> Sec and standard MLIR
+    -> LLVM dialect / LLVM IR translation
+    -> integration of the fragment and declarations
+    -> verification and optimization of the LLVM module
+    -> target code and linking
+```
+
+Integration is part of the one LLVM generation boundary: no direct AST-to-LLVM
+path, separately built object or import of textual LLVM IR back into MLIR exists.
+Semantic IR and MLIR keep an explicit representation of inputs, typed outputs,
+symbol identities, payload and declaration text, effects, control flow,
+ownership transfers and source mapping. The operation and version that carry it
+are chosen under the dialect and lowering version policy.
+
+The compiler uses the LLVM toolchain and the target triple, layout, ABI, address
+spaces and features of the selected CompilationPlan. No program-selected LLVM
+version, host fallback or textual LLVM IR crossing to another toolchain exists,
+and no physical representation is stable across versions or targets.
+
+### 159.10 Verification
+
+The compiler checks before materialization: unsafe authorization, payload
+selection, section grammar, Sec expressions and types, declaration identities,
+ownership and borrow boundaries, outputs and the known target, context and effect
+constraints. The selected LLVM toolchain parses the payloads, and instruction and
+declaration forms, types, intrinsic and target capabilities, SSA, control flow and
+boundary bindings are verified, followed by the integrated module before
+publication or code generation. LLVM verification complements and never replaces
+Sec and platform checks.
+
+A missing representation, LLVM feature, integration, verification, target or
+effect guarantee fails closed. `emit-llvm` publishes no module with unresolved
+fragments, malformed types, inconsistent ABI or a missing continuation;
+intermediate MLIR output may keep the unmaterialized payload with its boundary.
+
+### 159.11 Compile-time evaluation
+
+A raw LLVM fragment is unsafe code under the existing compile-time restrictions.
+It is no host execution facility and no new compile-time capability, and native
+materialization uses selected-target facts only.
+
+### 159.12 Tooling
+
+The formatter and CST preserve both payloads and format the surrounding sections
+as Sec. Diagnostics and LSP map errors to exact Sec or LLVM source spans and name
+the selected target, toolchain, aliases and availability. Editor validation stays
+progressive and distinguishes pending LLVM verification from verified output.
+
+### 159.13 Required tests
+
+Tests cover: nested payloads, declaration blocks and preserved spelling, and
+rejection of standalone, function-body, mixed, missing and duplicate payloads;
+single evaluation of inputs, SSA and output naming, mixed and aggregate types,
+mismatches, output visibility and dominance; branches, phi, the implicit final
+continuation and rejected `ret`, nonlocal flow and malformed terminators;
+`noreturn`; intrinsics, external declarations, merging, conflicts, target
+mismatch, unresolved dependencies and rejected definitions; `@alias` references,
+visibility, ABI mismatch, collisions and navigation; plain and consuming inputs,
+typed owned outputs and cleanup; effect attributes, memory contracts and
+contradictions; stack allocation that outlives the fragment and unbounded
+allocation; verification before publication and execution on supported targets;
+removal of unused pure computation and preservation of observable operations;
+compile-time restrictions, formatting, recovery, CLI and LSP parity.
+
+### 159.14 Optimization
+
+The observable-by-default rule of target assembly does not apply to an LLVM
+payload. After integration and verification its instructions take part in normal
+LLVM optimization: dead and unused pure computations may be removed and no
+particular machine instruction is guaranteed. Observable LLVM operations, such as
+volatile and atomic operations and calls, keep their LLVM semantics, which the
+author must use correctly; they supply no verified Sec guarantee. Earlier stages
+keep the opaque payload and its boundary unless a sound proof permits otherwise:
+absence of outputs is no proof of purity, source-expression effects are kept and
+unknown instructions are not no-ops.

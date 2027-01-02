@@ -390,6 +390,10 @@ integrations:
         description: route compiler-known platform/resource identities from the frozen CompilationPlan
       - id: CORE-000086
         description: core-library.md §§ 7.3, 8.3 require the integer instance members (Abs, IsEven, IsOdd, IsPositive, IsNegative, the bit counts, rotations and SwapBytes) for every integer type; sec/core declares them only for int and uint, so int8 to int128, uint8 to uint128 and named integers lack them. Found 2026-12-29
+      - id: CORE-000088
+        description: 'core regex types and operations without a stdlib import: Regex construction and Copy, flags and options, Find, IsMatch and capture operations over string and StringView with start offsets, owned and borrowed captures, reusable and caller-provided workspace, limits, timeouts, cancellation through Context, typed errors, registry identities and editor support (regex.md §§ 8-9, 10.1-10.9, 12.24, 13.7-13.14; core-library.md § 30). No standard-library regex package is part of this point'
+        created: "2027-01-01"
+        expectation: Sema, effect, ownership and borrow tests, allocation-free paths, every error variant, transactional result publication, native execution and LSP parity
     verifications:
       - command: go test ./internal/sema ./internal/ir/semantic ./internal/lowering/secmlir ./internal/abi ./internal/layout ./internal/traceability ./cmd/lsp ./cmd/compiler (disjoint shards)
         result: Passed 2026-12-28 on the uncommitted tree over 71110325 (MD-016 and the interface view lowering).

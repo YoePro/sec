@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-08
-- **Last updated:** 2027-01-01 (inline assembly stack bounds); 2026-12-08 (§ 95 callable stack and reentry guarantees; §§ 30, 32, 33, 85); 2026-12-03 (§ 59(8), Amendment stack budgets, MD-044); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2027-01-02 (§ 97 raw LLVM stack allocations); 2027-01-01 (inline assembly stack bounds); 2026-12-08 (§ 95 callable stack and reentry guarantees; §§ 30, 32, 33, 85); 2026-12-03 (§ 59(8), Amendment stack budgets, MD-044); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/analysis/stack_analysis.md`
@@ -2413,3 +2413,18 @@ reporting; check-only operation without final frames.
 (`rules/platform/inline_assembly.md` § 158.3) contributes its bound to the frame of
 the enclosing function with inline-assembly trust provenance. Without it no stack
 use by assembly is proven.
+
+---
+
+## § 97 Direct LLVM IR stack allocations
+
+§ 97(1) An LLVM `alloca` in a direct LLVM IR payload may remain live until the
+enclosing function's physical stack lifetime ends
+(`rules/platform/inline_assembly.md` § 159.8). The analysis includes raw
+allocations, alignment, repetition, callee cost and compiler-owned storage as far
+as they are established.
+
+§ 97(2) A dynamically sized or repeated raw allocation without a demonstrated
+bound leaves the stack bound unknown, and a temporary `stack:` contract does not
+bound persistent allocations. A required bound that cannot be established fails
+closed.

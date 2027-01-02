@@ -2,13 +2,13 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-02
-- **Last updated:** 2027-01-01 (§§ 7, 10, 65: `#target` selectors, declaration groups, assembly contract syntax); 2026-12-30 (§ 14(13) `@noCopy` on named function types); 2026-12-29 (§§ 9, 32, 36 MLIR function bodies and `mlir import`); 2026-12-08 (§ 14(12), § 27(8), § 101(5) callable stack and reentry guarantees); 2026-12-01 (§§ 3(2), 67, 72A set literals and protected collection literals, MD-137); 2026-12-01 (§ 27 interface method effect guarantees, § 27(7), MD-053); 2026-11-30 (§ 67A block expressions, §§ 43(2A), 48(0), 64(4), 67(1); MD-157); 2026-11-23 (§§28,36 unsafe method production aligned with unsafe.md §6); 2026-11-19 (§ 26(5) typed `Reference:` expression, MD-048); 2026-11-09 (§ 61A join statement, § 63 SelectJoinBranch); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2027-01-02 (§ 65(6): LLVM IR payload form); 2027-01-02 (§ 17(5): regex rulebook); 2027-01-01 (§§ 7, 10, 65: `#target` selectors, declaration groups, assembly contract syntax); 2026-12-30 (§ 14(13) `@noCopy` on named function types); 2026-12-29 (§§ 9, 32, 36 MLIR function bodies and `mlir import`); 2026-12-08 (§ 14(12), § 27(8), § 101(5) callable stack and reentry guarantees); 2026-12-01 (§§ 3(2), 67, 72A set literals and protected collection literals, MD-137); 2026-12-01 (§ 27 interface method effect guarantees, § 27(7), MD-053); 2026-11-30 (§ 67A block expressions, §§ 43(2A), 48(0), 64(4), 67(1); MD-157); 2026-11-23 (§§28,36 unsafe method production aligned with unsafe.md §6); 2026-11-19 (§ 26(5) typed `Reference:` expression, MD-048); 2026-11-09 (§ 61A join statement, § 63 SelectJoinBranch); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/foundations/grammar.md`
 - **Repository baseline reviewed:** `28780c01d63c3fc9eec2321ef67e3dd69962f043`
 - **Implementation governance:** `governance/parser.yaml` (`frontend.grammar-conformance`)
-- **Related rulebooks:** `rules/foundations/lexical_structure.md`, `rules/foundations/operators.md`, `rules/foundations/attributes.md`, `rules/tooling/formatter.md`, `rules/types/types.md`, `rules/memory/ownership.md`, `rules/memory/copy_move.md`, `rules/compiler/parser_recovery.md`, `rules/compiler/compile_time_evaluation.md`, `rules/compiler/semantic_ir.md`, `rules/projects/modules.md`
+- **Related rulebooks:** `rules/foundations/lexical_structure.md`, `rules/foundations/operators.md`, `rules/foundations/attributes.md`, `rules/tooling/formatter.md`, `rules/types/types.md`, `rules/memory/ownership.md`, `rules/memory/copy_move.md`, `rules/compiler/parser_recovery.md`, `rules/compiler/compile_time_evaluation.md`, `rules/compiler/semantic_ir.md`, `rules/projects/modules.md`, `rules/library/regex.md`
 
 ---
 
@@ -682,12 +682,9 @@ type Email string
     regex "..."
 ```
 
-**§ 17(5)** The regular-expression language belongs to a dedicated future regex rulebook
-(MD-010), and the regex pattern is an ordinary `Expression` evaluated in a
-`SemanticCompileTimeRequiredContext` (MD-011). The earlier
-`RegexContract ::= Contextual("regex") ConstantExpression` shape is superseded
-(MD-009; `rules/corrections/applied/missing-decisions-md001-md009-correction-20261003.md` § 10;
-`rules/corrections/applied/missing-decisions-md010-md014-correction-20261003.md` §§ 2, 3.39–3.44).
+**§ 17(5)** The regular-expression language is owned by `rules/library/regex.md`.
+The regex pattern is an ordinary `Expression` evaluated in a
+`SemanticCompileTimeRequiredContext`.
 
 **§ 17(6)** Example:
 
@@ -2780,6 +2777,55 @@ asm {
 a template alias. The new section headers and the contextual marker `noreturn`
 are recognized at section boundaries. Several contradictory declarations of one
 contract and an ambiguous alias are errors.
+
+**§ 65(6)** Direct LLVM IR form of the structured statement. It has exactly one
+`LLVMPayload`, optionally one `LLVMDeclarations` and the applicable sections;
+the items start at structured section boundaries.
+
+```text
+StructuredLLVMAsm
+    ::= "asm" "{"
+        LLVMAsmItem { LLVMAsmItem }
+        "}"
+
+LLVMAsmItem
+    ::= LLVMPayload
+      | LLVMDeclarations
+      | LLVMAsmSection
+
+LLVMPayload
+    ::= Contextual("llvm") "{" LLVMInstructionFragmentText "}"
+
+LLVMDeclarations
+    ::= Contextual("declarations") "{" LLVMDeclarationText "}"
+
+LLVMAsmSection
+    ::= LLVMInputs
+      | LLVMOutputs
+      | AsmClobbers
+      | AsmSymbols
+      | AsmStack
+      | AsmMemory
+      | Contextual("noreturn")
+
+LLVMInputs
+    ::= Contextual("inputs") ":" { LLVMInput [ "," ] }
+
+LLVMInput
+    ::= Identifier "(" Expression ")"
+      | Identifier "(" "<-" Expression ")"
+
+LLVMOutputs
+    ::= Contextual("outputs") ":" { LLVMOutput [ "," ] }
+
+LLVMOutput
+    ::= Identifier "(" Identifier ":" Type ")"
+```
+
+A duplicated payload, a section that belongs to the other payload language and
+conflicting single contracts are errors. The internal grammar of the two text
+payloads is LLVM's, as implemented by the selected LLVM version. Semantics belong
+to `rules/platform/inline_assembly.md` § 159.
 
 ---
 

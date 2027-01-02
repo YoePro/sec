@@ -2043,7 +2043,24 @@ integrations:
         description: "Started (moved to partial 2026-12-14; the text records the done part and what remains): runtime collection-shaped minLen, maxLen, exactLen, notEmpty and unique validation. Done for constrained named fixed arrays (contracts.md §§ 9(4), 9(6)-(8), 12, 13.1): a named fixed array is a named Semantic IR type over its array (named.convert in Semantic IR, the Sec dialect and SecToLLVM, where sec-lower-tagged-values erases the identity); its extent decides every length and notEmpty contract, so Some3(v) is an unchecked conversion without try (fixedArrayContractsDecided); unique over more than one element is the one runtime predicate, two nested bounded loops over every pair of direct elements with the element's own ==. Tests: TestFixedArrayContractConversionPlan, TestNamedFixedArrayContractConversion (native exit 42 and the trap; a mutated expected code failed with exit 1 before being restored), lit named-array and invalid-named-array. Remaining: owning dynamic arrays T[] and borrowed slices (named dynamic-array/slice carriers through every element, length and ownership operation, runtime length predicates, unique over the runtime length) with MD-135 failure ownership: a reserved `<-place` source keeps its owner's cleanup obligation and is available on the failure edge, a temporary is destroyed at its full-expression cleanup boundary, and unique over elements that need destruction. The same list covers a partial write inside such a runtime-length unique container and a checked write of an owned part, which are still named lowering boundaries (MD-171 §§ 3-5)."
     remaining:
       - id: TYPE-000385
-        description: define the canonical regular-expression syntax/engine (MD-010), then replace S1058 with compile-time pattern validation, literal/default proofs, and runtime regex validation
+        description: "regex type contracts: replace S1058 with compile-time pattern validation through semantic CTE, known-value and explicit-default validation, unsatisfiability diagnostics where provable, and allocation-free runtime whole-value Boolean validation in contract order with the existing ContractError.Violation and ConversionError.Contract mapping (regex.md §§ 2.5, 11.1-11.4, 11.11; contracts.md § 9). The shared pattern validator and matcher are separate points of this integration"
+        expectation: "positive and negative tests for literal, default, conversion, call and return boundaries; contract order and first-violation identity; no hidden allocation and no runtime budget; diagnostics at the pattern source; native execution of runtime validation"
+      - id: TYPE-000435
+        description: 'regex pattern parser and validator, one implementation for Sema, CTE and the runtime: the complete dialect, flags, escapes, classes and set operators, capture names, strict rejection, pinned Unicode 18.0.0 data and aliases from the canonical generator, RegexPatternError kinds with decoded rune spans, and the weighted pattern cost (regex.md §§ 2-6, 12, 13.1-13.4)'
+        created: "2027-01-01"
+        expectation: table-driven valid and invalid patterns for every construct, exact spans and error kinds, Unicode version tests and cost tests
+      - id: TYPE-000436
+        description: regex matching engine with leftmost-first selection, capture semantics, empty and repeated matches and the guaranteed time and workspace bounds, plus an independent reference model and one shared conformance corpus for CTE, runtime and targets (regex.md §§ 6-7, 10.1-10.9, 13.5, 13.15-13.16)
+        created: "2027-01-01"
+        expectation: differential tests against the reference model, pathological patterns within the stated bounds, identical results at compile time and run time, native execution on supported targets
+      - id: TYPE-000437
+        description: 'regex in compile-time evaluation and lowering: ordinary Regex construction and matching in CTE with operation limits versus evaluator limits, static compiled patterns and match results as static data, optional precompilation, the Semantic IR predicate plan and verifier rules for validated patterns, ordinary calls without a regex MLIR operation family, and static-only linking (regex.md §§ 11.5-11.10, 13.6-13.9)'
+        created: "2027-01-01"
+        expectation: CTE tests, Semantic IR and Sec MLIR positive and negative verifier tests, native tests for static and dynamic patterns
+      - id: TYPE-000438
+        description: 'regex pattern diagnostics and tooling: source-mapped spans through string literals, related locations for duplicate and conflicting constructs, confusable capture names, limit and cancellation outcomes never reported as mismatch, and LSP hover, capture layout and editor recovery (regex.md §§ 12.1-12.8, 12.14; diagnostics.md § 35)'
+        created: "2027-01-01"
+        expectation: CLI and LSP parity tests for spans, related locations and recovery
     specification:
       required_tests:
         - description: regex contract parses in sequential contract order and recovers from a missing pattern

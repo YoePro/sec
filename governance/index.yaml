@@ -115,7 +115,7 @@ fragments:
   - path: core.yaml
     owns: compiler-known fundamentals and trusted core surfaces
     point_prefix: CORE
-    next_point_id: 88
+    next_point_id: 89
   - path: declarations.yaml
     owns: declarations, members, modules, names, scopes, and visibility
     point_prefix: DECL
@@ -198,5 +198,5 @@ fragments:
   - path: types.yaml
     owns: type system, type contracts, units, and built-in type semantics
     point_prefix: TYPE
-    next_point_id: 435
+    next_point_id: 439
 default_target_version: "0.1.1"

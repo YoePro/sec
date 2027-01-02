@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-04
-- **Last updated:** 2027-01-01 (§§ 12–17, 25, 31, 68(10), 79, 93–94: `#target` file scope, `@target` statements and groups, asm effect attributes); 2026-12-30 (§§ 52(5), 68(8) `@noCopy` on named function types); 2026-12-08 (§§ 96–98 callable stack and reentry guarantees; §§ 3, 5.3, 7, 68, 72, 84, 85, 93); 2026-12-01 (§ 68(7) interface method requirements, MD-053); 2026-11-07 (stable chapter, subsection, and paragraph numbering); 2026-09-29
+- **Last updated:** 2027-01-02 (§ 68(10): LLVM IR payloads); 2027-01-01 (§§ 12–17, 25, 31, 68(10), 79, 93–94: `#target` file scope, `@target` statements and groups, asm effect attributes); 2026-12-30 (§§ 52(5), 68(8) `@noCopy` on named function types); 2026-12-08 (§§ 96–98 callable stack and reentry guarantees; §§ 3, 5.3, 7, 68, 72, 84, 85, 93); 2026-12-01 (§ 68(7) interface method requirements, MD-053); 2026-11-07 (stable chapter, subsection, and paragraph numbering); 2026-09-29
 - **Document revision:** 1.2
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/foundations/attributes.md`
@@ -2042,7 +2042,8 @@ contract through proof of its invocation (`rules/declarations/functions.md`
 **§ 68(10)** `@noBlock`, `@noAlloc` and `@noPanic` may directly precede an `asm` statement.
 They describe that assembly operation only, never the enclosing callable, and are
 trusted claims with inline-assembly provenance
-(`rules/platform/inline_assembly.md` § 158.5).
+(`rules/platform/inline_assembly.md` § 158.5). They apply in the same way to an
+`asm` statement with a direct LLVM IR payload (§ 159.7).
 
 ---
 

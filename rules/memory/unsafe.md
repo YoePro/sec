@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-02
-- Last updated: 2026-12-29 (§ 56 embedded MLIR function bodies; § 27(2) foreign transfer); 2026-11-30 (§§ 4(4)-(5), 51(1), 53(1), 54(1), 55(2) unsafe block expression, MD-157); 2026-10-18
+- Last updated: 2027-01-02 (§ 56.1(2): LLVM IR only in asm); 2026-12-29 (§ 56 embedded MLIR function bodies; § 27(2) foreign transfer); 2026-11-30 (§§ 4(4)-(5), 51(1), 53(1), 54(1), 55(2) unsafe block expression, MD-157); 2026-10-18
 - Document revision: 2.1
 - Sec language version: 0.1.1
 - Canonical path: `rules/memory/unsafe.md`
@@ -1090,8 +1090,9 @@ the only one.
 **§ 56.1(2)** The single compilation path is unchanged: Sec, Semantic IR, MLIR (the Sec
 dialect and standard or external dialects), LLVM dialect, LLVM IR, native code.
 An embedded body is not an alternate pipeline, and writing MLIR creates no
-compiler-known operation. Raw LLVM IR is not a function body form
-(`rules/platform/inline_assembly.md` § 5).
+compiler-known operation. Raw LLVM IR is not a function body form; it appears
+only as the `llvm` payload of a structured `asm` statement under the ordinary
+lexical `unsafe` rule (`rules/platform/inline_assembly.md` §§ 5, 159).
 
 ### § 56.2 Source form
 

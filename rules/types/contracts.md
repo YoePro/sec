@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-13
-- **Last updated:** 2027-01-01 (§§ 5(3)–(5), 12, 17 checked partial writes, projected borrows and aggregate membership); 2026-12-23 (§ 12(3): arithmetic failure in `ContractError`); 2026-12-22 (§ 12(4): untried named-string conversion); 2026-11-28 (Amendment MD-150 constrained float getters and constants); 2026-11-19 (`ConversionError.InvalidDomain`, MD-048); 2026-11-18 (MD-131: panicking and fallible assignment forms); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-09
+- **Last updated:** 2027-01-02 (§ 9(3): regex language owner); 2027-01-01 (§§ 5(3)–(5), 12, 17 checked partial writes, projected borrows and aggregate membership); 2026-12-23 (§ 12(3): arithmetic failure in `ContractError`); 2026-12-22 (§ 12(4): untried named-string conversion); 2026-11-28 (Amendment MD-150 constrained float getters and constants); 2026-11-19 (`ConversionError.InvalidDomain`, MD-048); 2026-11-18 (MD-131: panicking and fallible assignment forms); 2026-11-08 (stable chapter, subsection, and paragraph numbering); 2026-10-09
 - **Document revision:** 2.2
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/types/contracts.md`
@@ -267,16 +267,11 @@ unavailable as a user declaration name (`rules/foundations/lexical_structure.md`
 § 7.3). It has no same-line requirement (MD-009;
 `rules/corrections/applied/missing-decisions-md001-md009-correction-20261003.md` § 10).
 
-**§ 9(3)** The regular-expression language itself is not defined by this rulebook. Regular
-expressions are useful outside type contracts, so Sec requires one dedicated
-regex rulebook that owns the pattern syntax, escape interpretation over decoded
-Sec strings, Unicode matching semantics, anchoring, whole-value validation
-versus search, matching unit, character classes, flags, captures, unsupported
-constructs, complexity guarantees, compiled-pattern semantics, invalid-pattern
-diagnostics, runtime regex APIs, and contract integration. The `regex` contract
-reuses that language and must never define a second, contract-private regex
-grammar. Until the dedicated rulebook is accepted, regex contracts cannot be
-validated (MD-010; `rules/corrections/applied/missing-decisions-md010-md014-correction-20261003.md` § 2).
+**§ 9(3)** The regular-expression language is owned by `rules/library/regex.md`,
+which defines the pattern syntax, matching semantics, whole-value validation for
+contracts, compile-time validation, diagnostics and the core runtime operations.
+The `regex` contract reuses that language and defines no contract-private regex
+grammar.
 
 **§ 9(4)** `minLen`, `maxLen`, and `exactLen` take nonnegative integer values established
 by semantic CTE.
@@ -557,6 +552,7 @@ contract declaration when practical.
 - `struct.md` requires named constrained field types.
 - `collections.md` defines collection types and `shaped-types.md` defines shaped types.
 - `diagnostics.md` defines diagnostic structure and stability.
+- `regex.md` defines the regular-expression language and the `regex` contract.
 
 ## Amendment MD-150 (2026-11-28)
 

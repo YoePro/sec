@@ -1,5 +1,5 @@
 schema_version: 1
-updated: "2027-01-01"
+updated: "2027-01-02"
 last_id: MD-178
 purpose: >-
   Tracks normative decisions that are missing or insufficiently precise and therefore constrain implementation. Remove an entry only after the owning rulebook records the decision and affected governance has been synchronized.
@@ -8,16 +8,6 @@ classification_scale:
   constraining: Related work can continue, but conformance or migration behavior cannot be completed consistently.
   localized: The gap blocks a narrow optional feature without destabilizing adjacent language behavior.
 decisions:
-  - id: MD-010
-    area: regular-expressions
-    version: 0.1.1
-    rulebooks:
-      - rules/types/contracts.md
-      - "dedicated regex rulebook (not yet written)"
-    description: >-
-      Transferred to a dedicated regex rulebook (rules/corrections/applied/missing-decisions-md010-md014-correction-20261003.md § 2). Regular expressions are useful outside type contracts, so Sec needs one regex language that the `regex` contract reuses; contracts.md must never define a contract-private regex grammar. The dedicated rulebook must decide the pattern syntax, escape interpretation over decoded Sec strings, Unicode matching semantics and unit, anchoring, whole-value validation versus search, character classes and Unicode properties, flags, captures, unsupported constructs, complexity guarantees, compiled-pattern semantics, invalid-pattern diagnostics, runtime regex APIs, search/find/split/replacement behavior, and contract integration. The recorded non-normative design directions (Sec-owned dialect, decoded-string patterns, whole-value contract validation, Unicode scalars, no implicit normalization, non-exponential complexity without backreferences, compile-time pattern and default validation, string-only application through a named-type chain) are referenced at rules/design/regex-design-notes-20261003.md, which is not present in the repository. Until the rulebook is accepted, Sema evaluates the pattern in a SemanticCompileTimeRequiredContext (MD-011), retains it, and rejects every regex contract with S1058.
-    classification: constraining
-    status: written-sync-waiting
   - id: MD-026
     area: stdlib-io-root
     version: 0.1.1
@@ -184,28 +174,6 @@ decisions:
       - rules/compiler/compiler_pipeline.md
     description: >-
       Raised 2026-12-29 while integrating embedded MLIR function bodies. modules.md § 28(4) makes `mlir import` provisional and leaves external dialect artifact resolution, plugin discovery, loading and trust, distribution format, version selection and compatibility metadata unspecified, and notes that registration may later move to project configuration. Decide them before external extension loading is implemented; built-in dialects do not depend on this.
-    classification: constraining
-    status: open
-  - id: MD-175
-    area: llvm-ir-in-assembly-contract
-    version: 0.1.1
-    rulebooks:
-      - rules/platform/inline_assembly.md
-      - rules/memory/unsafe.md
-      - rules/compiler/compiler_pipeline.md
-    description: >-
-      Raised 2026-12-29. The owner direction is that direct LLVM IR is allowed only inside `asm`, but no syntax or selection form, delimiters, operand, result and clobber binding, ownership and effect contract, verification or native-track insertion point is specified. Decide that contract before any usable form is implemented; MLIR function bodies do not depend on it.
-    classification: localized
-    status: open
-  - id: MD-176
-    area: native-library-dependency-metadata
-    version: 0.1.1
-    rulebooks:
-      - rules/projects/projects.md
-      - rules/compiler/linking.md
-      - rules/platform/ffi.md
-    description: >-
-      Raised 2026-12-29 (Claude). ffi.md § 44, linking.md § 6 and projects.md § 46 place native libraries, objects, import libraries, frameworks and search paths in project, package or build metadata, but no rulebook defines the manifest keys. A program can therefore declare a C function and pass Sema, but only a function in the default C library can be linked. Decide (1) where a dependency is written: the project manifest, `c-bindings.toml` of a binding package, or both; (2) its fields: logical name, kind (static, shared, object, framework), file or library name per target, search directory, required version; (3) whether a Target or Variant may add or replace a dependency; (4) whether paths outside the project are allowed and how they enter reproducible-build facts; and (5) how a provider's exact identity and load constraint are stated, which the stack contracts of ffi.md § 57.4 need. Option A: one table per logical name in both files, `[native.<name>]` with `kind`, `os`, `arch`, `abi` and a project-relative `path` or a `system` library name; the binding package states what it needs and the project may choose the provider. Option B: only the project manifest, so that a binding package merely names what the project must supply. Option C: a list of linker inputs per Target; simplest, but it hides the logical identity that linking.md § 6 requires. Recommendation: A, with a dependency that no entry or several entries satisfy reported as a link-resolution error (linking.md § 55), and no search in host directories unless `system` is written. Governance owner: frontend.ffi-v2.
     classification: constraining
     status: open
   - id: MD-178

@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-23
-- **Last updated:** 2027-01-01 (assembly symbol references); 2026-12-30 (§§ 4, 51, 54, 56, 65: missing environments, stripped images, explicit files and the kept plan)
+- **Last updated:** 2027-01-02 (§§ 6, 73 native provider resolution); 2027-01-02 (§ 72 LLVM IR declarations); 2027-01-01 (assembly symbol references); 2026-12-30 (§§ 4, 51, 54, 56, 65: missing environments, stripped images, explicit files and the kept plan)
 - **Document revision:** 1.1
 - **Sec language version:** 0.1
 - **Repository baseline reviewed:** `c515862`
@@ -166,6 +166,10 @@ Concrete LinkInput
 Ordinary Sec source does not define host-specific filesystem paths as semantic
 linkage identity. A foreign `@link_name` does not create a native-library
 dependency.
+
+The project and binding-package schema for logical native dependencies and their
+providers is owned by `rules/projects/projects.md` § 55; § 73 defines how they
+are resolved into link inputs.
 
 ---
 
@@ -1301,3 +1305,41 @@ resolved policy excludes them. The canonical semantic contract is owned by
 A `symbols:` alias of structured assembly (`rules/platform/inline_assembly.md`
 § 158.2) is an ordinary reference to a declaration: it creates the link dependency
 and relocation of that BinarySymbolIdentity, and the linker gives the spelling.
+
+---
+
+## 72. External declarations of LLVM IR payloads
+
+An external function declared in the `declarations` block of a structured `asm`
+statement (`rules/platform/inline_assembly.md` § 159.4) is an ordinary link
+requirement of the LinkPlan. A declaration links nothing by itself; resolution
+uses the native dependency rules, and an unresolved symbol is a link error.
+
+---
+
+## 73. Native provider resolution
+
+Native dependencies declared under `rules/projects/projects.md` § 55 are
+resolved by the compiler's canonical resolver before any linker argument is
+produced, following §§ 53–56.
+
+The effective provider list is selected by scope (§ 55.3 there), filtered by the
+target selectors and requirements, and each remaining candidate is validated as a
+target-compatible artifact of its kind. An incompatible candidate, including a
+file for another machine in an earlier directory, cannot satisfy the dependency.
+Exactly one eligible resolved provider satisfies a logical dependency. Search
+order, provider-array order, directory enumeration order and highest available
+version are no priority policy. There is no fallback to an overridden list or to
+unrelated host libraries.
+
+The selected dependencies are frozen into the CompilationPlan and materialize
+typed, provenance-bearing `LinkInput`s: static archive, shared or import library,
+native object, framework or platform library. The logical dependency identity is
+kept through Semantic IR, Sec MLIR, symbol resolution, artifact verification and
+the analyses that use it. The `LinkPlan` stays authoritative over link order,
+system defaults, dynamic imports and artifact verification; provider selection
+adds no linker-order policy.
+
+A build-time location is never a runtime search path. Artifact verification
+rejects unintended nonportable runtime linkage, and reproducibility (§ 61)
+includes the resolved provider identities and content fingerprints.

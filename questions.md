@@ -221,3 +221,13 @@ och anropar `New`. Ingen heap behövs. Reglerna pekar åt två håll:
 `noalloc`, som förut. Utan vald `mode` fungerar de, även på bare metal.
 **Mitt förslag:** tillåt dem. `noalloc` betyder då "ingen heap", och den som vill
 förbjuda all allokering skriver `@noAlloc` på funktionen.
+
+### 38. Ligger regelboken för regex på rätt plats?
+
+Regex-besluten säger att språket ska ha en egen regelbok men inte var den ska
+ligga. Jag har lagt den som `rules/library/regex.md`, bredvid
+`core-library.md`, eftersom den även omfattar kärnans typer och operationer.
+
+**Så länge:** den ligger där, och övriga böcker pekar dit.
+**Mitt förslag:** behåll den. `rules/types/` passar om du ser regex främst som
+typkontrakt.

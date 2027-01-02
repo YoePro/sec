@@ -1,0 +1,50 @@
+schema_version: 2
+area: platform
+purpose: >-
+  MD-175 merge supplement for governance/platform.yaml. Update the existing
+  LLVM-in-asm integration and PLAT-000303; preserve PLAT-000302 and its
+  evidence, existing tests, and unrelated rows. No new IDs. Record the
+  decided contract, not implementation completion.
+integrations:
+  - id: platform.llvm-ir-in-asm-specification
+    area: separate-llvm-ir-in-asm-boundary
+    summary: >-
+      Direct LLVM IR is permitted only as an explicit llvm payload inside
+      structured asm, with canonical Sec boundaries and integration at
+      the existing LLVM generation stage. Embedded MLIR bodies and ordinary
+      target machine assembly remain distinct.
+    rules:
+      - rules/platform/inline_assembly.md
+      - rules/memory/unsafe.md
+      - rules/foundations/grammar.md
+      - rules/foundations/attributes.md
+      - rules/compiler/compiler_pipeline.md
+      - rules/compiler/semantic_ir.md
+      - rules/analysis/effect_analysis.md
+      - rules/corrections/applied/MD-052-embedded-mlir-correction-20261229-20261229.md
+    remaining:
+      - id: PLAT-000303
+        description: >-
+          MD-175 D1-D14 (decided 2027-01-01): integrate complete owning
+          rulebook contract and grammar, then implement the llvm and
+          declarations payloads inside structured asm, typed SSA bindings,
+          canonical symbols and external declarations, local CFG and
+          implicit final continuation, noreturn, explicit ownership
+          transfer and typed handoff, effect/memory/stack boundaries,
+          canonical physical representations, selected LLVM verification
+          and single-track LLVM integration. Preserve native LLVM optimization,
+          source mapping and progressive tooling. Reuse MD-177 shared
+          contracts, preserve MD-052 MLIR bodies and PLAT-000302 evidence.
+          Add source-to-native, negative, verification and tooling coverage
+          per correction section 13. Do not claim implementation completion
+          from specification alone.
+    specification:
+      required_tests:
+        - description: "MD-175 T1: explicit llvm and declarations payload grammar; standalone LLVM, function bodies, invalid mixed or duplicate payloads rejected."
+        - description: "MD-175 T2: evaluate typed inputs once, explicit SSA/output types and supported physical representations; reject mismatch/missing declarations and invalid dominance."
+        - description: "MD-175 T3-T4: local CFG and phi, implicit final normal exit, valid output dominance, noreturn, rejected nonlocal control flow and unchanged Sec cleanup."
+        - description: "MD-175 T5-T6: supported intrinsics, explicit external declarations and canonical symbol aliases, ABI/link dependencies, collisions, unsupported targets and invalid definitions."
+        - description: "MD-175 T7: ordinary non-consuming input, explicit transfer, typed owned output handoff, availability, cleanup and known violations; trusted author obligations remain visible."
+        - description: "MD-175 T8-T9: shared effect and memory contracts, conservative analysis, borrow obligations, LLVM stack lifetime and no unsupported positive stack proof."
+        - description: "MD-175 T10-T11: verified single-track native LLVM integration, no machine-asm or alternate backend fallback, correct normal LLVM optimization."
+        - description: "MD-175 T12: CTE, exact source spans, formatter recovery, CLI/LSP staged verification, selected LLVM/target compatibility and cache sensitivity."

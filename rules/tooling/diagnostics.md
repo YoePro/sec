@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** Legacy rulebook; exact original creation date not established
-- **Last updated:** 2026-12-29 (§ 34 MLIR body diagnostics); 2026-12-14 (§31C MD-152 capacity exceedance identities); 2026-12-10 (owner decision: retire A3001); 2026-12-08 (§ 5(16) callable guarantee classification); 2026-12-03 (§§ 5(3), 5(14)–5(15), 9(6A) configuration namespace `C`, MD-044); 2026-11-30 (§ 24(4m) MD-130 S1269); 2026-11-28 (§ 31B MD-153 advisory A2013); 2026-11-26 (§ 24(4l) MD-095 identities S1261, S1265, S1266); 2026-11-24 (§ 24(4l) MD-095 atomic capability diagnostic categories); 2026-11-18 (MD-131: A2011 and retired S1069); 2026-11-01 (§ 24(4h) pack forwarding boundaries; § 24(4j) MD-120); 2026-10-30 (§ 24(4i) MD-111 hardware metadata diagnostics; § 24(4h) recognized type-pack expansion capability boundary); 2026-10-29 (§ 24(4g) optional empty-union catch-all warning); 2026-10-28 (§§ 24(4e)–24(4f) inactive-arm and omitted-payload advisories, `None()` under S1157, MD-029/MD-042/MD-102); 2026-10-18
+- **Last updated:** 2027-01-02 (§ 35: regex pattern diagnostics; § 36: LLVM IR payloads); 2026-12-29 (§ 34 MLIR body diagnostics); 2026-12-14 (§31C MD-152 capacity exceedance identities); 2026-12-10 (owner decision: retire A3001); 2026-12-08 (§ 5(16) callable guarantee classification); 2026-12-03 (§§ 5(3), 5(14)–5(15), 9(6A) configuration namespace `C`, MD-044); 2026-11-30 (§ 24(4m) MD-130 S1269); 2026-11-28 (§ 31B MD-153 advisory A2013); 2026-11-26 (§ 24(4l) MD-095 identities S1261, S1265, S1266); 2026-11-24 (§ 24(4l) MD-095 atomic capability diagnostic categories); 2026-11-18 (MD-131: A2011 and retired S1069); 2026-11-01 (§ 24(4h) pack forwarding boundaries; § 24(4j) MD-120); 2026-10-30 (§ 24(4i) MD-111 hardware metadata diagnostics; § 24(4h) recognized type-pack expansion capability boundary); 2026-10-29 (§ 24(4g) optional empty-union catch-all warning); 2026-10-28 (§§ 24(4e)–24(4f) inactive-arm and omitted-payload advisories, `None()` under S1157, MD-029/MD-042/MD-102); 2026-10-18
 - **Document revision:** 2.3
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/tooling/diagnostics.md`
@@ -1377,3 +1377,25 @@ translation and optimization.
 failure, distinct from an author error or an unsupported capability. The ordinary
 registry, protocols and severity model apply; no second diagnostic system, silent
 fallback or inspection of generated temporary files is needed.
+
+---
+
+## § 35. Regular expression pattern diagnostics
+
+§ 35(1) Invalid regular-expression patterns are reported at the precise source
+range of the offending pattern text, mapped through the Sec string literal where
+possible, with related locations for duplicate or conflicting constructs. The
+categories, spans and related positions are defined by `rules/library/regex.md`
+§§ 12.1–12.6. A resource limit, cancellation or evaluator failure is never
+reported as a pattern mismatch or a contract violation.
+
+---
+
+## § 36. Direct LLVM IR diagnostics
+
+§ 36(1) Errors in a direct LLVM IR payload or its declarations, including LLVM
+parse and verification errors, are reported against the exact `.sec` source range
+inside the payload or on the boundary section concerned, with the selected target
+and toolchain, and keep the LLVM message with Sec boundary context
+(`rules/platform/inline_assembly.md` §§ 159.10, 159.12). Invalid IR introduced by
+the compiler is an internal compiler failure.

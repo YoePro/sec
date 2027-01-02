@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** Legacy rulebook; exact original creation date not established
-- **Last updated:** 2026-12-29 (§§ 17, 22, 23, 25, 26, 48 option schema and output path, MD-164); 2026-12-29 (§§ 21, 34 MLIR dialect identity); 2026-12-08 (§ 54 analysis-contract trust; § 46(5)); 2026-12-03 (§ 6(2A), Amendment stack budgets, MD-044); 2026-10-18 (MD-098 max_alignment_padding; MD-036/MD-054 [format] table)
+- **Last updated:** 2027-01-02 (§ 55 native library dependency metadata; §§ 6, 25, 34, 46, 48); 2026-12-29 (§§ 17, 22, 23, 25, 26, 48 option schema and output path, MD-164); 2026-12-29 (§§ 21, 34 MLIR dialect identity); 2026-12-08 (§ 54 analysis-contract trust; § 46(5)); 2026-12-03 (§ 6(2A), Amendment stack budgets, MD-044); 2026-10-18 (MD-098 max_alignment_padding; MD-036/MD-054 [format] table)
 - **Document revision:** 2.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/projects/projects.md`
@@ -326,6 +326,8 @@ ProjectManifest {
 § 6(2) Additional sections owned by another rulebook may extend the manifest.
 
 § 6(2A) *Stack budgets (MD-044, 2026-12-03).* `AnalysisSettings`, `ProfileDefinition`, `VariantDefinition`, `TargetDefinition` and a Target's Variant definition may each carry an optional `StackBudgetSettings` table, `[analysis.stack]`, `[profile.<name>.stack]`, `[variant.<name>.stack]`, `[target.<name>.stack]` and `[target.<name>.variant.<variant>.stack]`. Their schema, measurement and merge rules are owned by "Amendment stack budgets" below.
+
+§ 6(2B) *Native dependencies.* The manifest, and each Variant, Target and Target Variant definition, may carry `native.<name>` tables with logical native dependencies and their providers. Their schema, scopes and resolution are owned by § 55.
 
 § 6(3) The logical model does not require one particular host-language struct layout.
 
@@ -1356,6 +1358,8 @@ service_name = "ShopService"
 
 § 25(6) Version resolution uses the separate rules in §§ 8–11 and build-number rules in §§ 27–30 rather than generic compiler-option precedence.
 
+§ 25(7) Native dependency provider lists follow the scope order and replacement rules of § 55.3, not the generic option merge: profiles and command-line overrides select no native provider.
+
 ---
 
 ## § 26. Build output
@@ -1671,6 +1675,8 @@ DirtySourceStatus when available
 
 § 34(7) The dialect identities and versions of § 21 are part of the build and cache identity; an incompatible environment invalidates reused results.
 
+§ 34(8) Resolved native dependencies take part in build and cache identity through their provider identities, versions, revisions and content fingerprints (§ 55.5).
+
 ---
 
 ## § 35. `sec init` purpose
@@ -1956,6 +1962,8 @@ inside an existing Project.
 
 § 46(4) This rulebook must not be interpreted as permission for an implementation to invent package-manager semantics.
 
+§ 46(4A) The native dependency and provider metadata of § 46(1) is specified by § 55.
+
 § 46(5) Analysis-contract packages (`rules/platform/ffi.md` § 57) are selected by the existing resolver; their authorization is § 54. Neither introduces package fetching, dependency solving or package-manager behavior.
 
 ---
@@ -2039,6 +2047,8 @@ inventory/
 - a safe correction when one is known.
 
 § 48(3) Stable diagnostic IDs are allocated and transported according to `rules/tooling/diagnostics.md`.
+
+§ 48(4) Native dependency tables are validated strictly under § 55.2(3), and resolution failures are reported under § 55.7(2).
 
 ---
 
@@ -2293,6 +2303,166 @@ external_contracts = []
 § 54(4) An ordinary import, a transitive dependency, a library version match, an `unsafe` context or a declaration attribute never grants authority. An unauthorized external guarantee is unavailable to proof consumers. An unauthorized optional descriptor does not invalidate an otherwise valid program; a required proof that depends on it fails with an explanation. Invalid explicit trust configuration is a configuration (`C`) diagnostic, independent of proof satisfaction. No command-line override or environment-variable authorization exists.
 
 § 54(5) The normalized effective authorization set, the selected package identities, exact versions and fingerprints and the compatibility facts are frozen in or against the immutable CompilationPlan (`rules/platform/platform_model.md` § 23) and are available before dependent analysis proofs are published.
+
+---
+
+## § 55. Native library dependency metadata
+
+### § 55.1 Ownership
+
+§ 55.1(1) A logical native dependency states what a build needs and which compatibility requirements apply. A provider states a concrete implementation and its physical link inputs. The model `LogicalNativeDependency` → `CompilationPlan` → `ResolvedNativeDependency` → typed `LinkInput` (`rules/compiler/linking.md` §§ 5–6) is authoritative. There is no new Sec source syntax, per-function linker annotation, package manager, package fetching, dependency solver, automatic deployment or runtime loader enforcement.
+
+§ 55.1(2) Native dependency metadata is permitted in the project's `.sec/sec.toml` and in the `c-bindings.toml` of an explicitly selected C binding package. Both use the same table schema. Platform-, runtime- and toolchain-owned native requirements remain authoritative under `rules/compiler/linking.md`. A binding package's metadata contributes only when that package and environment are selected; discovery activates nothing. A binding environment is not a general third-party package manager and does not change the restrictions on canonical C names.
+
+§ 55.1(3) A binding package may declare a dependency, its requirements and eligible default providers. The project may select another compatible provider under the same logical name without restating the defaults. Requirements accumulate: a project selection or a more specific scope cannot weaken or discard a package's requirements or mandatory platform constraints. An incompatible replacement is an error, never a silent fallback to the default.
+
+§ 55.1(4) A foreign declaration and its `@link_name` determine the foreign symbol and ABI, not a library path or dependency.
+
+### § 55.2 Schema
+
+```toml
+[native.crypto]
+required_version = ">=3.5.0, <4.0.0"
+
+[[native.crypto.providers]]
+id = "openssl.crypto"
+os = "linux"
+arch = "amd64"
+abi = "gnu"
+kind = "shared"
+system = "crypto"
+
+[[native.crypto.providers]]
+id = "openssl.crypto"
+os = "windows"
+arch = "amd64"
+abi = "msvc"
+kind = "shared"
+path = "vendor/openssl/lib/libcrypto.lib"
+runtime_path = "vendor/openssl/bin/libcrypto-3-x64.dll"
+```
+
+§ 55.2(1) The example is illustrative; it does not state that the files or providers exist. The logical name is a case-sensitive `ProjectKey` in the native-dependency namespace. It is not a module name, foreign symbol, file name or provider identity. `required_version` is an optional nonempty native version constraint (§ 55.5); its absence guarantees no version. A dependency may state requirements without providers when the project or package defaults supply the selection. A provider list never changes the logical name.
+
+§ 55.2(2) Provider fields:
+
+| Field | Meaning |
+|---|---|
+| `id` | Canonical nonempty, case-sensitive implementation-component identity, separate from the logical name. Stated explicitly or obtained from the authoritative selected system or platform provider registry; never inferred from a file name. |
+| `os`, `arch`, `abi` | Optional target selectors, normalized by the target registry. Every stated selector must match; an omitted one restricts nothing. |
+| `kind` | Required: `"static"`, `"shared"`, `"object"` or `"framework"`. |
+| `path` | Exact build-time link input, relative to the effective authorized root. |
+| `system` | Library name resolved by the selected target's SDK, platform or toolchain (§ 55.7). |
+| `library` | Library name resolved in the declared `search_paths`. |
+| `search_paths` | Nonempty list of relative search directories, used with `library`. |
+| `root` | Optional case-sensitive name of an external root (§ 55.4). |
+| `runtime_path` | Optional relative path of the corresponding runtime implementation, for inspection, verification or distribution. Not a loader directive. |
+| `version` | Optional exact numeric native version (§ 55.5). |
+| `revision` | Optional nonempty opaque supplier revision, independent of version order. |
+| `load_contract` | Optional reference to independently established deployment or load-constraint evidence (§ 55.6). |
+
+§ 55.2(3) Exactly one of `path`, `system` and `library` selects the location mechanism. `search_paths` belongs to `library` and is no fallback for an unresolved path. Unknown keys, wrong TOML types, duplicate keys, invalid selector values, conflicting locator fields and malformed constraints are configuration errors. The record shape is validated before a provider is used.
+
+§ 55.2(4) The selected `LinkEnvironment` owns the permitted artifact formats and typed input realization:
+
+| Kind | Physical representation |
+|---|---|
+| `static` | Target-compatible static archive. |
+| `shared` | Shared-library input, or a target's import library that refers to a dynamic implementation. |
+| `object` | Target-compatible native object file. |
+| `framework` | Target-supported framework input; static or shared behavior follows the resolved artifact and linkage model. |
+
+An import library is a physical `ImportLibrary` input of a shared provider, not a separate logical dependency and no proof that the dynamic implementation is fixed. A file suffix such as `.lib` does not determine the kind. A static/shared mismatch and a wrong object format, architecture or ABI are rejected.
+
+§ 55.2(5) Build-time location is not runtime loading policy. `path` is the linker input; on Windows it may be the import library. `runtime_path` identifies the runtime binary for inspection, content identity and explicit distribution; it copies and installs nothing. Neither field puts the build machine's file path into the output's load records: library identity and load names come from the `LinkEnvironment` and the resolved artifact. Runtime search paths, load names and deployment policy are governed separately, and no RPATH, DLL search path or equivalent is set from these fields. If the selected artifacts and toolchain cannot produce portable linkage without embedding the build location, that is reported.
+
+### § 55.3 Scopes
+
+§ 55.3(1) The project table families, from least to most specific, are:
+
+```toml
+[native.crypto]
+
+[variant.linux-amd64.native.crypto]
+
+[target.app.native.crypto]
+
+[target.app.variant.windows-amd64.native.crypto]
+```
+
+Each may hold the same requirements and provider list. There is no profile or command-line scope for native dependencies.
+
+§ 55.3(2) A more specific scope may add a logical dependency or replace the whole provider list of an inherited one. Lists are never appended or merged by position, selector, file name or priority. An absent list inherits; a present list replaces; an explicit empty list supplies no provider and removes no requirement. The effective list is resolved before a candidate is selected.
+
+§ 55.3(3) A selected binding package contributes its default list and mandatory requirements as the lower level. Package-level declarations apply to its selected environment; environment-specific declarations use `environments.<environment>.native.<name>` with the same composition and replacement rules. Declarations of unselected environments have no effect. Project scopes then apply in the order of § 55.3(1).
+
+§ 55.3(4) More specific requirements may narrow compatibility, never relax inherited package constraints: a candidate satisfies all applicable requirements together. Selection is not highest-version selection or dependency solving.
+
+### § 55.4 Paths and named roots
+
+§ 55.4(1) `path`, `runtime_path` and `search_paths` are normalized relative paths. Absolute paths, drive and UNC prefixes, parent traversal and resolved escapes from the authorized root are rejected. Paths are never resolved against the working directory of the invocation.
+
+§ 55.4(2) Without `root`, project paths are relative to the Project root and package paths to the owning package root, not to the location of the TOML file. Owner and origin survive scope selection; a project override does not turn inherited package paths into project paths.
+
+§ 55.4(3) Installed libraries and SDKs outside those roots are reached through named external roots:
+
+```toml
+[[native.crypto.providers]]
+id = "openssl.crypto"
+kind = "shared"
+root = "openssl"
+path = "lib/libcrypto.lib"
+runtime_path = "bin/libcrypto-3-x64.dll"
+```
+
+The machine-local user or CI configuration maps the logical root name to an authorized directory; the portable manifest never holds that absolute path. The build request carries the mapping as native root names to resolved directories (a `native_roots` map of the machine configuration). This rulebook prescribes no further manifest, configuration file name or command-line flag.
+
+§ 55.4(4) An undefined, ambiguous or unusable root is a configuration error, not permission to search the host. A root is an explicit build input with provenance; it grants no trust to a library or its analysis contracts.
+
+§ 55.4(5) Normalized locators, resolved file identities, root provenance, target and toolchain facts and content fingerprints are frozen in the CompilationPlan and LinkPlan. A material change of the chosen inputs invalidates affected build, link and analysis caches; directory placement alone is not implementation identity.
+
+### § 55.5 Versions, revisions and identity
+
+§ 55.5(1) Native versions use the numeric model of § 19(16): `MAJOR.MINOR[.PATCH]` with an omitted patch read as zero, componentwise decimal comparison and comma-separated conjunctions of `=`, `>`, `>=`, `<` and `<=`. There is no implicit latest, wildcard or order of vendor suffixes, and the C binding package version schema is unchanged. The earlier selected version is no lock: a later compatible installation may be selected.
+
+§ 55.5(2) When the provider or SDK supplies reliable version metadata, the actual numeric version of the selected artifact is resolved and `version` may be omitted. An explicit exact `version` is also allowed and recorded as declared rather than independently verified; it never hides an established contradictory artifact version. Under a version constraint, a candidate whose version can be neither established nor declared does not satisfy it. An unconstrained dependency may have an unknown version, which supplies no version-specific proof.
+
+§ 55.5(3) A supplier revision is separate opaque metadata, for example `version = "3.5.0"` with `revision = "fix2"`. It implies no later version, semantic fix or ABI or contract equivalence. Supplier labels are normalized only from known provider metadata, never from file names. An exact numeric constraint restricts the version, not the revision or binary.
+
+§ 55.5(4) The compiler fingerprints the resolved link-input bytes and, when available, the runtime implementation bytes, and keeps at least the logical dependency, provider identity, numeric version or unknown, revision, provenance, target, ABI and kind, artifact fingerprints and their association with the selected symbol implementation. A binary is never identified by provider ID, version string or file name alone, and an import library's fingerprint is distinct from that of the library it refers to.
+
+§ 55.5(5) Each compilation resolves and freezes its inputs. A later compatible version or revised binary is a new resolved input for reproducibility, cache validation and contract coverage; reproducing an earlier compilation needs equivalent input identities, not merely the same version interval. Changed bytes are never substituted into a frozen plan.
+
+### § 55.6 Load constraints
+
+§ 55.6(1) A library identified at link time or present at `runtime_path` does not prove which implementation is loaded at execution, and a compatible version does not prove that every revision, fork, build, interposed symbol or replacement keeps a claimed guarantee (`rules/platform/ffi.md` § 57.4).
+
+§ 55.6(2) A provider may refer to a separately established load or deployment contract with `load_contract = "production.crypto"`. The reference resolves to evidence owned by the provider, platform or deployment mechanism; it is no Boolean promise or self-authorizing string and enforces nothing at run time. A stated reference resolves to the intended evidence or is reported as invalid or unavailable; no load guarantee is made from the name.
+
+§ 55.6(3) A version declaration, revision string or content hash establishes neither external trust nor deployment enforcement. Static linking may fix an implementation where symbol resolution and the execution model prove it, without thereby establishing a stack guarantee or authorizing an attestation. Without sufficient load constraints, ordinary dynamic linking remains legal and no hard proof depends on the missing guarantee.
+
+### § 55.7 Resolution
+
+§ 55.7(1) The three locator mechanisms are: `path`, one exact file under the effective root; `system`, a name resolved through the selected target's configured SDK, sysroot, platform or toolchain library facilities, which is the opt-in to target system search and never a fallback to the compiler host; and `library` with `search_paths`, which searches only the named directories under the authorized root with the naming conventions of the target and kind.
+
+```toml
+[native.kernel32]
+
+[[native.kernel32.providers]]
+os = "windows"
+kind = "shared"
+system = "kernel32"
+```
+
+Here the target's system resolver establishes the canonical provider identity.
+
+§ 55.7(2) After scope selection, target selectors, requirements and artifact validation, exactly one eligible provider satisfies a logical dependency (`rules/compiler/linking.md` § 73). Several distinct candidates are ambiguous and none is unresolved. The diagnostic names the logical dependency, requirements, selected scope, plan target and the candidates with their provenance and failure reasons. The same resolved input met twice is one implementation.
+
+### § 55.8 Required tests
+
+§ 55.8(1) Tests cover: a project dependency and selected package defaults, and inactive unselected metadata; compatible replacement with inherited requirements, and failing incompatible replacement; list inheritance, replacement and empty lists in every scope; shared library, Windows import library with DLL, Windows static archive, object and framework inputs; exact paths, named roots and search directories independent of the working directory, root escape and cross targets; system resolution without host fallback; wrong-target exclusion and ambiguity independent of order; version intervals, opaque revisions, unknown and declared versions; invalidation by changed binaries and frozen plans; no implicit runtime search path; actual component identity of foreign symbols and unusable dynamic load evidence; authorized contracts with established load constraints; strict TOML validation and CLI and LSP parity; and one end-to-end non-default native function that links in a real build with its provenance kept through Semantic IR, MLIR and artifact verification.
+
+---
 
 ## References
 

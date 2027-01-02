@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-07
-- **Last updated:** 2026-12-29 (embedded MLIR bodies); 2026-11-21 (metadata header; last substantive update 2026-09-23)
+- **Last updated:** 2027-01-02 (Stage 9: LLVM IR payload integration); 2026-12-29 (embedded MLIR bodies); 2026-11-21 (metadata header; last substantive update 2026-09-23)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/mlir/sec_mlir.md`
@@ -1874,6 +1874,14 @@ non-runtime purposes must not be required for runtime correctness.
 
 A Sec operation that reaches LLVM translation without a defined valid lowering
 is a compiler invariant failure.
+
+A direct LLVM IR payload of a structured `asm` statement
+(`rules/platform/inline_assembly.md` § 159) stays an explicit operation with its
+resolved boundary through the Sec and LLVM dialect stages and is integrated into
+the translated LLVM module at this boundary, followed by module verification. It
+is never re-imported into MLIR and never lowered as LLVM inline assembly. The
+dialect and lowering books specify the carrying operation before it is
+implemented.
 
 # Pass-order dependencies
 

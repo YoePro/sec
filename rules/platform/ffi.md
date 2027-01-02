@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-16
-- **Last updated:** 2026-12-29 (§§ 14, 15, 17 and 23 details of C structs; § 19 representation, default and omitted values of C enums); 2026-12-29 (§ 58 foreign retention and ownership baseline); 2026-12-08 (§ 42, § 57 foreign stack and reentry contracts); 2026-10-27 (MD-117 native type packs are not C varargs, § 26)
+- **Last updated:** 2027-01-02 (§§ 44, 56(12), 57.4 native dependency metadata); 2026-12-29 (§§ 14, 15, 17 and 23 details of C structs; § 19 representation, default and omitted values of C enums); 2026-12-29 (§ 58 foreign retention and ownership baseline); 2026-12-08 (§ 42, § 57 foreign stack and reentry contracts); 2026-10-27 (MD-117 native type packs are not C varargs, § 26)
 - **Document revision:** 2.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/platform/ffi.md`
@@ -1402,7 +1402,7 @@ The `CompilationPlan` resolves logical native dependencies into the concrete lin
 
 A reusable binding package may carry native dependency metadata through the package/build system.
 
-The precise package-manifest syntax is owned by the build/package rules, not by FFI.
+The precise package-manifest syntax is owned by the build/package rules, not by FFI: the logical dependency and provider schema is `rules/projects/projects.md` § 55 and its resolution is `rules/compiler/linking.md` § 73.
 
 Dynamic runtime lookup APIs such as `dlopen`, `dlsym`, `LoadLibrary`, or `GetProcAddress` are ordinary foreign APIs, not special compile-time FFI linking syntax.
 
@@ -1767,6 +1767,8 @@ Integrated 2026-11-20 from `rules/corrections/applied/MD-021-c-binding-environme
 
 **§ 56(11)** A Variant without `c_bindings` for which no single environment fits is no error until a source uses a binding name. S1078 then states the reason, such as the environments that fit equally well.
 
+**§ 56(12)** A `c-bindings.toml` descriptor may declare native dependencies and default providers, for the package and per environment (`environments.<environment>.native.<name>`), with the schema and composition rules of `rules/projects/projects.md` § 55. The strict metadata reader accepts these tables; descriptors without them keep their meaning. They apply only when the package and environment are selected.
+
 ## 57. Foreign stack and reentry contracts
 
 ### 57.1 Source declaration
@@ -1841,6 +1843,14 @@ not covered, the guarantee is unavailable and no hard budget or declared bound
 may rely on it. Static linking or an independently established deployment
 constraint may supply the fact. Sec defines no runtime loader enforcement, and
 a guarantee is never extended automatically to later versions.
+
+A `load_contract` reference of a native provider (`rules/projects/projects.md`
+§ 55.6) points to evidence for such a load constraint. Only the evidence itself,
+resolved, authorized and covering every implementation that may execute, can
+take part in a proof; the selected evidence and its fingerprint then belong to the
+proof's CompilationPlan dependencies. The resolved provider's identity, version
+and artifact fingerprints (projects.md § 55.5) are the facts against which
+`library` and `library_versions` are matched.
 
 ### 57.5 Contract metadata, schema 1
 

@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-13
-- **Last updated:** 2026-12-08 (§ 23 analysis-contract trust and attestation facts); 2026-11-24 (§§ 9, 14, 21 atomic capability producers and optional Unknown evidence, MD-095); 2026-09-28
+- **Last updated:** 2027-01-02 (§ 31(5) native dependency tables); 2026-12-08 (§ 23 analysis-contract trust and attestation facts); 2026-11-24 (§§ 9, 14, 21 atomic capability producers and optional Unknown evidence, MD-095); 2026-09-28
 - **Document revision:** 1.1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/platform/platform_model.md`
@@ -1501,3 +1501,5 @@ Integrated 2026-11-20 from `rules/corrections/applied/MD-021-c-binding-environme
 **§ 31(3)** Resolution filters by explicit package id and version constraint, then by exact canonical `os`, `arch`, `abi`, `c_runtime` and runtime-version constraints, then by an explicit environment key, and requires exactly one surviving (package, version, environment). Zero is missing/incompatible, several is ambiguous with all candidates listed; no highest-version, first-registered or local-first choice exists.
 
 **§ 31(4)** The plan records package id, exact version, environment key, schema version, target OS/architecture/ABI, C-runtime family and verified version contract, selected modules, resolved alias surface, provenance and a semantic fingerprint that ignores comments, table order, module-array order and timestamps. Resolution never rewrites metadata.
+
+**§ 31(5)** Native dependency tables of the selected package and environment contribute their requirements and default providers to the same `CompilationPlan` (`rules/projects/projects.md` § 55.3). Tables of unselected packages or environments contribute nothing.

@@ -2,7 +2,7 @@
 
 - Status: Normative
 - Created: 2026-09-06
-- Last updated: 2026-12-29 (§ 23 MLIR bodies are not evaluated); 2026-12-01 (§ 8(8) channel option fields and transient set literals, MD-137); 2026-10-27 (§ 15(5), MD-062 unit metadata reads)
+- Last updated: 2027-01-02 (§ 23: LLVM IR payloads); 2027-01-02 (§ 8(5A): regex patterns); 2026-12-29 (§ 23 MLIR bodies are not evaluated); 2026-12-01 (§ 8(8) channel option fields and transient set literals, MD-137); 2026-10-27 (§ 15(5), MD-062 unit metadata reads)
 - Document revision: 1.1
 - Sec language version: 0.1
 - Canonical path: `rules/compiler/compile_time_evaluation.md`
@@ -229,6 +229,8 @@ materialization:    a default must be statically materializable under the
                     during its evaluation is permitted
 compiler-known inputs: those ordinary semantic CTE permits
 ```
+
+§ 8(5A) Regex patterns in contracts, and ordinary `Regex` construction evaluated in compile time, are validated and compiled according to `rules/library/regex.md` § 11.
 
 § 8(6) These positions may read immutable values already established by semantic CTE, execute ordinary, static, and instance functions and property getters whose concrete execution is CTE-legal, and use path-sensitive legality; ordinary mutable static state is not CTE-readable. Sec has no `const fn` or `comptime fn` category for them (MD-011; `rules/corrections/applied/missing-decisions-md010-md014-correction-20261003.md` § 3).
 
@@ -585,6 +587,10 @@ system calls unless separately modeled as a canonical compiler-known pure semant
 § 23(4) `unsafe` must not authorize CTE to dereference arbitrary host memory, target physical memory, MMIO, or call arbitrary foreign code.
 
 § 23(5) An MLIR function body (`rules/memory/unsafe.md` § 56) is not executed at compile time; it has no defined compile-time semantics and embedding it authorizes no host or target effect.
+
+§ 23(6) A direct LLVM IR payload of a structured `asm` statement is not evaluated at
+compile time and gives compile-time evaluation no host capability
+(`rules/platform/inline_assembly.md` § 159.11).
 
 ---
 

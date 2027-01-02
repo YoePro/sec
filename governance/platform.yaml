@@ -2020,12 +2020,17 @@ integrations:
       baseline:
         reference: 666435d7a80d2d578c3e1816d67bc035960e072f
     summary: >-
-      Separate owner direction: direct LLVM IR may be allowed only inside asm, not as the alternate native function body. Actual form is a separate specification gate.
+      Direct LLVM IR is written only as the llvm payload, with an optional declarations payload, of a structured asm statement, with typed Sec boundaries and integration at the LLVM generation stage of the single track (inline_assembly.md § 159). Implementation is open; embedded MLIR bodies and target-assembly templates are separate.
     rules:
       - rules/platform/inline_assembly.md
       - rules/memory/unsafe.md
       - rules/compiler/compiler_pipeline.md
       - rules/corrections/applied/MD-052-embedded-mlir-correction-20261229-20261229.md
+      - rules/foundations/grammar.md
+      - rules/foundations/attributes.md
+      - rules/compiler/semantic_ir.md
+      - rules/analysis/effect_analysis.md
+      - rules/analysis/stack_analysis.md
     implemented:
       - id: PLAT-000302
         description: 'MD052-001001: Record the owner-approved raw-LLVM-IR-only-in-asm direction; synchronize conflicting inline assembly exclusions and distinguish MLIR bodies from asm.'
@@ -2036,7 +2041,8 @@ integrations:
         completed: "2026-12-31"
     remaining:
       - id: PLAT-000303
-        description: 'MD052-001002: Obtain and integrate a separate complete normative contract for LLVM IR in asm (syntax/selection, operand/result binding, clobbers, effect and verification requirements, single-track lowering) before implementing any usable form. Record further missing decisions in the active registry if required. The language-level contract is open in MD-175.'
+        description: "direct LLVM IR in structured asm (inline_assembly.md § 159, grammar.md § 65(6)): llvm and declarations payloads, typed SSA inputs and outputs, local control flow with the implicit final continuation and noreturn, intrinsics and external declarations, @alias symbol references, consuming inputs and typed owned outputs, shared effect, memory and stack contracts, verification with the selected LLVM, integration at the LLVM generation boundary of the single track with normal LLVM optimization, CTE restrictions, formatter, diagnostics and LSP. PLAT-000302 evidence and MLIR bodies stay"
+        expectation: "T1 payload grammar, preserved spelling, rejected standalone, mixed or duplicate payloads; T2 inputs evaluated once, SSA and output typing, mismatches and dominance; T3-T4 local CFG, phi, implicit final exit, noreturn, rejected ret and nonlocal flow, unchanged cleanup; T5-T6 intrinsics, external declarations, symbol aliases, ABI, link and collision errors, rejected definitions; T7 plain and consuming inputs, typed owned outputs, availability and cleanup; T8-T9 effect and memory contracts, LLVM stack lifetime, no fabricated stack proof; T10-T11 verified single-track native code and correct optimization; T12 CTE, spans, formatter, staged CLI and LSP verification, target and cache sensitivity"
     specification:
       required_tests:
         - description: "MD-052 T16: continue rejecting raw LLVM function-body injection; verify that existing target assembly remains distinct; future actual LLVM-in-asm tests require the separate contract."

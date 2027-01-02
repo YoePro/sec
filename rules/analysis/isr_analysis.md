@@ -1,7 +1,7 @@
 # ISR Analysis
 
 **Created:** 2026-08-11  
-**Last updated:** 2026-08-29
+**Last updated:** 2027-01-02 (§ 40 direct LLVM IR payloads); 2026-08-29
 **Document revision:** 3
 **Language version:** Sec 0.1  
 **Status:** Draft for Sec 0.1
@@ -1720,3 +1720,13 @@ The central invariant is:
 An interrupt root is Valid only when every mandatory ISR constraint is currently
 proven satisfied under the resolved ISR profile and CompilationPlan.
 ```
+
+---
+
+## 40. Direct LLVM IR payloads
+
+A direct LLVM IR payload of a structured `asm` statement
+(`rules/platform/inline_assembly.md` § 159) gives no interrupt-safety,
+blocking, allocation, atomicity or stack proof by itself. Facts that the raw
+instructions do not establish are unknown, and a root that needs them is not
+Valid.

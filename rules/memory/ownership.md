@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-26
-- **Last updated:** 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-30 (Amendment MD-130 static storage source restriction); 2026-11-30 (Amendment block-expression result transfer); 2026-11-30 (§ 14.2 MD-135 collection acceptance commit); 2026-10-15
+- **Last updated:** 2027-01-02 (LLVM IR payload boundary); 2026-12-01 (Amendment Owner, Sec 0.1.1); 2026-11-30 (Amendment MD-130 static storage source restriction); 2026-11-30 (Amendment block-expression result transfer); 2026-11-30 (§ 14.2 MD-135 collection acceptance commit); 2026-10-15
 - **Document revision:** 2.1
 - **Sec language version:** 0.1.1
 - **Canonical path:** `rules/memory/ownership.md`
@@ -1972,3 +1972,12 @@ Integrated from `rules/corrections/applied/grammar-block-expressions-MD-157-corr
 ## Amendment Owner (2026-12-01, Sec 0.1.1)
 
 `Owner[T]` and `PreparedOwner[T]` (`rules/memory/owner.md`, `rules/versions/sec-0.1.x.md` § 3) are compiler-known MoveOnly, non-null ownership capabilities with no implicit default. They use the ordinary move, availability and call-entry consumption rules of §§ 13–14 (no acceptance-based or outcome-dependent exception). `Owner[T]` owns its initialized value, not its backing storage or Arena. `ref T`, `ref mut T` and `RawPtr[T]` never convert to an Owner. Immediate `ref U`/`ref mut U` type arguments are invalid for both types, also after generic substitution.
+
+---
+
+## LLVM IR payload boundary
+
+A direct LLVM IR payload of a structured `asm` statement transfers ownership only
+through an explicit consuming input and a typed output
+(`rules/platform/inline_assembly.md` § 159.6). Ordinary move, availability and
+destruction rules apply on both sides of that boundary.

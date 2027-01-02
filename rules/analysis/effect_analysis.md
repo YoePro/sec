@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Created:** 2026-08-04
-- **Last updated:** 2027-01-01 (§§ 67(5), 96(1) inline assembly effect declarations); 2026-12-29 (§ 113 MLIR body effects); 2026-12-08 (§§ 12(6), 65(5), 66(5) named callable-type effects and trusted provenance); 2026-11-28 (§ 23(6A) Arena reset headroom proof, MD-153); 2026-11-25 (§§ 23(6), 26(4) Arena epoch exhaustion, MD-140); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
+- **Last updated:** 2027-01-02 (§ 67(6): LLVM IR payload effects); 2027-01-01 (§§ 67(5), 96(1) inline assembly effect declarations); 2026-12-29 (§ 113 MLIR body effects); 2026-12-08 (§§ 12(6), 65(5), 66(5) named callable-type effects and trusted provenance); 2026-11-28 (§ 23(6A) Arena reset headroom proof, MD-153); 2026-11-25 (§§ 23(6), 26(4) Arena epoch exhaustion, MD-140); 2026-11-07 (stable chapter, subsection, and paragraph numbering)
 - **Document revision:** 1
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/analysis/effect_analysis.md`
@@ -1724,6 +1724,11 @@ possible trap or abort.
 **§ 67(4)** Accepted claims carry inline-assembly trust provenance.
 
 **§ 67(5)** The source declarations are the attributes `@noBlock`, `@noAlloc` and `@noPanic` on an `asm` statement and its `memory:`, `stack:` and `noreturn` contracts (`rules/platform/inline_assembly.md` § 158). There is no separate `effects:` section, and an attribute describes only that operation.
+
+**§ 67(6)** The same declarations apply to a direct LLVM IR payload
+(`rules/platform/inline_assembly.md` § 159.7). Effects that the raw instructions do
+not establish are unknown; resolved call effects and the effects of input
+expressions are kept, and no purity is inferred from a missing output.
 
 ---
 

@@ -2,12 +2,12 @@
 
 - **Status:** Normative
 - **Created:** 2026-07-27
-- **Last updated:** 2026-12-29 (§§ 1.1–1.2 MLIR bodies, § 29 private string slice helper); 2026-12-28 (§§ 1.2–1.4, 3, 5.1–5.3, 7.1: `string.IsEmpty` property, `len` result and receivers, numeric member spellings); 2026-12-13 (P20 primitive float member semantics; MD-150 surface retained); 2026-11-28 (MD-150 float member shapes, named/unit/constrained floats and numeric Unit, §§ 9.3–9.4); 2026-11-27 (MD-109 static string materialization and allocation contract); 2026-11-23 (required byte radix formatting, § 8.4)
+- **Last updated:** 2027-01-02 (§ 30: regex core types); 2026-12-29 (§§ 1.1–1.2 MLIR bodies, § 29 private string slice helper); 2026-12-28 (§§ 1.2–1.4, 3, 5.1–5.3, 7.1: `string.IsEmpty` property, `len` result and receivers, numeric member spellings); 2026-12-13 (P20 primitive float member semantics; MD-150 surface retained); 2026-11-28 (MD-150 float member shapes, named/unit/constrained floats and numeric Unit, §§ 9.3–9.4); 2026-11-27 (MD-109 static string materialization and allocation contract); 2026-11-23 (required byte radix formatting, § 8.4)
 - **Document revision:** 1.0
 - **Sec language version:** 0.1
 - **Canonical path:** `rules/library/core-library.md`
 - **Implementation governance:** `governance/core.yaml`
-- **Related rulebooks:** `rules/library/stdlib.md`, `rules/compiler/compiler_known_members.md`, `rules/types/types.md`, `rules/types/contracts.md`, `rules/collections/collections.md`, `rules/memory/allocation.md`, `rules/memory/ownership.md`, `rules/foundations/names_scopes_visibility.md`, `rules/foundations/operators.md`, `rules/errors/errorhandling.md`, `rules/compiler/semantic_ir.md`, `rules/platform/platform_model.md`
+- **Related rulebooks:** `rules/library/stdlib.md`, `rules/compiler/compiler_known_members.md`, `rules/types/types.md`, `rules/types/contracts.md`, `rules/collections/collections.md`, `rules/memory/allocation.md`, `rules/memory/ownership.md`, `rules/foundations/names_scopes_visibility.md`, `rules/foundations/operators.md`, `rules/errors/errorhandling.md`, `rules/compiler/semantic_ir.md`, `rules/platform/platform_model.md`, `rules/library/regex.md`
 
 ---
 
@@ -3066,3 +3066,14 @@ Callers use the ordinary explicit unsafe invocation, and public APIs stay safe.
 Required tests cover file-private scope, unsafe calls only after checked
 boundaries, empty, full and non-ASCII ranges, lifetime and cleanup, no
 allocation and native behavior.
+
+---
+
+## 30. Regular expression core types
+
+**30(1)** Dynamic construction, matching, searching, captures and reusable
+matching workspace of regular expressions are core facilities that require no
+standard-library import. The types `Regex`, `RegexWorkspace`, `RegexMatch`,
+`RegexCaptures`, `RegexFlags`, their option and limit types and their error
+types, together with their operations and behavior, are specified by
+`rules/library/regex.md` (§§ 8–9 and 12).
